@@ -280,8 +280,9 @@ export async function verifySessionToken(token: string | undefined): Promise<Ses
 export function hasIamPermission(user: IamActor | undefined, permissionCode: string) {
   if (!user) return false;
   if (user.iamPermissions) return Boolean(user.iamPermissions[permissionCode]?.length);
-  if (user.role === "super_admin") return false;
-  return Boolean(legacyPermissionScope(user.role, permissionCode));
+  // 单租户自用：无 IAM 权限配置的 super_admin 走 legacy 权限表（与 admin 同级），
+  // 而不是直接 return false。之前的 return false 让 super_admin 零权限，仪表盘/客户全看不了。
+  return Boolean(legacyPermissionScope(user.role as "sales" | "manager" | "admin", permissionCode));
 }
 
 export function hasIamScope(
