@@ -2381,6 +2381,9 @@ async function ensureSchema(pool: mysql.Pool) {
     avatar VARCHAR(8),
     status VARCHAR(20) NOT NULL DEFAULT 'active',
     auth_version INT NOT NULL DEFAULT 1,
+    username VARCHAR(80) NULL,
+    manager_id VARCHAR(64) DEFAULT '',
+    department VARCHAR(40) DEFAULT '',
     outbound_email VARCHAR(180) DEFAULT '',
     email_sender_name VARCHAR(120) DEFAULT '',
     email_signature TEXT,
@@ -2410,6 +2413,10 @@ async function ensureSchema(pool: mysql.Pool) {
   await ensureColumn(pool, "users", "last_development_email_subject", "VARCHAR(255) DEFAULT ''");
   await ensureColumn(pool, "users", "report_note", "TEXT");
   await ensureColumn(pool, "users", "auth_version", "INT NOT NULL DEFAULT 1");
+  // 成员管理（二开 2026-12-07）：独立登录用户名、上级经理、所属部门。
+  await ensureColumn(pool, "users", "username", "VARCHAR(80) NULL");
+  await ensureColumn(pool, "users", "manager_id", "VARCHAR(64) DEFAULT ''");
+  await ensureColumn(pool, "users", "department", "VARCHAR(40) DEFAULT ''");
   await ensureColumn(pool, "users", "imap_host", "VARCHAR(180) DEFAULT ''");
   await ensureColumn(pool, "users", "imap_port", "INT DEFAULT 993");
   await ensureColumn(pool, "users", "imap_secure", "BOOLEAN DEFAULT TRUE");
@@ -6499,6 +6506,9 @@ async function loadUsers(pool: mysql.Pool): Promise<User[]> {
     avatar: row.avatar,
     status: row.status,
     authVersion: Number(row.auth_version || 1),
+    username: row.username || "",
+    managerId: row.manager_id || "",
+    department: row.department || "",
     expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : row.expires_at || "",
     outboundEmail: row.outbound_email || "",
     emailSenderName: row.email_sender_name ?? "",
@@ -12451,7 +12461,7 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key)");
+    await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
     await replaceRows(connection, "company_profiles", store.companyProfiles, (item) => [item.teamId, item.companyName, item.website, item.productSummary, item.address, item.phone, item.email, item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,company_name,website,product_summary,address,phone,email,updated_by,updated_at)");
   await replaceRows(connection, "document_letterheads", store.documentLetterheads, (item) => [item.id, item.teamId, item.name, item.companyName, item.address, item.phone, item.email, item.website, item.bankInfo, item.contact || "", item.taxNo || "", item.logoUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.logoPlacement)), JSON.stringify(normalizeDocumentLogoPlacements(item.logoPlacements)), JSON.stringify(item.matchCountries || []), JSON.stringify(item.matchCurrencies || []), JSON.stringify(item.matchDocumentTypes || []), item.matchPriority || 0, item.stampId || "", item.signatureId || "", item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,company_name,address,phone,email,website,bank_info,seller_contact,tax_no,logo_url,logo_placement_json,logo_placements_json,match_countries_json,match_currencies_json,match_document_types_json,match_priority,stamp_id,signature_id,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_stamps", store.documentStamps, (item) => [item.id, item.teamId, item.name, item.imageUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.placement)), item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,image_url,placement_json,is_default,enabled,updated_by,updated_at)");

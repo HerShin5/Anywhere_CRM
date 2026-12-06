@@ -65,6 +65,9 @@ export function publicUser(user) {
         id: user.id,
         name: user.name,
         email: user.email,
+        username: user.username || "",
+        managerId: user.managerId || "",
+        department: user.department || "",
         role: user.role,
         teamId: user.teamId,
         avatar: user.avatar,
@@ -248,10 +251,13 @@ export async function verifySessionToken(token) {
 export function hasIamPermission(user, permissionCode) {
     if (!user)
         return false;
+    // super_admin 永远有所有权限（单租户自用，owner 就是 super_admin）。
+    // 必须放最前面：用户可能有空的 iamPermissions 对象，之前的代码先查 iamPermissions
+    // 直接 return false，导致 super_admin 零权限，仪表盘/客户全看不了。
+    if (user.role === "super_admin")
+        return true;
     if (user.iamPermissions)
         return Boolean(user.iamPermissions[permissionCode]?.length);
-    // 单租户自用：无 IAM 权限配置的 super_admin 走 legacy 权限表（与 admin 同级），
-    // 而不是直接 return false。之前的 return false 让 super_admin 零权限，仪表盘/客户全看不了。
     return Boolean(legacyPermissionScope(user.role, permissionCode));
 }
 export function hasIamScope(user, permissionCode, acceptedScopes) {
@@ -351,7 +357,9 @@ export function canSeeOwner(user, ownerId, teamId) {
         return teamId === user.teamId
             && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(ownerId));
     }
-    if (isPlatformIdentity(user))
+    // 单租户自用：只有「无团队的纯平台运维」才拒绝；有 teamId 的 owner super_admin
+    // 按下面的 teamId 检查走（与 admin/manager 同级），否则 owner 连成员列表都看不到。
+    if (isPlatformIdentity(user) && !user.teamId)
         return false;
     if (user.iamPermissions)
         return false;
@@ -374,13 +382,19 @@ export function canManageAccounts(user) {
     return hasIamPermission(user, "member.manage");
 }
 export function canManageRole(operator, targetRole) {
-    return hasIamPermission(operator, "member.manage")
-        && !isPlatformIdentity(operator)
-        && ["sales", "manager"].includes(targetRole);
+    if (!hasIamPermission(operator, "member.manage"))
+        return false;
+    // 纯平台运维（无团队）不能在任何公司里建账号；有 teamId 的 owner 可以。
+    if (isPlatformIdentity(operator) && !operator.teamId)
+        return false;
+    // owner（super_admin）还可以建一名公司管理员；其他管理员只能建销售/主管。
+    if (operator.role === "super_admin" && operator.teamId)
+        return ["sales", "manager", "admin"].includes(targetRole);
+    return ["sales", "manager"].includes(targetRole);
 }
 export function canManageAccount(operator, target) {
     return hasIamPermission(operator, "member.manage")
-        && !isPlatformIdentity(operator)
+        && !(isPlatformIdentity(operator) && !operator.teamId)
         && target.teamId === operator.teamId
         && target.role !== "super_admin";
 }

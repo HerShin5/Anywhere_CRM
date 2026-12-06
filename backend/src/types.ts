@@ -438,6 +438,12 @@ export interface User {
   avatar: string;
   status: "active" | "disabled";
   authVersion?: number;
+  /** 登录用户名（独立于真实姓名；为空时用邮箱/姓名登录） */
+  username?: string;
+  /** 上级经理的用户 id（空 = 无上级） */
+  managerId?: string;
+  /** 所属部门：销售 / 运营 / 财务 / 人事 / 管理层 */
+  department?: string;
   /** 账号有效期截止时间（ISO 字符串；空 = 永久有效）。过期后登录与既有会话都会被拒。 */
   expiresAt?: string;
   outboundEmail?: string;
@@ -477,6 +483,12 @@ export interface SessionUser {
   id: string;
   name: string;
   email: string;
+  /** 登录用户名（独立于真实姓名） */
+  username?: string;
+  /** 上级经理的用户 id */
+  managerId?: string;
+  /** 所属部门 */
+  department?: string;
   role: Role;
   iamPermissions?: Record<string, Array<"self" | "org_unit" | "org_subtree" | "tenant" | "public_pool">>;
   iamRoleNames?: string[];

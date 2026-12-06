@@ -50,9 +50,36 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  username?: string;
+  managerId?: string;
+  department?: string;
   role: string;
   teamId: string;
 }
+
+/** 成员：姓名（真实姓名）/ 用户名（登录用）/ 邮箱 / 角色 / 部门 / 上级经理 / 状态 */
+export interface Member {
+  id: string;
+  name: string;
+  username?: string;
+  email: string;
+  role: string;
+  teamId: string;
+  department?: string;
+  managerId?: string;
+  status: "active" | "disabled";
+  expiresAt?: string;
+  expired?: boolean;
+  daysLeft?: number | null;
+}
+
+export const DEPARTMENTS = ["销售", "运营", "财务", "人事", "管理层"] as const;
+
+export const MEMBER_ROLES: { value: string; label: string }[] = [
+  { value: "sales", label: "业务员" },
+  { value: "manager", label: "销售主管" },
+  { value: "admin", label: "公司管理员" },
+];
 
 export interface Customer {
   id: string;
@@ -144,6 +171,19 @@ function qs(params: Record<string, string | number | undefined>): string {
 export const api = {
   auth: {
     me: () => apiClient<{ user: User }>("/api/auth/me"),
+  },
+  members: {
+    list: () => apiClient<{ accounts: Member[] }>("/api/accounts"),
+    create: (body: { name: string; username?: string; email: string; password: string; role: string; managerId?: string; department?: string }) =>
+      apiClient<{ account: Member }>("/api/accounts", { method: "POST", body: JSON.stringify(body) }),
+    update: (id: string, body: Partial<{ name: string; username: string; email: string; role: string; managerId: string; department: string; status: "active" | "disabled" }>) =>
+      apiClient<{ account: Member }>(`/api/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    setPassword: (id: string, password: string) =>
+      apiClient<{ account: Member }>(`/api/accounts/${id}/password`, { method: "PATCH", body: JSON.stringify({ password }) }),
+    disable: (id: string) =>
+      apiClient<{ account: Member }>(`/api/accounts/${id}/disable`, { method: "PATCH" }),
+    remove: (id: string) =>
+      apiClient<{ ok: boolean }>(`/api/accounts/${id}`, { method: "DELETE" }),
   },
   customers: {
     list: (scope: "mine" | "public" | "team" = "mine") =>

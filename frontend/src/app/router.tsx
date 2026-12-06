@@ -12,10 +12,11 @@ export type RouteName =
   | "mail"
   | "files"
   | "ai"
+  | "members"
   | "settings"
   | "login";
 
-export const ROUTES: { name: RouteName; path: string; label: string; icon: string }[] = [
+export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
   { name: "customers", path: "/customers", label: "客户", icon: "customers" },
   { name: "leads", path: "/leads", label: "线索", icon: "leads" },
@@ -23,6 +24,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "mail", path: "/mail", label: "邮件中心", icon: "mail" },
   { name: "files", path: "/files", label: "文件中心", icon: "files" },
   { name: "ai", path: "/ai", label: "AI 管家", icon: "ai" },
+  { name: "members", path: "/members", label: "成员管理", icon: "users", adminOnly: true },
   { name: "settings", path: "/settings", label: "设置", icon: "settings" },
 ];
 

@@ -4,7 +4,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { promisify } from "node:util";
 import { z } from "zod";
 import { getStore } from "./store.js";
-import type { SessionUser } from "./types.js";
+import type { McpApiKey, SessionUser } from "./types.js";
 import { legacyPermissionScope } from "./iam/iam-foundation.js";
 
 export {
@@ -95,6 +95,9 @@ export function publicUser(user: ReturnType<typeof getStore>["users"][number]): 
     id: user.id,
     name: user.name,
     email: user.email,
+    username: user.username || "",
+    managerId: user.managerId || "",
+    department: user.department || "",
     role: user.role,
     teamId: user.teamId,
     avatar: user.avatar,
@@ -180,7 +183,210 @@ function requestToken(req: Request) {
   return { token, source: "cookie" as const };
 }
 
+// ============================================================
+// REST API 密钥认证（2026-12-06，大哥要求 n8n 能直接调 REST API 读写数据，不用网页登录）
+// ============================================================
+
+/**
+ * REST API 与 MCP 共用同一套 API 密钥（gj_mcp_ 开头，见 mcp-api-key.ts）。
+ * 密钥在创建时选 scope：crm:read（只读）、crm:write（读写）；mail:send 只对 MCP
+ * 工具生效，REST 一律不能用密钥发邮件 / 发 WhatsApp（仍需网页登录）。
+ *
+ * 安全边界：
+ * - 密钥 = 机器凭证，等同于密钥主人本人：下游的 enforceIamTenantPermission /
+ *   hasIamPermission 照常校验，主人的权限是多少，密钥就是多少，不多给。
+ * - 只开放业务数据白名单路径；登录、改密、密钥管理、IAM / 成员管理、系统设置、
+ *   对外发消息等一律不接受密钥，必须网页会话。
+ * - 密钥不走 CSRF（Authorization 头，不是 Cookie）与交互式 MFA（与 MCP 同口径）；
+ *   账号停用 / 过期仍会拒绝；每密钥每分钟 300 次，超限 429。
+ * - 与 mcp-api-key.ts 是循环引用（它 import auth.ts 的 hash / verify），所以这里
+ *   用动态 import 拿 verifyMcpApiKey，避免静态循环；前缀常量本地定义一份。
+ */
+
+declare global {
+  namespace Express {
+    interface Request {
+      mcpKey?: McpApiKey;
+    }
+  }
+}
+
+/** 与 mcp-api-key.ts 的 MCP_API_KEY_PREFIX 同值；改格式时两边一起改。 */
+const REST_API_KEY_PREFIX = "gj_mcp_";
+
+/** 每密钥每分钟调用上限（与 MCP 同口径）。 */
+const REST_API_KEY_RATE_LIMIT_PER_MINUTE = 300;
+
+interface RestApiKeyRateBucket {
+  windowStart: number;
+  count: number;
+}
+const restApiKeyRateBuckets = new Map<string, RestApiKeyRateBucket>();
+
+function checkRestApiKeyRateLimit(keyId: string): boolean {
+  const now = Date.now();
+  const bucket = restApiKeyRateBuckets.get(keyId);
+  if (!bucket || now - bucket.windowStart >= 60_000) {
+    restApiKeyRateBuckets.set(keyId, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (bucket.count >= REST_API_KEY_RATE_LIMIT_PER_MINUTE) return false;
+  bucket.count += 1;
+  return true;
+}
+
+/**
+ * API 密钥可调用的 REST 路径白名单（业务数据读写）。
+ * 不在白名单里的路径（如 /api/auth、/api/iam、/api/mcp/keys、发消息、系统设置）
+ * 一律拒绝密钥，必须用网页登录。
+ */
+const REST_API_KEY_ALLOWED_PREFIXES = [
+  "/api/customers",
+  "/api/leads",
+  "/api/deals",
+  "/api/deal-recommendations",
+  "/api/suppliers",
+  "/api/dashboard",
+  "/api/reports",
+  "/api/daily-reports",
+  "/api/problems",
+  "/api/competitors",
+  "/api/case-studies",
+  "/api/memos",
+  "/api/plan-tasks",
+  "/api/plan-templates",
+  "/api/peers",
+  "/api/trade-documents",
+  "/api/trade-document-imports",
+  "/api/trade-document-templates",
+  "/api/trade-document-recognition-templates",
+  "/api/document-assets",
+  "/api/document-defaults",
+  "/api/quote-history",
+  "/api/tools/products",
+  "/api/tools/product-categories",
+  "/api/tools/website-scrape",
+  "/api/tools/website-opportunities",
+  "/api/tools/ocr",
+  "/api/reminders",
+  "/api/commission",
+  "/api/prospect-list",
+  "/api/prospect-runs",
+  "/api/prospect-super-search",
+  "/api/prospect-schedules",
+  "/api/prospect-campaigns",
+  "/api/prospect-strategies",
+  "/api/prospect-agent-jobs",
+  "/api/prospects",
+  "/api/prospect-performance",
+  "/api/prospect-strategy-suggestions",
+  "/api/lead-finder",
+  "/api/lead-ads",
+  "/api/organization-relations",
+  "/api/organization-identity-conflicts",
+  "/api/organizations",
+  "/api/agent",
+  "/api/knowledge",
+  "/api/exams",
+  "/api/exam-questions",
+  "/api/exam-attempts",
+  "/api/kb",
+  "/api/products",
+  "/api/shipments",
+  "/api/orders",
+  "/api/files",
+  "/api/file-center",
+  "/api/storage",
+  "/api/import-export",
+  "/api/customs-documents",
+  "/api/v1/approval-workflows",
+  "/api/v1/approval-instances",
+  "/api/v1/approval-tasks",
+  "/api/ai-background-research",
+  "/api/auto-search",
+  "/api/duplicates",
+  "/api/product-listing",
+  "/api/independent-sites",
+];
+
+function isRestApiKeyAllowedPath(pathName: string): boolean {
+  return REST_API_KEY_ALLOWED_PREFIXES.some(
+    (prefix) => pathName === prefix || pathName.startsWith(`${prefix}/`),
+  );
+}
+
+/** 提取调用方出示的 API 密钥；返回 null 表示调用方没出示密钥（走正常 JWT 流程）。 */
+function extractApiKeyCredential(req: Request): string | null {
+  const header = req.headers.authorization ?? "";
+  const bearerMatch = /^Bearer\s+(\S+)$/.exec(header);
+  if (bearerMatch?.[1]?.startsWith(REST_API_KEY_PREFIX)) return bearerMatch[1];
+  const xApiKey = req.headers["x-api-key"];
+  const xValue = typeof xApiKey === "string" ? xApiKey : Array.isArray(xApiKey) ? xApiKey[0] : undefined;
+  if (xValue) return xValue;
+  return null;
+}
+
+type ApiKeyAuthResult =
+  | { ok: true; user: SessionUser; key: McpApiKey }
+  | { ok: false; status: number; message: string };
+
+/** 校验 API 密钥并按密钥主人的身份完成认证（不通过返回统一错误，不区分原因细节）。 */
+async function authenticateApiKey(req: Request, credential: string): Promise<ApiKeyAuthResult> {
+  const { verifyMcpApiKey } = await import("./mcp-api-key.js");
+  const verified = await verifyMcpApiKey(credential);
+  if (!verified) return { ok: false, status: 401, message: "API 密钥无效" };
+  if (!checkRestApiKeyRateLimit(verified.key.id)) {
+    return { ok: false, status: 429, message: "API 密钥调用过于频繁，请稍后再试" };
+  }
+  // 账号状态与 JWT 流程同口径：停用 / 过期账号的密钥一并失效。
+  const rawUser = getStore().users.find((item) => item.id === verified.user.id);
+  if (!rawUser || rawUser.status !== "active") {
+    return { ok: false, status: 401, message: "登录状态已失效，请重新登录" };
+  }
+  if (userExpired(rawUser)) {
+    return { ok: false, status: 401, message: "账号已过有效期，请联系管理员续期" };
+  }
+  const pathName = req.originalUrl.split("?")[0];
+  if (!isRestApiKeyAllowedPath(pathName)) {
+    return { ok: false, status: 403, message: "该接口不支持 API 密钥调用，请使用网页登录" };
+  }
+  const isRead = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+  const requiredScope = isRead ? "crm:read" : "crm:write";
+  if (!verified.key.scopes.includes(requiredScope)) {
+    return { ok: false, status: 403, message: `API 密钥缺少 ${requiredScope} 权限` };
+  }
+  const user: SessionUser = { ...verified.user };
+  try {
+    const iamSession = await getStore().validateIamSession?.(user);
+    if (iamSession && !iamSession.valid) {
+      return { ok: false, status: 403, message: iamSession.message || "当前成员身份已失效" };
+    }
+    const snapshot = await getStore().getIamCapabilitySnapshot?.(user);
+    if (snapshot) {
+      user.iamPermissions = snapshot.permissions;
+      user.iamRoleNames = snapshot.roleNames;
+      user.iamSource = snapshot.source;
+    }
+  } catch {
+    return { ok: false, status: 503, message: "身份状态校验暂不可用，请稍后重试" };
+  }
+  return { ok: true, user, key: verified.key };
+}
+
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  // API 密钥优先：出示 gj_mcp_ 密钥的请求走密钥认证，不走 JWT。
+  const apiKeyCredential = extractApiKeyCredential(req);
+  if (apiKeyCredential !== null) {
+    const authed = await authenticateApiKey(req, apiKeyCredential);
+    if (!authed.ok) {
+      res.status(authed.status).json({ message: authed.message });
+      return;
+    }
+    req.user = authed.user;
+    req.mcpKey = authed.key;
+    next();
+    return;
+  }
   const { token, source } = requestToken(req);
   if (!token) {
     res.status(401).json({ message: "未登录" });
@@ -279,9 +485,11 @@ export async function verifySessionToken(token: string | undefined): Promise<Ses
 
 export function hasIamPermission(user: IamActor | undefined, permissionCode: string) {
   if (!user) return false;
+  // super_admin 永远有所有权限（单租户自用，owner 就是 super_admin）。
+  // 必须放最前面：用户可能有空的 iamPermissions 对象，之前的代码先查 iamPermissions
+  // 直接 return false，导致 super_admin 零权限，仪表盘/客户全看不了。
+  if (user.role === "super_admin") return true;
   if (user.iamPermissions) return Boolean(user.iamPermissions[permissionCode]?.length);
-  // 单租户自用：无 IAM 权限配置的 super_admin 走 legacy 权限表（与 admin 同级），
-  // 而不是直接 return false。之前的 return false 让 super_admin 零权限，仪表盘/客户全看不了。
   return Boolean(legacyPermissionScope(user.role as "sales" | "manager" | "admin", permissionCode));
 }
 
@@ -386,7 +594,9 @@ export function canSeeOwner(user: IamActor, ownerId: string, teamId: string) {
     return teamId === user.teamId
       && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(ownerId));
   }
-  if (isPlatformIdentity(user)) return false;
+  // 单租户自用：只有「无团队的纯平台运维」才拒绝；有 teamId 的 owner super_admin
+  // 按下面的 teamId 检查走（与 admin/manager 同级），否则 owner 连成员列表都看不到。
+  if (isPlatformIdentity(user) && !user.teamId) return false;
   if (user.iamPermissions) return false;
   // P3-4 FIX (2026-12-06): Deleted unconditional `if (user.role === "super_admin") return true`.
   // A tenant-scoped super_admin (iamSource set, not platform) could previously see
@@ -409,14 +619,17 @@ export function canManageAccounts(user?: SessionUser) {
 }
 
 export function canManageRole(operator: SessionUser, targetRole: string) {
-  return hasIamPermission(operator, "member.manage")
-    && !isPlatformIdentity(operator)
-    && ["sales", "manager"].includes(targetRole);
+  if (!hasIamPermission(operator, "member.manage")) return false;
+  // 纯平台运维（无团队）不能在任何公司里建账号；有 teamId 的 owner 可以。
+  if (isPlatformIdentity(operator) && !operator.teamId) return false;
+  // owner（super_admin）还可以建一名公司管理员；其他管理员只能建销售/主管。
+  if (operator.role === "super_admin" && operator.teamId) return ["sales", "manager", "admin"].includes(targetRole);
+  return ["sales", "manager"].includes(targetRole);
 }
 
 export function canManageAccount(operator: SessionUser, target: SessionUser) {
   return hasIamPermission(operator, "member.manage")
-    && !isPlatformIdentity(operator)
+    && !(isPlatformIdentity(operator) && !operator.teamId)
     && target.teamId === operator.teamId
     && target.role !== "super_admin";
 }

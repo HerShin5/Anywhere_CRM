@@ -15,6 +15,7 @@ import { Deals } from "./pages/Deals";
 import { Mail } from "./pages/Mail";
 import { Files } from "./pages/Files";
 import { AiSteward } from "./pages/AiSteward";
+import { Members } from "./pages/Members";
 import { Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
 
@@ -33,6 +34,7 @@ function AppInner() {
       {route.name === "mail" && <Mail />}
       {route.name === "files" && <Files />}
       {route.name === "ai" && <AiSteward />}
+      {route.name === "members" && <Members />}
       {route.name === "settings" && <Settings />}
     </Layout>
   );

@@ -521,6 +521,12 @@ export function registerIamRoutes(app) {
             password: strongPasswordSchema, // P3-2 FIX (2026-12-06): was min(8) only.
             role: z.enum(["sales", "manager", "admin", "super_admin"]).default("sales"),
             teamId: z.string().min(1).optional(),
+            /** 登录用户名（独立于真实姓名；3-80 字符，字母数字 . _ -） */
+            username: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/).max(80).optional(),
+            /** 上级经理的用户 id */
+            managerId: z.string().trim().max(64).optional(),
+            /** 所属部门：销售 / 运营 / 财务 / 人事 / 管理层 */
+            department: z.string().trim().max(40).optional(),
             /** 账号有效期天数（1-3650）；不传 = 永久。也可直接传 expiresAt（ISO 时间）。 */
             expiresInDays: z.number().int().min(1).max(3650).optional(),
             expiresAt: z.string().min(10).max(40).optional()
@@ -535,9 +541,26 @@ export function registerIamRoutes(app) {
             res.status(409).json({ message: "账号邮箱已存在" });
             return;
         }
+        // 成员管理（二开 2026-12-07）：用户名全系统唯一（不区分大小写）。
+        if (body.username && store.users.some((user) => (user.username || "").toLowerCase() === body.username.toLowerCase())) {
+            res.status(409).json({ message: "用户名已被使用" });
+            return;
+        }
         const teamId = req.user.teamId;
         if (!teamId) {
             res.status(400).json({ message: "超级管理员创建账号时必须指定团队编号" });
+            return;
+        }
+        // 上级经理必须是同团队的主管/管理员/超级管理员。
+        if (body.managerId) {
+            const manager = store.users.find((user) => user.id === body.managerId);
+            if (!manager || manager.teamId !== teamId || !["manager", "admin", "super_admin"].includes(manager.role)) {
+                res.status(400).json({ message: "上级经理不存在或不是主管/管理员" });
+                return;
+            }
+        }
+        if (body.department && !["销售", "运营", "财务", "人事", "管理层"].includes(body.department)) {
+            res.status(400).json({ message: "部门只能是销售、运营、财务、人事、管理层" });
             return;
         }
         if (body.role === "admin" && store.users.some((user) => user.role === "admin" && user.teamId === teamId)) {
@@ -553,9 +576,98 @@ export function registerIamRoutes(app) {
             teamId,
             avatar: body.name.slice(0, 2).toUpperCase(),
             status: "active",
+            username: body.username || "",
+            managerId: body.managerId || "",
+            department: body.department || "",
             expiresAt: resolveAccountExpiry(body.expiresInDays, body.expiresAt)
         };
         store.users.unshift(user);
+        await store.persist();
+        res.json({ account: accountUser(user) });
+    }));
+    /** 编辑成员：姓名 / 用户名 / 邮箱 / 角色 / 上级经理 / 部门 / 状态。密码走专用端点。 */
+    app.patch("/api/accounts/:id", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageAccounts(req.user)) {
+            res.status(403).json({ message: "无账号管理权限" });
+            return;
+        }
+        const schema = z.object({
+            name: z.string().trim().min(1).max(100).optional(),
+            username: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/).max(80).optional(),
+            email: z.string().email().max(180).optional(),
+            role: z.enum(["sales", "manager", "admin"]).optional(),
+            managerId: z.string().trim().max(64).optional(),
+            department: z.string().trim().max(40).optional(),
+            status: z.enum(["active", "disabled"]).optional()
+        });
+        const body = schema.parse(req.body);
+        const store = getStore();
+        const user = store.users.find((item) => item.id === req.params.id);
+        if (!user) {
+            res.status(404).json({ message: "账号不存在" });
+            return;
+        }
+        if (!canManageAccount(req.user, publicUser(user))) {
+            res.status(404).json({ message: "账号不存在" });
+            return;
+        }
+        if (body.role !== undefined && body.role !== user.role && !canManageRole(req.user, body.role)) {
+            res.status(403).json({ message: "无权改为该角色" });
+            return;
+        }
+        if (body.role === "admin" && user.role !== "admin"
+            && store.users.some((item) => item.role === "admin" && item.teamId === user.teamId && item.id !== user.id)) {
+            res.status(409).json({ message: "该团队已存在管理员，每个公测团队只允许一名管理员" });
+            return;
+        }
+        if (body.email !== undefined && body.email !== user.email
+            && store.users.some((item) => item.email === body.email && item.id !== user.id)) {
+            res.status(409).json({ message: "账号邮箱已存在" });
+            return;
+        }
+        if (body.username !== undefined && body.username !== (user.username || "")
+            && store.users.some((item) => (item.username || "").toLowerCase() === body.username.toLowerCase() && item.id !== user.id)) {
+            res.status(409).json({ message: "用户名已被使用" });
+            return;
+        }
+        if (body.managerId !== undefined && body.managerId) {
+            const manager = store.users.find((item) => item.id === body.managerId);
+            if (!manager || manager.teamId !== user.teamId || !["manager", "admin", "super_admin"].includes(manager.role)) {
+                res.status(400).json({ message: "上级经理不存在或不是主管/管理员" });
+                return;
+            }
+            if (body.managerId === user.id) {
+                res.status(400).json({ message: "上级经理不能是自己" });
+                return;
+            }
+        }
+        if (body.department !== undefined && body.department
+            && !["销售", "运营", "财务", "人事", "管理层"].includes(body.department)) {
+            res.status(400).json({ message: "部门只能是销售、运营、财务、人事、管理层" });
+            return;
+        }
+        if (body.status === "disabled" && user.id === req.user.id) {
+            res.status(400).json({ message: "不能停用当前登录账号" });
+            return;
+        }
+        if (body.name !== undefined) {
+            user.name = body.name;
+            user.avatar = body.name.slice(0, 2).toUpperCase();
+        }
+        if (body.username !== undefined)
+            user.username = body.username;
+        if (body.email !== undefined)
+            user.email = body.email;
+        if (body.role !== undefined)
+            user.role = body.role;
+        if (body.managerId !== undefined)
+            user.managerId = body.managerId;
+        if (body.department !== undefined)
+            user.department = body.department;
+        if (body.status !== undefined && body.status !== user.status) {
+            user.status = body.status;
+            user.authVersion = (user.authVersion || 1) + 1;
+        }
         await store.persist();
         res.json({ account: accountUser(user) });
     }));

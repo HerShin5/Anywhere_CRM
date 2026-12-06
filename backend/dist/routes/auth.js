@@ -75,8 +75,10 @@ export function registerAuthRoutes(app) {
             return;
         }
         const store = getStore();
-        // 二开改动 2026-12-06：登录标识可以是邮箱或用户名。先按邮箱查，查不到再按用户名（name）查。
+        // 二开改动 2026-12-06/07：登录标识可以是邮箱、用户名（username 列）或姓名（name）。
+        // 先按邮箱查，再按独立用户名字段查，最后按姓名查。
         const user = store.users.find((item) => item.email.toLowerCase() === body.email && item.status === "active")
+            ?? store.users.find((item) => (item.username || "").toLowerCase() === body.email && item.status === "active")
             ?? store.users.find((item) => item.name.toLowerCase() === body.email && item.status === "active");
         // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
         // matches a real password check — email existence is no longer observable.

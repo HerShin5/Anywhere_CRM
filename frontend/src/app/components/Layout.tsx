@@ -10,6 +10,10 @@ import { ICONS } from "./icons";
 export function Layout({ children }: { children: ReactNode }) {
   const route = useRoute();
   const { user, loading } = useAuth();
+  // 仅管理员可见的导航（如成员管理）对普通成员隐藏。
+  const visibleRoutes = ROUTES.filter(
+    (r) => !r.adminOnly || (user && ["admin", "super_admin"].includes(user.role)),
+  );
 
   async function logout() {
     try {
@@ -29,7 +33,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="brand-name">Service CRM</span>
         </div>
         <nav className="nav">
-          {ROUTES.map((r) => {
+          {visibleRoutes.map((r) => {
             const Icon = ICONS[r.icon];
             return (
               <button
