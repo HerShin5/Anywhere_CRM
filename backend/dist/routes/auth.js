@@ -172,6 +172,38 @@ export function registerAuthRoutes(app) {
         }
         res.json({ user: accountUser(user) });
     });
+    // 二开 2026-12-07：本人修改自己的姓名；用户名一旦注册即锁定，只能在未设置时首次设置。
+    app.patch("/api/profile", requireAuth, asyncRoute(async (req, res) => {
+        const schema = z.object({
+            name: z.string().trim().min(1).max(100).optional(),
+            username: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/).max(80).optional()
+        });
+        const body = schema.parse(req.body);
+        const store = getStore();
+        const user = store.users.find((item) => item.id === req.user.id);
+        if (!user) {
+            res.status(404).json({ message: "账号不存在" });
+            return;
+        }
+        if (body.username !== undefined && body.username.toLowerCase() !== (user.username || "").toLowerCase()) {
+            if (user.username) {
+                res.status(400).json({ message: "用户名一旦注册即锁定，不可修改" });
+                return;
+            }
+            if (store.users.some((item) => (item.username || "").toLowerCase() === body.username.toLowerCase() && item.id !== user.id)) {
+                res.status(409).json({ message: "用户名已被使用" });
+                return;
+            }
+            user.username = body.username;
+        }
+        if (body.name !== undefined) {
+            user.name = body.name;
+            user.avatar = body.name.slice(0, 2).toUpperCase();
+        }
+        await store.persist();
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ user: accountUser(user) });
+    }));
     app.patch("/api/profile/password", requireAuth, asyncRoute(async (req, res) => {
         const schema = z.object({
             currentPassword: z.string().min(1).max(128),

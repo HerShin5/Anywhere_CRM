@@ -1,0 +1,202 @@
+/**
+ * 审批中心：审批实例一览；待我审批的事项可直接同意或驳回。
+ * 数据来自审批实例与审批任务接口（旧前端 platform-approvals 模块同源）。
+ */
+import { useMemo, useState } from "react";
+import { apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+
+interface ApprovalInstance {
+  id: string;
+  workflowName?: string;
+  businessType?: string;
+  businessId?: string;
+  title: string;
+  summary?: string;
+  status: string;
+  applicantName?: string;
+  submittedAt?: string;
+  completedAt?: string;
+  updatedAt?: string;
+}
+
+/** MySQL 模式返回 snake_case，内存模式返回 camelCase，两边都兼容。 */
+interface ApprovalTask {
+  id: string;
+  instance_id?: string;
+  instanceId?: string;
+  status: string;
+  node_name?: string;
+  nodeName?: string;
+}
+
+const BUSINESS_LABEL: Record<string, string> = {
+  quote: "报价审批",
+  discount: "折扣审批",
+  customer_transfer: "客户转移",
+  export: "数据导出",
+  commission: "提成审批",
+  custom: "通用审批",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: "草稿",
+  running: "待审批",
+  approved: "已通过",
+  rejected: "已驳回",
+  withdrawn: "已撤回",
+  cancelled: "已取消",
+  failed: "异常",
+};
+
+const STATUS_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = {
+  running: "amber",
+  approved: "green",
+  rejected: "rose",
+  draft: "muted",
+  withdrawn: "muted",
+  cancelled: "muted",
+  failed: "rose",
+};
+
+function formatTime(value?: string): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("zh-CN");
+}
+
+export function Approvals() {
+  const [keyword, setKeyword] = useState("");
+  const [actingId, setActingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const iq = useQuery("approvals", () =>
+    apiClient<{ instances: ApprovalInstance[] }>("/api/v1/approval-instances"),
+  );
+  const tq = useQuery("approval-tasks", () =>
+    apiClient<{ tasks: ApprovalTask[] }>("/api/v1/approval-tasks?status=pending"),
+  );
+  const instances = iq.data?.instances ?? [];
+  const pendingByInstance = useMemo(() => {
+    const map = new Map<string, ApprovalTask>();
+    for (const t of tq.data?.tasks ?? []) {
+      const instanceId = String(t.instance_id || t.instanceId || "");
+      if (instanceId && t.status === "pending") map.set(instanceId, t);
+    }
+    return map;
+  }, [tq.data]);
+
+  const rows = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return instances;
+    return instances.filter((i) =>
+      [i.title, i.applicantName, BUSINESS_LABEL[i.businessType || ""] || i.businessType, STATUS_LABEL[i.status]]
+        .some((v) => (v || "").toLowerCase().includes(kw)),
+    );
+  }, [instances, keyword]);
+
+  const loading = iq.loading || tq.loading;
+  const error = iq.error || tq.error;
+
+  const refresh = () => {
+    invalidateQueries("approvals");
+    invalidateQueries("approval-tasks");
+    iq.refetch();
+    tq.refetch();
+  };
+
+  const decide = async (task: ApprovalTask, decision: "approve" | "reject") => {
+    if (decision === "reject" && !window.confirm("确定驳回这条审批吗？")) return;
+    setActingId(task.id);
+    setActionError(null);
+    try {
+      await apiClient(`/api/v1/approval-tasks/${task.id}/${decision}`, {
+        method: "POST",
+        body: JSON.stringify({
+          comment: "",
+          idempotencyKey: `approval:${Date.now()}:${crypto.randomUUID()}`,
+        }),
+      });
+      refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "审批操作失败");
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>审批中心</h1>
+          <p>
+            {iq.data
+              ? `${rows.length} 条审批 · 待我审批 ${pendingByInstance.size} 条`
+              : "加载中"}
+            · 待我审批的事项可直接同意或驳回
+          </p>
+        </div>
+        <Button variant="subtle" onClick={refresh}>
+          刷新
+        </Button>
+      </div>
+
+      <div className="toolbar">
+        <Input placeholder="搜索审批事项、申请人、类型…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+      </div>
+
+      {actionError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{actionError}</p>}
+
+      <Card>
+        {loading ? (
+          <Spinner />
+        ) : error ? (
+          <ErrorState error={error} onRetry={refresh} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="没有审批" hint="有人发起审批（报价、折扣、客户转移等）后，会出现在这里。" />
+        ) : (
+          <Table<ApprovalInstance>
+            columns={[
+              { key: "title", label: "审批事项", render: (r) => <span className="cell-primary">{r.title}</span> },
+              { key: "applicantName", label: "申请人", render: (r) => r.applicantName || "—" },
+              {
+                key: "businessType",
+                label: "类型",
+                render: (r) => BUSINESS_LABEL[r.businessType || ""] || r.businessType || "通用审批",
+              },
+              {
+                key: "status",
+                label: "状态",
+                render: (r) => (
+                  <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>
+                ),
+              },
+              { key: "submittedAt", label: "申请时间", render: (r) => formatTime(r.submittedAt) },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => {
+                  const task = pendingByInstance.get(r.id);
+                  if (!task || r.status !== "running") return "—";
+                  return (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "approve")}>
+                        同意
+                      </button>
+                      <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "reject")}>
+                        驳回
+                      </button>
+                    </span>
+                  );
+                },
+              },
+            ]}
+            rows={rows}
+          />
+        )}
+      </Card>
+    </div>
+  );
+}

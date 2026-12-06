@@ -614,6 +614,11 @@ export function registerIamRoutes(app: Express) {
       res.status(409).json({ message: "账号邮箱已存在" });
       return;
     }
+    // 二开 2026-12-07：用户名一旦注册即锁定，不可修改（只能在用户名为空时首次设置）。
+    if (body.username !== undefined && body.username !== (user.username || "") && user.username) {
+      res.status(400).json({ message: "用户名一旦注册即锁定，不可修改" });
+      return;
+    }
     if (body.username !== undefined && body.username !== (user.username || "")
       && store.users.some((item) => (item.username || "").toLowerCase() === body.username!.toLowerCase() && item.id !== user.id)) {
       res.status(409).json({ message: "用户名已被使用" });

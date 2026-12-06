@@ -2415,6 +2415,13 @@ async function ensureSchema(pool: mysql.Pool) {
   await ensureColumn(pool, "users", "auth_version", "INT NOT NULL DEFAULT 1");
   // 成员管理（二开 2026-12-07）：独立登录用户名、上级经理、所属部门。
   await ensureColumn(pool, "users", "username", "VARCHAR(80) NULL");
+  // 二开 2026-12-07：用户名全系统唯一（数据库层兜底；NULL 可重复，空串先转 NULL）。
+  await pool.query("UPDATE users SET username = NULL WHERE username = ''");
+  try {
+    await ensureUniqueIndex(pool, "users", "uniq_users_username", ["username"]);
+  } catch (err) {
+    console.warn("[schema] uniq_users_username 创建失败（可能已有重复用户名），应用层仍会校验唯一性：", (err as Error)?.message);
+  }
   await ensureColumn(pool, "users", "manager_id", "VARCHAR(64) DEFAULT ''");
   await ensureColumn(pool, "users", "department", "VARCHAR(40) DEFAULT ''");
   await ensureColumn(pool, "users", "imap_host", "VARCHAR(180) DEFAULT ''");
