@@ -112,6 +112,7 @@
 | 2026-12-06 | 清辉 🌙 | 修复演示账号明文密码 | backend/src/data.ts | P1-2 修复删除明文密码验证后，演示账号仍用明文 goodjob123 导致登录失败；5 个账号密码改成 scrypt 哈希格式（密码仍是 goodjob123） |
 | 2026-12-06 | 清辉 🌙 | 测试环境跳过 DNS 解析 | backend/src/prospect-verification.ts | NEW-P2-B 的 DNS 解析在测试环境无互联网时失败，example.com 无法解析导致 website-scrape/preview 500；NODE_ENV=test 时跳过 DNS 检查（生产环境仍强制校验） |
 | 2026-12-06 | 清辉 🌙 | 新登录页：左右分栏二开 | frontend/src/app/pages/Login.tsx, frontend/src/app/router.tsx, frontend/src/app/api.ts, frontend/src/app/main.tsx | 旧 GoodJob 登录页报"参数建立错误"且 401 死循环；新建 Login 页（左右分栏，左 Service CRM 品牌区，右登录表单，仿 CareerCompass 布局自研，不用 Google 登录）；router 加 login 路由；api.ts 修 401 跳转 bug（删 window.location.href="/"）；main.tsx 未登录时显示 Login 而非卡加载 |
+| 2026-12-06 | 清辉 🌙 | 登录页改用 CareerCompass 源码 | frontend/src/app/pages/Login.tsx, frontend/src/app/components/login-ui/（utils/button/input/label/checkbox/interactive-hover-button/animated-characters）, frontend/tailwind.config.js, frontend/postcss.config.js, frontend/src/app/login-tailwind.css, frontend/package.json, deploy/docker-compose/Dockerfile.gateway | 大哥要求一模一样照搬 CareerCompass 登录页（MIT）：分屏布局、渐变品牌区、AnimatedCharacters 动画角色（打字/密码可见时有反应）、Welcome back 表单、密码眼睛开关、记住我，全部原样移植；Tailwind v3（preflight: false，不破坏 v2.0 设计系统）+ Radix UI + react-hook-form/zod；删除：Google 登录、Firebase、注册入口；登录改走本站 POST /api/auth/login（apiClient + refresh + hash 导航）；品牌文案改 Service CRM，logo 图片换 "S" 徽章；Privacy/Terms/忘记密码改为站内 #/login 链接；Dockerfile.gateway 加 cp app.html index.html 使新前端当默认首页；管理员登录邮箱为 hershin861@gmail.com（zod 邮箱校验保留原样） |
 
 **记录格式：**
 - 日期：YYYY-MM-DD
