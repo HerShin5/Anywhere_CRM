@@ -1,0 +1,226 @@
+/**
+ * 问题清单：业务问题列表 + 新建 + 状态流转 + 删除。
+ * 后端：GET/POST/PATCH /api/problems，PATCH /api/problems/:id/status，
+ * DELETE /api/problems/:id（backend/src/routes/workspace.ts）。
+ * 状态：open 待处理 / solving 处理中 / resolved 已解决。
+ */
+import { useMemo, useState } from "react";
+import { apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+
+interface Problem {
+  id: string;
+  title: string;
+  category: string;
+  severity: "high" | "medium" | "low";
+  status: "open" | "solving" | "resolved";
+  relatedCustomer: string;
+  rootCause: string;
+  solution: string;
+  nextAction: string;
+  dueAt: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+const SEVERITY_LABEL: Record<string, string> = { high: "高", medium: "中", low: "低" };
+const STATUS_LABEL: Record<string, string> = { open: "待处理", solving: "处理中", resolved: "已解决" };
+
+function severityBadge(s: string) {
+  if (s === "high") return <Badge tone="rose">高</Badge>;
+  if (s === "low") return <Badge tone="green">低</Badge>;
+  return <Badge tone="amber">中</Badge>;
+}
+
+function statusBadge(s: string) {
+  if (s === "resolved") return <Badge tone="green">已解决</Badge>;
+  if (s === "solving") return <Badge tone="amber">处理中</Badge>;
+  return <Badge tone="muted">待处理</Badge>;
+}
+
+const emptyForm = { title: "", category: "其它", severity: "medium", relatedCustomer: "", rootCause: "", solution: "", nextAction: "", dueAt: "" };
+
+export function Problems() {
+  const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [busyId, setBusyId] = useState("");
+  const [formError, setFormError] = useState("");
+  const q = useQuery("problems", () => apiClient<{ problems: Problem[] }>("/api/problems"));
+  const rows = useMemo(() => {
+    let list = q.data?.problems ?? [];
+    if (statusFilter !== "all") list = list.filter((p) => p.status === statusFilter);
+    const kw = keyword.trim().toLowerCase();
+    if (kw) list = list.filter((p) => [p.title, p.category, p.relatedCustomer, p.rootCause, p.nextAction].some((v) => (v || "").toLowerCase().includes(kw)));
+    return list;
+  }, [q.data, keyword, statusFilter]);
+  const openCount = (q.data?.problems ?? []).filter((p) => p.status !== "resolved").length;
+
+  async function refresh() {
+    invalidateQueries("problems");
+    await q.refetch();
+  }
+
+  async function create() {
+    if (!form.title.trim()) {
+      setFormError("请填写问题标题");
+      return;
+    }
+    setFormError("");
+    try {
+      await apiClient("/api/problems", {
+        method: "POST",
+        body: JSON.stringify({ ...form, title: form.title.trim() }),
+      });
+      setForm(emptyForm);
+      setShowForm(false);
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "新建失败");
+    }
+  }
+
+  async function setStatus(id: string, status: string) {
+    setBusyId(id);
+    try {
+      await apiClient(`/api/problems/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "更新状态失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function remove(id: string) {
+    setBusyId(id);
+    try {
+      await apiClient(`/api/problems/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>问题清单</h1>
+          <p>{q.data ? `${rows.length} 条问题 · ${openCount} 条未解决` : "加载中"} · 跟踪业务问题的原因与下一步</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建问题"}</Button>
+        </div>
+      </div>
+
+      {showForm && (
+        <Card title="新建问题">
+          <div style={{ display: "grid", gap: 12 }}>
+            <label>
+              问题标题
+              <Input placeholder="问题标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label>
+                分类
+                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160, marginTop: 4 }} />
+              </label>
+              <label>
+                严重程度
+                <Select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} style={{ width: 120, marginTop: 4 }}>
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="low">低</option>
+                </Select>
+              </label>
+              <label>
+                关联客户
+                <Input value={form.relatedCustomer} onChange={(e) => setForm({ ...form, relatedCustomer: e.target.value })} style={{ width: 200, marginTop: 4 }} />
+              </label>
+              <label>
+                截止日期
+                <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 170, marginTop: 4 }} />
+              </label>
+            </div>
+            <label>
+              原因
+              <textarea className="input" rows={2} value={form.rootCause} onChange={(e) => setForm({ ...form, rootCause: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <label>
+              解决方案
+              <textarea className="input" rows={2} value={form.solution} onChange={(e) => setForm({ ...form, solution: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <label>
+              下一步行动
+              <Input placeholder="下一步做什么…" value={form.nextAction} onChange={(e) => setForm({ ...form, nextAction: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            {formError && <ErrorState error={new Error(formError)} />}
+            <div>
+              <Button onClick={create} disabled={!form.title.trim()}>保存问题</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <div className="toolbar" style={{ display: "flex", gap: 8 }}>
+        <Input placeholder="搜索标题、客户、原因…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 140 }}>
+          <option value="all">全部状态</option>
+          <option value="open">待处理</option>
+          <option value="solving">处理中</option>
+          <option value="resolved">已解决</option>
+        </Select>
+      </div>
+
+      <Card>
+        {q.loading ? (
+          <Spinner />
+        ) : q.error ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="没有问题" hint="点右上角“新建问题”，记录第一个业务问题。" />
+        ) : (
+          <Table<Problem>
+            columns={[
+              { key: "title", label: "问题", render: (p) => <span className="cell-primary">{p.title}</span> },
+              { key: "category", label: "分类", render: (p) => <Badge tone="muted">{p.category}</Badge> },
+              { key: "severity", label: "严重程度", render: (p) => severityBadge(p.severity) },
+              { key: "status", label: "状态", render: (p) => statusBadge(p.status) },
+              { key: "nextAction", label: "下一步", render: (p) => (p.nextAction || "").slice(0, 30) || "—" },
+              { key: "dueAt", label: "截止", render: (p) => p.dueAt || "—" },
+              {
+                key: "action",
+                label: "操作",
+                render: (p) => (
+                  <span style={{ display: "flex", gap: 6 }}>
+                    {p.status !== "solving" && p.status !== "resolved" && (
+                      <Button variant="subtle" disabled={busyId === p.id} onClick={() => setStatus(p.id, "solving")}>开始处理</Button>
+                    )}
+                    {p.status !== "resolved" && (
+                      <Button variant="subtle" disabled={busyId === p.id} onClick={() => setStatus(p.id, "resolved")}>标为已解决</Button>
+                    )}
+                    {p.status === "resolved" && (
+                      <Button variant="subtle" disabled={busyId === p.id} onClick={() => setStatus(p.id, "open")}>重新打开</Button>
+                    )}
+                    <Button variant="danger" disabled={busyId === p.id} onClick={() => remove(p.id)}>删除</Button>
+                  </span>
+                ),
+              },
+            ]}
+            rows={rows}
+          />
+        )}
+      </Card>
+      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+        严重程度：{Object.entries(SEVERITY_LABEL).map(([k, v]) => `${v}`).join(" / ")}；状态：{Object.values(STATUS_LABEL).join(" / ")}
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,176 @@
+/**
+ * 成功案例：案例列表 + 新建 + 发布。
+ * 后端：GET/POST /api/case-studies，PATCH /api/case-studies/:id/publish
+ * （backend/src/routes/workspace.ts）。后端没有案例全量编辑/删除接口，
+ * 已建案例只能发布（草稿 → 已发布）。
+ */
+import { useMemo, useState } from "react";
+import { apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+
+interface CaseStudy {
+  id: string;
+  title: string;
+  customer: string;
+  country: string;
+  product: string;
+  industry: string;
+  result: string;
+  story: string;
+  reusablePoints: string;
+  status: "draft" | "published";
+  updatedAt: string;
+}
+
+const emptyForm = { title: "", customer: "", country: "", product: "", industry: "", result: "", story: "", reusablePoints: "" };
+
+export function Cases() {
+  const [keyword, setKeyword] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [busyId, setBusyId] = useState("");
+  const [formError, setFormError] = useState("");
+  const q = useQuery("cases", () => apiClient<{ caseStudies: CaseStudy[] }>("/api/case-studies"));
+  const rows = useMemo(() => {
+    const list = q.data?.caseStudies ?? [];
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return list;
+    return list.filter((c) =>
+      [c.title, c.customer, c.country, c.product, c.industry, c.result].some((v) => (v || "").toLowerCase().includes(kw)),
+    );
+  }, [q.data, keyword]);
+
+  async function refresh() {
+    invalidateQueries("cases");
+    await q.refetch();
+  }
+
+  async function create() {
+    if (!form.title.trim()) {
+      setFormError("请填写案例标题");
+      return;
+    }
+    setFormError("");
+    try {
+      await apiClient("/api/case-studies", {
+        method: "POST",
+        body: JSON.stringify({ ...form, title: form.title.trim() }),
+      });
+      setForm(emptyForm);
+      setShowForm(false);
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "新建失败");
+    }
+  }
+
+  async function publish(id: string) {
+    setBusyId(id);
+    try {
+      await apiClient(`/api/case-studies/${encodeURIComponent(id)}/publish`, { method: "PATCH", body: "{}" });
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "发布失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>成功案例</h1>
+          <p>{q.data ? `${rows.length} 个案例` : "加载中"} · 可复用的成交故事与打法</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建案例"}</Button>
+        </div>
+      </div>
+
+      {showForm && (
+        <Card title="新建成功案例">
+          <div style={{ display: "grid", gap: 12 }}>
+            <label>
+              案例标题
+              <Input placeholder="案例标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label>
+                客户
+                <Input value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })} style={{ width: 200, marginTop: 4 }} />
+              </label>
+              <label>
+                国家
+                <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} style={{ width: 140, marginTop: 4 }} />
+              </label>
+              <label>
+                产品
+                <Input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} style={{ width: 200, marginTop: 4 }} />
+              </label>
+              <label>
+                行业
+                <Input value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} style={{ width: 160, marginTop: 4 }} />
+              </label>
+            </div>
+            <label>
+              成果
+              <Input placeholder="如：首单 $12,000，复购 3 次…" value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <label>
+              经过
+              <textarea className="input" rows={4} placeholder="客户怎么来的、怎么谈成的…" value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <label>
+              可复用点
+              <textarea className="input" rows={3} placeholder="下次遇到同类客户可以直接复用的打法…" value={form.reusablePoints} onChange={(e) => setForm({ ...form, reusablePoints: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            {formError && <ErrorState error={new Error(formError)} />}
+            <div>
+              <Button onClick={create} disabled={!form.title.trim()}>保存案例</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <div className="toolbar">
+        <Input placeholder="搜索标题、客户、产品…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+      </div>
+
+      <Card>
+        {q.loading ? (
+          <Spinner />
+        ) : q.error ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="没有成功案例" hint="点右上角“新建案例”，记录第一个成交故事。" />
+        ) : (
+          <Table<CaseStudy>
+            columns={[
+              { key: "title", label: "标题", render: (c) => <span className="cell-primary">{c.title}</span> },
+              { key: "customer", label: "客户", render: (c) => c.customer || "—" },
+              { key: "country", label: "国家", render: (c) => c.country || "—" },
+              { key: "product", label: "产品", render: (c) => c.product || "—" },
+              { key: "result", label: "成果", render: (c) => (c.result || "").slice(0, 40) || "—" },
+              { key: "status", label: "状态", render: (c) => (c.status === "published" ? <Badge tone="green">已发布</Badge> : <Badge tone="muted">草稿</Badge>) },
+              {
+                key: "action",
+                label: "操作",
+                render: (c) =>
+                  c.status === "published" ? (
+                    "—"
+                  ) : (
+                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>
+                  ),
+              },
+            ]}
+            rows={rows}
+          />
+        )}
+      </Card>
+      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+    </div>
+  );
+}

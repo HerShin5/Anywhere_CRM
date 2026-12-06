@@ -34,6 +34,37 @@ import { AiSteward } from "./pages/AiSteward";
 import { Members } from "./pages/Members";
 import { Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
+import { LeadFinder } from "./pages/LeadFinder";
+import { ProspectList } from "./pages/ProspectList";
+import { AutoFlow } from "./pages/AutoFlow";
+import { LeadAds } from "./pages/LeadAds";
+import { WhatsApp } from "./pages/WhatsApp";
+import { Exchange } from "./pages/Exchange";
+import { IntegrationCenter } from "./pages/IntegrationCenter";
+import { Knowledge } from "./pages/Knowledge";
+import { Competitors } from "./pages/Competitors";
+import { Cases } from "./pages/Cases";
+import { Problems } from "./pages/Problems";
+import { Peers } from "./pages/Peers";
+import { Leaderboard } from "./pages/Leaderboard";
+import { PlanTasks } from "./pages/PlanTasks";
+import { DbMaintenance } from "./pages/DbMaintenance";
+import { Logs } from "./pages/Logs";
+import { UiAccess } from "./pages/UiAccess";
+import { PermissionAudit } from "./pages/PermissionAudit";
+import { ApprovalWorkflows } from "./pages/ApprovalWorkflows";
+import { AiConfig } from "./pages/AiConfig";
+import { SalesSkillCenter } from "./pages/SalesSkillCenter";
+import { KbTraining } from "./pages/KbTraining";
+import { Exams } from "./pages/Exams";
+import { Wecom } from "./pages/Wecom";
+import { Tools } from "./pages/Tools";
+import { GlobalMap } from "./pages/GlobalMap";
+import { AiAgent } from "./pages/AiAgent";
+import { AgentSkills } from "./pages/AgentSkills";
+import { Profile } from "./pages/Profile";
+import { MaintenanceCenter } from "./pages/MaintenanceCenter";
+import { SalesDistillation } from "./pages/SalesDistillation";
 
 function AppInner() {
   const route = useRoute();
@@ -68,6 +99,37 @@ function AppInner() {
       {route.name === "ai" && <AiSteward />}
       {route.name === "members" && <Members />}
       {route.name === "settings" && <Settings />}
+      {route.name === "lead-finder" && <LeadFinder />}
+      {route.name === "prospect-list" && <ProspectList />}
+      {route.name === "auto-flow" && <AutoFlow />}
+      {route.name === "lead-ads" && <LeadAds />}
+      {route.name === "whatsapp" && <WhatsApp />}
+      {route.name === "exchange" && <Exchange />}
+      {route.name === "integration-center" && <IntegrationCenter />}
+      {route.name === "knowledge" && <Knowledge />}
+      {route.name === "competitors" && <Competitors />}
+      {route.name === "cases" && <Cases />}
+      {route.name === "problems" && <Problems />}
+      {route.name === "peers" && <Peers />}
+      {route.name === "leaderboard" && <Leaderboard />}
+      {route.name === "plan-tasks" && <PlanTasks />}
+      {route.name === "db-maintenance" && <DbMaintenance />}
+      {route.name === "logs" && <Logs />}
+      {route.name === "ui-access" && <UiAccess />}
+      {route.name === "permission-audit" && <PermissionAudit />}
+      {route.name === "approval-workflows" && <ApprovalWorkflows />}
+      {route.name === "ai-config" && <AiConfig />}
+      {route.name === "sales-skill-center" && <SalesSkillCenter />}
+      {route.name === "kb-training" && <KbTraining />}
+      {route.name === "exams" && <Exams />}
+      {route.name === "wecom" && <Wecom />}
+      {route.name === "tools" && <Tools />}
+      {route.name === "global-map" && <GlobalMap />}
+      {route.name === "ai-agent" && <AiAgent />}
+      {route.name === "agent-skills" && <AgentSkills />}
+      {route.name === "profile" && <Profile />}
+      {route.name === "maintenance-center" && <MaintenanceCenter />}
+      {route.name === "sales-distillation" && <SalesDistillation />}
     </Layout>
   );
 }

@@ -30,7 +30,38 @@ export type RouteName =
   | "ai"
   | "members"
   | "settings"
-  | "login";
+  | "login"
+  | "lead-finder"
+  | "prospect-list"
+  | "auto-flow"
+  | "lead-ads"
+  | "whatsapp"
+  | "exchange"
+  | "integration-center"
+  | "knowledge"
+  | "competitors"
+  | "cases"
+  | "problems"
+  | "peers"
+  | "leaderboard"
+  | "plan-tasks"
+  | "db-maintenance"
+  | "logs"
+  | "ui-access"
+  | "permission-audit"
+  | "approval-workflows"
+  | "ai-config"
+  | "sales-skill-center"
+  | "kb-training"
+  | "exams"
+  | "wecom"
+  | "tools"
+  | "global-map"
+  | "ai-agent"
+  | "agent-skills"
+  | "profile"
+  | "maintenance-center"
+  | "sales-distillation";
 
 export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
@@ -58,6 +89,37 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "ai", path: "/ai", label: "AI 管家", icon: "ai" },
   { name: "members", path: "/members", label: "成员管理", icon: "users", adminOnly: true },
   { name: "settings", path: "/settings", label: "设置", icon: "settings" },
+  { name: "lead-finder", path: "/lead-finder", label: "搜客", icon: "leads" },
+  { name: "prospect-list", path: "/prospect-list", label: "搜客清单", icon: "leads" },
+  { name: "auto-flow", path: "/auto-flow", label: "自动流获客", icon: "ai" },
+  { name: "lead-ads", path: "/lead-ads", label: "表单线索", icon: "mail" },
+  { name: "whatsapp", path: "/whatsapp", label: "WhatsApp", icon: "mail" },
+  { name: "exchange", path: "/exchange", label: "对接中心", icon: "settings" },
+  { name: "integration-center", path: "/integration-center", label: "集成中心", icon: "settings" },
+  { name: "knowledge", path: "/knowledge", label: "资料维护", icon: "files" },
+  { name: "competitors", path: "/competitors", label: "竞争公司", icon: "users" },
+  { name: "cases", path: "/cases", label: "成功案例", icon: "files" },
+  { name: "problems", path: "/problems", label: "问题清单", icon: "dashboard" },
+  { name: "peers", path: "/peers", label: "同行管理", icon: "users" },
+  { name: "leaderboard", path: "/leaderboard", label: "排行", icon: "dashboard" },
+  { name: "plan-tasks", path: "/plan-tasks", label: "计划任务", icon: "dashboard" },
+  { name: "db-maintenance", path: "/db-maintenance", label: "数据库维护", icon: "settings", adminOnly: true },
+  { name: "logs", path: "/logs", label: "系统日志", icon: "dashboard", adminOnly: true },
+  { name: "ui-access", path: "/ui-access", label: "界面开通", icon: "users", adminOnly: true },
+  { name: "permission-audit", path: "/permission-audit", label: "权限审计", icon: "users", adminOnly: true },
+  { name: "approval-workflows", path: "/approval-workflows", label: "审批设置", icon: "settings", adminOnly: true },
+  { name: "ai-config", path: "/ai-config", label: "AI 配置", icon: "ai", adminOnly: true },
+  { name: "sales-skill-center", path: "/sales-skill-center", label: "销售技能中心", icon: "ai", adminOnly: true },
+  { name: "kb-training", path: "/kb-training", label: "知识库训练", icon: "ai", adminOnly: true },
+  { name: "exams", path: "/exams", label: "在线考试", icon: "dashboard", adminOnly: true },
+  { name: "wecom", path: "/wecom", label: "企业微信", icon: "mail", adminOnly: true },
+  { name: "tools", path: "/tools", label: "小工具", icon: "settings", adminOnly: true },
+  { name: "global-map", path: "/global-map", label: "全球航线", icon: "leads", adminOnly: true },
+  { name: "ai-agent", path: "/ai-agent", label: "AI 智能体", icon: "ai" },
+  { name: "agent-skills", path: "/agent-skills", label: "智能体技能", icon: "ai" },
+  { name: "profile", path: "/profile", label: "个人主页", icon: "users" },
+  { name: "maintenance-center", path: "/maintenance-center", label: "维护中心", icon: "settings", adminOnly: true },
+  { name: "sales-distillation", path: "/sales-distillation", label: "销售训练", icon: "dashboard" },
 ];
 
 // 登录页不进侧边栏，只用于路由解析

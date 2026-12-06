@@ -1,0 +1,299 @@
+/**
+ * 计划任务：执行计划任务列表 + 新建 + 完成/取消/改期/删除。
+ * 后端：GET/POST/PATCH/DELETE /api/plan-tasks，POST /api/plan-tasks/:id/complete
+ * （需填实际结果）、POST /:id/cancel（需填原因）、POST /:id/reschedule
+ * （新计划时间，格式 YYYY-MM-DDTHH:mm）（backend/src/routes/workspace.ts）。
+ * 注意：新建时线索不能与客户或商机同时关联；已完成/已取消的任务不可改期。
+ */
+import { useMemo, useState } from "react";
+import { apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+
+interface PlanTask {
+  id: string;
+  title: string;
+  phase: string;
+  category: string;
+  priority: "high" | "medium" | "normal";
+  status: "planned" | "active" | "done" | "cancelled";
+  dueAt: string;
+  target: string;
+  description: string;
+  customerId?: string;
+  leadId?: string;
+  dealId?: string;
+  completionResult?: string;
+  cancellationReason?: string;
+  updatedAt: string;
+}
+
+const STATUS_LABEL: Record<string, string> = { planned: "已计划", active: "进行中", done: "已完成", cancelled: "已取消" };
+const PRIORITY_LABEL: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
+
+function statusBadge(s: string) {
+  if (s === "done") return <Badge tone="green">已完成</Badge>;
+  if (s === "cancelled") return <Badge tone="muted">已取消</Badge>;
+  if (s === "active") return <Badge tone="brand">进行中</Badge>;
+  return <Badge tone="amber">已计划</Badge>;
+}
+
+function priorityBadge(p: string) {
+  if (p === "high") return <Badge tone="rose">高</Badge>;
+  if (p === "medium") return <Badge tone="amber">中</Badge>;
+  return <Badge tone="muted">普通</Badge>;
+}
+
+function fmtDue(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+const emptyForm = { title: "", phase: "计划任务", category: "客户开发", priority: "normal", status: "planned", dueAt: "", target: "", description: "" };
+
+export function PlanTasks() {
+  const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [formError, setFormError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  // 行内操作：完成 / 取消 / 改期共用一块面板
+  const [actionId, setActionId] = useState("");
+  const [actionKind, setActionKind] = useState<"complete" | "cancel" | "reschedule" | "">("");
+  const [actionText, setActionText] = useState("");
+  const [actionDue, setActionDue] = useState("");
+  const q = useQuery("plan-tasks", () => apiClient<{ tasks: PlanTask[] }>("/api/plan-tasks"));
+  const rows = useMemo(() => {
+    let list = q.data?.tasks ?? [];
+    if (statusFilter !== "all") list = list.filter((t) => t.status === statusFilter);
+    const kw = keyword.trim().toLowerCase();
+    if (kw) list = list.filter((t) => [t.title, t.phase, t.category, t.target, t.description].some((v) => (v || "").toLowerCase().includes(kw)));
+    return list;
+  }, [q.data, keyword, statusFilter]);
+  const activeTask = rows.find((t) => t.id === actionId);
+  const pendingCount = (q.data?.tasks ?? []).filter((t) => t.status === "planned" || t.status === "active").length;
+
+  async function refresh() {
+    invalidateQueries("plan-tasks");
+    await q.refetch();
+  }
+
+  async function create() {
+    if (!form.title.trim()) {
+      setFormError("请填写任务标题");
+      return;
+    }
+    setFormError("");
+    try {
+      await apiClient("/api/plan-tasks", {
+        method: "POST",
+        body: JSON.stringify({ ...form, title: form.title.trim() }),
+      });
+      setForm(emptyForm);
+      setShowForm(false);
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "新建失败");
+    }
+  }
+
+  function openAction(id: string, kind: "complete" | "cancel" | "reschedule") {
+    setActionId(id);
+    setActionKind(kind);
+    setActionText("");
+    setActionDue("");
+    setFormError("");
+  }
+
+  async function runAction() {
+    if (!activeTask || !actionKind) return;
+    if (actionKind === "complete" && !actionText.trim()) {
+      setFormError("请填写实际完成结果");
+      return;
+    }
+    if (actionKind === "cancel" && !actionText.trim()) {
+      setFormError("请填写取消原因");
+      return;
+    }
+    if (actionKind === "reschedule" && !actionDue) {
+      setFormError("请选择新的计划时间");
+      return;
+    }
+    setFormError("");
+    setBusyId(activeTask.id);
+    try {
+      if (actionKind === "complete") {
+        await apiClient(`/api/plan-tasks/${encodeURIComponent(activeTask.id)}/complete`, { method: "POST", body: JSON.stringify({ result: actionText.trim() }) });
+      } else if (actionKind === "cancel") {
+        await apiClient(`/api/plan-tasks/${encodeURIComponent(activeTask.id)}/cancel`, { method: "POST", body: JSON.stringify({ reason: actionText.trim() }) });
+      } else {
+        await apiClient(`/api/plan-tasks/${encodeURIComponent(activeTask.id)}/reschedule`, {
+          method: "POST",
+          body: JSON.stringify({ dueAt: actionDue, reason: actionText.trim() }),
+        });
+      }
+      setActionId("");
+      setActionKind("");
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "操作失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function remove(id: string) {
+    setBusyId(id);
+    try {
+      await apiClient(`/api/plan-tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>计划任务</h1>
+          <p>{q.data ? `${rows.length} 个任务 · ${pendingCount} 个待执行` : "加载中"} · 按计划推进的执行任务</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建计划任务"}</Button>
+        </div>
+      </div>
+
+      {showForm && (
+        <Card title="新建计划任务">
+          <div style={{ display: "grid", gap: 12 }}>
+            <label>
+              任务标题
+              <Input placeholder="任务标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label>
+                阶段
+                <Input value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })} style={{ width: 160, marginTop: 4 }} />
+              </label>
+              <label>
+                分类
+                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160, marginTop: 4 }} />
+              </label>
+              <label>
+                优先级
+                <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} style={{ width: 120, marginTop: 4 }}>
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="normal">普通</option>
+                </Select>
+              </label>
+              <label>
+                计划时间
+                <Input type="datetime-local" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 200, marginTop: 4 }} />
+              </label>
+            </div>
+            <label>
+              目标
+              <Input placeholder="如：本周联系 20 家经销商…" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            <label>
+              说明
+              <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
+            </label>
+            {formError && <ErrorState error={new Error(formError)} />}
+            <div>
+              <Button onClick={create} disabled={!form.title.trim()}>保存计划任务</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {activeTask && actionKind && (
+        <Card title={`${actionKind === "complete" ? "完成任务" : actionKind === "cancel" ? "取消任务" : "改期"}：${activeTask.title}`}>
+          <div style={{ display: "grid", gap: 12 }}>
+            {actionKind === "reschedule" && (
+              <label>
+                新的计划时间
+                <Input type="datetime-local" value={actionDue} onChange={(e) => setActionDue(e.target.value)} style={{ width: 220, marginTop: 4 }} />
+              </label>
+            )}
+            <label>
+              {actionKind === "complete" ? "实际结果" : actionKind === "cancel" ? "取消原因" : "改期原因（可选）"}
+              <Input
+                placeholder={actionKind === "complete" ? "实际完成了什么…" : actionKind === "cancel" ? "为什么取消…" : "为什么改期…"}
+                value={actionText}
+                onChange={(e) => setActionText(e.target.value)}
+                style={{ width: "100%", marginTop: 4 }}
+              />
+            </label>
+            {formError && <ErrorState error={new Error(formError)} />}
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button disabled={busyId === activeTask.id} onClick={runAction}>确认</Button>
+              <Button variant="subtle" onClick={() => { setActionId(""); setActionKind(""); }}>取消</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <div className="toolbar" style={{ display: "flex", gap: 8 }}>
+        <Input placeholder="搜索标题、阶段、目标…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 140 }}>
+          <option value="all">全部状态</option>
+          <option value="planned">已计划</option>
+          <option value="active">进行中</option>
+          <option value="done">已完成</option>
+          <option value="cancelled">已取消</option>
+        </Select>
+      </div>
+
+      <Card>
+        {q.loading ? (
+          <Spinner />
+        ) : q.error ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="没有计划任务" hint="点右上角“新建计划任务”，安排第一个执行任务。" />
+        ) : (
+          <Table<PlanTask>
+            columns={[
+              { key: "title", label: "任务", render: (t) => <span className="cell-primary">{t.title}</span> },
+              { key: "phase", label: "阶段", render: (t) => <Badge tone="muted">{t.phase}</Badge> },
+              { key: "category", label: "分类", render: (t) => t.category || "—" },
+              { key: "priority", label: "优先级", render: (t) => priorityBadge(t.priority) },
+              { key: "status", label: "状态", render: (t) => statusBadge(t.status) },
+              { key: "dueAt", label: "计划时间", render: (t) => fmtDue(t.dueAt) },
+              { key: "target", label: "目标", render: (t) => (t.target || "").slice(0, 30) || "—" },
+              {
+                key: "action",
+                label: "操作",
+                render: (t) => (
+                  <span style={{ display: "flex", gap: 6 }}>
+                    {t.status !== "done" && t.status !== "cancelled" && (
+                      <>
+                        <Button variant="subtle" disabled={busyId === t.id} onClick={() => openAction(t.id, "complete")}>完成</Button>
+                        <Button variant="subtle" disabled={busyId === t.id} onClick={() => openAction(t.id, "reschedule")}>改期</Button>
+                        <Button variant="subtle" disabled={busyId === t.id} onClick={() => openAction(t.id, "cancel")}>取消</Button>
+                      </>
+                    )}
+                    <Button variant="danger" disabled={busyId === t.id} onClick={() => remove(t.id)}>删除</Button>
+                  </span>
+                ),
+              },
+            ]}
+            rows={rows}
+          />
+        )}
+      </Card>
+      {formError && !showForm && !actionKind && <ErrorState error={new Error(formError)} />}
+      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+        状态：{Object.entries(STATUS_LABEL).map(([, v]) => v).join(" / ")}；优先级：{Object.entries(PRIORITY_LABEL).map(([, v]) => v).join(" / ")}
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,244 @@
+/**
+ * AI 智能体：Agent 工具目录 + 最近运行记录 + 下发任务。
+ *
+ * 后端没有“智能体 CRUD”接口，真实能力面是：
+ * - GET /api/agent/catalog —— Agent 可调用的工具目录（工具名 / 风险等级 / 说明）
+ * - GET /api/agent/runs —— 最近的 Agent 运行记录（目标 / 状态 / 进度）
+ * - POST /api/agent/plan —— 下发一个自然语言任务，创建一次运行
+ * 与“AI 管家”（AiSteward.tsx，自然语言对话操作 CRM）不同，这里是 Agent 本身的管理视图。
+ */
+import { useMemo, useState } from "react";
+import { apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+
+type AgentRisk = "read" | "draft" | "write" | "external";
+
+interface AgentTool {
+  tool: string;
+  risk: AgentRisk;
+  description: string;
+}
+
+type AgentRunStatus =
+  | "planning"
+  | "awaiting_confirmation"
+  | "running"
+  | "paused"
+  | "waiting_user"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+interface AgentRun {
+  id: string;
+  goal: string;
+  summary: string;
+  status: AgentRunStatus;
+  progress: number;
+  currentAction: string;
+  createdAt: string;
+}
+
+const RISK_LABEL: Record<AgentRisk, string> = {
+  read: "只读",
+  draft: "起草",
+  write: "写入",
+  external: "对外操作",
+};
+
+function riskTone(risk: AgentRisk): "muted" | "green" | "amber" | "rose" {
+  if (risk === "read") return "muted";
+  if (risk === "draft") return "green";
+  if (risk === "write") return "amber";
+  return "rose";
+}
+
+const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
+  planning: "规划中",
+  awaiting_confirmation: "待确认",
+  running: "运行中",
+  paused: "已暂停",
+  waiting_user: "等用户",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+};
+
+function runTone(status: AgentRunStatus): "muted" | "green" | "amber" | "rose" | "brand" {
+  if (status === "completed") return "green";
+  if (status === "failed") return "rose";
+  if (status === "running" || status === "planning") return "brand";
+  if (status === "awaiting_confirmation" || status === "waiting_user") return "amber";
+  return "muted";
+}
+
+function fmt(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+export function AiAgent() {
+  const [keyword, setKeyword] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [goal, setGoal] = useState("");
+  const [formError, setFormError] = useState("");
+  const [formOk, setFormOk] = useState("");
+  const catalog = useQuery("agent-catalog", () =>
+    apiClient<{ tools: AgentTool[] }>("/api/agent/catalog"),
+  );
+  const runs = useQuery("agent-runs", () =>
+    apiClient<{ runs: AgentRun[] }>("/api/agent/runs?limit=20"),
+  );
+
+  const tools = useMemo(() => {
+    const list = catalog.data?.tools ?? [];
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return list;
+    return list.filter((t) =>
+      [t.tool, t.description, RISK_LABEL[t.risk] || t.risk].some((v) =>
+        (v || "").toLowerCase().includes(kw),
+      ),
+    );
+  }, [catalog.data, keyword]);
+
+  async function refresh() {
+    invalidateQueries("agent-catalog");
+    invalidateQueries("agent-runs");
+    await Promise.all([catalog.refetch(), runs.refetch()]);
+  }
+
+  async function runTask() {
+    const text = goal.trim();
+    if (text.length < 2) {
+      setFormError("请填写任务目标（至少 2 个字）");
+      return;
+    }
+    setFormError("");
+    setFormOk("");
+    try {
+      const result = await apiClient<{ run: AgentRun }>("/api/agent/plan", {
+        method: "POST",
+        body: JSON.stringify({ goal: text }),
+      });
+      setGoal("");
+      setShowForm(false);
+      setFormOk(`任务已下发，运行 ${result.run?.id || ""} 开始规划`);
+      invalidateQueries("agent-runs");
+      await runs.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "下发任务失败");
+    }
+  }
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>AI 智能体</h1>
+          <p>
+            {catalog.data
+              ? `${tools.length} 个可用工具 · ${runs.data?.runs.length ?? 0} 条最近运行`
+              : "加载中"}
+            · 工具目录与运行记录，任务下发后由 Agent 自行规划执行
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => refresh()}>
+            刷新
+          </Button>
+          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "下发任务"}</Button>
+        </div>
+      </div>
+
+      {showForm && (
+        <Card title="下发任务给 Agent">
+          <div style={{ display: "grid", gap: 12 }}>
+            <label>
+              任务目标
+              <textarea
+                className="input"
+                rows={3}
+                placeholder="例如：找出 7 天没跟进的 A 级客户，逐个生成跟进待办…"
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+                style={{ width: "100%", marginTop: 4 }}
+              />
+            </label>
+            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+              Agent 会先理解目标、拆解步骤再执行；涉及写操作或对外发送时需要人工确认。
+            </p>
+            {formError && <ErrorState error={new Error(formError)} />}
+            {formOk && <p style={{ margin: 0, color: "green" }}>{formOk}</p>}
+            <div>
+              <Button onClick={runTask} disabled={goal.trim().length < 2}>
+                开始执行
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <Card title="最近运行">
+        {runs.loading ? (
+          <Spinner />
+        ) : runs.error ? (
+          <ErrorState error={runs.error} onRetry={() => runs.refetch()} />
+        ) : (runs.data?.runs.length ?? 0) === 0 ? (
+          <EmptyState title="暂无运行记录" hint="点右上角“下发任务”，让 Agent 跑第一次任务。" />
+        ) : (
+          <Table<AgentRun>
+            columns={[
+              {
+                key: "goal",
+                label: "任务目标",
+                render: (r) => (
+                  <span className="cell-primary">
+                    {(r.goal || "").length > 60 ? `${r.goal.slice(0, 60)}…` : r.goal || "—"}
+                  </span>
+                ),
+              },
+              { key: "status", label: "状态", render: (r) => <Badge tone={runTone(r.status)}>{RUN_STATUS_LABEL[r.status] || r.status}</Badge> },
+              {
+                key: "progress",
+                label: "进度",
+                render: (r) => `${r.progress ?? 0}%${r.currentAction ? ` · ${r.currentAction}` : ""}`,
+              },
+              { key: "createdAt", label: "创建时间", render: (r) => fmt(r.createdAt) },
+            ]}
+            rows={runs.data?.runs ?? []}
+          />
+        )}
+      </Card>
+
+      <div className="toolbar">
+        <Input
+          placeholder="搜索工具名、说明…"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          style={{ width: 280 }}
+        />
+      </div>
+
+      <Card title="工具目录">
+        {catalog.loading ? (
+          <Spinner />
+        ) : catalog.error ? (
+          <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} />
+        ) : tools.length === 0 ? (
+          <EmptyState title="没有匹配的工具" hint="换个关键词试试，或检查后端工具目录是否为空。" />
+        ) : (
+          <Table<{ id: string; tool: string; risk: AgentRisk; description: string }>
+            columns={[
+              { key: "tool", label: "工具", render: (t) => <span className="cell-primary">{t.tool}</span> },
+              { key: "risk", label: "风险等级", render: (t) => <Badge tone={riskTone(t.risk)}>{RISK_LABEL[t.risk] || t.risk}</Badge> },
+              { key: "description", label: "说明", render: (t) => t.description || "—" },
+            ]}
+            rows={tools.map((t) => ({ id: t.tool, ...t }))}
+          />
+        )}
+      </Card>
+    </div>
+  );
+}
