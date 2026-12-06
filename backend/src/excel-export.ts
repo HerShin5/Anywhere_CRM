@@ -23,34 +23,64 @@ export async function buildXlsxBuffer(
   columns: ExcelColumn[],
   rows: Record<string, unknown>[]
 ): Promise<Buffer> {
+  return buildMultiSheetXlsxBuffer([{ name: sheetName, columns, rows }]);
+}
+
+export interface ExcelSheet {
+  name: string;
+  columns: ExcelColumn[];
+  rows: Record<string, unknown>[];
+}
+
+/** 多表 .xlsx（提成导出：明细 + 汇总两个表）。 */
+export async function buildMultiSheetXlsxBuffer(sheets: ExcelSheet[]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Service CRM";
   workbook.created = new Date();
-  const sheet = workbook.addWorksheet(sheetName.slice(0, 31) || "Sheet1");
-  sheet.columns = columns.map((column) => ({
-    header: column.header,
-    key: column.key,
-    width: column.width || 16
-  }));
-  const headerRow = sheet.getRow(1);
-  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFBE123C" } };
-  headerRow.alignment = { vertical: "middle" };
-  for (const row of rows) {
-    const values: Record<string, unknown> = {};
-    for (const column of columns) {
-      const value = row[column.key];
-      values[column.key] =
-        typeof value === "number" && column.decimals !== undefined
-          ? Number(value.toFixed(column.decimals))
-          : value ?? "";
+  for (const sheetDef of sheets) {
+    const sheet = workbook.addWorksheet(sheetDef.name.slice(0, 31) || "Sheet1");
+    sheet.columns = sheetDef.columns.map((column) => ({
+      header: column.header,
+      key: column.key,
+      width: column.width || 16
+    }));
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFBE123C" } };
+    headerRow.alignment = { vertical: "middle" };
+    for (const row of sheetDef.rows) {
+      const values: Record<string, unknown> = {};
+      for (const column of sheetDef.columns) {
+        const value = row[column.key];
+        values[column.key] =
+          typeof value === "number" && column.decimals !== undefined
+            ? Number(value.toFixed(column.decimals))
+            : value ?? "";
+      }
+      sheet.addRow(values);
     }
-    sheet.addRow(values);
+    sheet.views = [{ state: "frozen", ySplit: 1 }];
+    sheet.autoFilter = { from: "A1", to: sheet.getRow(1).getCell(sheetDef.columns.length).address };
   }
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = { from: "A1", to: sheet.getRow(1).getCell(columns.length).address };
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);
+}
+
+/** 把多表 .xlsx 以附件形式发给浏览器下载；文件名含中文时用 RFC 5987 编码。 */
+export async function sendMultiSheetXlsxDownload(
+  res: Response,
+  filename: string,
+  sheets: ExcelSheet[]
+): Promise<void> {
+  const buffer = await buildMultiSheetXlsxBuffer(sheets);
+  const safeName = encodeURIComponent(filename);
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${safeName}`);
+  res.setHeader("Content-Length", String(buffer.length));
+  res.send(buffer);
 }
 
 /** 把 .xlsx 以附件形式发给浏览器下载；文件名含中文时用 RFC 5987 编码。 */
