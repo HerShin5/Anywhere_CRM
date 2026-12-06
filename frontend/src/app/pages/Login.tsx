@@ -23,7 +23,8 @@ import { useAuth } from "../store";
 import { navigate } from "../router";
 
 const loginSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email address." }),
+  // 二开改动 2026-12-06：登录标识可以是邮箱或用户名，不再强制邮箱格式。
+  email: z.string().trim().min(1, { message: "请输入账号或邮箱。" }),
   password: z
     .string()
     .min(6, { message: "Password must be at least 6 characters." }),
@@ -110,12 +111,12 @@ export function Login() {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-sm font-medium">
-                Email
+                账号 / 邮箱
               </Label>
               <Input
                 id="email"
-                type="email"
-                placeholder="you@example.com"
+                type="text"
+                placeholder="邮箱或用户名"
                 autoComplete="off"
                 {...form.register("email")}
                 onFocus={() => setIsTyping(true)}

@@ -4,7 +4,9 @@ import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions,
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
 const loginSchema = z.object({
-    email: z.string().trim().email().max(180).transform((value) => value.toLowerCase()),
+    // 登录标识：邮箱或用户名（二开改动 2026-12-06：放宽 .email() 校验，允许用户名登录）。
+    // 仍用 email 字段名，保持插件/旧前端/自测的兼容；值可以是邮箱或用户名。
+    email: z.string().trim().min(1).max(180).transform((value) => value.toLowerCase()),
     password: z.string().min(1).max(128),
     /**
      * 谁在登录。`plugin` = WhatsApp 扩展 / 本机插件控制台（跨源、无 cookie、只读 body 里的 token）。
@@ -73,7 +75,9 @@ export function registerAuthRoutes(app) {
             return;
         }
         const store = getStore();
-        const user = store.users.find((item) => item.email.toLowerCase() === body.email && item.status === "active");
+        // 二开改动 2026-12-06：登录标识可以是邮箱或用户名。先按邮箱查，查不到再按用户名（name）查。
+        const user = store.users.find((item) => item.email.toLowerCase() === body.email && item.status === "active")
+            ?? store.users.find((item) => item.name.toLowerCase() === body.email && item.status === "active");
         // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
         // matches a real password check — email existence is no longer observable.
         const passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
