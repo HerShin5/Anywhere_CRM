@@ -70,40 +70,13 @@ export function Login() {
   return (
     <div className="min-h-screen max-h-screen overflow-hidden grid lg:grid-cols-2">
       {/* Left Content Section with Animated Characters */}
-      <div className="relative hidden lg:flex flex-col justify-between bg-gradient-to-br from-gray-400 via-gray-500 to-gray-600 dark:from-white/90 dark:via-white/80 dark:to-white/70 p-12 text-white dark:text-gray-900">
-        <div className="relative z-20">
-          <a
-            href="#/login"
-            className="flex items-center gap-2 text-lg font-semibold"
-          >
-            <span className="bg-white/10 backdrop-blur-sm p-1 rounded-lg inline-flex items-center justify-center w-8 h-8 text-base font-bold">
-              S
-            </span>
-            <span>Service CRM</span>
-          </a>
-        </div>
-
+      <div className="relative hidden lg:flex flex-col justify-center bg-gradient-to-br from-gray-400 via-gray-500 to-gray-600 dark:from-white/90 dark:via-white/80 dark:to-white/70 p-12 text-white dark:text-gray-900">
         <div className="relative z-20 flex items-end justify-center h-[500px]">
           <AnimatedCharacters
             isTyping={isTyping}
             showPassword={showPassword}
             passwordLength={password.length}
           />
-        </div>
-
-        <div className="relative z-20 flex items-center gap-8 text-sm text-gray-600 dark:text-gray-700">
-          <a
-            href="#/login"
-            className="hover:text-gray-900 dark:hover:text-black transition-colors"
-          >
-            Privacy Policy
-          </a>
-          <a
-            href="#/login"
-            className="hover:text-gray-900 dark:hover:text-black transition-colors"
-          >
-            Terms of Service
-          </a>
         </div>
 
         {/* Decorative elements */}
@@ -115,14 +88,6 @@ export function Login() {
       {/* Right Login Section */}
       <div className="flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-[420px]">
-          {/* Mobile Logo */}
-          <div className="lg:hidden flex items-center justify-center gap-2 text-lg font-semibold mb-12">
-            <span className="dark:bg-white dark:p-1 dark:rounded-md inline-flex items-center justify-center w-8 h-8 text-base font-bold">
-              S
-            </span>
-            <span>Service CRM</span>
-          </div>
-
           {/* Header */}
           <div className="text-center mb-10">
             <h1 className="text-3xl font-bold tracking-tight mb-2">
