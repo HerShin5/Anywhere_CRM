@@ -24,7 +24,7 @@ COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
 COPY integration-sdk/package.json integration-sdk/package.json
 COPY integration-worker/package.json integration-worker/package.json
-RUN npm pkg delete --workspace @goodjob/integration-connector-sdk scripts.prepare \
+RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 
@@ -36,12 +36,12 @@ COPY agent-skills agent-skills
 # 容器用 Linux 那份 fontconfig（中文别名映射：宋体→Noto Serif CJK、微软雅黑→Noto Sans CJK）。
 # 路径要与 backend/dist/file-derive.js 里 `../../deploy/fontconfig` 的解析结果一致。
 COPY deploy/fontconfig deploy/fontconfig
-COPY deploy/docker-compose/backend-entrypoint.sh /usr/local/bin/goodjob-backend-entrypoint
-RUN chmod 0755 /usr/local/bin/goodjob-backend-entrypoint \
+COPY deploy/docker-compose/backend-entrypoint.sh /usr/local/bin/service-crm-backend-entrypoint
+RUN chmod 0755 /usr/local/bin/service-crm-backend-entrypoint \
     && install -d -o node -g node -m 0700 /app/uploads \
     && chown -R node:node /app /home/node
 
 USER node
 EXPOSE 4188
-ENTRYPOINT ["/usr/bin/dumb-init", "--", "/usr/local/bin/goodjob-backend-entrypoint"]
+ENTRYPOINT ["/usr/bin/dumb-init", "--", "/usr/local/bin/service-crm-backend-entrypoint"]
 CMD ["node", "backend/dist/server.js"]

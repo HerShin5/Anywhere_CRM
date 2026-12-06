@@ -190,6 +190,9 @@ services:
 
   backend:
     image: ${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}:${SERVICE_CRM_RELEASE_ID}
+    build:
+      context: ../..
+      dockerfile: deploy/docker-compose/Dockerfile.backend
     restart: unless-stopped
     environment: *backend_environment
     secrets: *backend_secrets

@@ -446,6 +446,17 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     });
   };
   const demo = new DemoProvider(repository, realtime, translation, onInbound);
+  /**
+   * 通话转写（本机 whisper.cpp）。与自动回复完全独立：
+   * 它只把 PCM 变成文字，不碰训练库、不碰 CRM、不发消息 —— 翻译那一步仍走扩展自己的通道。
+   */
+  const callTranscribe = new CallTranscribeService();
+  /**
+   * WhatsApp 语音消息转文字：复用同一台本机 whisper-server。
+   * 入站语音在 BaileysProvider 落库前转写，正文直接存转写文本，
+   * 翻译与自动聊读到的就是文字，不用改它们。
+   */
+  const voiceMessage = new VoiceMessageService(callTranscribe, mediaStorage);
   const baileys = new BaileysProvider(repository, encryption, realtime, translation, config, voiceMessage);
   const meta = new MetaProvider(repository, encryption, realtime, translation, config, intelligence, onInbound);
   const providers = new ProviderManager(repository, demo, baileys, meta, demoProviderEnabled, officialOnly);
@@ -472,17 +483,6 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   // 训练档案提炼链 = CLI 托管 → 配置的 AI 模型 → 规则提炼（与跟进同步同一口径），
   // 所以 training 必须构造在 cliEngine 之后，并把两者一起递进去。
   const training = new TrainingService(repository, translation, cliEngine);
-  /**
-   * 通话转写（本机 whisper.cpp）。与自动回复完全独立：
-   * 它只把 PCM 变成文字，不碰训练库、不碰 CRM、不发消息 —— 翻译那一步仍走扩展自己的通道。
-   */
-  const callTranscribe = new CallTranscribeService();
-  /**
-   * WhatsApp 语音消息转文字：复用同一台本机 whisper-server。
-   * 入站语音在 BaileysProvider 落库前转写，正文直接存转写文本，
-   * 翻译与自动聊读到的就是文字，不用改它们。
-   */
-  const voiceMessage = new VoiceMessageService(callTranscribe, mediaStorage);
   // CRM 只读通道：把「这个客户的跟进/报价历史」与「知识检索命中」喂进回复提示词。
   // 用 owner 自己的身份去读（`GET /api/customers` 只返回他名下的客户，号码字段也只对 owner 可见），
   // 这就是「按手机号把 WhatsApp 会话关联到 CRM 客户」能成立的前提。
