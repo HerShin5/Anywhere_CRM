@@ -98,7 +98,11 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return;
   }
   if (error instanceof z.ZodError) {
-    res.status(400).json({ message: "参数格式错误", issues: error.issues });
+    // 二开改动 2026-12-07：把第一条具体校验原因拼进 message，否则前端只看到
+    // 笼统的「参数格式错误」，用户不知道是密码不够长还是邮箱不对。
+    const first = error.issues[0];
+    const detail = first?.message ? `：${first.message}` : "";
+    res.status(400).json({ message: `参数格式错误${detail}`, issues: error.issues });
     return;
   }
   if (typeof error === "object" && error && "type" in error && error.type === "entity.too.large") {

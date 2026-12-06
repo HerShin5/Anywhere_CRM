@@ -4,6 +4,7 @@
  * - GET /api/agent/skills —— 内置技能目录（名称 / 版本 / 分类 / 状态 / 说明）
  * - GET /api/agent/skill-resources —— 团队上架的 Skill（可发布 / 归档，即启用 / 停用）
  * - POST /api/agent/skill-resources —— 上架新 Skill（需要上架权限，否则 403）
+ * - PATCH /api/agent/skill-resources/:id —— 编辑已上架的 Skill
  * - PATCH /api/agent/skill-resources/:id/status —— 发布 / 归档
  * - DELETE /api/agent/skill-resources/:id —— 下架
  * 启用 / 停用只针对团队上架的 Skill 资源；内置技能由系统维护，不可改状态。
@@ -11,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 type SkillStatus = "active" | "published" | "draft" | "archived";
 
@@ -61,14 +62,36 @@ function fmt(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
 }
 
+interface SkillForm {
+  name: string;
+  category: string;
+  version: string;
+  summary: string;
+  downloadUrl: string;
+  extractionCode: string;
+  tags: string;
+  author: string;
+  license: string;
+}
+
+const EMPTY_SKILL_FORM: SkillForm = {
+  name: "",
+  category: "业务效率",
+  version: "1.0.0",
+  summary: "",
+  downloadUrl: "",
+  extractionCode: "",
+  tags: "",
+  author: "",
+  license: "内部使用",
+};
+
 export function AgentSkills() {
   const [keyword, setKeyword] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("业务效率");
-  const [newVersion, setNewVersion] = useState("1.0.0");
-  const [newSummary, setNewSummary] = useState("");
-  const [newDownloadUrl, setNewDownloadUrl] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<SkillResource | null>(null);
+  const [form, setForm] = useState<SkillForm>(EMPTY_SKILL_FORM);
+  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const skills = useQuery("agent-skills", () =>
@@ -108,6 +131,74 @@ export function AgentSkills() {
     await Promise.all([skills.refetch(), resources.refetch()]);
   }
 
+  function openCreate() {
+    setForm(EMPTY_SKILL_FORM);
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(r: SkillResource) {
+    setForm({
+      name: r.name,
+      category: r.category || "业务效率",
+      version: r.version || "1.0.0",
+      summary: r.summary || "",
+      downloadUrl: r.downloadUrl || "",
+      extractionCode: r.extractionCode || "",
+      tags: (r.tags || []).join("，"),
+      author: r.author || "",
+      license: r.license || "内部使用",
+    });
+    setFormError("");
+    setEditing(r);
+  }
+
+  function closeForm() {
+    setShowCreate(false);
+    setEditing(null);
+    setForm(EMPTY_SKILL_FORM);
+  }
+
+  async function save() {
+    if (!form.name.trim() || !form.summary.trim() || !form.downloadUrl.trim()) {
+      setFormError("请填写名称、简介和下载链接");
+      return;
+    }
+    setFormError("");
+    setSaving(true);
+    try {
+      const body = {
+        name: form.name.trim(),
+        category: form.category.trim() || "业务效率",
+        version: form.version.trim() || "1.0.0",
+        summary: form.summary.trim(),
+        downloadUrl: form.downloadUrl.trim(),
+        extractionCode: form.extractionCode.trim(),
+        tags: form.tags.split(/[,，]/).map((t) => t.trim()).filter(Boolean),
+        author: form.author.trim(),
+        license: form.license.trim() || "内部使用",
+      };
+      if (showCreate) {
+        await apiClient("/api/agent/skill-resources", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+      } else if (editing) {
+        await apiClient(`/api/agent/skill-resources/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        });
+      }
+      closeForm();
+      invalidateQueries("agent-skill-resources");
+      await resources.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function toggleStatus(r: SkillResource) {
     const next = r.status === "published" ? "archived" : "published";
     setBusyId(r.id);
@@ -126,11 +217,12 @@ export function AgentSkills() {
     }
   }
 
-  async function remove(id: string) {
-    setBusyId(id);
+  async function remove(r: SkillResource) {
+    if (!window.confirm(`确定下架 Skill「${r.name}」吗？下架后团队成员将无法取用。`)) return;
+    setBusyId(r.id);
     setFormError("");
     try {
-      await apiClient(`/api/agent/skill-resources/${encodeURIComponent(id)}`, {
+      await apiClient(`/api/agent/skill-resources/${encodeURIComponent(r.id)}`, {
         method: "DELETE",
         body: "{}",
       });
@@ -140,34 +232,6 @@ export function AgentSkills() {
       setFormError(err instanceof Error ? err.message : "下架失败");
     } finally {
       setBusyId("");
-    }
-  }
-
-  async function create() {
-    if (!newName.trim() || !newSummary.trim() || !newDownloadUrl.trim()) {
-      setFormError("请填写名称、简介和下载链接");
-      return;
-    }
-    setFormError("");
-    try {
-      await apiClient("/api/agent/skill-resources", {
-        method: "POST",
-        body: JSON.stringify({
-          name: newName.trim(),
-          category: newCategory.trim() || "业务效率",
-          version: newVersion.trim() || "1.0.0",
-          summary: newSummary.trim(),
-          downloadUrl: newDownloadUrl.trim(),
-        }),
-      });
-      setNewName("");
-      setNewSummary("");
-      setNewDownloadUrl("");
-      setShowForm(false);
-      invalidateQueries("agent-skill-resources");
-      await resources.refetch();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "上架失败");
     }
   }
 
@@ -188,52 +252,10 @@ export function AgentSkills() {
             刷新
           </Button>
           {canManage && (
-            <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "上架 Skill"}</Button>
+            <Button onClick={openCreate}>上架 Skill</Button>
           )}
         </div>
       </div>
-
-      {showForm && canManage && (
-        <Card title="上架 Skill">
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              名称
-              <Input placeholder="Skill 名称…" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <div style={{ display: "flex", gap: 12 }}>
-              <label>
-                分类
-                <Input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} style={{ width: 180, marginTop: 4 }} />
-              </label>
-              <label>
-                版本
-                <Input value={newVersion} onChange={(e) => setNewVersion(e.target.value)} style={{ width: 120, marginTop: 4 }} />
-              </label>
-            </div>
-            <label>
-              简介
-              <textarea
-                className="input"
-                rows={3}
-                placeholder="这个 Skill 能帮 Agent 做什么…"
-                value={newSummary}
-                onChange={(e) => setNewSummary(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
-              />
-            </label>
-            <label>
-              下载链接
-              <Input placeholder="https://… 或网盘链接" value={newDownloadUrl} onChange={(e) => setNewDownloadUrl(e.target.value)} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={create} disabled={!newName.trim() || !newSummary.trim() || !newDownloadUrl.trim()}>
-                保存并上架（草稿）
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <div className="toolbar">
         <Input
@@ -274,6 +296,9 @@ export function AgentSkills() {
                 render: (r) =>
                   canManage ? (
                     <div style={{ display: "flex", gap: 8 }}>
+                      <Button variant="subtle" disabled={busyId === r.id} onClick={() => openEdit(r)}>
+                        编辑
+                      </Button>
                       <Button
                         variant="subtle"
                         disabled={busyId === r.id}
@@ -281,7 +306,7 @@ export function AgentSkills() {
                       >
                         {r.status === "published" ? "停用" : "启用"}
                       </Button>
-                      <Button variant="danger" disabled={busyId === r.id} onClick={() => remove(r.id)}>
+                      <Button variant="danger" disabled={busyId === r.id} onClick={() => remove(r)}>
                         下架
                       </Button>
                     </div>
@@ -321,6 +346,65 @@ export function AgentSkills() {
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "上架 Skill" : `编辑 Skill：${editing?.name}`} onClose={closeForm}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              名称 *
+              <Input placeholder="Skill 名称…" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                分类
+                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 180 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                版本
+                <Input value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} style={{ width: 120 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              简介 *
+              <textarea
+                className="input"
+                rows={3}
+                placeholder="这个 Skill 能帮 Agent 做什么…"
+                value={form.summary}
+                onChange={(e) => setForm({ ...form, summary: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              下载链接 *
+              <Input placeholder="https://… 或网盘链接" value={form.downloadUrl} onChange={(e) => setForm({ ...form, downloadUrl: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                提取码
+                <Input value={form.extractionCode} onChange={(e) => setForm({ ...form, extractionCode: e.target.value })} style={{ width: 160 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                作者
+                <Input value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} style={{ width: "100%" }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              标签（用逗号分隔）
+              <Input placeholder="例如：跟进，话术，报价" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              许可
+              <Input value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={closeForm}>取消</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

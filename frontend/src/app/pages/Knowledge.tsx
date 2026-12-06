@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface KnowledgeAsset {
   id: string;
@@ -44,11 +44,12 @@ const emptyForm = { title: "", category: "产品知识", sourceUrl: "", shareCod
 
 export function Knowledge() {
   const [keyword, setKeyword] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<KnowledgeAsset | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const q = useQuery("knowledge", () => apiClient<{ assets: KnowledgeAsset[] }>("/api/knowledge/assets"));
   const rows = useMemo(() => {
     const list = q.data?.assets ?? [];
@@ -64,8 +65,21 @@ export function Knowledge() {
     await q.refetch();
   }
 
-  function startEdit(a: KnowledgeAsset) {
-    setEditingId(a.id);
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setFormError("");
+  }
+
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm);
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(a: KnowledgeAsset) {
+    setEditing(a);
     setForm({
       title: a.title,
       category: a.category || "产品知识",
@@ -76,14 +90,7 @@ export function Knowledge() {
       tags: (a.tags || []).join("，"),
     });
     setFormError("");
-    setShowForm(true);
-  }
-
-  function startCreate() {
-    setEditingId("");
-    setForm(emptyForm);
-    setFormError("");
-    setShowForm(true);
+    setShowCreate(false);
   }
 
   async function save() {
@@ -94,6 +101,7 @@ export function Knowledge() {
       return;
     }
     setFormError("");
+    setSaving(true);
     const payload = {
       title,
       category: form.category.trim() || "产品知识",
@@ -104,17 +112,18 @@ export function Knowledge() {
       tags: form.tags.split(/[,，、\s]+/).map((t) => t.trim()).filter(Boolean),
     };
     try {
-      if (editingId) {
-        await apiClient(`/api/knowledge/assets/${encodeURIComponent(editingId)}`, { method: "PATCH", body: JSON.stringify(payload) });
+      if (editing) {
+        await apiClient(`/api/knowledge/assets/${encodeURIComponent(editing.id)}`, { method: "PATCH", body: JSON.stringify(payload) });
       } else {
         await apiClient("/api/knowledge/assets", { method: "POST", body: JSON.stringify(payload) });
       }
-      setShowForm(false);
-      setEditingId("");
+      closeModal();
       setForm(emptyForm);
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -130,10 +139,11 @@ export function Knowledge() {
     }
   }
 
-  async function remove(id: string) {
-    setBusyId(id);
+  async function remove(a: KnowledgeAsset) {
+    if (!window.confirm(`确定删除资料「${a.title}」吗？删除后无法恢复。`)) return;
+    setBusyId(a.id);
     try {
-      await apiClient(`/api/knowledge/assets/${encodeURIComponent(id)}`, { method: "DELETE", body: "{}" });
+      await apiClient(`/api/knowledge/assets/${encodeURIComponent(a.id)}`, { method: "DELETE", body: "{}" });
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "删除失败");
@@ -151,59 +161,9 @@ export function Knowledge() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={() => (showForm && !editingId ? setShowForm(false) : startCreate())}>{showForm && !editingId ? "收起" : "新建资料"}</Button>
+          <Button onClick={openCreate}>新建资料</Button>
         </div>
       </div>
-
-      {showForm && (
-        <Card title={editingId ? "编辑资料" : "新建资料"}>
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              标题
-              <Input placeholder="资料标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label>
-                类目
-                <Input placeholder="如：产品知识" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 180, marginTop: 4 }} />
-              </label>
-              <label>
-                文件类型
-                <Select value={form.fileType} onChange={(e) => setForm({ ...form, fileType: e.target.value })} style={{ width: 140, marginTop: 4 }}>
-                  {FILE_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </Select>
-              </label>
-              <label>
-                版本
-                <Input value="v1" disabled style={{ width: 90, marginTop: 4 }} />
-              </label>
-            </div>
-            <label>
-              资料链接（HTTPS）
-              <Input placeholder="https://…" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              百度网盘提取码（仅百度分享链接填写）
-              <Input placeholder="提取码…" value={form.shareCode} onChange={(e) => setForm({ ...form, shareCode: e.target.value })} style={{ width: 200, marginTop: 4 }} />
-            </label>
-            <label>
-              标签（逗号分隔）
-              <Input placeholder="标签1，标签2…" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              简介
-              <textarea className="input" rows={3} placeholder="资料简介…" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div style={{ display: "flex", gap: 8 }}>
-              <Button onClick={save} disabled={!form.title.trim() || !form.sourceUrl.trim()}>保存资料</Button>
-              <Button variant="subtle" onClick={() => { setShowForm(false); setEditingId(""); }}>取消</Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <div className="toolbar">
         <Input placeholder="搜索标题、类目、标签…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -230,11 +190,11 @@ export function Knowledge() {
                 label: "操作",
                 render: (a) => (
                   <span style={{ display: "flex", gap: 6 }}>
-                    <Button variant="subtle" onClick={() => startEdit(a)}>编辑</Button>
+                    <Button variant="subtle" onClick={() => openEdit(a)}>编辑</Button>
                     {a.status !== "published" && (
                       <Button variant="subtle" disabled={busyId === a.id} onClick={() => publish(a.id)}>发布</Button>
                     )}
-                    <Button variant="danger" disabled={busyId === a.id} onClick={() => remove(a.id)}>删除</Button>
+                    <Button variant="danger" disabled={busyId === a.id} onClick={() => remove(a)}>删除</Button>
                   </span>
                 ),
               },
@@ -243,7 +203,59 @@ export function Knowledge() {
           />
         )}
       </Card>
-      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+      {formError && <ErrorState error={new Error(formError)} />}
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建资料" : `编辑资料：${editing?.title}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              标题 *
+              <Input placeholder="资料标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                类目
+                <Input placeholder="如：产品知识" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 180 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                文件类型
+                <Select value={form.fileType} onChange={(e) => setForm({ ...form, fileType: e.target.value })} style={{ width: 140 }}>
+                  {FILE_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                版本
+                <Input value="v1" disabled style={{ width: 90 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              资料链接（HTTPS）*
+              <Input placeholder="https://…" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              百度网盘提取码（仅百度分享链接填写）
+              <Input placeholder="提取码…" value={form.shareCode} onChange={(e) => setForm({ ...form, shareCode: e.target.value })} style={{ width: 200 }} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              标签（逗号分隔）
+              <Input placeholder="标签1，标签2…" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              简介
+              <textarea className="input" rows={3} placeholder="资料简介…" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim() || !form.sourceUrl.trim()}>
+                {saving ? "保存中…" : "保存"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

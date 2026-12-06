@@ -1,13 +1,16 @@
 /**
- * 发货跟踪：发货单列表 + 承运商物流状态同步。
+ * 发货跟踪：发货单列表 + 承运商物流状态同步 + 新建 / 编辑 / 删除发货单。
  * 数据来自 GET /api/tools/shipments（后端 routes/tools.ts，
  * 注意：不是 /api/shipments——该路径只有权限中间件，没有列表路由）。
  * 同步走 POST /api/tools/shipments/sync-all。
+ * 新建/编辑走 POST /api/tools/shipments（传 id 即按 id 更新），删除走 DELETE /api/tools/shipments/:id。
+ * 注意：后端没有单独的 PATCH /api/tools/shipments/:id，编辑走 POST 带 id 的 upsert。
+ * 注意：关联订单时订单须已确认（pending / 已取消 / 已完成的订单后端会 409 拒绝建发货单）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
 
@@ -42,10 +45,37 @@ const STATUS_TONE: Record<ShipmentStatus, "muted" | "brand" | "amber" | "green" 
   exception: "rose",
 };
 
+interface FormState {
+  trackingCode: string;
+  shipmentNo: string;
+  orderId: string;
+  customerName: string;
+  courier: string;
+  status: ShipmentStatus;
+  shippedAt: string;
+  estimatedArrival: string;
+}
+
+const EMPTY_FORM: FormState = {
+  trackingCode: "",
+  shipmentNo: "",
+  orderId: "",
+  customerName: "",
+  courier: "",
+  status: "draft",
+  shippedAt: "",
+  estimatedArrival: "",
+};
+
 export function Shipments() {
   const [keyword, setKeyword] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Shipment | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const q = useQuery("shipments", () => apiClient<{ shipments: Shipment[] }>("/api/tools/shipments"));
 
   const rows = useMemo(() => {
@@ -74,6 +104,72 @@ export function Shipments() {
     }
   }
 
+  const openCreate = () => {
+    setForm(EMPTY_FORM);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const openEdit = (s: Shipment) => {
+    setForm({
+      trackingCode: s.trackingCode || "",
+      shipmentNo: s.shipmentNo || "",
+      orderId: s.orderId || "",
+      customerName: s.customerName || "",
+      courier: s.courier || "",
+      status: s.status,
+      shippedAt: (s.shippedAt || "").slice(0, 10),
+      estimatedArrival: (s.estimatedArrival || "").slice(0, 10),
+    });
+    setSaveError(null);
+    setEditing(s);
+  };
+
+  const save = async () => {
+    if (!form.trackingCode.trim() && !form.shipmentNo.trim()) {
+      setSaveError("运单号和发货单号至少填一个。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await apiClient("/api/tools/shipments", {
+        method: "POST",
+        body: JSON.stringify({
+          ...(editing ? { id: editing.id } : {}),
+          trackingCode: form.trackingCode.trim(),
+          shipmentNo: form.shipmentNo.trim(),
+          orderId: form.orderId.trim(),
+          customerName: form.customerName.trim(),
+          courier: form.courier.trim(),
+          status: form.status,
+          shippedAt: form.shippedAt.trim(),
+          estimatedArrival: form.estimatedArrival.trim(),
+        }),
+      });
+      invalidateQueries("shipments");
+      await q.refetch();
+      setShowCreate(false);
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (s: Shipment) => {
+    if (!window.confirm(`确定删除发货单「${s.trackingCode || s.shipmentNo || s.id}」吗？`)) return;
+    try {
+      await apiClient(`/api/tools/shipments/${encodeURIComponent(s.id)}`, { method: "DELETE" });
+      invalidateQueries("shipments");
+      await q.refetch();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "删除失败");
+    }
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -91,6 +187,7 @@ export function Shipments() {
           <Button onClick={syncAll} disabled={syncing}>
             {syncing ? "同步中…" : "同步全部物流"}
           </Button>
+          <Button onClick={openCreate}>新建发货单</Button>
         </div>
       </div>
 
@@ -109,7 +206,7 @@ export function Shipments() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="暂无发货单" hint="订单发货后，在这里跟踪承运商物流状态。" />
+          <EmptyState title="暂无发货单" hint="订单发货后，在这里跟踪承运商物流状态；也可以点右上角「新建发货单」手工建。" />
         ) : (
           <Table<Shipment>
             columns={[
@@ -126,11 +223,71 @@ export function Shipments() {
                 render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>,
               },
               { key: "shippedAt", label: "发货时间", render: (r) => (r.shippedAt || "").slice(0, 10) || "—" },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => (
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                  </span>
+                ),
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建发货单" : `编辑发货单：${editing?.trackingCode || editing?.shipmentNo}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              运单号（承运商单号）*
+              <Input value={form.trackingCode} onChange={(e) => setForm({ ...form, trackingCode: e.target.value })} placeholder="例如：SF1234567890" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              发货单号（内部编号，可留空）
+              <Input value={form.shipmentNo} onChange={(e) => setForm({ ...form, shipmentNo: e.target.value })} placeholder="例如：SHIP-2026-001" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              关联订单号（订单 id，可留空；订单须已确认才能关联）
+              <Input value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} placeholder="例如：ord_…，留空则为独立发货单" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              客户
+              <Input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} placeholder="客户公司名" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              承运商
+              <Input value={form.courier} onChange={(e) => setForm({ ...form, courier: e.target.value })} placeholder="例如：DHL / FedEx / 顺丰" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              物流状态
+              <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ShipmentStatus })}>
+                {(Object.keys(STATUS_LABEL) as ShipmentStatus[]).map((s) => (
+                  <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+                ))}
+              </Select>
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                发货时间
+                <Input type="date" value={form.shippedAt} onChange={(e) => setForm({ ...form, shippedAt: e.target.value })} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                预计到达
+                <Input type="date" value={form.estimatedArrival} onChange={(e) => setForm({ ...form, estimatedArrival: e.target.value })} />
+              </label>
+            </div>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

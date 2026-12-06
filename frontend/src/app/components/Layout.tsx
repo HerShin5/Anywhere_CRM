@@ -10,9 +10,10 @@ import { ICONS } from "./icons";
 export function Layout({ children }: { children: ReactNode }) {
   const route = useRoute();
   const { user, loading } = useAuth();
-  // 仅管理员可见的导航（如成员管理）对普通成员隐藏。
+  // 仅管理员可见的导航（如成员管理）对普通成员隐藏；带 allowedRoles 的路由按名单放行
+  // （成员管理：super_admin / admin / 销售主管可见，销售不可见）。
   const visibleRoutes = ROUTES.filter(
-    (r) => !r.adminOnly || (user && ["admin", "super_admin"].includes(user.role)),
+    (r) => !r.adminOnly || (user && (r.allowedRoles ?? ["admin", "super_admin"]).includes(user.role)),
   );
 
   async function logout() {
@@ -48,9 +49,7 @@ export function Layout({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="sidebar-foot">
-          <a href="/" className="legacy-link">
-            ← 回旧版界面
-          </a>
+          {/* 旧版已全部移植到新版，入口已去掉（2026-12-07，大哥确认只用新版） */}
         </div>
       </aside>
       <div className="main">

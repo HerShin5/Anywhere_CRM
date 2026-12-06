@@ -8,7 +8,7 @@
  * - POST /api/system/database-backups/jobs —— 立即备份（仅管理员）
  * 注意：后端没有缓存清理、队列管理接口，系统卡片只展示真实有的健康 / 备份 / 任务三项。
  *
- * 客户维护部分（旧版 maintenance-center.ts 的原内容）：
+ * 客户维护部分（守护策略）：
  * - GET /api/agent/customer-maintenance —— 守护策略列表
  * - POST /api/agent/customer-maintenance/:id/run|pause|resume|cancel —— 巡检 / 暂停 / 继续 / 取消
  * - GET /api/agent/customer-maintenance/:id/findings —— 查看命中
@@ -17,7 +17,7 @@
 import { useMemo, useState } from "react";
 import { apiClient, ApiError } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table } from "../components/ui";
 
 interface Health {
   ok: boolean;
@@ -166,6 +166,7 @@ export function MaintenanceCenter() {
   }
 
   async function watchAction(watch: MaintenanceWatch, action: "run" | "pause" | "resume" | "cancel") {
+    if (action === "cancel" && !window.confirm(`确定取消守护策略「${watch.name}」吗？取消后它不再巡检客户。`)) return;
     setBusyId(watch.id);
     setFormError("");
     try {
@@ -245,7 +246,7 @@ export function MaintenanceCenter() {
           <Button variant="subtle" onClick={() => refreshAll()}>
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建守护策略"}</Button>
+          <Button onClick={() => { setFormError(""); setShowForm(true); }}>新建守护策略</Button>
         </div>
       </div>
 
@@ -339,26 +340,26 @@ export function MaintenanceCenter() {
         )}
       </Card>
 
-      {/* —— 新建守护策略 —— */}
+      {/* —— 新建守护策略（弹窗） —— */}
       {showForm && (
-        <Card title="新建守护策略">
+        <Modal title="新建守护策略" onClose={() => setShowForm(false)}>
           <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              名称
-              <Input placeholder="例如：A 级客户守护" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ width: "100%", marginTop: 4 }} />
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              名称 *
+              <Input placeholder="例如：A 级客户守护" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </label>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 巡检间隔（小时）
-                <Input value={intervalHours} onChange={(e) => setIntervalHours(e.target.value)} style={{ width: 120, marginTop: 4 }} />
+                <Input value={intervalHours} onChange={(e) => setIntervalHours(e.target.value)} style={{ width: 120 }} />
               </label>
-              <label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 未跟进天数
-                <Input value={inactivityDays} onChange={(e) => setInactivityDays(e.target.value)} style={{ width: 120, marginTop: 4 }} />
+                <Input value={inactivityDays} onChange={(e) => setInactivityDays(e.target.value)} style={{ width: 120 }} />
               </label>
-              <label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 健康度低于
-                <Input value={healthBelow} onChange={(e) => setHealthBelow(e.target.value)} style={{ width: 120, marginTop: 4 }} />
+                <Input value={healthBelow} onChange={(e) => setHealthBelow(e.target.value)} style={{ width: 120 }} />
               </label>
             </div>
             <div>
@@ -369,13 +370,15 @@ export function MaintenanceCenter() {
                 </label>
               ))}
             </div>
-            <div>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setShowForm(false)}>取消</Button>
               <Button onClick={createWatch} disabled={!newName.trim()}>
                 创建守护策略
               </Button>
             </div>
           </div>
-        </Card>
+        </Modal>
       )}
 
       {/* —— 守护策略列表 —— */}
@@ -442,6 +445,9 @@ export function MaintenanceCenter() {
           />
         )}
       </Card>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+        守护策略创建后暂不支持修改（后端未提供修改接口）；如需调整巡检条件，请取消该策略后重新新建。取消即本页的删除操作，已取消的策略保留在列表中，不再巡检。
+      </p>
 
       {/* —— 命中明细 —— */}
       {activeWatchId && activeWatch && (

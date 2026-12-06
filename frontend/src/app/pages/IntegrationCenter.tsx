@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 interface McpKey {
   id: string;
@@ -211,7 +211,7 @@ export function IntegrationCenter() {
           <Button variant="subtle" onClick={() => void healthQ.refetch()}>
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建 API 密钥"}</Button>
+          <Button onClick={() => { setFormError(""); setShowForm(true); }}>新建 API 密钥</Button>
         </div>
       </div>
 
@@ -230,18 +230,17 @@ export function IntegrationCenter() {
       )}
 
       {showForm && (
-        <Card title="新建 MCP / REST API 密钥">
+        <Modal title="新建 MCP / REST API 密钥" onClose={() => { setShowForm(false); setFormError(""); }}>
           <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              密钥名称
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              密钥名称 *
               <Input
                 placeholder="例如：n8n 获客流、Claude Code"
                 value={keyName}
                 onChange={(e) => setKeyName(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
               />
             </label>
-            <div>
+            <div style={{ fontSize: 13 }}>
               <div style={{ marginBottom: 6 }}>权限范围</div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {Object.entries(SCOPE_LABEL).map(([s, label]) => (
@@ -252,18 +251,19 @@ export function IntegrationCenter() {
                 ))}
               </div>
             </div>
-            <p style={{ margin: 0, color: "var(--hatch-widget-muted)" }}>
+            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 13 }}>
               同一枚密钥两种用法：MCP 协议供 Claude Code / Codex 调用；REST API 供 n8n 以 Bearer 认证调用。
               发邮件（mail:send）是独立权限，每天每密钥最多 50 封。
             </p>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); }}>取消</Button>
               <Button onClick={() => void createKey()} disabled={!keyName.trim()}>
                 创建密钥
               </Button>
             </div>
           </div>
-        </Card>
+        </Modal>
       )}
 
       {notice && <p style={{ margin: 0 }}>{notice}</p>}

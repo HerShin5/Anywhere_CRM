@@ -1,5 +1,5 @@
 /**
- * 问题清单：业务问题列表 + 新建 + 状态流转 + 删除。
+ * 问题清单：业务问题列表 + 新建/编辑 + 状态流转 + 删除。
  * 后端：GET/POST/PATCH /api/problems，PATCH /api/problems/:id/status，
  * DELETE /api/problems/:id（backend/src/routes/workspace.ts）。
  * 状态：open 待处理 / solving 处理中 / resolved 已解决。
@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface Problem {
   id: string;
@@ -44,10 +44,12 @@ const emptyForm = { title: "", category: "其它", severity: "medium", relatedCu
 export function Problems() {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [showForm, setShowForm] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Problem | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const q = useQuery("problems", () => apiClient<{ problems: Problem[] }>("/api/problems"));
   const rows = useMemo(() => {
     let list = q.data?.problems ?? [];
@@ -63,22 +65,61 @@ export function Problems() {
     await q.refetch();
   }
 
-  async function create() {
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setFormError("");
+  }
+
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm);
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(p: Problem) {
+    setEditing(p);
+    setForm({
+      title: p.title,
+      category: p.category || "其它",
+      severity: p.severity || "medium",
+      relatedCustomer: p.relatedCustomer || "",
+      rootCause: p.rootCause || "",
+      solution: p.solution || "",
+      nextAction: p.nextAction || "",
+      dueAt: p.dueAt || "",
+    });
+    setFormError("");
+    setShowCreate(false);
+  }
+
+  async function save() {
     if (!form.title.trim()) {
       setFormError("请填写问题标题");
       return;
     }
     setFormError("");
+    setSaving(true);
     try {
-      await apiClient("/api/problems", {
-        method: "POST",
-        body: JSON.stringify({ ...form, title: form.title.trim() }),
-      });
+      if (editing) {
+        await apiClient(`/api/problems/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      } else {
+        await apiClient("/api/problems", {
+          method: "POST",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      }
+      closeModal();
       setForm(emptyForm);
-      setShowForm(false);
       await refresh();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "新建失败");
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -94,10 +135,11 @@ export function Problems() {
     }
   }
 
-  async function remove(id: string) {
-    setBusyId(id);
+  async function remove(p: Problem) {
+    if (!window.confirm(`确定删除问题「${p.title}」吗？删除后无法恢复。`)) return;
+    setBusyId(p.id);
     try {
-      await apiClient(`/api/problems/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await apiClient(`/api/problems/${encodeURIComponent(p.id)}`, { method: "DELETE" });
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "删除失败");
@@ -115,58 +157,9 @@ export function Problems() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建问题"}</Button>
+          <Button onClick={openCreate}>新建问题</Button>
         </div>
       </div>
-
-      {showForm && (
-        <Card title="新建问题">
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              问题标题
-              <Input placeholder="问题标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label>
-                分类
-                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160, marginTop: 4 }} />
-              </label>
-              <label>
-                严重程度
-                <Select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} style={{ width: 120, marginTop: 4 }}>
-                  <option value="high">高</option>
-                  <option value="medium">中</option>
-                  <option value="low">低</option>
-                </Select>
-              </label>
-              <label>
-                关联客户
-                <Input value={form.relatedCustomer} onChange={(e) => setForm({ ...form, relatedCustomer: e.target.value })} style={{ width: 200, marginTop: 4 }} />
-              </label>
-              <label>
-                截止日期
-                <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 170, marginTop: 4 }} />
-              </label>
-            </div>
-            <label>
-              原因
-              <textarea className="input" rows={2} value={form.rootCause} onChange={(e) => setForm({ ...form, rootCause: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              解决方案
-              <textarea className="input" rows={2} value={form.solution} onChange={(e) => setForm({ ...form, solution: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              下一步行动
-              <Input placeholder="下一步做什么…" value={form.nextAction} onChange={(e) => setForm({ ...form, nextAction: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={create} disabled={!form.title.trim()}>保存问题</Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <div className="toolbar" style={{ display: "flex", gap: 8 }}>
         <Input placeholder="搜索标题、客户、原因…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -199,6 +192,7 @@ export function Problems() {
                 label: "操作",
                 render: (p) => (
                   <span style={{ display: "flex", gap: 6 }}>
+                    <Button variant="subtle" onClick={() => openEdit(p)}>编辑</Button>
                     {p.status !== "solving" && p.status !== "resolved" && (
                       <Button variant="subtle" disabled={busyId === p.id} onClick={() => setStatus(p.id, "solving")}>开始处理</Button>
                     )}
@@ -208,7 +202,7 @@ export function Problems() {
                     {p.status === "resolved" && (
                       <Button variant="subtle" disabled={busyId === p.id} onClick={() => setStatus(p.id, "open")}>重新打开</Button>
                     )}
-                    <Button variant="danger" disabled={busyId === p.id} onClick={() => remove(p.id)}>删除</Button>
+                    <Button variant="danger" disabled={busyId === p.id} onClick={() => remove(p)}>删除</Button>
                   </span>
                 ),
               },
@@ -217,10 +211,60 @@ export function Problems() {
           />
         )}
       </Card>
-      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+      {formError && <ErrorState error={new Error(formError)} />}
       <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
         严重程度：{Object.entries(SEVERITY_LABEL).map(([k, v]) => `${v}`).join(" / ")}；状态：{Object.values(STATUS_LABEL).join(" / ")}
       </p>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建问题" : `编辑问题：${editing?.title}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              问题标题 *
+              <Input placeholder="问题标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                分类
+                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                严重程度
+                <Select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} style={{ width: 120 }}>
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="low">低</option>
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                关联客户
+                <Input value={form.relatedCustomer} onChange={(e) => setForm({ ...form, relatedCustomer: e.target.value })} style={{ width: 200 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                截止日期
+                <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 170 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              原因
+              <textarea className="input" rows={2} value={form.rootCause} onChange={(e) => setForm({ ...form, rootCause: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              解决方案
+              <textarea className="input" rows={2} value={form.solution} onChange={(e) => setForm({ ...form, solution: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              下一步行动
+              <Input placeholder="下一步做什么…" value={form.nextAction} onChange={(e) => setForm({ ...form, nextAction: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

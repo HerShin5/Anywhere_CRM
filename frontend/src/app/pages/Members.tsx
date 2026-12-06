@@ -74,7 +74,9 @@ export function Members() {
     );
   }, [members, keyword]);
 
-  const isAdmin = user && ["admin", "super_admin"].includes(user.role);
+  // 二开改动 2026-12-07：只有 super_admin / admin / 销售主管可以管理成员（内部添加账号），
+  // 销售等其他角色看不到成员管理内容；外部人员无法注册，只能内部添加。
+  const canManageMembers = user && ["super_admin", "admin", "manager"].includes(user.role);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -97,13 +99,30 @@ export function Members() {
     setEditing(m);
   };
 
+  // 密码规则必须与后端 passwordStrengthError 一致（12 位 + 小写 + 大写 + 数字 + 特殊字符），
+  // 否则前端放行、后端拒绝，用户只看到笼统的「参数格式错误」。
+  const passwordError = (pw: string): string | null => {
+    if (pw.length < 12) return "密码至少 12 位";
+    if (!/[a-z]/.test(pw)) return "密码必须包含小写字母";
+    if (!/[A-Z]/.test(pw)) return "密码必须包含大写字母";
+    if (!/[0-9]/.test(pw)) return "密码必须包含数字";
+    if (!/[^A-Za-z0-9]/.test(pw)) return "密码必须包含特殊字符";
+    return null;
+  };
+
   const validate = (isCreate: boolean): string | null => {
     if (!form.name.trim()) return "姓名必填（真实姓名）。";
     if (!form.username.trim()) return "用户名必填（登录时用的账号）。";
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/.test(form.username.trim())) return "用户名 3-80 字符，只能用字母、数字、. _ -，开头须为字母或数字。";
-    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return "邮箱格式不对。";
-    if (isCreate && form.password.length < 8) return "密码至少 8 位，须含大小写字母、数字和符号。";
-    if (!isCreate && form.password && form.password.length < 8) return "新密码至少 8 位，须含大小写字母、数字和符号。";
+    // 二开改动 2026-12-07：邮箱选填，填了才校验格式。
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return "邮箱格式不对。";
+    if (isCreate) {
+      const pwErr = passwordError(form.password);
+      if (pwErr) return pwErr;
+    } else if (form.password) {
+      const pwErr = passwordError(form.password);
+      if (pwErr) return `新密码：${pwErr}`;
+    }
     return null;
   };
 
@@ -165,7 +184,7 @@ export function Members() {
     }
   };
 
-  if (!isAdmin) {
+  if (!canManageMembers) {
     return (
       <div className="page-grid">
         <div className="page-head">
@@ -175,7 +194,7 @@ export function Members() {
           </div>
         </div>
         <Card>
-          <EmptyState title="只有管理员可以管理成员" hint="请联系公司管理员添加账号。" />
+          <EmptyState title="只有管理员和销售主管可以管理成员" hint="请联系公司管理员或销售主管添加账号；外部人员无法自行注册。" />
         </Card>
       </div>
     );
@@ -259,12 +278,13 @@ export function Members() {
               <Input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="例如：zhangsan，只能用字母、数字、. _ -" />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              邮箱 *
-              <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="例如：zhangsan@company.com" />
+              邮箱（选填）
+              <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="例如：zhangsan@company.com，可不填" />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
-              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 8 位，含大小写字母、数字和符号" : "留空则保持原密码"} autoComplete="new-password" />
+              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 12 位，含大小写字母、数字和特殊字符" : "留空则保持原密码"} autoComplete="new-password" />
+              {showCreate && <span style={{ fontSize: 12, color: "#78716c" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *

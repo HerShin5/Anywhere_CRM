@@ -126,6 +126,11 @@ export async function ensureApprovalIndexes(pool) {
     ]);
 }
 async function membership(queryable, actor) {
+    // 单租户自用：owner super_admin 有 teamId 但种子账号在 tenant_memberships 里没有记录，
+    // 直接返回一个合成成员身份，不查表。纯平台运维（无 teamId）仍走原逻辑，会被拦截。
+    if (actor.role === "super_admin" && actor.teamId) {
+        return { id: actor.id, primary_org_unit_id: null };
+    }
     const [result] = await queryable.query(`SELECT id, primary_org_unit_id FROM tenant_memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active' LIMIT 1`, [actor.teamId, actor.id]);
     return one(result) || fail(403, "当前账号没有有效公司成员身份");
 }

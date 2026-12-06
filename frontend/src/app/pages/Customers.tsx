@@ -2,8 +2,8 @@
  * 客户：表格视图 + 详情抽屉 + 新建。范围切换（我的 / 团队 / 公共池）。
  */
 import { useMemo, useState } from "react";
-import { api } from "../api";
-import type { Customer } from "../api";
+import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
+import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
@@ -15,7 +15,17 @@ export function Customers() {
   const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ company: "", country: "", contact: "", whatsapp: "" });
+  const [editing, setEditing] = useState<Customer | null>(null);
+  const [form, setForm] = useState({
+    company: "",
+    country: "",
+    contact: "",
+    contactMethod: "whatsapp" as CustomerContactMethod,
+    contactValue: "",
+    source: "",
+    sourceCustom: "",
+    customerNumber: "",
+  });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -26,30 +36,104 @@ export function Customers() {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
     return list.filter((c) =>
-      [c.company, c.companyFullName, c.contact, c.country, c.whatsapp].some((v) => (v || "").toLowerCase().includes(kw)),
+      [c.company, c.companyFullName, c.contact, c.country, c.whatsapp, c.telegram, c.wechat, c.phone, c.email, c.customerNumber].some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [q.data, keyword]);
   const selected = rows.find((c) => c.id === selectedId) || null;
 
-  const create = async () => {
+  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "" });
+
+  const openCreate = () => {
+    resetForm();
+    setEditing(null);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const contactValueOf = (c: Customer): string => {
+    const method = c.contactMethod || "whatsapp";
+    return method === "telegram" ? c.telegram || ""
+      : method === "wecom" ? c.wechat || ""
+      : method === "phone" ? c.phone || ""
+      : method === "email" ? c.email || ""
+      : c.whatsapp || "";
+  };
+
+  const openEdit = (c: Customer) => {
+    setForm({
+      company: c.company,
+      country: c.country,
+      contact: c.contact,
+      contactMethod: c.contactMethod || "whatsapp",
+      contactValue: contactValueOf(c),
+      source: c.source || "",
+      sourceCustom: "",
+      customerNumber: c.customerNumber || "",
+    });
+    setSaveError(null);
+    setEditing(c);
+  };
+
+  const save = async () => {
     setSaveError(null);
     if (!form.company.trim() || !form.country.trim() || !form.contact.trim()) {
       setSaveError("公司、国家、联系人必填。");
       return;
     }
+    const source = form.source === "其他" ? form.sourceCustom.trim() : form.source;
+    const contactValue = form.contactValue.trim();
+    const contactFields: Partial<Customer> =
+      form.contactMethod === "whatsapp" ? { whatsapp: contactValue }
+      : form.contactMethod === "telegram" ? { telegram: contactValue }
+      : form.contactMethod === "wecom" ? { wechat: contactValue }
+      : form.contactMethod === "phone" ? { phone: contactValue }
+      : { email: contactValue };
     setSaving(true);
     try {
-      await api.customers.create({ company: form.company.trim(), country: form.country.trim(), contact: form.contact.trim(), whatsapp: form.whatsapp.trim() });
+      const payload = {
+        company: form.company.trim(),
+        country: form.country.trim(),
+        contact: form.contact.trim(),
+        contactMethod: form.contactMethod,
+        source,
+        customerNumber: form.customerNumber.trim(),
+        ...contactFields,
+      };
+      if (editing) {
+        await api.customers.update(editing.id, payload);
+      } else {
+        await api.customers.create(payload);
+      }
       invalidateQueries("customers-");
       invalidateQueries("dashboard-");
       setShowCreate(false);
-      setForm({ company: "", country: "", contact: "", whatsapp: "" });
+      setEditing(null);
+      resetForm();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "新建失败");
+      setSaveError(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
     }
   };
+
+  // 后端没有 DELETE /api/customers/:id，删除走 POST /api/customers/bulk-delete。
+  // 注意：公池客户 bulk-delete 会跳过（404），想删公池客户须先领取到自己名下。
+  const remove = async (c: Customer) => {
+    if (!window.confirm(`确定删除客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`)) return;
+    try {
+      await apiClient("/api/customers/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids: [c.id] }),
+      });
+      invalidateQueries("customers-");
+      invalidateQueries("dashboard-");
+      if (selectedId === c.id) navigate("/customers");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "删除失败");
+    }
+  };
+
+  const create = save;
 
   return (
     <div className="page-grid">
@@ -58,7 +142,7 @@ export function Customers() {
           <h1>客户</h1>
           <p>{q.data ? `${rows.length} 个客户` : "加载中"} · 范围决定你能看到谁的客户</p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>新建客户</Button>
+        <Button onClick={openCreate}>新建客户</Button>
       </div>
 
       <div className="toolbar">
@@ -87,6 +171,26 @@ export function Customers() {
               { key: "grade", label: "分级", render: (r) => <Badge tone={GRADE_TONE[r.grade] || "muted"}>{r.grade} 级</Badge> },
               { key: "amount", label: "金额", render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
               { key: "source", label: "来源" },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => (
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button
+                      className="btn btn-ghost"
+                      onClick={(e) => { e.stopPropagation(); openEdit(r); }}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      className="btn btn-ghost"
+                      onClick={(e) => { e.stopPropagation(); remove(r); }}
+                    >
+                      删除
+                    </button>
+                  </span>
+                ),
+              },
             ]}
             rows={rows}
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}
@@ -113,8 +217,23 @@ export function Customers() {
               <dd>{selected.contact}</dd>
               <dt>国家</dt>
               <dd>{selected.country}</dd>
+              <dt>客户号码</dt>
+              <dd>{selected.customerNumber || "—"}</dd>
+              <dt>客户来源</dt>
+              <dd>{selected.source || "—"}</dd>
+              <dt>联系方式</dt>
+              <dd>
+                {(CONTACT_METHODS.find((m) => m.value === (selected.contactMethod || "whatsapp"))?.label || "WhatsApp")}{" "}
+                {selected.contactMethod === "telegram" ? selected.telegram || "—"
+                  : selected.contactMethod === "wecom" ? selected.wechat || "—"
+                  : selected.contactMethod === "phone" ? selected.phone || "—"
+                  : selected.contactMethod === "email" ? selected.email || "—"
+                  : selected.whatsapp || "—"}
+              </dd>
               <dt>WhatsApp</dt>
               <dd>{selected.whatsapp || "—"}</dd>
+              <dt>Telegram</dt>
+              <dd>{selected.telegram || "—"}</dd>
               <dt>微信</dt>
               <dd>{selected.wechat || "—"}</dd>
               <dt>阶段</dt>
@@ -138,13 +257,19 @@ export function Customers() {
               >
                 认领
               </Button>
+              <Button variant="subtle" onClick={() => openEdit(selected)}>
+                编辑
+              </Button>
+              <Button variant="subtle" onClick={() => remove(selected)}>
+                删除
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {showCreate && (
-        <Modal title="新建客户" onClose={() => setShowCreate(false)}>
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建客户" : `编辑客户：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
           <div className="field">
             <label>公司 *</label>
             <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="公司名" />
@@ -158,12 +283,43 @@ export function Customers() {
             <Input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="联系人姓名" />
           </div>
           <div className="field">
-            <label>WhatsApp</label>
-            <Input value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} placeholder="+971…" />
+            <label>联系方式</label>
+            <Select value={form.contactMethod} onChange={(e) => setForm({ ...form, contactMethod: e.target.value as CustomerContactMethod })}>
+              {CONTACT_METHODS.map((m) => (
+                <option key={m.value} value={m.value}>{m.label}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="field">
+            <label>{CONTACT_METHODS.find((m) => m.value === form.contactMethod)?.label} 账号</label>
+            <Input
+              value={form.contactValue}
+              onChange={(e) => setForm({ ...form, contactValue: e.target.value })}
+              placeholder={CONTACT_METHODS.find((m) => m.value === form.contactMethod)?.placeholder}
+            />
+          </div>
+          <div className="field">
+            <label>客户来源（可留空）</label>
+            <Select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value, sourceCustom: "" })}>
+              <option value="">— 留空 —</option>
+              {CUSTOMER_SOURCES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </Select>
+          </div>
+          {form.source === "其他" && (
+            <div className="field">
+              <label>来源说明</label>
+              <Input value={form.sourceCustom} onChange={(e) => setForm({ ...form, sourceCustom: e.target.value })} placeholder="请填写具体来源" />
+            </div>
+          )}
+          <div className="field">
+            <label>客户号码（可留空）</label>
+            <Input value={form.customerNumber} onChange={(e) => setForm({ ...form, customerNumber: e.target.value })} placeholder="客户编号" />
           </div>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 12 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <Button variant="subtle" onClick={() => setShowCreate(false)}>
+            <Button variant="subtle" onClick={() => { setShowCreate(false); setEditing(null); }}>
               取消
             </Button>
             <Button onClick={create} disabled={saving}>

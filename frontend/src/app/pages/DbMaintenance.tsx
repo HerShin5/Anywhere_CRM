@@ -2,6 +2,9 @@
  * 数据库维护：备份 / 迁移任务状态与最近任务。
  * 数据来自 GET /api/system/database-maintenance/status 与 /jobs（routes/system.ts）。
  * 备份创建走 POST /api/system/database-backups/jobs；仅 MySQL 模式可用。
+ * 备份任务的操作：排队中 / 运行中可取消（POST /:id/cancel），已完成的可以下载（GET /:id/download），
+ * 终态任务可以删除（DELETE /:id）；迁移任务没有取消 / 删除接口，本页不提供这些操作。
+ * 任务记录本身是系统作业历史，没有“新建 / 编辑”任务的概念。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
@@ -43,6 +46,7 @@ const JOB_TYPE_LABEL: Record<string, string> = { migration: "数据迁移", back
 
 export function DbMaintenance() {
   const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionMsg, setActionMsg] = useState("");
   const statusQ = useQuery("db-maintenance-status", () =>
@@ -80,6 +84,46 @@ export function DbMaintenance() {
       setActionError(err instanceof Error ? err.message : "创建备份失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  // 备份任务：排队中 / 运行中可以取消；已完成 / 失败 / 已取消的可以删除文件记录；
+  // 已完成的备份可以直接下载。迁移任务没有取消 / 删除接口，本页不提供。
+  async function cancelBackup(job: MaintenanceJob) {
+    setBusyId(job.id);
+    setActionError("");
+    setActionMsg("");
+    try {
+      await apiClient(`/api/system/database-backups/jobs/${encodeURIComponent(job.id)}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setActionMsg("备份任务已取消");
+      invalidateQueries("db-maintenance-jobs");
+      await jobsQ.refetch();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "取消备份失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function removeBackup(job: MaintenanceJob) {
+    if (!window.confirm(`确定删除备份「${job.fileName || job.id}」吗？备份文件将一并删除，删除后无法恢复。`)) return;
+    setBusyId(job.id);
+    setActionError("");
+    setActionMsg("");
+    try {
+      await apiClient(`/api/system/database-backups/jobs/${encodeURIComponent(job.id)}`, {
+        method: "DELETE",
+      });
+      setActionMsg("备份已删除");
+      invalidateQueries("db-maintenance-jobs");
+      await jobsQ.refetch();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "删除备份失败");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -187,6 +231,36 @@ export function DbMaintenance() {
               { key: "fileSize", label: "大小", render: (j) => fmtSize(j.fileSize) },
               { key: "createdAt", label: "创建时间", render: (j) => fmt(j.createdAt) },
               { key: "errorMessage", label: "备注", render: (j) => j.errorMessage || "—" },
+              {
+                key: "action",
+                label: "操作",
+                render: (j) => {
+                  if (j.type !== "backup") return "—";
+                  const cancellable = j.status === "queued" || j.status === "running";
+                  return (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      {j.status === "completed" && (
+                        <a
+                          className="btn btn-ghost"
+                          href={`/api/system/database-backups/jobs/${encodeURIComponent(j.id)}/download`}
+                        >
+                          下载
+                        </a>
+                      )}
+                      {cancellable && (
+                        <button className="btn btn-ghost" disabled={busyId === j.id} onClick={() => cancelBackup(j)}>
+                          取消
+                        </button>
+                      )}
+                      {!cancellable && (
+                        <button className="btn btn-ghost" disabled={busyId === j.id} onClick={() => removeBackup(j)}>
+                          删除
+                        </button>
+                      )}
+                    </span>
+                  );
+                },
+              },
             ]}
             rows={jobs}
           />

@@ -67,6 +67,11 @@ function recordLoginFailure(email) {
     }
 }
 export function registerAuthRoutes(app) {
+    // 二开改动 2026-12-07：不允许外部注册。CRM 没有公开注册入口，任何注册请求一律拒绝；
+    // 新账号只能由 super_admin / admin / 销售主管通过成员管理内部添加。
+    app.post("/api/auth/register", (_req, res) => {
+        res.status(403).json({ message: "不允许外部注册，请联系管理员内部开通账号" });
+    });
     app.post("/api/auth/login", loginLimiter, asyncRoute(async (req, res) => {
         const body = loginSchema.parse(req.body);
         const lock = loginFailures.get(body.email);

@@ -1,11 +1,13 @@
 /**
- * 待办中心：个人待办列表 + 新建 + 勾选完成。
+ * 待办中心：个人待办列表 + 新建 + 编辑 + 删除 + 勾选完成。
+ * 新建 POST /api/todos，编辑 PATCH /api/todos/:id，删除 DELETE /api/todos/:id，
+ * 完成 POST /api/todos/:id/complete（后端 routes/workspace.ts）。
  * 提醒规则生成的待办完成时后端要求填写跟进结果，勾选失败会在列表上方提示原因。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface Todo {
   id: string;
@@ -21,12 +23,31 @@ interface Todo {
 
 const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
 const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted" } as const;
+const TYPE_LABELS: Record<Todo["type"], string> = {
+  customer: "客户跟进",
+  knowledge: "知识学习",
+  exam: "考试",
+  ocr: "单据识别",
+  other: "其他",
+};
+
+interface FormState {
+  title: string;
+  type: Todo["type"];
+  priority: Todo["priority"];
+  dueAt: string;
+  related: string;
+}
+
+const EMPTY_FORM: FormState = { title: "", type: "other", priority: "normal", dueAt: "", related: "" };
 
 export function Todo() {
   const [keyword, setKeyword] = useState("");
   const [showDone, setShowDone] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newDueAt, setNewDueAt] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Todo | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
@@ -42,20 +63,74 @@ export function Todo() {
     await q.refetch();
   }
 
-  async function create() {
-    const title = newTitle.trim();
-    if (!title) return;
+  function openCreate() {
+    setForm(EMPTY_FORM);
+    setActionError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(t: Todo) {
+    setForm({
+      title: t.title,
+      type: t.type,
+      priority: t.priority,
+      dueAt: t.dueAt || "",
+      related: t.related || "",
+    });
+    setActionError("");
+    setEditing(t);
+  }
+
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setForm(EMPTY_FORM);
+  }
+
+  async function save() {
+    const title = form.title.trim();
+    if (!title) {
+      setActionError("请填写待办标题");
+      return;
+    }
+    setSaving(true);
     setActionError("");
     try {
-      await apiClient("/api/todos", {
-        method: "POST",
-        body: JSON.stringify({ title, type: "other", priority: "normal", dueAt: newDueAt, related: "" }),
-      });
-      setNewTitle("");
-      setNewDueAt("");
+      const payload = {
+        title,
+        type: form.type,
+        priority: form.priority,
+        dueAt: form.dueAt,
+        related: form.related.trim(),
+      };
+      if (showCreate) {
+        await apiClient("/api/todos", { method: "POST", body: JSON.stringify(payload) });
+      } else if (editing) {
+        await apiClient(`/api/todos/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      }
+      closeModal();
       await refresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "新建失败");
+      setActionError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(t: Todo) {
+    if (!window.confirm(`确定删除待办「${t.title}」吗？`)) return;
+    setBusyId(t.id);
+    setActionError("");
+    try {
+      await apiClient(`/api/todos/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -83,17 +158,15 @@ export function Todo() {
           <h1>待办</h1>
           <p>{q.data ? `${pendingCount} 项待处理` : "加载中"} · 提醒规则命中的跟进任务也会出现在这里</p>
         </div>
-        <Button variant="subtle" onClick={() => refresh()}>
-          刷新
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => refresh()}>
+            刷新
+          </Button>
+          <Button onClick={openCreate}>新建待办</Button>
+        </div>
       </div>
 
       <div className="toolbar">
-        <Input placeholder="新建待办标题…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} style={{ width: 280 }} />
-        <Input type="date" value={newDueAt} onChange={(e) => setNewDueAt(e.target.value)} style={{ width: 160 }} />
-        <Button onClick={create} disabled={!newTitle.trim()}>
-          添加待办
-        </Button>
         <Input placeholder="搜索标题、关联内容…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
         <Button variant={showDone ? "primary" : "subtle"} onClick={() => setShowDone((v) => !v)}>
           {showDone ? "隐藏已完成" : "显示已完成"}
@@ -135,6 +208,7 @@ export function Todo() {
                   </span>
                 ),
               },
+              { key: "type", label: "类型", render: (t) => TYPE_LABELS[t.type] || t.type },
               { key: "related", label: "关联内容", render: (t) => t.related || "—" },
               { key: "dueAt", label: "截止时间", render: (t) => t.dueAt || "—" },
               {
@@ -142,11 +216,71 @@ export function Todo() {
                 label: "优先级",
                 render: (t) => <Badge tone={PRIORITY_TONES[t.priority]}>{PRIORITY_LABELS[t.priority]}</Badge>,
               },
+              {
+                key: "actions",
+                label: "操作",
+                render: (t) => (
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button className="btn btn-ghost" disabled={busyId === t.id} onClick={() => openEdit(t)}>
+                      编辑
+                    </button>
+                    <button className="btn btn-ghost" disabled={busyId === t.id} onClick={() => remove(t)}>
+                      删除
+                    </button>
+                  </span>
+                ),
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建待办" : `编辑待办：${editing?.title}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              待办标题 *
+              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="待办标题…" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              类型
+              <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as Todo["type"] })}>
+                {(Object.keys(TYPE_LABELS) as Todo["type"][]).map((t) => (
+                  <option key={t} value={t}>
+                    {TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              优先级
+              <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Todo["priority"] })}>
+                {(Object.keys(PRIORITY_LABELS) as Todo["priority"][]).map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABELS[p]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              截止时间
+              <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              关联内容
+              <Input value={form.related} onChange={(e) => setForm({ ...form, related: e.target.value })} placeholder="关联的客户、商机等…" />
+            </label>
+            {actionError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{actionError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>
+                {saving ? "保存中…" : "保存"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

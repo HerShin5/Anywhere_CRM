@@ -1,5 +1,5 @@
 /**
- * 计划任务：执行计划任务列表 + 新建 + 完成/取消/改期/删除。
+ * 计划任务：执行计划任务列表 + 新建/编辑 + 完成/取消/改期/删除。
  * 后端：GET/POST/PATCH/DELETE /api/plan-tasks，POST /api/plan-tasks/:id/complete
  * （需填实际结果）、POST /:id/cancel（需填原因）、POST /:id/reschedule
  * （新计划时间，格式 YYYY-MM-DDTHH:mm）（backend/src/routes/workspace.ts）。
@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface PlanTask {
   id: string;
@@ -55,9 +55,11 @@ const emptyForm = { title: "", phase: "计划任务", category: "客户开发", 
 export function PlanTasks() {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [showForm, setShowForm] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<PlanTask | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   // 行内操作：完成 / 取消 / 改期共用一块面板
   const [actionId, setActionId] = useState("");
@@ -80,22 +82,61 @@ export function PlanTasks() {
     await q.refetch();
   }
 
-  async function create() {
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setFormError("");
+  }
+
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm);
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(t: PlanTask) {
+    setEditing(t);
+    setForm({
+      title: t.title,
+      phase: t.phase || "计划任务",
+      category: t.category || "客户开发",
+      priority: t.priority || "normal",
+      status: t.status || "planned",
+      dueAt: t.dueAt || "",
+      target: t.target || "",
+      description: t.description || "",
+    });
+    setFormError("");
+    setShowCreate(false);
+  }
+
+  async function save() {
     if (!form.title.trim()) {
       setFormError("请填写任务标题");
       return;
     }
     setFormError("");
+    setSaving(true);
     try {
-      await apiClient("/api/plan-tasks", {
-        method: "POST",
-        body: JSON.stringify({ ...form, title: form.title.trim() }),
-      });
+      if (editing) {
+        await apiClient(`/api/plan-tasks/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      } else {
+        await apiClient("/api/plan-tasks", {
+          method: "POST",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      }
+      closeModal();
       setForm(emptyForm);
-      setShowForm(false);
       await refresh();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "新建失败");
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -144,10 +185,11 @@ export function PlanTasks() {
     }
   }
 
-  async function remove(id: string) {
-    setBusyId(id);
+  async function remove(t: PlanTask) {
+    if (!window.confirm(`确定删除计划任务「${t.title}」吗？删除后无法恢复。`)) return;
+    setBusyId(t.id);
     try {
-      await apiClient(`/api/plan-tasks/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await apiClient(`/api/plan-tasks/${encodeURIComponent(t.id)}`, { method: "DELETE" });
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "删除失败");
@@ -165,54 +207,9 @@ export function PlanTasks() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建计划任务"}</Button>
+          <Button onClick={openCreate}>新建计划任务</Button>
         </div>
       </div>
-
-      {showForm && (
-        <Card title="新建计划任务">
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              任务标题
-              <Input placeholder="任务标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label>
-                阶段
-                <Input value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })} style={{ width: 160, marginTop: 4 }} />
-              </label>
-              <label>
-                分类
-                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160, marginTop: 4 }} />
-              </label>
-              <label>
-                优先级
-                <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} style={{ width: 120, marginTop: 4 }}>
-                  <option value="high">高</option>
-                  <option value="medium">中</option>
-                  <option value="normal">普通</option>
-                </Select>
-              </label>
-              <label>
-                计划时间
-                <Input type="datetime-local" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 200, marginTop: 4 }} />
-              </label>
-            </div>
-            <label>
-              目标
-              <Input placeholder="如：本周联系 20 家经销商…" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              说明
-              <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={create} disabled={!form.title.trim()}>保存计划任务</Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       {activeTask && actionKind && (
         <Card title={`${actionKind === "complete" ? "完成任务" : actionKind === "cancel" ? "取消任务" : "改期"}：${activeTask.title}`}>
@@ -274,6 +271,7 @@ export function PlanTasks() {
                 label: "操作",
                 render: (t) => (
                   <span style={{ display: "flex", gap: 6 }}>
+                    <Button variant="subtle" onClick={() => openEdit(t)}>编辑</Button>
                     {t.status !== "done" && t.status !== "cancelled" && (
                       <>
                         <Button variant="subtle" disabled={busyId === t.id} onClick={() => openAction(t.id, "complete")}>完成</Button>
@@ -281,7 +279,7 @@ export function PlanTasks() {
                         <Button variant="subtle" disabled={busyId === t.id} onClick={() => openAction(t.id, "cancel")}>取消</Button>
                       </>
                     )}
-                    <Button variant="danger" disabled={busyId === t.id} onClick={() => remove(t.id)}>删除</Button>
+                    <Button variant="danger" disabled={busyId === t.id} onClick={() => remove(t)}>删除</Button>
                   </span>
                 ),
               },
@@ -290,10 +288,56 @@ export function PlanTasks() {
           />
         )}
       </Card>
-      {formError && !showForm && !actionKind && <ErrorState error={new Error(formError)} />}
+      {formError && !showCreate && !editing && !actionKind && <ErrorState error={new Error(formError)} />}
       <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
         状态：{Object.entries(STATUS_LABEL).map(([, v]) => v).join(" / ")}；优先级：{Object.entries(PRIORITY_LABEL).map(([, v]) => v).join(" / ")}
       </p>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建计划任务" : `编辑计划任务：${editing?.title}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              任务标题 *
+              <Input placeholder="任务标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                阶段
+                <Input value={form.phase} onChange={(e) => setForm({ ...form, phase: e.target.value })} style={{ width: 160 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                分类
+                <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 160 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                优先级
+                <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} style={{ width: 120 }}>
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="normal">普通</option>
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                计划时间
+                <Input type="datetime-local" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 200 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              目标
+              <Input placeholder="如：本周联系 20 家经销商…" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              说明
+              <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

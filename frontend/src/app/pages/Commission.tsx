@@ -2,11 +2,14 @@
  * 提成对账：按月查看每位业务员的提成计算单。
  * 数据来自 GET /api/commission/calculations（后端 commission.ts）。
  * 提成比例 = 最终提成 ÷ 成交额（后端不直接返回比例，页面现算）。
+ * 操作：重新计算 POST /api/commission/calculations/recalculate；
+ * 复核 POST /:id/review、锁定 POST /:id/lock、解锁 POST /:id/unlock、
+ * 手动调整 POST /:id/manual-item（仅管理员/超级管理员，后端 canReviewCommission 校验）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 type CalculationStatus = "pending" | "calculated" | "reviewed" | "locked";
 
@@ -64,6 +67,13 @@ export function Commission() {
   const [month, setMonth] = useState(currentMonth());
   const [keyword, setKeyword] = useState("");
   const [recalculating, setRecalculating] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [adjusting, setAdjusting] = useState<CommissionCalculation | null>(null);
+  const [adjustType, setAdjustType] = useState<"bonus" | "deduction" | "subsidy" | "refund" | "special" | "other">("bonus");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustRemark, setAdjustRemark] = useState("");
+  const [adjustSaving, setAdjustSaving] = useState(false);
   const q = useQuery(`commission-${month}`, () =>
     apiClient<CalculationsResponse>(`/api/commission/calculations?month=${encodeURIComponent(month)}`),
   );
@@ -91,6 +101,7 @@ export function Commission() {
 
   async function recalculate() {
     setRecalculating(true);
+    setActionError("");
     try {
       await apiClient("/api/commission/calculations/recalculate", {
         method: "POST",
@@ -98,8 +109,70 @@ export function Commission() {
       });
       invalidateQueries("commission");
       await q.refetch();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "重新计算失败");
     } finally {
       setRecalculating(false);
+    }
+  }
+
+  async function refresh() {
+    invalidateQueries("commission");
+    await q.refetch();
+  }
+
+  // 复核 / 锁定 / 解锁：后端按状态机校验（已计算→复核→锁定），非法流转会 400 报错并显示原因。
+  async function transition(c: CommissionCalculation, action: "review" | "lock" | "unlock") {
+    const label = action === "review" ? "复核" : action === "lock" ? "锁定" : "解锁";
+    if (action === "lock" && !window.confirm(`确定锁定 ${ownerName.get(c.ownerId) || ""} ${c.month} 的提成单吗？锁定后不能再调整。`)) return;
+    setBusyId(c.id);
+    setActionError("");
+    try {
+      await apiClient(`/api/commission/calculations/${c.id}/${action}`, { method: "POST", body: "{}" });
+      await refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : `${label}失败`);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  function openAdjust(c: CommissionCalculation) {
+    setAdjusting(c);
+    setAdjustType("bonus");
+    setAdjustAmount("");
+    setAdjustRemark("");
+    setActionError("");
+  }
+
+  async function saveAdjust() {
+    if (!adjusting) return;
+    const amount = Number(adjustAmount);
+    if (!Number.isFinite(amount) || amount === 0) {
+      setActionError("请填写非零的调整金额（元）。");
+      return;
+    }
+    if (adjustRemark.trim().length < 2) {
+      setActionError("请填写调整原因（至少 2 个字）。");
+      return;
+    }
+    setAdjustSaving(true);
+    setActionError("");
+    try {
+      await apiClient(`/api/commission/calculations/${adjusting.id}/manual-item`, {
+        method: "POST",
+        body: JSON.stringify({
+          itemType: adjustType,
+          manualAmount: amount,
+          remark: adjustRemark.trim(),
+        }),
+      });
+      setAdjusting(null);
+      await refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "手动调整失败");
+    } finally {
+      setAdjustSaving(false);
     }
   }
 
@@ -115,7 +188,7 @@ export function Commission() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => { invalidateQueries("commission"); q.refetch(); }}>
+          <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
           <Button onClick={recalculate} disabled={recalculating}>
@@ -133,6 +206,8 @@ export function Commission() {
         />
         <Input placeholder="搜索业务员…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
       </div>
+
+      {actionError && <ErrorState error={new Error(actionError)} />}
 
       <Card>
         {q.loading ? (
@@ -163,11 +238,82 @@ export function Commission() {
                 label: "状态",
                 render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>,
               },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => {
+                  if (!q.data?.canReview) return "—";
+                  const busy = busyId === r.id;
+                  return (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      {r.status === "calculated" && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "review")}>
+                          复核
+                        </button>
+                      )}
+                      {r.status === "reviewed" && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "lock")}>
+                          锁定
+                        </button>
+                      )}
+                      {r.status === "locked" && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "unlock")}>
+                          解锁
+                        </button>
+                      )}
+                      {r.status !== "locked" && (
+                        <button className="btn btn-ghost" disabled={busy} onClick={() => openAdjust(r)}>
+                          手动调整
+                        </button>
+                      )}
+                    </span>
+                  );
+                },
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {adjusting && (
+        <Modal title={`手动调整：${ownerName.get(adjusting.ownerId) || adjusting.ownerId} · ${adjusting.month}`} onClose={() => setAdjusting(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              调整类型 *
+              <Select value={adjustType} onChange={(e) => setAdjustType(e.target.value as typeof adjustType)}>
+                <option value="bonus">奖金（+）</option>
+                <option value="subsidy">补贴（+）</option>
+                <option value="deduction">扣款（−）</option>
+                <option value="refund">退款扣减（−）</option>
+                <option value="special">特殊调整</option>
+                <option value="other">其他</option>
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              调整金额（元）*
+              <Input
+                type="number"
+                step="0.01"
+                value={adjustAmount}
+                onChange={(e) => setAdjustAmount(e.target.value)}
+                placeholder="例如：500（扣款类型填正数，后端自动记负）"
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              调整原因 *
+              <Input value={adjustRemark} onChange={(e) => setAdjustRemark(e.target.value)} placeholder="至少 2 个字，例如：季度达标奖金" />
+            </label>
+            {actionError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{actionError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setAdjusting(null)}>取消</Button>
+              <Button onClick={saveAdjust} disabled={adjustSaving}>
+                {adjustSaving ? "保存中…" : "保存调整"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

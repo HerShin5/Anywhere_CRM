@@ -493,11 +493,17 @@ export function registerCustomersRoutes(app: Express) {
       contact: z.string().min(1).default("待维护"),
       whatsapp: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "WhatsApp 号码须包含国家码").or(z.literal("")).optional().default(""),
       wechat: z.string().trim().max(100).optional().default(""),
+      /** 首选联系方式：whatsapp / telegram / 企业微信 / 电话 / 邮箱 */
+      contactMethod: z.enum(["whatsapp", "telegram", "wecom", "phone", "email"]).optional().default("whatsapp"),
+      telegram: z.string().trim().max(100).optional().default(""),
+      /** 客户编号，可留空 */
+      customerNumber: z.string().trim().max(64).optional().default(""),
       otherNotes: z.string().trim().max(2000).optional().default(""),
       stage: z.string().min(1).default("询盘"),
       amount: z.number().int().nonnegative().default(0),
       health: z.number().int().min(0).max(100).optional().default(72),
-      source: z.string().trim().max(120).optional().default("手动新增"),
+      /** 客户来源，可留空（不填就留空，不再默认填“手动新增”） */
+      source: z.string().trim().max(120).optional().default(""),
       companyFullName: z.string().trim().max(200).optional().default(""),
       grade: z.enum(["A", "B", "C", "D"]).optional().default("C"),
       lifecycleStatus: z.enum(["open", "won"]).optional().default("open"),
@@ -803,6 +809,9 @@ export function registerCustomersRoutes(app: Express) {
       contact: z.string().min(1).optional(),
       whatsapp: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "WhatsApp 号码须包含国家码").or(z.literal("")).optional(),
       wechat: z.string().trim().max(100).optional(),
+      contactMethod: z.enum(["whatsapp", "telegram", "wecom", "phone", "email"]).optional(),
+      telegram: z.string().trim().max(100).optional(),
+      customerNumber: z.string().trim().max(64).optional(),
       otherNotes: z.string().trim().max(2000).optional(),
       stage: z.string().min(1).optional(),
       amount: z.number().int().nonnegative().optional(),

@@ -126,7 +126,10 @@ const managerExtraPermissions = new Set([
   "deal.stage.override",
   "order.status.override",
   "commission.manage", "document.approve", "agent.manage", "integration.manage", "integration.approval.act", "training.manage",
-  "product.manage", "approval.task.act", "approval.workflow.manage"
+  "product.manage", "approval.task.act", "approval.workflow.manage",
+  // 二开改动 2026-12-07：销售主管可以内部添加成员（super_admin / admin / manager 可加人，销售不行）。
+  // member.manage 不在 sales 权限集里，所以销售仍会被 legacyPermissionScope 拒绝。
+  "member.manage"
 ]);
 
 export function legacyPermissionScope(
@@ -498,6 +501,20 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
     LEFT JOIN company_profiles cp ON cp.team_id = u.team_id
     WHERE u.role <> 'super_admin' AND u.team_id <> '' AND u.team_id <> 'all'
     ON DUPLICATE KEY UPDATE name=VALUES(name), updated_at=NOW(3)`);
+  // 单租户自用（2026-12-07）：owner super_admin 的团队就是 "all"，上面那条刻意排除了
+  // super_admin 和 team "all"，导致 tenants 表为空。没有租户，启动时的
+  // ensureIamBusinessTenantProjection 就会因业务记录（客户/线索/商机）的 tenant_id
+  // 查不到租户而抛错、后端无法启动；审批中心也会报“没有有效公司成员身份”。
+  // 所以这里单独给 "all" 团队种一个默认租户（已有则不重复）。
+  await pool.query(`INSERT INTO tenants
+    (id, code, name, status, plan_code, seat_limit, timezone, locale, authz_revision, created_at, updated_at)
+    SELECT DISTINCT u.team_id, u.team_id,
+      COALESCE(NULLIF(cp.company_name, ''), u.team_id), 'active', 'beta', 50,
+      'Asia/Shanghai', 'zh-CN', 1, NOW(3), NOW(3)
+    FROM users u
+    LEFT JOIN company_profiles cp ON cp.team_id = u.team_id
+    WHERE u.team_id = 'all'
+    ON DUPLICATE KEY UPDATE name=VALUES(name), updated_at=NOW(3)`);
   await pool.query(`INSERT INTO organization_units
     (id, tenant_id, parent_id, name, code, unit_type, path, depth, sort_order,
      status, version_no, created_at, updated_at)
@@ -515,6 +532,18 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
       CONCAT('org_', LEFT(SHA2(u.team_id, 256), 32)), 1, u.created_at, NOW(3), NOW(3)
     FROM users u
     WHERE u.role <> 'super_admin' AND u.team_id <> '' AND u.team_id <> 'all'
+    ON DUPLICATE KEY UPDATE status=VALUES(status), primary_org_unit_id=VALUES(primary_org_unit_id), updated_at=NOW(3)`);
+  // 单租户自用（2026-12-07）：同上，给 team "all" 的 owner super_admin 也种一条成员身份，
+  // 否则审批中心 membership() 查不到 tenant_memberships 记录，直接 403
+  // “当前账号没有有效公司成员身份”。
+  await pool.query(`INSERT INTO tenant_memberships
+    (id, tenant_id, user_id, title, status, primary_org_unit_id,
+     membership_auth_version, joined_at, created_at, updated_at)
+    SELECT CONCAT('mem_', LEFT(SHA2(CONCAT(u.team_id, ':', u.id), 256), 40)),
+      u.team_id, u.id, '', IF(u.status='active','active','suspended'),
+      CONCAT('org_', LEFT(SHA2(u.team_id, 256), 32)), 1, u.created_at, NOW(3), NOW(3)
+    FROM users u
+    WHERE u.role = 'super_admin' AND u.team_id = 'all'
     ON DUPLICATE KEY UPDATE status=VALUES(status), primary_org_unit_id=VALUES(primary_org_unit_id), updated_at=NOW(3)`);
   await pool.query(`INSERT INTO organization_memberships
     (id, tenant_id, membership_id, org_unit_id, relation_type, is_leader,

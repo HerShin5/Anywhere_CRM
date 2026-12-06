@@ -1,14 +1,15 @@
 /**
  * 表单线索：Facebook Lead Ads 表单提交后经 webhook 落库的线索。
  * 旧版：frontend/src/modules/lead-ads.ts
- * 后端：GET /api/lead-ads/leads（表单线索列表）、GET /api/lead-ads/settings
- *       （接入开关、webhook 地址、统计）、POST /api/leads/:id/convert（转为客户）。
- * 注意：webhook 入站口令只在设置页由管理员查看 / 更换，本页不展示明文。
+ * 后端：GET /api/lead-ads/leads（表单线索列表）、GET/POST /api/lead-ads/settings
+ *       （接入开关、归属账号、更换入站口令）、POST /api/leads/:id/convert（转为客户）、
+ *       PATCH /api/leads/:id（标为无效）、DELETE /api/leads/:id（移入垃圾箱）。
+ * 注意：webhook 入站口令只显示后四位，更换后新口令只显示一次。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
 
 interface FormLead {
   id: string;
@@ -29,6 +30,7 @@ interface LeadAdsSettings {
   settings: { enabled: boolean; ownerId: string; tokenMasked: string; canReveal: boolean };
   webhook: { path: string; publicUrl: string; localUrl: string };
   stats: { today: number; total: number; lastReceivedAt: string };
+  owners?: { id: string; name: string; email: string }[];
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -49,6 +51,8 @@ export function LeadAds() {
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
+  const [newToken, setNewToken] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const q = useQuery("lead-ads-leads", () =>
     apiClient<{ leads: FormLead[] }>("/api/lead-ads/leads"),
@@ -68,6 +72,48 @@ export function LeadAds() {
   }, [q.data, keyword]);
 
   const settings = settingsQ.data;
+  const canManageSettings = settings?.settings.canReveal ?? false;
+
+  async function refreshSettings() {
+    invalidateQueries("lead-ads-settings");
+    await settingsQ.refetch();
+  }
+
+  async function saveSettings(patch: { enabled?: boolean; ownerId?: string; rotateToken?: boolean }) {
+    if (!settings) return;
+    setSavingSettings(true);
+    setNotice("");
+    setFormError("");
+    try {
+      const res = await apiClient<{ settings: { enabled: boolean; ownerId: string; token: string } }>(
+        "/api/lead-ads/settings",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: patch.enabled ?? settings.settings.enabled,
+            ownerId: patch.ownerId ?? settings.settings.ownerId,
+            rotateToken: patch.rotateToken ?? false,
+          }),
+        },
+      );
+      if (patch.rotateToken) {
+        setNewToken(res.settings.token);
+        setNotice("入站口令已更换，旧口令立即失效，请同步更新广告表单 / Make 那边的配置。");
+      } else {
+        setNotice("表单接入配置已保存。");
+      }
+      await refreshSettings();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "保存配置失败");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function rotateToken() {
+    if (!window.confirm("更换入站口令？旧口令会立即失效，需要同步更新广告表单 / Make 那边的配置，否则新提交收不到。")) return;
+    await saveSettings({ rotateToken: true });
+  }
 
   async function convert(id: string) {
     setBusyId(id);
@@ -83,6 +129,46 @@ export function LeadAds() {
       await q.refetch();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "转化失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function markInvalid(l: FormLead) {
+    if (!window.confirm(`把「${l.company || l.contact || l.id}」标为无效吗？之后仍可在客户/线索里找回处理。`)) return;
+    setBusyId(l.id);
+    setNotice("");
+    setFormError("");
+    try {
+      await apiClient(`/api/leads/${encodeURIComponent(l.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "invalid" }),
+      });
+      setNotice("已标为无效。");
+      invalidateQueries("lead-ads-leads");
+      await q.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "标记失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function remove(l: FormLead) {
+    if (!window.confirm(`确定删除表单线索「${l.company || l.contact || l.id}」吗？将移入垃圾箱，30 天后彻底清除。`)) return;
+    setBusyId(l.id);
+    setNotice("");
+    setFormError("");
+    try {
+      await apiClient(`/api/leads/${encodeURIComponent(l.id)}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: "表单线索无效" }),
+      });
+      setNotice("已移入垃圾箱。");
+      invalidateQueries("lead-ads-leads");
+      await q.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
     } finally {
       setBusyId("");
     }
@@ -121,9 +207,52 @@ export function LeadAds() {
               入站口令：{settings.settings.tokenMasked || "未设置"}
             </span>
           </div>
+          {canManageSettings && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
+              <Button
+                variant="subtle"
+                disabled={savingSettings}
+                onClick={() => saveSettings({ enabled: !settings.settings.enabled })}
+              >
+                {settings.settings.enabled ? "停用接入" : "启用接入"}
+              </Button>
+              <Button variant="subtle" disabled={savingSettings} onClick={rotateToken}>
+                更换入站口令
+              </Button>
+              {settings.owners && settings.owners.length > 0 && (
+                <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+                  归属账号
+                  <Select
+                    value={settings.settings.ownerId}
+                    disabled={savingSettings}
+                    onChange={(e) => saveSettings({ ownerId: e.target.value })}
+                    style={{ width: 200 }}
+                  >
+                    <option value="">未指定</option>
+                    {settings.owners.map((o) => (
+                      <option key={o.id} value={o.id}>{o.name}</option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+            </div>
+          )}
           <p style={{ margin: "8px 0 0", color: "var(--hatch-widget-muted)" }}>
-            接入开关与口令更换在旧版表单线索设置中操作；本页只读展示，口令只显示后四位。
+            接入开关与口令更换在本页操作；口令只显示后四位，更换后新口令只显示一次。
           </p>
+        </Card>
+      )}
+      {newToken && (
+        <Card title="新入站口令（只显示一次）">
+          <p style={{ margin: "0 0 8px", color: "var(--hatch-widget-muted)" }}>
+            请立即复制并同步更新广告表单 / Make 那边的配置，关闭后无法再次查看。
+          </p>
+          <code style={{ wordBreak: "break-all", fontSize: 13 }}>{newToken}</code>
+          <div style={{ marginTop: 12 }}>
+            <Button variant="subtle" onClick={() => setNewToken("")}>
+              我已保存，关闭
+            </Button>
+          </div>
         </Card>
       )}
       {settingsQ.error && <ErrorState error={settingsQ.error} onRetry={() => settingsQ.refetch()} />}
@@ -191,12 +320,22 @@ export function LeadAds() {
                 key: "action",
                 label: "操作",
                 render: (l) => (
-                  <Button
-                    disabled={busyId === l.id || l.status === "converted"}
-                    onClick={() => convert(l.id)}
-                  >
-                    {l.status === "converted" ? "已转化" : "转为客户"}
-                  </Button>
+                  <span style={{ display: "flex", gap: 6 }}>
+                    <Button
+                      disabled={busyId === l.id || l.status === "converted"}
+                      onClick={() => convert(l.id)}
+                    >
+                      {l.status === "converted" ? "已转化" : "转为客户"}
+                    </Button>
+                    {l.status !== "converted" && l.status !== "invalid" && (
+                      <Button variant="subtle" disabled={busyId === l.id} onClick={() => markInvalid(l)}>
+                        标为无效
+                      </Button>
+                    )}
+                    <Button variant="danger" disabled={busyId === l.id} onClick={() => remove(l)}>
+                      删除
+                    </Button>
+                  </span>
                 ),
               },
             ]}

@@ -1,15 +1,18 @@
 /**
- * 知识库训练：训练批次列表 + 知识库列表 + 新建训练 + 取消批次。
+ * 知识库训练：训练批次列表 + 知识库列表 + 新建训练 + 取消批次 + 知识库改名 / 可见范围 / 启用出稿 / 删除。
  * 批次来自 GET /api/kb/training/runs（routes/kb.ts）；
  * 知识库来自 GET /api/kb/training/knowledge-bases；
  * 新建 POST /api/kb/training/runs（语料来自知识资产，sources.text.items[].assetId）；
- * 取消 POST /api/kb/training/runs/:id/cancel。
+ * 取消 POST /api/kb/training/runs/:id/cancel；
+ * 知识库改名 / 改可见范围 PATCH /api/kb/training/knowledge-bases/:id，
+ * 删除 DELETE 同接口，出稿启用 PUT /api/kb/training/knowledge-bases/defaults；
+ * 注意：训练批次没有删除接口（批次是任务历史记录，取消即终止），不要给批次加删除按钮。
  * 训练服务未启用时后端返回 503，本页如实展示错误。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 type KbRunStatus = "running" | "succeeded" | "partial" | "failed" | "cancelled";
 
@@ -72,6 +75,10 @@ export function KbTraining() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [formMsg, setFormMsg] = useState("");
+  const [editingKb, setEditingKb] = useState<KbKnowledgeBase | null>(null);
+  const [kbFormName, setKbFormName] = useState("");
+  const [kbFormVisibility, setKbFormVisibility] = useState<"owner" | "team">("owner");
+  const [kbSaving, setKbSaving] = useState(false);
   const runsQ = useQuery("kb-training-runs", () =>
     apiClient<{ runs: KbTrainingRun[] }>("/api/kb/training/runs?limit=30"),
   );
@@ -83,11 +90,93 @@ export function KbTraining() {
   );
   const runs = runsQ.data?.runs ?? [];
   const bases = useMemo(() => kbQ.data?.items ?? [], [kbQ.data]);
+  const enabledIds = useMemo(() => kbQ.data?.enabledIds ?? [], [kbQ.data]);
   const assets = assetsQ.data?.assets ?? [];
 
   async function refresh() {
     invalidateQueries("kb-training");
     await Promise.all([runsQ.refetch(), kbQ.refetch()]);
+  }
+
+  // 出稿启用 = 默认知识库清单：PUT 全量 kbIds，后端保存后同步推送给插件。
+  async function toggleKbEnabled(b: KbKnowledgeBase) {
+    const nextIds = enabledIds.includes(b.id)
+      ? enabledIds.filter((id) => id !== b.id)
+      : [...enabledIds, b.id];
+    setBusyId(b.id);
+    setFormError("");
+    setFormMsg("");
+    try {
+      const result = await apiClient<{ pluginPushed?: boolean }>("/api/kb/training/knowledge-bases/defaults", {
+        method: "PUT",
+        body: JSON.stringify({ kbIds: nextIds }),
+      });
+      setFormMsg(
+        enabledIds.includes(b.id)
+          ? "知识库已停用出稿"
+          : result.pluginPushed === false
+            ? "知识库已启用出稿（CRM 侧已保存，插件同步未成功）"
+            : "知识库已启用出稿",
+      );
+      invalidateQueries("kb-training-bases");
+      await kbQ.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "切换启用状态失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  function openKbEdit(b: KbKnowledgeBase) {
+    setKbFormName(b.name);
+    setKbFormVisibility(b.visibility === "team" ? "team" : "owner");
+    setFormError("");
+    setFormMsg("");
+    setEditingKb(b);
+  }
+
+  async function saveKb() {
+    if (!editingKb) return;
+    if (!kbFormName.trim()) {
+      setFormError("知识库名称不能为空");
+      return;
+    }
+    setKbSaving(true);
+    setFormError("");
+    setFormMsg("");
+    try {
+      await apiClient(`/api/kb/training/knowledge-bases/${encodeURIComponent(editingKb.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: kbFormName.trim(), visibility: kbFormVisibility }),
+      });
+      setFormMsg("知识库已更新");
+      setEditingKb(null);
+      invalidateQueries("kb-training-bases");
+      await kbQ.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setKbSaving(false);
+    }
+  }
+
+  async function removeKb(b: KbKnowledgeBase) {
+    if (!window.confirm(`确定删除知识库「${b.name}」吗？库内已发布的问答将一并下线，删除后无法恢复。`)) return;
+    setBusyId(b.id);
+    setFormError("");
+    setFormMsg("");
+    try {
+      await apiClient(`/api/kb/training/knowledge-bases/${encodeURIComponent(b.id)}`, {
+        method: "DELETE",
+      });
+      setFormMsg("知识库已删除");
+      invalidateQueries("kb-training-bases");
+      await kbQ.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusyId("");
+    }
   }
 
   async function createRun() {
@@ -264,13 +353,55 @@ export function KbTraining() {
               {
                 key: "enabled",
                 label: "出稿启用",
-                render: (b) => <Badge tone={b.enabled ? "green" : "muted"}>{b.enabled ? "已启用" : "未启用"}</Badge>,
+                render: (b) => {
+                  const on = enabledIds.includes(b.id) || b.enabled === true;
+                  return <Badge tone={on ? "green" : "muted"}>{on ? "已启用" : "未启用"}</Badge>;
+                },
+              },
+              {
+                key: "action",
+                label: "操作",
+                render: (b) => {
+                  const on = enabledIds.includes(b.id) || b.enabled === true;
+                  return (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => toggleKbEnabled(b)}>
+                        {on ? "停用" : "启用"}
+                      </button>
+                      <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => openKbEdit(b)}>编辑</button>
+                      <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => removeKb(b)}>删除</button>
+                    </span>
+                  );
+                },
               },
             ]}
             rows={bases}
           />
         )}
       </Card>
+
+      {editingKb && (
+        <Modal title={`编辑知识库：${editingKb.name}`} onClose={() => setEditingKb(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              知识库名称 *
+              <Input value={kbFormName} onChange={(e) => setKbFormName(e.target.value)} placeholder="例如：产品知识库" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              可见范围
+              <Select value={kbFormVisibility} onChange={(e) => setKbFormVisibility(e.target.value as "owner" | "team")}>
+                <option value="owner">仅自己</option>
+                <option value="team">团队</option>
+              </Select>
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setEditingKb(null)}>取消</Button>
+              <Button onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

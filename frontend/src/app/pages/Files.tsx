@@ -1,11 +1,57 @@
 /**
- * 文件中心：分类统计 + 最近动态。文件本身的上传/下载走旧版界面，本页先做总览。
+ * 文件中心：分类统计 + 文件列表（上传 / 下载 / 移入回收站 / 恢复 / 彻底删除）。
+ *
+ * 统计走 GET /api/file-center/stats；列表走 GET /api/files（routes/files.ts）；
+ * 上传走 POST /api/files（application/octet-stream，x-file-name 头，kind=other）；
+ * 删除分两步：先 POST /api/files/:id/recycle 移入回收站，再 DELETE /api/files/:id 彻底删除；
+ * 回收站里的文件可 POST /api/files/:id/restore 恢复。
+ * 说明：后端没有重命名文件的接口，本页不提供改名；8MB 以上文件走分片上传，
+ * 本页暂只接直接上传（8MB 以内），更大的文件会提示原因而不是静默失败。
  */
-import { api } from "../api";
-import { useQuery } from "../store";
-import { Card, EmptyState, ErrorState, Spinner, StatCard } from "../components/ui";
+import { useMemo, useRef, useState } from "react";
+import { api, apiClient } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, StatCard, Table } from "../components/ui";
+
+interface FileItem {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  ownerId: string;
+  ownerName?: string;
+  status: "active" | "recycled";
+  legalHold?: boolean;
+  deriveStatus?: string;
+  createdAt: string;
+  referenceCount?: number;
+  previewable?: boolean;
+}
+
+function fmtSize(bytes: number): string {
+  if (!bytes) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function fmtTime(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+/** 直接上传上限：超过 8MB 的文件走分片上传，本页暂未接入分片流程。 */
+const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024;
 
 export function Files() {
+  const [status, setStatus] = useState<"active" | "recycled">("active");
+  const [keyword, setKeyword] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const q = useQuery("file-center-stats", () => api.fileCenter.stats());
   const stats = q.data ?? {};
   const byCategory = (stats.byCategory ?? []) as { category: string; count: number }[];
@@ -13,14 +59,127 @@ export function Files() {
   const totalSizeMB =
     typeof stats.totalSize === "number" ? (stats.totalSize / 1024 / 1024).toFixed(1) : "—";
 
+  const listQ = useQuery(`files-list-${status}`, () =>
+    apiClient<{ total: number; items: FileItem[] }>(`/api/files?status=${status}&limit=50`),
+  );
+  const items = useMemo(() => {
+    const list = listQ.data?.items ?? [];
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return list;
+    return list.filter((f) =>
+      [f.name, f.ownerName, f.mime].some((v) => (v || "").toLowerCase().includes(kw)),
+    );
+  }, [listQ.data, keyword]);
+
+  async function refreshList() {
+    invalidateQueries(`files-list-${status}`);
+    invalidateQueries("file-center-stats");
+    await Promise.all([listQ.refetch(), q.refetch()]);
+  }
+
+  async function upload(file: File) {
+    if (file.size > DIRECT_UPLOAD_MAX) {
+      setActionError(`「${file.name}」超过 8MB，本页暂不支持分片上传，请先压缩到 8MB 以内再上传。`);
+      return;
+    }
+    if (file.size === 0) {
+      setActionError(`「${file.name}」是空文件，无法上传。`);
+      return;
+    }
+    setUploading(true);
+    setActionError("");
+    try {
+      await apiClient<{ file: FileItem }>("/api/files?kind=other", {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-file-name": encodeURIComponent(file.name),
+          "x-file-type": file.type || "application/octet-stream",
+          "x-client-token": crypto.randomUUID(),
+        },
+        body: file,
+      });
+      await refreshList();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "上传失败");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function recycle(f: FileItem) {
+    if (f.legalHold) {
+      setActionError(`「${f.name}」处于合规保留期，不能删除。`);
+      return;
+    }
+    if (!window.confirm(`把文件「${f.name}」移入回收站吗？之后可在回收站恢复或彻底删除。`)) return;
+    setBusyId(f.id);
+    setActionError("");
+    try {
+      await apiClient(`/api/files/${encodeURIComponent(f.id)}/recycle`, { method: "POST", body: "{}" });
+      await refreshList();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "移入回收站失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function restore(f: FileItem) {
+    setBusyId(f.id);
+    setActionError("");
+    try {
+      await apiClient(`/api/files/${encodeURIComponent(f.id)}/restore`, { method: "POST", body: "{}" });
+      await refreshList();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "恢复失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function purge(f: FileItem) {
+    if (!window.confirm(`彻底删除文件「${f.name}」吗？删除后无法恢复。`)) return;
+    setBusyId(f.id);
+    setActionError("");
+    try {
+      await apiClient(`/api/files/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+      await refreshList();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "彻底删除失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   return (
     <div className="page-grid">
       <div className="page-head">
         <div>
           <h1>文件中心</h1>
-          <p>合同、报价单、产品资料都沉淀在这里</p>
+          <p>合同、报价单、产品资料都沉淀在这里 · 可上传、下载、移入回收站与彻底删除</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => void refreshList()}>
+            刷新
+          </Button>
+          <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+            {uploading ? "上传中…" : "上传文件"}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void upload(file);
+            }}
+          />
         </div>
       </div>
+
+      {actionError && <ErrorState error={new Error(actionError)} />}
 
       {q.loading ? (
         <Spinner />
@@ -55,6 +214,83 @@ export function Files() {
           </Card>
         </>
       )}
+
+      <div className="toolbar" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <Button variant={status === "active" ? "primary" : "subtle"} onClick={() => setStatus("active")}>
+          全部文件
+        </Button>
+        <Button variant={status === "recycled" ? "primary" : "subtle"} onClick={() => setStatus("recycled")}>
+          回收站
+        </Button>
+        <Input placeholder="搜索文件名、上传人…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+      </div>
+
+      <Card title={status === "active" ? "文件列表" : "回收站"}>
+        {listQ.loading ? (
+          <Spinner />
+        ) : listQ.error ? (
+          <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title={status === "active" ? "暂无文件" : "回收站是空的"}
+            hint={status === "active" ? "点右上角「上传文件」，传一份合同或产品资料试试（8MB 以内）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"}
+          />
+        ) : (
+          <Table<FileItem>
+            columns={[
+              { key: "name", label: "文件名", render: (f) => <span className="cell-primary">{f.name}</span> },
+              { key: "size", label: "大小", render: (f) => fmtSize(f.size) },
+              { key: "ownerName", label: "上传人", render: (f) => f.ownerName || "—" },
+              { key: "createdAt", label: "上传时间", render: (f) => fmtTime(f.createdAt) },
+              {
+                key: "status",
+                label: "状态",
+                render: (f) => (
+                  <Badge tone={f.status === "recycled" ? "amber" : "green"}>
+                    {f.status === "recycled" ? "回收站" : "正常"}
+                    {f.legalHold ? " · 合规保留" : ""}
+                  </Badge>
+                ),
+              },
+              {
+                key: "actions",
+                label: "操作",
+                render: (f) => (
+                  <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+                    {f.status === "active" && (
+                      <a
+                        href={`/api/files/${encodeURIComponent(f.id)}/raw`}
+                        style={{ textDecoration: "none" }}
+                      >
+                        <button className="btn btn-ghost" type="button">下载</button>
+                      </a>
+                    )}
+                    {f.status === "active" && (
+                      <button className="btn btn-ghost" disabled={busyId === f.id} onClick={() => void recycle(f)}>
+                        移入回收站
+                      </button>
+                    )}
+                    {f.status === "recycled" && (
+                      <>
+                        <button className="btn btn-ghost" disabled={busyId === f.id} onClick={() => void restore(f)}>
+                          恢复
+                        </button>
+                        <button className="btn btn-ghost" disabled={busyId === f.id} onClick={() => void purge(f)}>
+                          彻底删除
+                        </button>
+                      </>
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+            rows={items}
+          />
+        )}
+      </Card>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+        删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件暂不支持本页上传（分片上传未接入）。
+      </p>
     </div>
   );
 }

@@ -2,12 +2,14 @@
  * 组织架构：按部门分组的成员一览，含上级经理。
  * 数据来自 GET /api/accounts，前端按部门分组
  *（旧前端 access-control 模块的组织页同源）。
+ * 新建 / 编辑 / 删除走成员接口：POST /api/accounts、
+ * PATCH /api/accounts/:id、DELETE /api/accounts/:id。
  */
 import { useMemo, useState } from "react";
-import { DEPARTMENTS, apiClient } from "../api";
+import { DEPARTMENTS, MEMBER_ROLES, api } from "../api";
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "最高所有者",
@@ -23,16 +25,44 @@ const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> 
   sales: "muted",
 };
 
+interface FormState {
+  name: string;
+  username: string;
+  email: string;
+  password: string;
+  role: string;
+  department: string;
+  managerId: string;
+  status: "active" | "disabled";
+}
+
+const EMPTY_FORM: FormState = {
+  name: "",
+  username: "",
+  email: "",
+  password: "",
+  role: "sales",
+  department: "销售",
+  managerId: "",
+  status: "active",
+};
+
 export function OrgStructure() {
   const { user } = useAuth();
   const [keyword, setKeyword] = useState("");
-  const q = useQuery("org-accounts", () => apiClient<{ accounts: Member[] }>("/api/accounts"));
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Member | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const q = useQuery("org-accounts", () => api.members.list());
   const members = q.data?.accounts ?? [];
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of members) map.set(m.id, m.name);
     return map;
   }, [members]);
+  const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active");
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return members;
@@ -67,6 +97,109 @@ export function OrgStructure() {
     );
   }
 
+  const openCreate = () => {
+    setForm(EMPTY_FORM);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const openEdit = (m: Member) => {
+    setForm({
+      name: m.name,
+      username: m.username || "",
+      email: m.email || "",
+      password: "",
+      role: m.role,
+      department: m.department || "销售",
+      managerId: m.managerId || "",
+      status: m.status,
+    });
+    setSaveError(null);
+    setEditing(m);
+  };
+
+  // 密码规则与后端 passwordStrengthError 一致（12 位 + 小写 + 大写 + 数字 + 特殊字符），
+  // 与 Members.tsx 保持一致。
+  const passwordError = (pw: string): string | null => {
+    if (pw.length < 12) return "密码至少 12 位";
+    if (!/[a-z]/.test(pw)) return "密码必须包含小写字母";
+    if (!/[A-Z]/.test(pw)) return "密码必须包含大写字母";
+    if (!/[0-9]/.test(pw)) return "密码必须包含数字";
+    if (!/[^A-Za-z0-9]/.test(pw)) return "密码必须包含特殊字符";
+    return null;
+  };
+
+  const validate = (isCreate: boolean): string | null => {
+    if (!form.name.trim()) return "姓名必填（真实姓名）。";
+    if (!form.username.trim()) return "用户名必填（登录时用的账号）。";
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/.test(form.username.trim())) return "用户名 3-80 字符，只能用字母、数字、. _ -，开头须为字母或数字。";
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return "邮箱格式不对。";
+    if (isCreate) {
+      const pwErr = passwordError(form.password);
+      if (pwErr) return pwErr;
+    } else if (form.password) {
+      const pwErr = passwordError(form.password);
+      if (pwErr) return `新密码：${pwErr}`;
+    }
+    return null;
+  };
+
+  const save = async () => {
+    const isCreate = showCreate;
+    const err = validate(isCreate);
+    if (err) {
+      setSaveError(err);
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        username: form.username.trim(),
+        email: form.email.trim(),
+        role: form.role,
+        managerId: form.managerId || "",
+        department: form.department || "",
+      };
+      if (isCreate) {
+        await api.members.create({ ...payload, password: form.password });
+      } else if (editing) {
+        await api.members.update(editing.id, { ...payload, status: form.status });
+        if (form.password) await api.members.setPassword(editing.id, form.password);
+      }
+      invalidateQueries("org-accounts");
+      invalidateQueries("members");
+      setShowCreate(false);
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (m: Member) => {
+    if (m.id === user?.id) {
+      alert("不能删除当前登录账号。");
+      return;
+    }
+    if (!window.confirm(`确定删除成员「${m.name}」吗？删除后该账号无法登录。`)) return;
+    try {
+      await api.members.remove(m.id);
+      invalidateQueries("org-accounts");
+      invalidateQueries("members");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "删除失败");
+    }
+  };
+
+  const closeModal = () => {
+    setShowCreate(false);
+    setEditing(null);
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -74,15 +207,18 @@ export function OrgStructure() {
           <h1>组织架构</h1>
           <p>{q.data ? `${filtered.length} 名成员` : "加载中"} · 按部门分组，上级经理一目了然</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            invalidateQueries("org-accounts");
-            q.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              invalidateQueries("org-accounts");
+              q.refetch();
+            }}
+          >
+            刷新
+          </Button>
+          <Button onClick={openCreate}>新建成员</Button>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -99,7 +235,7 @@ export function OrgStructure() {
         </Card>
       ) : groups.length === 0 ? (
         <Card>
-          <EmptyState title="还没有成员" hint="成员管理里新增成员并填好部门后，这里会按部门显示。" />
+          <EmptyState title="还没有成员" hint="点右上角「新建成员」，先加一名成员并填好部门。" />
         </Card>
       ) : (
         groups.map((g) => (
@@ -124,11 +260,96 @@ export function OrgStructure() {
                     <Badge tone={m.status === "active" ? "green" : "muted"}>{m.status === "active" ? "在用" : "已停用"}</Badge>
                   ),
                 },
+                {
+                  key: "actions",
+                  label: "操作",
+                  render: (m) => (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      <button className="btn btn-ghost" onClick={() => openEdit(m)}>编辑</button>
+                      <button className="btn btn-ghost" onClick={() => remove(m)} disabled={m.id === user?.id}>
+                        删除
+                      </button>
+                    </span>
+                  ),
+                },
               ]}
               rows={g.members}
             />
           </Card>
         ))
+      )}
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建成员" : `编辑成员：${editing?.name}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              姓名（真实姓名）*
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="例如：张三" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              用户名（登录账号）*
+              <Input
+                value={form.username}
+                onChange={(e) => setForm({ ...form, username: e.target.value })}
+                placeholder="例如：zhangsan，只能用字母、数字、. _ -"
+                disabled={!!editing && !!editing.username}
+              />
+              {editing && editing.username && <span style={{ fontSize: 12, color: "#78716c" }}>用户名一旦注册即锁定，不可修改。</span>}
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              邮箱（选填）
+              <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="例如：zhangsan@company.com，可不填" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              密码 {showCreate ? "*" : "（留空不改）"}
+              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 12 位，含大小写字母、数字和特殊字符" : "留空则保持原密码"} autoComplete="new-password" />
+              {showCreate && <span style={{ fontSize: 12, color: "#78716c" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              角色 *
+              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.role === "super_admin"}>
+                {MEMBER_ROLES.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              团队（部门）
+              <Select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                {DEPARTMENTS.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              上级经理
+              <Select value={form.managerId} onChange={(e) => setForm({ ...form, managerId: e.target.value })}>
+                <option value="">无上级</option>
+                {managers
+                  .filter((m) => m.id !== editing?.id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}（{ROLE_LABEL[m.role] || m.role}）
+                    </option>
+                  ))}
+              </Select>
+            </label>
+            {editing && (
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                状态
+                <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
+                  <option value="active">在用</option>
+                  <option value="disabled">已停用</option>
+                </Select>
+              </label>
+            )}
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

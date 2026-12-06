@@ -3,7 +3,7 @@
  * 旧版：frontend/src/modules/auto-flow.ts（获客→背调→写信→发送→回信监控的
  * 流水线，状态存在浏览器 localStorage，本页只移植其中后端有接口的部分：
  * 自动搜客规则 + 手动触发；背调 / 写信 / 发送仍在旧版）。
- * 后端：GET/POST /api/auto-search/configs、POST /api/auto-search/configs/:id/run、
+ * 后端：GET/POST/PATCH /api/auto-search/configs、POST /api/auto-search/configs/:id/run、
  *       DELETE /api/auto-search/configs/:id、GET /api/auto-search/stats。
  * 缺口：后端没有启用 / 停用接口（PATCH 只接受创建时的字段，status 不在其中，
  * 且列表只返回 active 的配置），停用即删除配置；intervalHours 定时调度
@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface AutoSearchConfig {
   id: string;
@@ -55,20 +55,26 @@ function fmt(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
 }
 
+const emptyForm = {
+  name: "",
+  industry: "",
+  regions: "",
+  keywords: "",
+  companySize: "",
+  sources: ["google_maps"] as string[],
+  limitPerRun: "20",
+  intervalHours: "24",
+  autoSync: true,
+};
+
 export function AutoFlow() {
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [industry, setIndustry] = useState("");
-  const [regions, setRegions] = useState("");
-  const [keywords, setKeywords] = useState("");
-  const [companySize, setCompanySize] = useState("");
-  const [sources, setSources] = useState<string[]>(["google_maps"]);
-  const [limitPerRun, setLimitPerRun] = useState("20");
-  const [intervalHours, setIntervalHours] = useState("24");
-  const [autoSync, setAutoSync] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<AutoSearchConfig | null>(null);
+  const [form, setForm] = useState(emptyForm);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const q = useQuery("auto-search-configs", () =>
     apiClient<{ ok: boolean; configs: AutoSearchConfig[] }>("/api/auto-search/configs"),
@@ -93,43 +99,84 @@ export function AutoFlow() {
     await q.refetch();
   }
 
-  function toggleSource(id: string) {
-    setSources((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setFormError("");
   }
 
-  async function create() {
-    const regionList = regions.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
-    const keywordList = keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
-    if (!name.trim() || !industry.trim() || !regionList.length || !keywordList.length || !sources.length) {
+  function openCreate() {
+    setEditing(null);
+    setForm(emptyForm);
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(c: AutoSearchConfig) {
+    setEditing(c);
+    setForm({
+      name: c.name,
+      industry: c.industry,
+      regions: (c.regions || []).join("、"),
+      keywords: (c.keywords || []).join("、"),
+      companySize: c.companySize || "",
+      sources: c.sources || ["google_maps"],
+      limitPerRun: String(c.limitPerRun ?? 20),
+      intervalHours: String(c.intervalHours ?? 24),
+      autoSync: c.autoSyncToCrm,
+    });
+    setFormError("");
+    setShowCreate(false);
+  }
+
+  function toggleSource(id: string) {
+    setForm((f) => ({
+      ...f,
+      sources: f.sources.includes(id) ? f.sources.filter((s) => s !== id) : [...f.sources, id],
+    }));
+  }
+
+  async function save() {
+    const regionList = form.regions.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
+    const keywordList = form.keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
+    if (!form.name.trim() || !form.industry.trim() || !regionList.length || !keywordList.length || !form.sources.length) {
       setFormError("请填写名称、行业、地区、关键词，并至少选一个搜索源");
       return;
     }
     setFormError("");
+    setSaving(true);
+    const payload = {
+      name: form.name.trim(),
+      industry: form.industry.trim(),
+      regions: regionList,
+      keywords: keywordList,
+      companySize: form.companySize || undefined,
+      sources: form.sources,
+      limitPerRun: Math.max(1, Math.min(100, Number(form.limitPerRun) || 20)),
+      intervalHours: Math.max(1, Math.min(168, Number(form.intervalHours) || 24)),
+      autoSyncToCrm: form.autoSync,
+    };
     try {
-      await apiClient("/api/auto-search/configs", {
-        method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          industry: industry.trim(),
-          regions: regionList,
-          keywords: keywordList,
-          companySize: companySize || undefined,
-          sources,
-          limitPerRun: Math.max(1, Math.min(100, Number(limitPerRun) || 20)),
-          intervalHours: Math.max(1, Math.min(168, Number(intervalHours) || 24)),
-          autoSyncToCrm: autoSync,
-        }),
-      });
-      setName("");
-      setIndustry("");
-      setRegions("");
-      setKeywords("");
-      setSources(["google_maps"]);
-      setShowForm(false);
-      setNotice("规则已创建。定时调度尚未实现，请手动点“立即运行”。");
+      if (editing) {
+        await apiClient(`/api/auto-search/configs/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        setNotice("规则已更新。");
+      } else {
+        await apiClient("/api/auto-search/configs", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setNotice("规则已创建。定时调度尚未实现，请手动点“立即运行”。");
+      }
+      closeModal();
+      setForm(emptyForm);
       await refresh();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "新建失败");
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -151,12 +198,12 @@ export function AutoFlow() {
     }
   }
 
-  async function remove(id: string) {
-    if (!window.confirm("停用并删除这条自动搜客规则？已跑出的候选不受影响。")) return;
-    setBusyId(id);
+  async function remove(c: AutoSearchConfig) {
+    if (!window.confirm(`停用并删除自动搜客规则「${c.name}」？已跑出的候选不受影响。`)) return;
+    setBusyId(c.id);
     setFormError("");
     try {
-      await apiClient(`/api/auto-search/configs/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await apiClient(`/api/auto-search/configs/${encodeURIComponent(c.id)}`, { method: "DELETE" });
       setNotice("规则已删除。");
       await refresh();
     } catch (err) {
@@ -180,7 +227,7 @@ export function AutoFlow() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建规则"}</Button>
+          <Button onClick={openCreate}>新建规则</Button>
         </div>
       </div>
 
@@ -191,107 +238,8 @@ export function AutoFlow() {
         </p>
       </Card>
 
-      {showForm && (
-        <Card title="新建自动搜客规则">
-          <div style={{ display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label style={{ flex: 1, minWidth: 180 }}>
-                规则名称
-                <Input
-                  placeholder="例如：美国越野配件经销商"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  style={{ width: "100%", marginTop: 4 }}
-                />
-              </label>
-              <label style={{ flex: 1, minWidth: 180 }}>
-                行业
-                <Input
-                  placeholder="例如：汽车配件"
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                  style={{ width: "100%", marginTop: 4 }}
-                />
-              </label>
-              <label style={{ width: 140 }}>
-                企业规模
-                <Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} style={{ width: "100%", marginTop: 4 }}>
-                  <option value="">不限</option>
-                  <option value="small">小</option>
-                  <option value="medium">中</option>
-                  <option value="large">大</option>
-                </Select>
-              </label>
-            </div>
-            <label>
-              地区（逗号分隔）
-              <Input
-                placeholder="例如：美国、德国"
-                value={regions}
-                onChange={(e) => setRegions(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
-              />
-            </label>
-            <label>
-              关键词（逗号分隔）
-              <Input
-                placeholder="例如：off-road accessories, 4x4 parts"
-                value={keywords}
-                onChange={(e) => setKeywords(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
-              />
-            </label>
-            <div>
-              <div style={{ marginBottom: 6 }}>搜索源</div>
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-                {Object.entries(SOURCE_LABEL).map(([id, label]) => (
-                  <label key={id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <input type="checkbox" checked={sources.includes(id)} onChange={() => toggleSource(id)} />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label style={{ width: 160 }}>
-                每次最多条数
-                <Input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={limitPerRun}
-                  onChange={(e) => setLimitPerRun(e.target.value)}
-                  style={{ width: "100%", marginTop: 4 }}
-                />
-              </label>
-              <label style={{ width: 160 }}>
-                间隔（小时）
-                <Input
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={intervalHours}
-                  onChange={(e) => setIntervalHours(e.target.value)}
-                  style={{ width: "100%", marginTop: 4 }}
-                />
-              </label>
-              <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22 }}>
-                <input type="checkbox" checked={autoSync} onChange={(e) => setAutoSync(e.target.checked)} />
-                自动同步为线索
-              </label>
-            </div>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={create} disabled={!name.trim()}>
-                保存规则
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
-
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
-      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+      {formError && <ErrorState error={new Error(formError)} />}
 
       <Card>
         {q.loading ? (
@@ -350,7 +298,10 @@ export function AutoFlow() {
                     <Button variant="subtle" disabled={busyId === c.id} onClick={() => runNow(c.id)}>
                       立即运行
                     </Button>
-                    <Button variant="danger" disabled={busyId === c.id} onClick={() => remove(c.id)}>
+                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => openEdit(c)}>
+                      编辑
+                    </Button>
+                    <Button variant="danger" disabled={busyId === c.id} onClick={() => remove(c)}>
                       停用
                     </Button>
                   </span>
@@ -361,6 +312,102 @@ export function AutoFlow() {
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建自动搜客规则" : `编辑规则：${editing?.name}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                规则名称 *
+                <Input
+                  placeholder="例如：美国越野配件经销商"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  style={{ width: "100%" }}
+                />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                行业 *
+                <Input
+                  placeholder="例如：汽车配件"
+                  value={form.industry}
+                  onChange={(e) => setForm({ ...form, industry: e.target.value })}
+                  style={{ width: "100%" }}
+                />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                企业规模
+                <Select value={form.companySize} onChange={(e) => setForm({ ...form, companySize: e.target.value })} style={{ width: 140 }}>
+                  <option value="">不限</option>
+                  <option value="small">小</option>
+                  <option value="medium">中</option>
+                  <option value="large">大</option>
+                </Select>
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              地区（逗号分隔）*
+              <Input
+                placeholder="例如：美国、德国"
+                value={form.regions}
+                onChange={(e) => setForm({ ...form, regions: e.target.value })}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              关键词（逗号分隔）*
+              <Input
+                placeholder="例如：off-road accessories, 4x4 parts"
+                value={form.keywords}
+                onChange={(e) => setForm({ ...form, keywords: e.target.value })}
+              />
+            </label>
+            <div style={{ fontSize: 13 }}>
+              <div style={{ marginBottom: 6 }}>搜索源</div>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                {Object.entries(SOURCE_LABEL).map(([id, label]) => (
+                  <label key={id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input type="checkbox" checked={form.sources.includes(id)} onChange={() => toggleSource(id)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                每次最多条数
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form.limitPerRun}
+                  onChange={(e) => setForm({ ...form, limitPerRun: e.target.value })}
+                  style={{ width: 160 }}
+                />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                间隔（小时）
+                <Input
+                  type="number"
+                  min={1}
+                  max={168}
+                  value={form.intervalHours}
+                  onChange={(e) => setForm({ ...form, intervalHours: e.target.value })}
+                  style={{ width: 160 }}
+                />
+              </label>
+              <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
+                <input type="checkbox" checked={form.autoSync} onChange={(e) => setForm({ ...form, autoSync: e.target.checked })} />
+                自动同步为线索
+              </label>
+            </div>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

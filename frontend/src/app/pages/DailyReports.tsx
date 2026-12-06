@@ -1,11 +1,16 @@
 /**
- * 团队日报：日报列表 + 写日报。
- * 同一天重复提交会更新当天的日报（后端按 ownerId + reportDate 去重）。
+ * 团队日报：日报列表 + 写日报 + 编辑自己的日报。
+ * 提交 POST /api/daily-reports（后端 routes/workspace.ts）；
+ * 同一天重复提交会更新当天的日报（后端按 ownerId + reportDate 去重），
+ * 因此编辑自己的日报就是用同一天日期重新提交一次。
+ * 注意：后端没有删除日报的接口（只有 GET /api/daily-reports/:id 与
+ * POST /api/daily-reports/:id/comments），本页不提供删除操作；
+ * 如需删除，需后端补 DELETE /api/daily-reports/:id。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { invalidateQueries, useAuth, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 interface DailyReport {
   id: string;
@@ -37,12 +42,32 @@ function snippet(text: string): string {
   return t.length > 60 ? `${t.slice(0, 60)}…` : t || "—";
 }
 
+interface FormState {
+  reportDate: string;
+  completedWork: string;
+  customerProgress: string;
+  results: string;
+  risks: string;
+  nextPlan: string;
+  supportNeeded: string;
+}
+
+const EMPTY_FORM: FormState = {
+  reportDate: today(),
+  completedWork: "",
+  customerProgress: "",
+  results: "",
+  risks: "",
+  nextPlan: "",
+  supportNeeded: "",
+};
+
 export function DailyReports() {
+  const { user } = useAuth();
   const [keyword, setKeyword] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [reportDate, setReportDate] = useState(today());
-  const [completedWork, setCompletedWork] = useState("");
-  const [nextPlan, setNextPlan] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<DailyReport | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const q = useQuery("daily-reports", () =>
@@ -57,8 +82,34 @@ export function DailyReports() {
     );
   }, [q.data, keyword]);
 
+  function openCreate() {
+    setForm({ ...EMPTY_FORM, reportDate: today() });
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  function openEdit(r: DailyReport) {
+    setForm({
+      reportDate: r.reportDate,
+      completedWork: r.completedWork || "",
+      customerProgress: r.customerProgress || "",
+      results: r.results || "",
+      risks: r.risks || "",
+      nextPlan: r.nextPlan || "",
+      supportNeeded: r.supportNeeded || "",
+    });
+    setFormError("");
+    setEditing(r);
+  }
+
+  function closeModal() {
+    setShowCreate(false);
+    setEditing(null);
+    setForm(EMPTY_FORM);
+  }
+
   async function submit() {
-    if (!completedWork.trim()) {
+    if (!form.completedWork.trim()) {
       setFormError("请填写今日完成工作");
       return;
     }
@@ -67,11 +118,17 @@ export function DailyReports() {
     try {
       await apiClient("/api/daily-reports", {
         method: "POST",
-        body: JSON.stringify({ reportDate, completedWork: completedWork.trim(), nextPlan: nextPlan.trim() }),
+        body: JSON.stringify({
+          reportDate: form.reportDate,
+          completedWork: form.completedWork.trim(),
+          customerProgress: form.customerProgress.trim(),
+          results: form.results.trim(),
+          risks: form.risks.trim(),
+          nextPlan: form.nextPlan.trim(),
+          supportNeeded: form.supportNeeded.trim(),
+        }),
       });
-      setCompletedWork("");
-      setNextPlan("");
-      setShowForm(false);
+      closeModal();
       invalidateQueries("daily-reports");
       await q.refetch();
     } catch (err) {
@@ -98,48 +155,9 @@ export function DailyReports() {
           >
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "写日报"}</Button>
+          <Button onClick={openCreate}>写日报</Button>
         </div>
       </div>
-
-      {showForm && (
-        <Card title="写日报">
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              日期
-              <Input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} style={{ width: 180, marginTop: 4 }} />
-            </label>
-            <label>
-              今日工作
-              <textarea
-                className="input"
-                rows={4}
-                placeholder="今天完成了哪些工作…"
-                value={completedWork}
-                onChange={(e) => setCompletedWork(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
-              />
-            </label>
-            <label>
-              明日计划
-              <textarea
-                className="input"
-                rows={3}
-                placeholder="明天计划做什么…"
-                value={nextPlan}
-                onChange={(e) => setNextPlan(e.target.value)}
-                style={{ width: "100%", marginTop: 4 }}
-              />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={submit} disabled={saving || !completedWork.trim()}>
-                {saving ? "提交中…" : "提交日报"}
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <div className="toolbar">
         <Input placeholder="搜索汇报人、日期、工作内容…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -165,11 +183,112 @@ export function DailyReports() {
                 label: "评论",
                 render: (r) => (r.commentCount > 0 ? <Badge tone="muted">{r.commentCount} 条</Badge> : "—"),
               },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) =>
+                  r.owner.id === user?.id ? (
+                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>
+                      编辑
+                    </button>
+                  ) : (
+                    "—"
+                  ),
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "写日报" : `编辑日报：${editing?.reportDate}`} onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              日期 *
+              <Input type="date" value={form.reportDate} onChange={(e) => setForm({ ...form, reportDate: e.target.value })} style={{ width: 180 }} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              今日完成工作 *
+              <textarea
+                className="input"
+                rows={4}
+                placeholder="今天完成了哪些工作…"
+                value={form.completedWork}
+                onChange={(e) => setForm({ ...form, completedWork: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              客户进展
+              <textarea
+                className="input"
+                rows={2}
+                placeholder="客户跟进有什么进展…"
+                value={form.customerProgress}
+                onChange={(e) => setForm({ ...form, customerProgress: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              成果
+              <textarea
+                className="input"
+                rows={2}
+                placeholder="今天取得了哪些成果…"
+                value={form.results}
+                onChange={(e) => setForm({ ...form, results: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              风险
+              <textarea
+                className="input"
+                rows={2}
+                placeholder="遇到了哪些风险或阻碍…"
+                value={form.risks}
+                onChange={(e) => setForm({ ...form, risks: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              明日计划
+              <textarea
+                className="input"
+                rows={3}
+                placeholder="明天计划做什么…"
+                value={form.nextPlan}
+                onChange={(e) => setForm({ ...form, nextPlan: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              需要的支持
+              <textarea
+                className="input"
+                rows={2}
+                placeholder="需要团队或主管提供什么支持…"
+                value={form.supportNeeded}
+                onChange={(e) => setForm({ ...form, supportNeeded: e.target.value })}
+                style={{ width: "100%" }}
+              />
+            </label>
+            {editing && (
+              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+                同一天重复提交会更新当天的日报。
+              </p>
+            )}
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={closeModal}>取消</Button>
+              <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
+                {saving ? "提交中…" : "提交日报"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

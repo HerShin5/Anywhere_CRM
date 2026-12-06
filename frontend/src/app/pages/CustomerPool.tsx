@@ -1,17 +1,52 @@
 /**
  * 客户公池：同团队无人认领的客户都在这里，点「领取」归到自己名下。
  * 后端：GET /api/customers?scope=public，POST /api/customers/:id/claim。
+ * 编辑走 PATCH /api/customers/:id；删除走 POST /api/customers/bulk-delete。
+ * 注意：bulk-delete 会跳过公池客户（poolStatus=public 的不删），所以公池里的客户点「删除」
+ * 后端会报 404「未找到可删除的客户」——这是后端现状，页内会原样显示报错；想删公池客户
+ * 须先领取到自己名下再删，或等后端补公池删除接口。
  */
 import { useMemo, useState } from "react";
-import { apiClient } from "../api";
-import type { Customer } from "../api";
+import { api, apiClient, CONTACT_METHODS } from "../api";
+import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+
+interface FormState {
+  company: string;
+  country: string;
+  contact: string;
+  contactMethod: CustomerContactMethod;
+  contactValue: string;
+  source: string;
+}
+
+const EMPTY_FORM: FormState = {
+  company: "",
+  country: "",
+  contact: "",
+  contactMethod: "whatsapp",
+  contactValue: "",
+  source: "",
+};
+
+function contactValueOf(c: Customer): string {
+  const method = c.contactMethod || "whatsapp";
+  return method === "telegram" ? c.telegram || ""
+    : method === "wecom" ? c.wechat || ""
+    : method === "phone" ? c.phone || ""
+    : method === "email" ? c.email || ""
+    : c.whatsapp || "";
+}
 
 export function CustomerPool() {
   const [keyword, setKeyword] = useState("");
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [claimError, setClaimError] = useState("");
+  const [editing, setEditing] = useState<Customer | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const q = useQuery("pool", () => apiClient<{ customers: Customer[]; publicCount: number }>("/api/customers?scope=public"));
   const rows = useMemo(() => {
     const list = q.data?.customers ?? [];
@@ -38,6 +73,70 @@ export function CustomerPool() {
       setClaimingId(null);
     }
   }
+
+  const openEdit = (c: Customer) => {
+    setForm({
+      company: c.company,
+      country: c.country,
+      contact: c.contact,
+      contactMethod: c.contactMethod || "whatsapp",
+      contactValue: contactValueOf(c),
+      source: c.source || "",
+    });
+    setSaveError(null);
+    setEditing(c);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    if (!form.company.trim() || !form.country.trim() || !form.contact.trim()) {
+      setSaveError("公司、国家、联系人必填。");
+      return;
+    }
+    const contactValue = form.contactValue.trim();
+    const contactFields: Partial<Customer> =
+      form.contactMethod === "whatsapp" ? { whatsapp: contactValue }
+      : form.contactMethod === "telegram" ? { telegram: contactValue }
+      : form.contactMethod === "wecom" ? { wechat: contactValue }
+      : form.contactMethod === "phone" ? { phone: contactValue }
+      : { email: contactValue };
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.customers.update(editing.id, {
+        company: form.company.trim(),
+        country: form.country.trim(),
+        contact: form.contact.trim(),
+        contactMethod: form.contactMethod,
+        source: form.source.trim(),
+        ...contactFields,
+      });
+      invalidateQueries("pool");
+      await q.refetch();
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (c: Customer) => {
+    if (!window.confirm(`确定删除公池客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`)) return;
+    setClaimError("");
+    try {
+      await apiClient("/api/customers/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids: [c.id] }),
+      });
+      invalidateQueries("pool");
+      await q.refetch();
+    } catch (err) {
+      // 后端 bulk-delete 跳过公池客户，这里会原样显示后端报错（见文件头注释）。
+      setClaimError(err instanceof Error ? err.message : "删除失败");
+    }
+  };
 
   return (
     <div className="page-grid">
@@ -80,9 +179,13 @@ export function CustomerPool() {
                 key: "claim",
                 label: "操作",
                 render: (r) => (
-                  <Button variant="subtle" disabled={claimingId === r.id} onClick={() => claim(r.id)}>
-                    {claimingId === r.id ? "领取中…" : "领取"}
-                  </Button>
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <Button variant="subtle" disabled={claimingId === r.id} onClick={() => claim(r.id)}>
+                      {claimingId === r.id ? "领取中…" : "领取"}
+                    </Button>
+                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                  </span>
                 ),
               },
             ]}
@@ -90,6 +193,50 @@ export function CustomerPool() {
           />
         )}
       </Card>
+
+      {editing && (
+        <Modal title={`编辑公池客户：${editing.company}`} onClose={() => setEditing(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              公司 *
+              <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              国家 *
+              <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              联系人 *
+              <Input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              联系方式
+              <Select value={form.contactMethod} onChange={(e) => setForm({ ...form, contactMethod: e.target.value as CustomerContactMethod })}>
+                {CONTACT_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              {CONTACT_METHODS.find((m) => m.value === form.contactMethod)?.label} 账号
+              <Input
+                value={form.contactValue}
+                onChange={(e) => setForm({ ...form, contactValue: e.target.value })}
+                placeholder={CONTACT_METHODS.find((m) => m.value === form.contactMethod)?.placeholder}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              来源
+              <Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+            </label>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setEditing(null)}>取消</Button>
+              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

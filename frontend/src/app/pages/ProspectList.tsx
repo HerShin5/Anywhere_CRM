@@ -3,14 +3,17 @@
  * 旧版：frontend/src/modules/prospecting.ts（候选来自 state.websiteOpportunities）
  * 后端：GET /api/tools/website-opportunities（候选列表）、
  *       POST /api/prospects/:id/convert-to-lead（认领为线索，需 Idempotency-Key）、
- *       PATCH /api/prospect-list/batch（批量排除 / 恢复）。
+ *       PATCH /api/prospect-list/batch（批量排除 / 恢复）、
+ *       PATCH /api/prospect-list/:id/details（编辑候选资料，仅归属人可改，
+ *       已转线索的候选请在线索中心维护）。
  * 注意：后端没有 GET /api/prospect-list 列表接口，清单统一走
- * /api/tools/website-opportunities；单条详情、背调等操作仍在旧版。
+ * /api/tools/website-opportunities；也没有手动新建候选与删除候选的接口
+ * （候选来自搜索沉淀，排除即下架）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface Opportunity {
   id: string;
@@ -55,6 +58,9 @@ export function ProspectList() {
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
+  const [editing, setEditing] = useState<Opportunity | null>(null);
+  const [editForm, setEditForm] = useState({ company: "", business: "", country: "", website: "", contact: "", contactInfo: "", description: "" });
+  const [saving, setSaving] = useState(false);
 
   const q = useQuery("prospect-list", () =>
     apiClient<{ opportunities: Opportunity[] }>("/api/tools/website-opportunities"),
@@ -81,6 +87,53 @@ export function ProspectList() {
   async function refresh() {
     invalidateQueries("prospect-list");
     await q.refetch();
+  }
+
+  function openEdit(o: Opportunity) {
+    setEditing(o);
+    setEditForm({
+      company: o.company,
+      business: o.business || "",
+      country: o.country || "",
+      website: o.website || "",
+      contact: o.contact || "",
+      contactInfo: o.contactInfo || "",
+      description: o.description || "",
+    });
+    setFormError("");
+    setNotice("");
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    if (!editForm.company.trim() || editForm.website.trim().length < 3) {
+      setFormError("请填写公司名称和网址（网址至少 3 个字符）");
+      return;
+    }
+    setFormError("");
+    setSaving(true);
+    try {
+      await apiClient(`/api/prospect-list/${encodeURIComponent(editing.id)}/details`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          company: editForm.company.trim(),
+          business: editForm.business.trim(),
+          country: editForm.country.trim(),
+          website: editForm.website.trim(),
+          contact: editForm.contact.trim(),
+          contactInfo: editForm.contactInfo.trim(),
+          description: editForm.description.trim(),
+          requestId: crypto.randomUUID(),
+        }),
+      });
+      setNotice("候选资料已更新。");
+      setEditing(null);
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function convertToLead(id: string) {
@@ -220,6 +273,9 @@ export function ProspectList() {
                         >
                           {o.status === "synced" ? "已转线索" : "认领为线索"}
                         </Button>
+                        <Button variant="subtle" disabled={busyId === o.id || o.status === "synced"} onClick={() => openEdit(o)}>
+                          编辑
+                        </Button>
                         <Button variant="subtle" disabled={busyId === o.id || o.status === "synced"} onClick={() => batchAction(o.id, "exclude")}>
                           排除
                         </Button>
@@ -233,6 +289,53 @@ export function ProspectList() {
           />
         )}
       </Card>
+
+      {editing && (
+        <Modal title={`编辑候选：${editing.company}`} onClose={() => setEditing(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+              只有候选归属业务员可以修改；已转线索的候选请在线索中心维护。
+            </p>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                公司名称 *
+                <Input value={editForm.company} onChange={(e) => setEditForm({ ...editForm, company: e.target.value })} style={{ width: 240 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                国家
+                <Input value={editForm.country} onChange={(e) => setEditForm({ ...editForm, country: e.target.value })} style={{ width: 140 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              网址 *
+              <Input value={editForm.website} onChange={(e) => setEditForm({ ...editForm, website: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              主营业务
+              <Input value={editForm.business} onChange={(e) => setEditForm({ ...editForm, business: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                联系人
+                <Input value={editForm.contact} onChange={(e) => setEditForm({ ...editForm, contact: e.target.value })} style={{ width: 180 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                联系方式
+                <Input value={editForm.contactInfo} onChange={(e) => setEditForm({ ...editForm, contactInfo: e.target.value })} style={{ width: 220 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              备注
+              <textarea className="input" rows={3} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={() => setEditing(null)}>取消</Button>
+              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

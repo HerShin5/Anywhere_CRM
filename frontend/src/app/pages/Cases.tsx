@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 interface CaseStudy {
   id: string;
@@ -27,10 +27,11 @@ const emptyForm = { title: "", customer: "", country: "", product: "", industry:
 
 export function Cases() {
   const [keyword, setKeyword] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const q = useQuery("cases", () => apiClient<{ caseStudies: CaseStudy[] }>("/api/case-studies"));
   const rows = useMemo(() => {
     const list = q.data?.caseStudies ?? [];
@@ -46,22 +47,36 @@ export function Cases() {
     await q.refetch();
   }
 
+  function closeModal() {
+    setShowCreate(false);
+    setFormError("");
+  }
+
+  function openCreate() {
+    setForm(emptyForm);
+    setFormError("");
+    setShowCreate(true);
+  }
+
   async function create() {
     if (!form.title.trim()) {
       setFormError("请填写案例标题");
       return;
     }
     setFormError("");
+    setSaving(true);
     try {
       await apiClient("/api/case-studies", {
         method: "POST",
         body: JSON.stringify({ ...form, title: form.title.trim() }),
       });
       setForm(emptyForm);
-      setShowForm(false);
+      closeModal();
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "新建失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -86,54 +101,9 @@ export function Cases() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建案例"}</Button>
+          <Button onClick={openCreate}>新建案例</Button>
         </div>
       </div>
-
-      {showForm && (
-        <Card title="新建成功案例">
-          <div style={{ display: "grid", gap: 12 }}>
-            <label>
-              案例标题
-              <Input placeholder="案例标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label>
-                客户
-                <Input value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })} style={{ width: 200, marginTop: 4 }} />
-              </label>
-              <label>
-                国家
-                <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} style={{ width: 140, marginTop: 4 }} />
-              </label>
-              <label>
-                产品
-                <Input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} style={{ width: 200, marginTop: 4 }} />
-              </label>
-              <label>
-                行业
-                <Input value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} style={{ width: 160, marginTop: 4 }} />
-              </label>
-            </div>
-            <label>
-              成果
-              <Input placeholder="如：首单 $12,000，复购 3 次…" value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              经过
-              <textarea className="input" rows={4} placeholder="客户怎么来的、怎么谈成的…" value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label>
-              可复用点
-              <textarea className="input" rows={3} placeholder="下次遇到同类客户可以直接复用的打法…" value={form.reusablePoints} onChange={(e) => setForm({ ...form, reusablePoints: e.target.value })} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            {formError && <ErrorState error={new Error(formError)} />}
-            <div>
-              <Button onClick={create} disabled={!form.title.trim()}>保存案例</Button>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <div className="toolbar">
         <Input placeholder="搜索标题、客户、产品…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -170,7 +140,56 @@ export function Cases() {
           />
         )}
       </Card>
-      {formError && !showForm && <ErrorState error={new Error(formError)} />}
+      {formError && <ErrorState error={new Error(formError)} />}
+      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+        已建案例暂不支持修改与删除（后端未提供编辑 / 删除接口），只能发布。
+      </p>
+
+      {showCreate && (
+        <Modal title="新建成功案例" onClose={closeModal}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              案例标题 *
+              <Input placeholder="案例标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                客户
+                <Input value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })} style={{ width: 200 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                国家
+                <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} style={{ width: 140 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                产品
+                <Input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} style={{ width: 200 }} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                行业
+                <Input value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} style={{ width: 160 }} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              成果
+              <Input placeholder="如：首单 $12,000，复购 3 次…" value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              经过
+              <textarea className="input" rows={4} placeholder="客户怎么来的、怎么谈成的…" value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              可复用点
+              <textarea className="input" rows={3} placeholder="下次遇到同类客户可以直接复用的打法…" value={form.reusablePoints} onChange={(e) => setForm({ ...form, reusablePoints: e.target.value })} />
+            </label>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <Button onClick={create} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

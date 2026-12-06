@@ -505,7 +505,8 @@ export function registerIamRoutes(app: Express) {
     }
     const schema = z.object({
       name: z.string().min(1),
-      email: z.string().email(),
+      // 二开改动 2026-12-07：邮箱选填（可空）。空串/缺失都通过，填了才校验格式。
+      email: z.string().trim().max(180).optional().refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), { message: "邮箱格式不对" }),
       password: strongPasswordSchema, // P3-2 FIX (2026-12-06): was min(8) only.
       role: z.enum(["sales", "manager", "admin", "super_admin"]).default("sales"),
       teamId: z.string().min(1).optional(),
@@ -525,7 +526,8 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     const store = getStore();
-    if (store.users.some((user) => user.email === body.email)) {
+    // 二开改动 2026-12-07：邮箱选填，空邮箱不做重复校验（多个成员可以都没有邮箱）。
+    if (body.email && store.users.some((user) => user.email === body.email)) {
       res.status(409).json({ message: "账号邮箱已存在" });
       return;
     }
@@ -558,7 +560,7 @@ export function registerIamRoutes(app: Express) {
     const user = {
       id: `u_${Date.now()}`,
       name: body.name,
-      email: body.email,
+      email: body.email || "",
       password: await hashPassword(body.password),
       role: body.role,
       teamId,
@@ -583,7 +585,7 @@ export function registerIamRoutes(app: Express) {
     const schema = z.object({
       name: z.string().trim().min(1).max(100).optional(),
       username: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/).max(80).optional(),
-      email: z.string().email().max(180).optional(),
+      email: z.string().trim().max(180).optional().refine((v) => v === undefined || !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), { message: "邮箱格式不对" }),
       role: z.enum(["sales", "manager", "admin"]).optional(),
       managerId: z.string().trim().max(64).optional(),
       department: z.string().trim().max(40).optional(),
@@ -609,7 +611,7 @@ export function registerIamRoutes(app: Express) {
       res.status(409).json({ message: "该团队已存在管理员，每个公测团队只允许一名管理员" });
       return;
     }
-    if (body.email !== undefined && body.email !== user.email
+    if (body.email !== undefined && body.email !== "" && body.email !== user.email
       && store.users.some((item) => item.email === body.email && item.id !== user.id)) {
       res.status(409).json({ message: "账号邮箱已存在" });
       return;

@@ -3,12 +3,13 @@
  *
  * 数据来自 GET /api/auth/me（姓名 / 用户名 / 邮箱 / 角色 / 部门 / 上级 / 团队），
  * 上级姓名通过 GET /api/accounts 按 managerId 查出来。
- * 本页只做查看；改姓名、改密码、设用户名都在“设置 → 我的账号”里做。
+ * 本页可直接改姓名；用户名只能在未设置时首次设置（已设置即锁定，见 PATCH /api/profile）；
+ * 改密码仍在“设置 → 我的账号”里做（PATCH /api/profile/password，需验证当前密码）。
  */
-import { useMemo } from "react";
-import { api, type Member, type User } from "../api";
-import { useQuery } from "../store";
-import { Badge, Button, Card, ErrorState, Spinner } from "../components/ui";
+import { useMemo, useState } from "react";
+import { api, apiClient, type Member, type User } from "../api";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, ErrorState, Input, Modal, Spinner } from "../components/ui";
 
 const ROLE_LABEL: Record<string, string> = {
   sales: "业务员",
@@ -35,6 +36,49 @@ export function Profile() {
   const loading = me.loading || members.loading;
   const error = me.error || members.error;
 
+  // —— 编辑姓名（用户名仅在未设置时可首次设置）——
+  const [showEdit, setShowEdit] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const openEdit = () => {
+    if (!user) return;
+    setEditName(user.name || "");
+    setEditUsername(user.username || "");
+    setSaveError(null);
+    setShowEdit(true);
+  };
+
+  const saveProfile = async () => {
+    if (!user) return;
+    const name = editName.trim();
+    if (!name) {
+      setSaveError("姓名不能为空。");
+      return;
+    }
+    const username = editUsername.trim();
+    if (!user.username && username && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/.test(username)) {
+      setSaveError("用户名 3-80 字符，只能用字母、数字、. _ -，开头须为字母或数字。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const body: { name: string; username?: string } = { name };
+      if (!user.username && username) body.username = username;
+      await apiClient("/api/profile", { method: "PATCH", body: JSON.stringify(body) });
+      invalidateQueries("profile-me");
+      await me.refetch();
+      setShowEdit(false);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const rows: Array<[string, string]> = user
     ? [
         ["姓名", user.name || "—"],
@@ -54,14 +98,15 @@ export function Profile() {
       <div className="page-head">
         <div>
           <h1>个人主页</h1>
-          <p>当前登录账号的档案 · 改姓名、改密码请去设置页</p>
+          <p>当前登录账号的档案 · 可直接改姓名，改密码请去设置页</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => { void me.refetch(); void members.refetch(); }}>
             刷新
           </Button>
+          <Button onClick={openEdit} disabled={!user}>编辑姓名</Button>
           <a href="#/settings" style={{ textDecoration: "none" }}>
-            <Button>去设置页编辑</Button>
+            <Button variant="subtle">去设置页改密码</Button>
           </a>
         </div>
       </div>
@@ -114,6 +159,36 @@ export function Profile() {
           </div>
         )}
       </Card>
+
+      {showEdit && user && (
+        <Modal title="编辑个人资料" onClose={() => setShowEdit(false)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              姓名 *
+              <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="真实姓名" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              用户名（登录账号）
+              <Input
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                placeholder={user.username ? "用户名一旦注册即锁定，不可修改" : "未设置，可首次设置"}
+                disabled={Boolean(user.username)}
+              />
+              {user.username ? (
+                <span style={{ fontSize: 12, color: "#78716c" }}>用户名一旦注册即锁定，不可修改。</span>
+              ) : (
+                <span style={{ fontSize: 12, color: "#78716c" }}>未设置用户名时可填一次，保存后即锁定；留空则不设置。</span>
+              )}
+            </label>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setShowEdit(false)}>取消</Button>
+              <Button onClick={saveProfile} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

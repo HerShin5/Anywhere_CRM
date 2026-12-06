@@ -1,11 +1,16 @@
 /**
  * 订单履约：成交商机转来的订单，按状态筛选、按订单号/客户搜索。
- * 后端：GET /api/orders?status=&q=&pageSize=（backend/src/routes/orders.ts）。
+ * 后端：GET /api/orders?status=&q=&pageSize=、POST /api/orders、PATCH /api/orders/:id
+ * （backend/src/routes/orders.ts）。
+ * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内「删除」按钮会明说这一点，
+ * 等后端补了删除接口再接线，不要静默失败。
+ * 注意：已发货及之后的订单只能改单号与备注（后端 PATCH 会 409 拦截条款类字段）。
  */
 import { useMemo, useState } from "react";
-import { apiClient } from "../api";
+import { api, apiClient } from "../api";
+import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 export type OrderStatus =
   | "pending"
@@ -21,10 +26,19 @@ export interface Order {
   id: string;
   orderNo: string;
   companyOrderNo: string;
+  customerId?: string;
   customerName: string;
   amount: number;
   currency: string;
   status: OrderStatus;
+  incoterm?: string;
+  paymentTerm?: string;
+  portLoading?: string;
+  portDischarge?: string;
+  buyerPoNo?: string;
+  erpOrderNo?: string;
+  expectedShipAt?: string;
+  remark?: string;
   createdAt: string;
 }
 
@@ -68,12 +82,67 @@ function formatDate(value: string): string {
   return value ? value.slice(0, 10) : "—";
 }
 
+interface CreateForm {
+  customerId: string;
+  companyOrderNo: string;
+  currency: string;
+  incoterm: string;
+  paymentTerm: string;
+  product: string;
+  qty: string;
+  unitPrice: string;
+}
+
+const EMPTY_CREATE: CreateForm = {
+  customerId: "",
+  companyOrderNo: "",
+  currency: "USD",
+  incoterm: "",
+  paymentTerm: "",
+  product: "",
+  qty: "1",
+  unitPrice: "",
+};
+
+interface EditForm {
+  companyOrderNo: string;
+  buyerPoNo: string;
+  erpOrderNo: string;
+  incoterm: string;
+  paymentTerm: string;
+  portLoading: string;
+  portDischarge: string;
+  expectedShipAt: string;
+  remark: string;
+}
+
+const EMPTY_EDIT: EditForm = {
+  companyOrderNo: "",
+  buyerPoNo: "",
+  erpOrderNo: "",
+  incoterm: "",
+  paymentTerm: "",
+  portLoading: "",
+  portDischarge: "",
+  expectedShipAt: "",
+  remark: "",
+};
+
 export function Orders() {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Order | null>(null);
+  const [createForm, setCreateForm] = useState<CreateForm>(EMPTY_CREATE);
+  const [editForm, setEditForm] = useState<EditForm>(EMPTY_EDIT);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const q = useQuery(`orders-${status}`, () =>
     apiClient<{ orders: Order[]; total: number }>(`/api/orders?status=${encodeURIComponent(status)}&pageSize=100`),
   );
+  // 建单要选客户：团队客户列表。
+  const customersQ = useQuery("customers-team", () => api.customers.list("team"));
+  const customers: Customer[] = customersQ.data?.customers ?? [];
   const rows = useMemo(() => {
     const list = q.data?.orders ?? [];
     const kw = keyword.trim().toLowerCase();
@@ -83,6 +152,108 @@ export function Orders() {
     );
   }, [q.data, keyword]);
 
+  const openCreate = () => {
+    setCreateForm(EMPTY_CREATE);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const openEdit = (o: Order) => {
+    setEditForm({
+      companyOrderNo: o.companyOrderNo || "",
+      buyerPoNo: o.buyerPoNo || "",
+      erpOrderNo: o.erpOrderNo || "",
+      incoterm: o.incoterm || "",
+      paymentTerm: o.paymentTerm || "",
+      portLoading: o.portLoading || "",
+      portDischarge: o.portDischarge || "",
+      expectedShipAt: (o.expectedShipAt || "").slice(0, 10),
+      remark: o.remark || "",
+    });
+    setSaveError(null);
+    setEditing(o);
+  };
+
+  const refresh = async () => {
+    invalidateQueries("orders");
+    await q.refetch();
+  };
+
+  const saveCreate = async () => {
+    if (!createForm.customerId) {
+      setSaveError("请先选一个客户。");
+      return;
+    }
+    if (!createForm.product.trim()) {
+      setSaveError("至少填一项产品（产品名必填）。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await apiClient("/api/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          customerId: createForm.customerId,
+          companyOrderNo: createForm.companyOrderNo.trim(),
+          currency: createForm.currency,
+          incoterm: createForm.incoterm.trim(),
+          paymentTerm: createForm.paymentTerm.trim(),
+          items: [
+            {
+              product: createForm.product.trim(),
+              qty: Number(createForm.qty) || 0,
+              unitPrice: Number(createForm.unitPrice) || 0,
+            },
+          ],
+        }),
+      });
+      await refresh();
+      setShowCreate(false);
+      setCreateForm(EMPTY_CREATE);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(editing.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          companyOrderNo: editForm.companyOrderNo.trim(),
+          buyerPoNo: editForm.buyerPoNo.trim(),
+          erpOrderNo: editForm.erpOrderNo.trim(),
+          incoterm: editForm.incoterm.trim(),
+          paymentTerm: editForm.paymentTerm.trim(),
+          portLoading: editForm.portLoading.trim(),
+          portDischarge: editForm.portDischarge.trim(),
+          expectedShipAt: editForm.expectedShipAt.trim(),
+          remark: editForm.remark.trim(),
+        }),
+      });
+      await refresh();
+      setEditing(null);
+      setEditForm(EMPTY_EDIT);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮保留、但点开就明说缺接口，
+  // 而不是假装删了或静默失败。
+  const remove = (o: Order) => {
+    if (!window.confirm(`要删除订单「${o.companyOrderNo || o.orderNo}」吗？`)) return;
+    alert("删不了：后端暂无删除订单接口（DELETE /api/orders/:id 未提供）。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -90,15 +261,18 @@ export function Orders() {
           <h1>订单</h1>
           <p>{q.data ? `${rows.length} 笔订单` : "加载中"} · 成交商机转来的订单履约进度</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            invalidateQueries("orders");
-            q.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              invalidateQueries("orders");
+              q.refetch();
+            }}
+          >
+            刷新
+          </Button>
+          <Button onClick={openCreate}>新建订单</Button>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -118,7 +292,7 @@ export function Orders() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有订单" hint="商机成交后建单，订单会出现在这里。" />
+          <EmptyState title="没有订单" hint="商机成交后建单，订单会出现在这里；也可以点右上角「新建订单」手工建单。" />
         ) : (
           <Table<Order>
             columns={[
@@ -135,11 +309,139 @@ export function Orders() {
                 render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>,
               },
               { key: "createdAt", label: "下单时间", render: (r) => formatDate(r.createdAt) },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => (
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                  </span>
+                ),
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {showCreate && (
+        <Modal title="新建订单" onClose={() => setShowCreate(false)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              客户 *
+              <Select value={createForm.customerId} onChange={(e) => setCreateForm({ ...createForm, customerId: e.target.value })}>
+                <option value="">— 请选择客户 —</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.company}（{c.country}）
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              公司订单号（可留空，系统会自动编流水号）
+              <Input value={createForm.companyOrderNo} onChange={(e) => setCreateForm({ ...createForm, companyOrderNo: e.target.value })} placeholder="例如：ORD-2026-001" />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                币种
+                <Select value={createForm.currency} onChange={(e) => setCreateForm({ ...createForm, currency: e.target.value })}>
+                  <option value="USD">USD</option>
+                  <option value="CNY">CNY</option>
+                  <option value="EUR">EUR</option>
+                  <option value="AED">AED</option>
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                贸易术语
+                <Input value={createForm.incoterm} onChange={(e) => setCreateForm({ ...createForm, incoterm: e.target.value })} placeholder="例如：FOB" />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              付款条件
+              <Input value={createForm.paymentTerm} onChange={(e) => setCreateForm({ ...createForm, paymentTerm: e.target.value })} placeholder="例如：30% TT in advance" />
+            </label>
+            <div style={{ fontSize: 13, fontWeight: 600 }}>订单明细（先填一项，更多明细可在编辑里补）</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 2 }}>
+                产品 *
+                <Input value={createForm.product} onChange={(e) => setCreateForm({ ...createForm, product: e.target.value })} placeholder="产品名" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 80 }}>
+                数量
+                <Input value={createForm.qty} onChange={(e) => setCreateForm({ ...createForm, qty: e.target.value })} inputMode="decimal" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
+                单价
+                <Input value={createForm.unitPrice} onChange={(e) => setCreateForm({ ...createForm, unitPrice: e.target.value })} inputMode="decimal" />
+              </label>
+            </div>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setShowCreate(false)}>取消</Button>
+              <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {editing && (
+        <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #888)" }}>
+              状态：{STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。
+            </p>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              公司订单号
+              <Input value={editForm.companyOrderNo} onChange={(e) => setEditForm({ ...editForm, companyOrderNo: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                客户 PO 号
+                <Input value={editForm.buyerPoNo} onChange={(e) => setEditForm({ ...editForm, buyerPoNo: e.target.value })} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                ERP 单号
+                <Input value={editForm.erpOrderNo} onChange={(e) => setEditForm({ ...editForm, erpOrderNo: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                贸易术语
+                <Input value={editForm.incoterm} onChange={(e) => setEditForm({ ...editForm, incoterm: e.target.value })} placeholder="例如：FOB" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                付款条件
+                <Input value={editForm.paymentTerm} onChange={(e) => setEditForm({ ...editForm, paymentTerm: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                装运港
+                <Input value={editForm.portLoading} onChange={(e) => setEditForm({ ...editForm, portLoading: e.target.value })} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                目的港
+                <Input value={editForm.portDischarge} onChange={(e) => setEditForm({ ...editForm, portDischarge: e.target.value })} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              预计发货日
+              <Input type="date" value={editForm.expectedShipAt} onChange={(e) => setEditForm({ ...editForm, expectedShipAt: e.target.value })} />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              备注
+              <Input value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} />
+            </label>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setEditing(null)}>取消</Button>
+              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

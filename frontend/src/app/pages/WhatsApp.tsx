@@ -3,14 +3,18 @@
  * 旧版：frontend/src/modules/whatsapp.ts
  * 后端：GET /api/whatsapp/threads（会话列表）、
  *       GET /api/whatsapp/customers/:customerId/messages（对话记录 + 绑定信息）、
+ *       POST /api/whatsapp/customers/:customerId/binding（绑定/换绑号码，手动记录模式）、
  *       POST /api/whatsapp/customers/:customerId/messages（手动录入一条收/发消息；
  *       手动绑定只记账不真发，web-scan / Twilio 绑定才会真发）、
- *       POST /api/whatsapp/customers/:customerId/read（标已读）。
+ *       POST /api/whatsapp/customers/:customerId/read（标已读）、
+ *       DELETE /api/whatsapp/messages/:id（删除一条消息）。
+ * 注意：扫码登录（web-scan）与 Twilio 绑定是另外的连接流程，本页只做手动绑定；
+ * 扫码绑定需在插件侧完成。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner } from "../components/ui";
 
 interface Thread {
   customerId: string;
@@ -80,6 +84,12 @@ export function WhatsApp() {
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showBind, setShowBind] = useState(false);
+  const [bindPhone, setBindPhone] = useState("");
+  const [bindName, setBindName] = useState("");
+  const [bindError, setBindError] = useState("");
+  const [bindSaving, setBindSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
 
   const q = useQuery("whatsapp-threads", () =>
     apiClient<{ threads: Thread[] }>("/api/whatsapp/threads"),
@@ -122,6 +132,54 @@ export function WhatsApp() {
         invalidateQueries("whatsapp-threads");
       })
       .catch(() => undefined);
+  }
+
+  function openBind() {
+    setBindPhone(binding?.phoneNumber || selected?.phoneNumber || "");
+    setBindName(binding?.waProfileName || "");
+    setBindError("");
+    setShowBind(true);
+  }
+
+  async function saveBind() {
+    if (!selectedId) return;
+    if (!/^\+[1-9]\d{6,14}$/.test(bindPhone.trim())) {
+      setBindError("请输入包含国家码的号码，例如 +971501234567");
+      return;
+    }
+    setBindError("");
+    setBindSaving(true);
+    try {
+      await apiClient(`/api/whatsapp/customers/${encodeURIComponent(selectedId)}/binding`, {
+        method: "POST",
+        body: JSON.stringify({ phoneNumber: bindPhone.trim(), waProfileName: bindName.trim() }),
+      });
+      setShowBind(false);
+      setNotice("号码已绑定（手动记录模式）：消息只记账，不会真发到对方手机；扫码或 Twilio 绑定后才会真发。");
+      invalidateQueries(`whatsapp-thread-${selectedId}`);
+      invalidateQueries("whatsapp-threads");
+      await detailQ.refetch();
+      await q.refetch();
+    } catch (err) {
+      setBindError(err instanceof Error ? err.message : "绑定失败");
+    } finally {
+      setBindSaving(false);
+    }
+  }
+
+  async function deleteMessage(m: WhatsAppMessage) {
+    if (!window.confirm("确定删除这条消息吗？删除后无法恢复。")) return;
+    setDeletingId(m.id);
+    setFormError("");
+    try {
+      await apiClient(`/api/whatsapp/messages/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+      invalidateQueries(`whatsapp-thread-${selectedId}`);
+      await detailQ.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeletingId("");
+    }
   }
 
   async function send() {
@@ -249,6 +307,11 @@ export function WhatsApp() {
                   {binding?.phoneNumber || selected.phoneNumber || "未绑定号码"}
                   {binding?.waProfileName ? ` · ${binding.waProfileName}` : ""}
                 </span>
+                {canManage && (
+                  <Button variant="subtle" onClick={openBind}>
+                    {binding?.phoneNumber ? "换绑号码" : "绑定号码"}
+                  </Button>
+                )}
               </div>
 
               {messages.length === 0 ? (
@@ -275,6 +338,17 @@ export function WhatsApp() {
                       )}
                       <div style={{ color: "var(--hatch-widget-muted)", fontSize: 11, marginTop: 4 }}>
                         {m.direction === "outbound" ? "我" : "对方"} · {fmt(m.createdAt)} · {m.status}
+                        {canManage && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            style={{ marginLeft: 8, padding: "0 6px", fontSize: 11 }}
+                            disabled={deletingId === m.id}
+                            onClick={() => deleteMessage(m)}
+                          >
+                            删除
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -305,6 +379,37 @@ export function WhatsApp() {
           )}
         </Card>
       </div>
+
+      {showBind && selected && (
+        <Modal title={`绑定 WhatsApp 号码：${selected.company}`} onClose={() => setShowBind(false)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+              手动绑定只记录号码与消息，不会真发到对方手机；扫码登录或 Twilio 绑定后才会真发。
+            </p>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              WhatsApp 号码（含国家码）*
+              <Input
+                placeholder="+971501234567"
+                value={bindPhone}
+                onChange={(e) => setBindPhone(e.target.value)}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              WhatsApp 昵称（选填）
+              <Input
+                placeholder="对方 WhatsApp 上显示的名字"
+                value={bindName}
+                onChange={(e) => setBindName(e.target.value)}
+              />
+            </label>
+            {bindError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{bindError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={() => setShowBind(false)}>取消</Button>
+              <Button onClick={saveBind} disabled={bindSaving}>{bindSaving ? "保存中…" : "保存绑定"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

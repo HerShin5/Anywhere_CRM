@@ -19,20 +19,36 @@ export class ApiError extends Error {
   }
 }
 
+/** 单次请求超时：30 秒。之前没有超时，请求挂住时页面会无限转圈，没有错误态。 */
+const API_TIMEOUT_MS = 30_000;
+
 export async function apiClient<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const csrfToken = cookieValue("gj_csrf");
-  const response = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    headers: {
-      "content-type": "application/json",
-      ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken
-        ? { "x-csrf-token": csrfToken }
-        : {}),
-      ...(init.headers || {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      signal: controller.signal,
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken
+          ? { "x-csrf-token": csrfToken }
+          : {}),
+        ...(init.headers || {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError(408, "请求超时（30 秒），请检查网络后重试");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeout);
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: "请求失败" }));
     if (response.status === 401 && path !== "/api/auth/login") {
@@ -81,6 +97,20 @@ export const MEMBER_ROLES: { value: string; label: string }[] = [
   { value: "admin", label: "公司管理员" },
 ];
 
+/** 客户首选联系方式 */
+export type CustomerContactMethod = "whatsapp" | "telegram" | "wecom" | "phone" | "email";
+
+export const CONTACT_METHODS: { value: CustomerContactMethod; label: string; placeholder: string }[] = [
+  { value: "whatsapp", label: "WhatsApp", placeholder: "+971…" },
+  { value: "telegram", label: "Telegram", placeholder: "@username" },
+  { value: "wecom", label: "企业微信", placeholder: "企业微信号" },
+  { value: "phone", label: "电话", placeholder: "电话号码" },
+  { value: "email", label: "邮箱", placeholder: "name@company.com" },
+];
+
+/** 客户来源（可留空） */
+export const CUSTOMER_SOURCES = ["展会", "网络搜索", "朋友介绍", "TikTok", "Instagram", "WhatsApp", "其他"] as const;
+
 export interface Customer {
   id: string;
   company: string;
@@ -89,6 +119,11 @@ export interface Customer {
   contact: string;
   whatsapp?: string;
   wechat?: string;
+  contactMethod?: CustomerContactMethod;
+  telegram?: string;
+  phone?: string;
+  email?: string;
+  customerNumber?: string;
   stage: string;
   amount: number;
   health: number;
@@ -174,7 +209,7 @@ export const api = {
   },
   members: {
     list: () => apiClient<{ accounts: Member[] }>("/api/accounts"),
-    create: (body: { name: string; username?: string; email: string; password: string; role: string; managerId?: string; department?: string }) =>
+    create: (body: { name: string; username?: string; email?: string; password: string; role: string; managerId?: string; department?: string }) =>
       apiClient<{ account: Member }>("/api/accounts", { method: "POST", body: JSON.stringify(body) }),
     update: (id: string, body: Partial<{ name: string; username: string; email: string; role: string; managerId: string; department: string; status: "active" | "disabled" }>) =>
       apiClient<{ account: Member }>(`/api/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),

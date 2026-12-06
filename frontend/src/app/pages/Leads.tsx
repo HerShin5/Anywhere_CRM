@@ -1,15 +1,54 @@
 /**
- * 线索：表格视图 + 分配。去重后的线索都在这里。
+ * 线索：表格视图 + 新建 / 编辑 / 删除 + 分配。去重后的线索都在这里。
+ * 后端：GET /api/leads、POST /api/leads、PATCH /api/leads/:id、DELETE /api/leads/:id
+ * （backend/src/routes/leads.ts）。删除是软删除：进垃圾箱，30 天后自动清除。
+ * 注意：同一公司 + 国家重复新建会 409（后端去重），表单会原样显示后端提示。
  */
 import { useMemo, useState } from "react";
-import { api } from "../api";
+import { apiClient } from "../api";
 import type { Lead } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+
+const STATUS_LABEL: Record<string, string> = {
+  new: "新线索",
+  following: "跟进中",
+  converted: "已转化",
+  invalid: "无效",
+};
+
+const INTENT_OPTIONS = ["高", "中", "低"] as const;
+
+interface FormState {
+  company: string;
+  country: string;
+  contact: string;
+  email: string;
+  phone: string;
+  source: string;
+  intent: "高" | "中" | "低";
+  status: string;
+}
+
+const EMPTY_FORM: FormState = {
+  company: "",
+  country: "",
+  contact: "",
+  email: "",
+  phone: "",
+  source: "手动录入",
+  intent: "中",
+  status: "new",
+};
 
 export function Leads() {
   const [keyword, setKeyword] = useState("");
-  const q = useQuery("leads", () => api.leads.list());
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Lead | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const q = useQuery("leads", () => apiClient<{ leads: Lead[] }>("/api/leads"));
   const rows = useMemo(() => {
     const list = q.data?.leads ?? [];
     const kw = keyword.trim().toLowerCase();
@@ -19,6 +58,79 @@ export function Leads() {
     );
   }, [q.data, keyword]);
 
+  const openCreate = () => {
+    setForm(EMPTY_FORM);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const openEdit = (l: Lead) => {
+    setForm({
+      company: l.company,
+      country: l.country || "",
+      contact: l.contact || "",
+      email: l.email || "",
+      phone: l.phone || "",
+      source: l.source || "手动录入",
+      intent: "中",
+      status: l.status || "new",
+    });
+    setSaveError(null);
+    setEditing(l);
+  };
+
+  const save = async () => {
+    if (!form.company.trim()) {
+      setSaveError("公司必填。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const payload = {
+        company: form.company.trim(),
+        country: form.country.trim(),
+        contact: form.contact.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        source: form.source.trim() || "手动录入",
+        intent: form.intent,
+        status: form.status,
+      };
+      if (showCreate) {
+        await apiClient("/api/leads", { method: "POST", body: JSON.stringify(payload) });
+      } else if (editing) {
+        await apiClient(`/api/leads/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      }
+      invalidateQueries("leads");
+      await q.refetch();
+      setShowCreate(false);
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (l: Lead) => {
+    if (!window.confirm(`确定删除线索「${l.company}」吗？删除后会移入垃圾箱，30 天后自动清除。`)) return;
+    try {
+      await apiClient(`/api/leads/${encodeURIComponent(l.id)}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: "手动删除" }),
+      });
+      invalidateQueries("leads");
+      await q.refetch();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "删除失败");
+    }
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -26,15 +138,18 @@ export function Leads() {
           <h1>线索</h1>
           <p>{q.data ? `${rows.length} 条线索` : "加载中"} · 自动搜客与 Google Maps 同步的线索先到这里</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            invalidateQueries("leads");
-            q.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              invalidateQueries("leads");
+              q.refetch();
+            }}
+          >
+            刷新
+          </Button>
+          <Button onClick={openCreate}>新建线索</Button>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -47,7 +162,7 @@ export function Leads() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有线索" hint="自动搜客跑起来后，线索会自动出现在这里。" />
+          <EmptyState title="没有线索" hint="自动搜客跑起来后，线索会自动出现在这里；也可以点右上角「新建线索」手工录入。" />
         ) : (
           <Table<Lead>
             columns={[
@@ -56,12 +171,83 @@ export function Leads() {
               { key: "contact", label: "联系人" },
               { key: "email", label: "邮箱" },
               { key: "source", label: "来源", render: (r) => <Badge tone="muted">{r.source}</Badge> },
-              { key: "status", label: "状态", render: (r) => <span>{r.status || "待跟进"}</span> },
+              { key: "status", label: "状态", render: (r) => <span>{STATUS_LABEL[r.status || ""] || r.status || "待跟进"}</span> },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => (
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                  </span>
+                ),
+              },
             ]}
             rows={rows}
           />
         )}
       </Card>
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建线索" : `编辑线索：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              公司 *
+              <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="公司名" />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                国家
+                <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="例如：阿联酋" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                联系人
+                <Input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="联系人姓名" />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                邮箱
+                <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                电话
+                <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="电话号码" />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                来源
+                <Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="例如：手动录入" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                意向
+                <Select value={form.intent} onChange={(e) => setForm({ ...form, intent: e.target.value as FormState["intent"] })}>
+                  {INTENT_OPTIONS.map((v) => (
+                    <option key={v} value={v}>{v}意向</option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+            {editing && (
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                状态
+                <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                  <option value="new">新线索</option>
+                  <option value="following">跟进中</option>
+                  <option value="converted">已转化</option>
+                  <option value="invalid">无效</option>
+                </Select>
+              </label>
+            )}
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

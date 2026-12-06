@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface ProviderStatus {
   id: string;
@@ -79,6 +79,12 @@ export function LeadFinder() {
   const [searchError, setSearchError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
+  const [configProvider, setConfigProvider] = useState<ProviderStatus | null>(null);
+  const [configApiKey, setConfigApiKey] = useState("");
+  const [configBaseUrl, setConfigBaseUrl] = useState("");
+  const [configEnabled, setConfigEnabled] = useState(true);
+  const [configBusy, setConfigBusy] = useState(false);
+  const [configError, setConfigError] = useState("");
 
   const providersQ = useQuery("lead-finder-providers", () =>
     apiClient<{ providers: ProviderStatus[] }>("/api/lead-finder/providers"),
@@ -122,6 +128,71 @@ export function LeadFinder() {
     }
   }
 
+  function openConfig(p: ProviderStatus) {
+    setConfigProvider(p);
+    setConfigApiKey("");
+    setConfigBaseUrl("");
+    setConfigEnabled(true);
+    setConfigError("");
+  }
+
+  async function saveConfig() {
+    if (!configProvider) return;
+    // 密钥留空时后端保留已有密钥（只改启用状态）；未配过密钥又要启用时后端会 400 提示。
+    setConfigBusy(true);
+    setConfigError("");
+    try {
+      await apiClient("/api/lead-finder/source-config", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: configProvider.id,
+          apiKey: configApiKey.trim(),
+          baseUrl: configBaseUrl.trim(),
+          enabled: configEnabled,
+        }),
+      });
+      setNotice(`「${configProvider.name}」密钥已保存${configEnabled ? "并启用" : ""}。`);
+      setConfigProvider(null);
+      setConfigApiKey("");
+      await providersQ.refetch();
+    } catch (err) {
+      setConfigError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setConfigBusy(false);
+    }
+  }
+
+  async function testConfig(p: ProviderStatus) {
+    setBusyId(p.id);
+    setNotice("");
+    try {
+      const res = await apiClient<{ ok?: boolean; message?: string }>("/api/lead-finder/source-config/test", {
+        method: "POST",
+        body: JSON.stringify({ provider: p.id }),
+      });
+      setNotice(res.message || `「${p.name}」连接测试完成。`);
+      await providersQ.refetch();
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : "测试失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function removeConfig(p: ProviderStatus) {
+    if (!window.confirm(`确定删除「${p.name}」的密钥配置吗？删除后该搜索源将不可用。`)) return;
+    setBusyId(p.id);
+    try {
+      await apiClient(`/api/lead-finder/source-config/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      setNotice(`「${p.name}」密钥配置已删除。`);
+      await providersQ.refetch();
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function saveToLead(id: string) {
     setBusyId(id);
     setNotice("");
@@ -162,10 +233,7 @@ export function LeadFinder() {
         <Card title="搜索源配置提示">
           <p style={{ margin: 0, color: "var(--hatch-widget-muted)" }}>
             以下搜索源需要配置密钥后才能使用：{unready.map((p) => p.name).join("、")}。
-            密钥在旧版搜客设置中配置；未配置的源本次搜索会自动跳过。
-            <a href="#/settings" style={{ marginLeft: 8 }}>
-              去设置页查看 API 密钥
-            </a>
+            点下方搜索源列表里的「配置密钥」填写；未配置的源本次搜索会自动跳过。
           </p>
         </Card>
       )}
@@ -326,18 +394,75 @@ export function LeadFinder() {
 
       {providersQ.loading ? null : providers.length > 0 ? (
         <Card title={`搜索源（${providers.length} 个）`}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "grid", gap: 8 }}>
             {providers.map((p) => (
-              <Badge key={p.id} tone={p.ready && p.enabled ? "green" : p.requiresKey ? "amber" : "muted"}>
-                {p.name}
-                {p.requiresKey ? (p.ready ? " · 已配置" : " · 未配密钥") : ""}
-              </Badge>
+              <div
+                key={p.id}
+                style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}
+              >
+                <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <Badge tone={p.ready && p.enabled ? "green" : p.requiresKey ? "amber" : "muted"}>
+                    {p.name}
+                    {p.requiresKey ? (p.ready ? " · 已配置" : " · 未配密钥") : ""}
+                  </Badge>
+                  {p.category && <span style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>{p.category}</span>}
+                </span>
+                <span style={{ display: "flex", gap: 6 }}>
+                  <Button variant="subtle" disabled={busyId === p.id} onClick={() => openConfig(p)}>
+                    配置密钥
+                  </Button>
+                  {p.hasApiKey && (
+                    <>
+                      <Button variant="subtle" disabled={busyId === p.id} onClick={() => testConfig(p)}>
+                        测试连接
+                      </Button>
+                      <Button variant="danger" disabled={busyId === p.id} onClick={() => removeConfig(p)}>
+                        删除配置
+                      </Button>
+                    </>
+                  )}
+                </span>
+              </div>
             ))}
           </div>
         </Card>
       ) : providersQ.error ? (
         <ErrorState error={providersQ.error} onRetry={() => providersQ.refetch()} />
       ) : null}
+
+      {configProvider && (
+        <Modal title={`配置搜索源密钥：${configProvider.name}`} onClose={() => setConfigProvider(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              API Key *
+              <Input
+                type="password"
+                placeholder={configProvider.hasApiKey ? "留空则保留已有密钥" : "粘贴该搜索源的 API Key…"}
+                value={configApiKey}
+                autoComplete="new-password"
+                onChange={(e) => setConfigApiKey(e.target.value)}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              自定义基础地址（选填，留空用官方地址）
+              <Input
+                placeholder="https://…"
+                value={configBaseUrl}
+                onChange={(e) => setConfigBaseUrl(e.target.value)}
+              />
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+              <input type="checkbox" checked={configEnabled} onChange={(e) => setConfigEnabled(e.target.checked)} />
+              保存后启用该搜索源
+            </label>
+            {configError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{configError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button variant="subtle" onClick={() => setConfigProvider(null)}>取消</Button>
+              <Button onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

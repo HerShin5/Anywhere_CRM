@@ -1,11 +1,14 @@
 /**
- * 邮件中心：模板列表 + 渲染预览。打开/点击追踪数据在后端统计接口里。
+ * 邮件中心：模板列表 + 渲染预览 + 新建/编辑/删除。
+ * 打开/点击追踪数据在后端统计接口里。
+ * 后端：GET/POST /api/mail-templates、PUT/DELETE /api/mail-templates/:id
+ * （注册在 backend/src/routes/mail.ts）。
  */
 import { useState } from "react";
-import { api } from "../api";
+import { api, apiClient } from "../api";
 import type { MailTemplate } from "../api";
-import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, Table } from "../components/ui";
+import { invalidateQueries, useQuery } from "../store";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 const CATEGORY_LABEL: Record<string, string> = {
   development: "开发信",
@@ -14,10 +17,111 @@ const CATEGORY_LABEL: Record<string, string> = {
   general: "通用",
 };
 
+const LANGUAGE_LABEL: Record<string, string> = {
+  EN: "英文",
+  ZH: "中文",
+  ES: "西班牙语",
+  RU: "俄语",
+  AR: "阿拉伯语",
+};
+
+interface FormState {
+  name: string;
+  category: MailTemplate["category"];
+  language: string;
+  subject: string;
+  body: string;
+}
+
+const EMPTY_FORM: FormState = {
+  name: "",
+  category: "general",
+  language: "EN",
+  subject: "",
+  body: "",
+};
+
 export function Mail() {
   const q = useQuery("mail-templates", () => api.mailTemplates.list());
   const [preview, setPreview] = useState<MailTemplate | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<MailTemplate | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const templates = q.data?.templates ?? [];
+
+  const openCreate = () => {
+    setForm(EMPTY_FORM);
+    setSaveError(null);
+    setShowCreate(true);
+  };
+
+  const openEdit = (t: MailTemplate) => {
+    setForm({
+      name: t.name,
+      category: t.category,
+      language: t.language,
+      subject: t.subject,
+      body: t.body,
+    });
+    setSaveError(null);
+    setEditing(t);
+  };
+
+  const save = async () => {
+    if (!form.name.trim()) {
+      setSaveError("模板名必填。");
+      return;
+    }
+    if (!form.subject.trim()) {
+      setSaveError("主题必填。");
+      return;
+    }
+    if (!form.body.trim()) {
+      setSaveError("正文必填。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        category: form.category,
+        language: form.language,
+        subject: form.subject.trim(),
+        body: form.body,
+      };
+      if (showCreate) {
+        await api.mailTemplates.create(payload);
+      } else if (editing) {
+        await apiClient(`/api/mail-templates/${encodeURIComponent(editing.id)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+      }
+      invalidateQueries("mail-templates");
+      await q.refetch();
+      setShowCreate(false);
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (t: MailTemplate) => {
+    if (!window.confirm(`确定删除模板「${t.name}」吗？删除后不可恢复。`)) return;
+    try {
+      await apiClient(`/api/mail-templates/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+      invalidateQueries("mail-templates");
+      await q.refetch();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "删除失败");
+    }
+  };
 
   return (
     <div className="page-grid">
@@ -25,6 +129,18 @@ export function Mail() {
         <div>
           <h1>邮件中心</h1>
           <p>{q.data ? `${templates.length} 个模板` : "加载中"} · 模板变量用 {"{{公司}}"} 这种写法，发送时自动替换</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              invalidateQueries("mail-templates");
+              q.refetch();
+            }}
+          >
+            刷新
+          </Button>
+          <Button onClick={openCreate}>新建模板</Button>
         </div>
       </div>
 
@@ -34,22 +150,30 @@ export function Mail() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : templates.length === 0 ? (
-          <EmptyState title="没有邮件模板" hint="在旧版界面创建模板，或等后端模板迁移完成。" />
+          <EmptyState title="没有邮件模板" hint="点右上角「新建模板」，先写一封开发信试试。" />
         ) : (
           <Table<MailTemplate>
             columns={[
               { key: "name", label: "模板名", render: (r) => <span className="cell-primary">{r.name}</span> },
               { key: "category", label: "分类", render: (r) => <Badge tone="muted">{CATEGORY_LABEL[r.category] || r.category}</Badge> },
-              { key: "language", label: "语言" },
+              { key: "language", label: "语言", render: (r) => LANGUAGE_LABEL[r.language] || r.language },
               { key: "subject", label: "主题" },
               { key: "usageCount", label: "使用次数", render: (r) => <span className="num">{r.usageCount}</span> },
               {
                 key: "actions",
-                label: "",
+                label: "操作",
                 render: (r) => (
-                  <Button variant="subtle" onClick={(e) => { e.stopPropagation(); setPreview(r); }}>
-                    预览
-                  </Button>
+                  <span style={{ display: "inline-flex", gap: 8 }}>
+                    <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); setPreview(r); }}>
+                      预览
+                    </button>
+                    <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); openEdit(r); }}>
+                      编辑
+                    </button>
+                    <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); remove(r); }}>
+                      删除
+                    </button>
+                  </span>
                 ),
               },
             ]}
@@ -66,6 +190,51 @@ export function Mail() {
           </p>
           <p style={{ fontWeight: 600, color: "var(--ink)", margin: "0 0 12px" }}>{preview.subject}</p>
           <div style={{ whiteSpace: "pre-wrap", fontSize: 14, lineHeight: "22px", color: "var(--text)" }}>{preview.body}</div>
+        </Modal>
+      )}
+
+      {(showCreate || editing) && (
+        <Modal title={showCreate ? "新建邮件模板" : `编辑模板：${editing?.name}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              模板名 *
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="例如：开发信-越野配件-英文" />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                分类
+                <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as FormState["category"] })}>
+                  <option value="development">开发信</option>
+                  <option value="follow_up">跟进</option>
+                  <option value="quotation">报价</option>
+                  <option value="general">通用</option>
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                语言
+                <Select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
+                  <option value="EN">英文</option>
+                  <option value="ZH">中文</option>
+                  <option value="ES">西班牙语</option>
+                  <option value="RU">俄语</option>
+                  <option value="AR">阿拉伯语</option>
+                </Select>
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              主题 *
+              <Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="例如：{{公司}} - 越野改装配件合作邀请" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              正文 *
+              <textarea className="input" rows={10} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder={"正文支持 {{公司}} {{联系人}} {{国家}} {{电话}} {{邮箱}} 这类变量，发送时自动替换。"} />
+            </label>
+            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

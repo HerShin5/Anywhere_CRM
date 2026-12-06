@@ -1,12 +1,15 @@
 /**
  * 销售技能中心：内置技能目录 + 销售训练批次。
  * 技能来自 GET /api/agent/skills（routes/agent.ts）；
- * 训练批次来自 GET /api/agent/sales-training，批次操作走 POST /:id/:action（pause / resume / cancel / retrain / publish）。
+ * 训练批次来自 GET /api/agent/sales-training，新建走 POST /api/agent/sales-training（来源成员 + 归拢天数），
+ * 批次操作走 POST /:id/:action（pause / resume / cancel / retrain / publish）。
+ * 内置技能由系统维护，本页不可新建 / 编辑技能。
  */
 import { useMemo, useState } from "react";
+import { api } from "../api";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface AgentSkill {
   id: string;
@@ -45,12 +48,17 @@ export function SalesSkillCenter() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [formMsg, setFormMsg] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [sourceUserId, setSourceUserId] = useState("");
+  const [periodDays, setPeriodDays] = useState("90");
+  const [creating, setCreating] = useState(false);
   const skillsQ = useQuery("sales-skills", () =>
     apiClient<{ skills: AgentSkill[] }>("/api/agent/skills"),
   );
   const runsQ = useQuery("sales-training-runs", () =>
     apiClient<{ runs: TrainingRun[] }>("/api/agent/sales-training"),
   );
+  const membersQ = useQuery("members", () => api.members.list());
   const skills = useMemo(() => {
     const list = skillsQ.data?.skills ?? [];
     const kw = keyword.trim().toLowerCase();
@@ -60,8 +68,44 @@ export function SalesSkillCenter() {
     );
   }, [skillsQ.data, keyword]);
   const runs = runsQ.data?.runs ?? [];
+  const members = membersQ.data?.accounts ?? [];
+
+  async function createTraining() {
+    const days = Number(periodDays);
+    if (!sourceUserId) {
+      setFormError("请选择要归拢话术的来源成员");
+      return;
+    }
+    if (!Number.isInteger(days) || days < 7 || days > 365) {
+      setFormError("归拢天数必须是 7-365 之间的整数");
+      return;
+    }
+    setFormError("");
+    setFormMsg("");
+    setCreating(true);
+    try {
+      await apiClient("/api/agent/sales-training", {
+        method: "POST",
+        body: JSON.stringify({ sourceUserId, periodDays: days }),
+      });
+      setFormMsg("销售训练已创建，开始归拢该成员的成交话术");
+      setShowCreate(false);
+      setSourceUserId("");
+      setPeriodDays("90");
+      invalidateQueries("sales-training-runs");
+      await runsQ.refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "新建训练失败");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function runAction(id: string, action: "pause" | "resume" | "cancel" | "retrain" | "publish") {
+    if (action === "cancel") {
+      const run = runs.find((r) => r.id === id);
+      if (!window.confirm(`确定取消训练批次「${run?.sourceUserName || id}」吗？取消后该批次不再继续归拢。`)) return;
+    }
     setBusyId(id);
     setFormError("");
     setFormMsg("");
@@ -87,15 +131,18 @@ export function SalesSkillCenter() {
           <h1>销售技能中心</h1>
           <p>内置销售技能目录与超级销售归拢训练</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            skillsQ.refetch();
-            runsQ.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              skillsQ.refetch();
+              runsQ.refetch();
+            }}
+          >
+            刷新
+          </Button>
+          <Button onClick={() => { setFormError(""); setFormMsg(""); setShowCreate(true); }}>新建训练</Button>
+        </div>
       </div>
 
       {formError && <ErrorState error={new Error(formError)} />}
@@ -165,7 +212,7 @@ export function SalesSkillCenter() {
           ) : runsQ.error ? (
             <ErrorState error={runsQ.error} onRetry={() => runsQ.refetch()} />
           ) : runs.length === 0 ? (
-            <EmptyState title="没有训练批次" hint="训练批次由销售主管在旧版销售训练中发起（按成员 + 时间段归拢成交话术）。" />
+            <EmptyState title="没有训练批次" hint="点右上角“新建训练”，选择一名成员与归拢天数，发起第一次话术归拢。" />
           ) : (
             <Table<TrainingRun>
               columns={[
@@ -208,6 +255,11 @@ export function SalesSkillCenter() {
                       <Button disabled={busyId === r.id} onClick={() => runAction(r.id, "publish")}>
                         发布
                       </Button>
+                      {(r.status === "running" || r.status === "paused") && (
+                        <Button variant="danger" disabled={busyId === r.id} onClick={() => runAction(r.id, "cancel")}>
+                          取消
+                        </Button>
+                      )}
                     </span>
                   ),
                 },
@@ -216,6 +268,39 @@ export function SalesSkillCenter() {
             />
           )}
         </Card>
+      )}
+
+      {showCreate && (
+        <Modal title="新建销售训练" onClose={() => setShowCreate(false)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              来源成员 *
+              <Select value={sourceUserId} onChange={(e) => setSourceUserId(e.target.value)}>
+                <option value="">请选择成员…</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.department ? `（${m.department}）` : ""}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              归拢天数（7-365 天，默认 90 天）
+              <Input value={periodDays} onChange={(e) => setPeriodDays(e.target.value)} inputMode="numeric" style={{ width: 160 }} />
+            </label>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+              训练会归拢该成员在所选时间段内的成交话术，沉淀为团队可复用的销售打法；只有销售主管 / 管理员可以发起。
+            </p>
+            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setShowCreate(false)}>取消</Button>
+              <Button onClick={createTraining} disabled={creating || !sourceUserId}>
+                {creating ? "创建中…" : "开始训练"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

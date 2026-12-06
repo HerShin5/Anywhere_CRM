@@ -63,12 +63,13 @@ export function Tools() {
   const languages = metaQ.data?.languages ?? [];
   const history = historyQ.data?.records ?? [];
 
-  async function translate() {
-    const source = text.trim();
+  async function translate(sourceOverride?: string, targetOverride?: string) {
+    const source = (sourceOverride ?? text).trim();
     if (!source) {
       setFormError("请先输入要翻译的文本");
       return;
     }
+    const target = targetOverride ?? targetLang;
     setTranslating(true);
     setFormError("");
     setResult(null);
@@ -77,7 +78,7 @@ export function Tools() {
         "/api/translation/translate",
         {
           method: "POST",
-          body: JSON.stringify({ text: source, targetLanguage: targetLang, channel: "manual" }),
+          body: JSON.stringify({ text: source, targetLanguage: target, channel: "manual" }),
         },
       );
       setResult(data.translation);
@@ -89,6 +90,14 @@ export function Tools() {
     } finally {
       setTranslating(false);
     }
+  }
+
+  /** 历史记录“再译一次”：把原文重新发去翻译，结果显示在上方。 */
+  async function retranslate(r: TranslationRecord) {
+    if (!r.originalText?.trim()) return;
+    setText(r.originalText);
+    if (r.targetLanguage) setTargetLang(r.targetLanguage);
+    await translate(r.originalText, r.targetLanguage || undefined);
   }
 
   return (
@@ -143,7 +152,7 @@ export function Tools() {
                 )}
               </Select>
             </label>
-            <Button onClick={translate} disabled={translating || !text.trim()} style={{ marginTop: 20 }}>
+            <Button onClick={() => void translate()} disabled={translating || !text.trim()} style={{ marginTop: 20 }}>
               翻译
             </Button>
           </div>
@@ -191,11 +200,23 @@ export function Tools() {
                 render: (r) => <Badge tone="muted">{`${r.sourceLanguage || "?"} → ${r.targetLanguage || "?"}`}</Badge>,
               },
               { key: "createdAt", label: "时间", render: (r) => fmtTime(r.createdAt) },
+              {
+                key: "actions",
+                label: "操作",
+                render: (r) => (
+                  <button className="btn btn-ghost" disabled={translating} onClick={() => void retranslate(r)}>
+                    再译一次
+                  </button>
+                ),
+              },
             ]}
             rows={history}
           />
         )}
       </Card>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+        翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
+      </p>
 
       <Card title="今日参考汇率" extra={ratesQ.data ? <Badge tone="muted">{ratesQ.data.source}</Badge> : undefined}>
         {ratesQ.loading ? (

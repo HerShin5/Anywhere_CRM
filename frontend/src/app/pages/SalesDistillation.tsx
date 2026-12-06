@@ -200,6 +200,7 @@ export function SalesDistillation() {
   }
 
   async function controlRun(run: TrainingRun, action: "pause" | "resume" | "cancel" | "retrain" | "publish") {
+    if (action === "cancel" && !window.confirm(`确定取消「${run.sourceUserName}」第 ${run.version} 版训练任务吗？取消后不可恢复。`)) return;
     setBusyId(run.id);
     setFormError("");
     try {
@@ -399,6 +400,9 @@ export function SalesDistillation() {
           />
         )}
       </Card>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+        训练任务暂不支持彻底删除（后端未提供删除训练任务的接口）；不需要的任务请用“取消”结束，记录会保留在列表中。
+      </p>
 
       {selectedRun && (
         <Card title={`${selectedRun.sourceUserName} 销售能力训练 · 第 ${selectedRun.version} 版`}>

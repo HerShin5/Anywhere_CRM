@@ -1,10 +1,11 @@
 /**
- * 审批中心：审批实例一览；待我审批的事项可直接同意或驳回。
+ * 审批中心：审批实例一览；待我审批的事项可直接同意或驳回；
+ * 自己发起的进行中审批可以撤回。
  * 数据来自审批实例与审批任务接口（旧前端 platform-approvals 模块同源）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
 
 interface ApprovalInstance {
@@ -68,6 +69,7 @@ function formatTime(value?: string): string {
 }
 
 export function Approvals() {
+  const { user } = useAuth();
   const [keyword, setKeyword] = useState("");
   const [actingId, setActingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -126,6 +128,28 @@ export function Approvals() {
     }
   };
 
+  // 撤回自己发起的进行中审批（POST /api/v1/approval-instances/:id/withdraw，
+  // 后端 routes/iam.ts；非申请人调用会被后端拒绝）。
+  const withdraw = async (instance: ApprovalInstance) => {
+    if (!window.confirm(`确定撤回审批「${instance.title}」吗？撤回后需要重新发起。`)) return;
+    setActingId(instance.id);
+    setActionError(null);
+    try {
+      await apiClient(`/api/v1/approval-instances/${instance.id}/withdraw`, {
+        method: "POST",
+        body: JSON.stringify({
+          comment: "",
+          idempotencyKey: `withdraw:${Date.now()}:${crypto.randomUUID()}`,
+        }),
+      });
+      refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "撤回失败");
+    } finally {
+      setActingId(null);
+    }
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -179,15 +203,25 @@ export function Approvals() {
                 label: "操作",
                 render: (r) => {
                   const task = pendingByInstance.get(r.id);
-                  if (!task || r.status !== "running") return "—";
+                  const isMine = r.status === "running" && !!user && r.applicantName === user.name;
+                  if (!task && !isMine) return "—";
                   return (
                     <span style={{ display: "inline-flex", gap: 8 }}>
-                      <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "approve")}>
-                        同意
-                      </button>
-                      <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "reject")}>
-                        驳回
-                      </button>
+                      {task && r.status === "running" && (
+                        <>
+                          <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "approve")}>
+                            同意
+                          </button>
+                          <button className="btn btn-ghost" disabled={actingId === task.id} onClick={() => decide(task, "reject")}>
+                            驳回
+                          </button>
+                        </>
+                      )}
+                      {isMine && (
+                        <button className="btn btn-ghost" disabled={actingId === r.id} onClick={() => withdraw(r)}>
+                          撤回
+                        </button>
+                      )}
                     </span>
                   );
                 },

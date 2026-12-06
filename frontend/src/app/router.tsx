@@ -63,7 +63,7 @@ export type RouteName =
   | "maintenance-center"
   | "sales-distillation";
 
-export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean }[] = [
+export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean; allowedRoles?: string[] }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
   { name: "customers", path: "/customers", label: "客户", icon: "customers" },
   { name: "leads", path: "/leads", label: "线索", icon: "leads" },
@@ -87,7 +87,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "mail", path: "/mail", label: "邮件中心", icon: "mail" },
   { name: "files", path: "/files", label: "文件中心", icon: "files" },
   { name: "ai", path: "/ai", label: "AI 管家", icon: "ai" },
-  { name: "members", path: "/members", label: "成员管理", icon: "users", adminOnly: true },
+  { name: "members", path: "/members", label: "成员管理", icon: "users", adminOnly: true, allowedRoles: ["super_admin", "admin", "manager"] },
   { name: "settings", path: "/settings", label: "设置", icon: "settings" },
   { name: "lead-finder", path: "/lead-finder", label: "搜客", icon: "leads" },
   { name: "prospect-list", path: "/prospect-list", label: "搜客清单", icon: "leads" },

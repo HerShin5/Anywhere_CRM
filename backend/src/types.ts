@@ -784,6 +784,9 @@ export interface TeamDailySummary {
 export type CustomerGrade = "A" | "B" | "C" | "D";
 export type CustomerLifecycleStatus = "open" | "won";
 
+/** 客户首选联系方式：WhatsApp / Telegram / 企业微信 / 电话 / 邮箱 */
+export type CustomerContactMethod = "whatsapp" | "telegram" | "wecom" | "phone" | "email";
+
 export interface Customer {
   id: string;
   company: string;
@@ -791,6 +794,12 @@ export interface Customer {
   contact: string;
   whatsapp?: string;
   wechat?: string;
+  /** 首选联系方式（默认 whatsapp） */
+  contactMethod?: CustomerContactMethod;
+  /** Telegram 账号（如 @username） */
+  telegram?: string;
+  /** 客户编号（可留空） */
+  customerNumber?: string;
   otherNotes?: string;
   ownerId: string;
   teamId: string;

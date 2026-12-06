@@ -3,12 +3,14 @@
  * 数据来自 GET /api/reports/executive（后端 reports.ts），
  * 客户总数来自 GET /api/customers?scope=team。
  * 金额按原币分列，不跨币种合计（与后端口径一致）。
+ * 本页是只读 KPI 报表，没有可增删改的业务记录；唯一可配置项是
+ * 「经营备注」：GET 返回 reportNote，编辑走 PATCH /api/reports/executive/note。
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, StatCard, Table } from "../components/ui";
 
 interface MoneyRow {
   currency: string;
@@ -41,6 +43,8 @@ interface ExecutiveReport {
   period: { label: string };
   headline: string;
   dataStatus: string;
+  note: string;
+  reportNote: string;
   metrics: {
     activeDealCount: number;
     activePipeline: MoneyRow[];
@@ -64,6 +68,10 @@ function moneyRows(rows: MoneyRow[]): string {
 export function Reports() {
   const report = useQuery("reports-executive", () => apiClient<ExecutiveReport>("/api/reports/executive"));
   const customers = useQuery("reports-customers", () => apiClient<{ customers: Customer[] }>("/api/customers?scope=team"));
+  const [showNoteModal, setShowNoteModal] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteError, setNoteError] = useState("");
 
   const loading = report.loading || customers.loading;
   const error = report.error || customers.error;
@@ -83,6 +91,30 @@ export function Reports() {
     invalidateQueries("reports-");
     void report.refetch();
     void customers.refetch();
+  }
+
+  function openNoteModal() {
+    setNoteDraft(report.data?.reportNote ?? "");
+    setNoteError("");
+    setShowNoteModal(true);
+  }
+
+  async function saveNote() {
+    setNoteSaving(true);
+    setNoteError("");
+    try {
+      await apiClient("/api/reports/executive/note", {
+        method: "PATCH",
+        body: JSON.stringify({ note: noteDraft }),
+      });
+      setShowNoteModal(false);
+      invalidateQueries("reports-executive");
+      await report.refetch();
+    } catch (e) {
+      setNoteError(e instanceof Error ? e.message : "保存备注失败");
+    } finally {
+      setNoteSaving(false);
+    }
   }
 
   if (loading) {
@@ -168,6 +200,40 @@ export function Reports() {
           金额未应用汇率，所有金额按原币分别展示。
         </p>
       </Card>
+
+      <Card title="经营备注">
+        <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 12px" }}>
+          {report.data?.reportNote ? report.data.reportNote : "还没有经营备注，点下面按钮写一条本月经营要点。"}
+        </p>
+        <Button variant="subtle" onClick={openNoteModal}>
+          {report.data?.reportNote ? "编辑备注" : "写备注"}
+        </Button>
+      </Card>
+
+      {showNoteModal && (
+        <Modal title="经营备注" onClose={() => setShowNoteModal(false)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              备注（最多 1000 字，随报表一起展示）
+              <textarea
+                className="input"
+                rows={4}
+                placeholder="例如：本月重点跟进 A 客户的大单，预计下周出结果…"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                style={{ width: "100%" }}
+              />
+            </label>
+            {noteError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{noteError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setShowNoteModal(false)}>取消</Button>
+              <Button onClick={saveNote} disabled={noteSaving}>
+                {noteSaving ? "保存中…" : "保存"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
