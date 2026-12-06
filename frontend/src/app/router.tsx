@@ -12,7 +12,8 @@ export type RouteName =
   | "mail"
   | "files"
   | "ai"
-  | "settings";
+  | "settings"
+  | "login";
 
 export const ROUTES: { name: RouteName; path: string; label: string; icon: string }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
@@ -25,6 +26,12 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "settings", path: "/settings", label: "设置", icon: "settings" },
 ];
 
+// 登录页不进侧边栏，只用于路由解析
+const ALL_ROUTES: { name: RouteName; path: string }[] = [
+  ...ROUTES,
+  { name: "login", path: "/login" },
+];
+
 export interface Route {
   name: RouteName;
   query: URLSearchParams;
@@ -33,7 +40,7 @@ export interface Route {
 function parseHash(): Route {
   const raw = window.location.hash.replace(/^#/, "") || "/dashboard";
   const [path, queryString] = raw.split("?");
-  const found = ROUTES.find((r) => r.path === path);
+  const found = ALL_ROUTES.find((r) => r.path === path);
   return { name: (found?.name ?? "dashboard") as RouteName, query: new URLSearchParams(queryString || "") };
 }
 

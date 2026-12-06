@@ -5,7 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
-import { AuthProvider } from "./store";
+import { AuthProvider, useAuth } from "./store";
 import { useRoute } from "./router";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
@@ -16,21 +16,32 @@ import { Mail } from "./pages/Mail";
 import { Files } from "./pages/Files";
 import { AiSteward } from "./pages/AiSteward";
 import { Settings } from "./pages/Settings";
+import { Login } from "./pages/Login";
+
+function AppInner() {
+  const route = useRoute();
+  const { user, loading } = useAuth();
+  if (route.name === "login") return <Login />;
+  if (loading) return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>;
+  if (!user) return <Login />;
+  return (
+    <Layout>
+      {route.name === "dashboard" && <Dashboard />}
+      {route.name === "customers" && <Customers />}
+      {route.name === "leads" && <Leads />}
+      {route.name === "deals" && <Deals />}
+      {route.name === "mail" && <Mail />}
+      {route.name === "files" && <Files />}
+      {route.name === "ai" && <AiSteward />}
+      {route.name === "settings" && <Settings />}
+    </Layout>
+  );
+}
 
 function App() {
-  const route = useRoute();
   return (
     <AuthProvider>
-      <Layout>
-        {route.name === "dashboard" && <Dashboard />}
-        {route.name === "customers" && <Customers />}
-        {route.name === "leads" && <Leads />}
-        {route.name === "deals" && <Deals />}
-        {route.name === "mail" && <Mail />}
-        {route.name === "files" && <Files />}
-        {route.name === "ai" && <AiSteward />}
-        {route.name === "settings" && <Settings />}
-      </Layout>
+      <AppInner />
     </AuthProvider>
   );
 }

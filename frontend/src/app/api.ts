@@ -38,7 +38,6 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
     if (response.status === 401 && path !== "/api/auth/login") {
       localStorage.removeItem("gj-user");
       window.location.hash = "#/login";
-      window.location.href = "/";
     }
     throw new ApiError(response.status, (body as { message?: string }).message || "请求失败");
   }
