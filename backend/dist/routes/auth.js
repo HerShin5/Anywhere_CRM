@@ -79,7 +79,8 @@ export function registerAuthRoutes(app) {
         // 先按邮箱查，再按独立用户名字段查，最后按姓名查。
         const user = store.users.find((item) => item.email.toLowerCase() === body.email && item.status === "active")
             ?? store.users.find((item) => (item.username || "").toLowerCase() === body.email && item.status === "active")
-            ?? store.users.find((item) => item.name.toLowerCase() === body.email && item.status === "active");
+            // 姓名比较时去掉末尾的句号/空格：种子账号名字是 "An925200."，用户输 "An925200" 也要能登。
+            ?? store.users.find((item) => item.name.toLowerCase().replace(/[.。\s]+$/u, "") === body.email && item.status === "active");
         // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
         // matches a real password check — email existence is no longer observable.
         const passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
