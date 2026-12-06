@@ -111,6 +111,7 @@
 | 2026-12-06 | 清辉 🌙 | 修复 self-test 登录失败 | backend/src/self-test.ts | P2-3 修复后 web 登录不再在 JSON 返回 token（只用 HttpOnly cookie），self-test 的 login() 拿不到 token 导致后续 API 401；改为 client:'plugin' 获取 token；同时修测试密码为强密码格式（12位+大小写+特殊字符） |
 | 2026-12-06 | 清辉 🌙 | 修复演示账号明文密码 | backend/src/data.ts | P1-2 修复删除明文密码验证后，演示账号仍用明文 goodjob123 导致登录失败；5 个账号密码改成 scrypt 哈希格式（密码仍是 goodjob123） |
 | 2026-12-06 | 清辉 🌙 | 测试环境跳过 DNS 解析 | backend/src/prospect-verification.ts | NEW-P2-B 的 DNS 解析在测试环境无互联网时失败，example.com 无法解析导致 website-scrape/preview 500；NODE_ENV=test 时跳过 DNS 检查（生产环境仍强制校验） |
+| 2026-12-06 | 清辉 🌙 | 新登录页：左右分栏二开 | frontend/src/app/pages/Login.tsx, frontend/src/app/router.tsx, frontend/src/app/api.ts, frontend/src/app/main.tsx | 旧 GoodJob 登录页报"参数建立错误"且 401 死循环；新建 Login 页（左右分栏，左 Service CRM 品牌区，右登录表单，仿 CareerCompass 布局自研，不用 Google 登录）；router 加 login 路由；api.ts 修 401 跳转 bug（删 window.location.href="/"）；main.tsx 未登录时显示 Login 而非卡加载 |
 
 **记录格式：**
 - 日期：YYYY-MM-DD
