@@ -6,7 +6,7 @@
 
 > 单租户、单实例、私网部署的生产候选版。
 
-当前复用 GoodJob CRM 的签名会话身份，REST API 与 Socket.IO 按用户授权隔离；尚未具备组织级 RBAC、`tenant_id` 多租户模型和多实例协调。因此不能把服务作为独立公网多租户 SaaS 暴露。需要 Meta 官方 Webhook 时，只允许通过反向代理选择性公开 `/api/webhooks/meta/*`，其他页面、API 和 Socket.IO 必须继续位于 GoodJob CRM 身份网关之后。
+当前复用 Service CRM CRM 的签名会话身份，REST API 与 Socket.IO 按用户授权隔离；尚未具备组织级 RBAC、`tenant_id` 多租户模型和多实例协调。因此不能把服务作为独立公网多租户 SaaS 暴露。需要 Meta 官方 Webhook 时，只允许通过反向代理选择性公开 `/api/webhooks/meta/*`，其他页面、API 和 Socket.IO 必须继续位于 Service CRM CRM 身份网关之后。
 
 生产门禁完整清单见 [ARCHITECTURE.md](./ARCHITECTURE.md#9-未完成的生产门禁)。
 
@@ -18,7 +18,7 @@ flowchart LR
     META["Meta Webhook"] --> EDGE["公网 HTTPS 反向代理"]
     GATE --> APP["单个 Node.js 插件实例"]
     EDGE -->|"仅 /api/webhooks/meta/*"| APP
-    APP --> DB[("GoodJob MySQL")]
+    APP --> DB[("Service CRM MySQL")]
     APP --> WA["WhatsApp Web / Baileys"]
     APP --> GRAPH["Meta Graph API"]
     APP --> AI["经批准的 OpenAI 兼容模型"]
@@ -358,7 +358,7 @@ curl --fail --silent --show-error http://127.0.0.1:3100/api/health/ready
 
 ### 10.1 必须备份的内容
 
-- GoodJob MySQL 全库：CRM 主业务表以及 Communication 的账号、加密 AuthState、联系人、会话、消息、译文、路由、加密 AI/Meta 凭据和审计。
+- Service CRM MySQL 全库：CRM 主业务表以及 Communication 的账号、加密 AuthState、联系人、会话、消息、译文、路由、加密 AI/Meta 凭据和审计。
 - `SESSION_MASTER_KEY`：在独立密钥管理系统中备份，不与数据库备份放在同一位置。
 - 当前环境变量清单的变量名与配置版本，不保存明文 Secret。
 - 应用发布包、依赖锁文件和构建摘要。

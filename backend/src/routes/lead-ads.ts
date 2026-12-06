@@ -29,7 +29,7 @@ export const LEAD_ADS_SOURCE_CHANNEL = "facebook_lead_ads";
 
 /** 中转平台要填的公网地址；部署域名固定，环境变量只用来覆盖调试。 */
 function leadAdsPublicBaseUrl() {
-  const configured = String(process.env.LEAD_ADS_PUBLIC_BASE_URL || process.env.GOODJOB_PUBLIC_BASE_URL || "").trim();
+  const configured = String(process.env.LEAD_ADS_PUBLIC_BASE_URL || process.env.SERVICE_CRM_PUBLIC_BASE_URL || "").trim();
   return (configured || "https://www.goodjobcrm.com").replace(/\/+$/u, "");
 }
 
@@ -42,7 +42,7 @@ const leadAdsLimiter = rateLimit({
 });
 
 function suppliedToken(req: Request) {
-  // Node 会把头名统一小写：X-GoodJob-LeadAds-Token → x-goodjob-leadads-token。
+  // Node 会把头名统一小写：X-Service CRM-LeadAds-Token → x-goodjob-leadads-token。
   // 带连字符的变体一并接受，避免中转平台改写头名后失效。
   const direct = String(
     req.headers["x-goodjob-leadads-token"]

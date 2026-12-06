@@ -23,7 +23,7 @@ import type {
 } from "./types.js";
 
 const POLICY_VERSION = "website-probe-policy-v5-foreign-only" as const;
-const USER_AGENT = "GoodJobCRM-WebsiteProbe/1.0";
+const USER_AGENT = "Service CRMCRM-WebsiteProbe/1.0";
 const MAX_RESPONSE_BYTES = Math.max(
   64 * 1024,
   Math.min(512 * 1024, Number(process.env.WEBSITE_PROBE_MAX_RESPONSE_BYTES) || 256 * 1024)

@@ -217,8 +217,8 @@ export function cliSkillDirective(skill: string = AUTO_REPLY_SKILL): string {
 }
 
 /**
- * 技能扫描目录解析，顺序与 Runner 侧同名逻辑保持一致（`GOODJOB_SKILLS_DIRS` 优先）：
- * 1. 显式配置（环境变量 `GOODJOB_SKILLS_DIRS` / 构造参数）；
+ * 技能扫描目录解析，顺序与 Runner 侧同名逻辑保持一致（`SERVICE_CRM_SKILLS_DIRS` 优先）：
+ * 1. 显式配置（环境变量 `SERVICE_CRM_SKILLS_DIRS` / 构造参数）；
  * 2. 插件自带的 `skills/`（随包发布，**无需任何安装步骤**就能用上自动回复技能）；
  * 3. 工作区里的 `.workbuddy/skills`（与 Runner 共用同一份安装位置）。
  * 都找不到就返回空串——CLI 会正常跑，只是没有技能（由 status 上报，不让它静默）。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { runConnectorDriverComplianceSuite, type ConnectorManifest } from "@goodjob/integration-connector-sdk";
+import { runConnectorDriverComplianceSuite, type ConnectorManifest } from "@service-crm/integration-connector-sdk";
 import { ErpNextConnectorDriver } from "../src/drivers/erpnext-connector-driver.js";
 import { EasyPostConnectorDriver } from "../src/drivers/easypost-connector-driver.js";
 import { GoogleDriveConnectorDriver } from "../src/drivers/google-drive-connector-driver.js";

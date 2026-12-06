@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { validateConnectorManifest } from "@goodjob/integration-connector-sdk";
+import { validateConnectorManifest } from "@service-crm/integration-connector-sdk";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import { createValidatedFetch, validateMcpEndpoint } from "../network-policy.js";
 import { normalizeToolList } from "../mcp/tool-schema.js";

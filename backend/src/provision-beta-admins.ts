@@ -40,7 +40,7 @@ function argumentValue(name: string) {
 }
 
 function credentialFilePath() {
-  return path.resolve(argumentValue("file") || process.env.GOODJOB_ADMIN_CREDENTIALS_FILE || process.env.BETA_ADMIN_CREDENTIALS_FILE || "./admin-credentials.tsv");
+  return path.resolve(argumentValue("file") || process.env.SERVICE_CRM_ADMIN_CREDENTIALS_FILE || process.env.BETA_ADMIN_CREDENTIALS_FILE || "./admin-credentials.tsv");
 }
 
 function generatePassword() {
@@ -162,7 +162,7 @@ async function provision(credentials: BetaCredential[], removePrimaryAdmin: bool
     if (removePrimaryAdmin) {
       const [result] = await connection.execute<mysql.ResultSetHeader>(
         "DELETE FROM users WHERE id = ? AND email = ? AND role = 'admin' AND team_id = ?",
-        ["u_admin", "admin@goodjob.com", "europe"]
+        ["u_admin", "admin@service-crm.com", "europe"]
       );
       removedPrimaryAdmin = Number(result.affectedRows || 0);
     }

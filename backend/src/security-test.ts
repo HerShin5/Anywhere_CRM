@@ -149,7 +149,7 @@ try {
   await expectStatus("malformed cookie", malformedCookie.response.status, 401);
   results.malformedCookie = malformedCookie.response.status;
 
-  const shirley = await login("shirley@goodjob.com", "goodjob123");
+  const shirley = await login("shirley@service-crm.com", "goodjob123");
   const csrf = cookieValue(shirley.cookies, "gj_csrf");
   const setCookies = shirley.response.headers.getSetCookie().join("\n");
   if (!/gj_session=.*HttpOnly/i.test(setCookies) || !/SameSite=Strict/i.test(setCookies) || !csrf) {
@@ -340,7 +340,7 @@ try {
       title: "Security state test",
       number: `PI-SEC-${Date.now()}`,
       issueDate: "2026-07-12",
-      seller: "GoodJob",
+      seller: "Service CRM",
       currency: "USD",
       incoterm: "FOB",
       status: "approved",
@@ -386,7 +386,7 @@ try {
   }
   results.ssrfBlocked = true;
 
-  const admin = await login("admin@goodjob.com", "goodjob123");
+  const admin = await login("admin@service-crm.com", "goodjob123");
   const docsAsAdmin = await request("/api/docs/openapi.json", { headers: bearer(admin.json.token) });
   if (!docsAsAdmin.response.ok || docsAsAdmin.json.openapi !== "3.0.3") {
     throw new Error("administrator must be able to read the OpenAPI document");
@@ -434,13 +434,13 @@ try {
     headers: { authorization: `Bearer ${admin.json.token}` }
   });
   const docsInitScript = await docsInit.text();
-  if (!docsUi.ok || !docsHtml.includes("GoodJob CRM API 调试")
+  if (!docsUi.ok || !docsHtml.includes("Service CRM CRM API 调试")
     || !docsInit.ok || !docsInitScript.includes("X-CSRF-Token")) {
     throw new Error("Swagger UI or automatic CSRF interceptor missing");
   }
   results.apiDocsOperations = documentedOperations;
 
-  const superAdmin = await login("super@goodjob.com", "goodjob123");
+  const superAdmin = await login("super@service-crm.com", "goodjob123");
   const tenantSuffix = Date.now();
   const tenantTeamId = `security-beta-${tenantSuffix}`;
   const tenantAdminEmail = `security-admin-${tenantSuffix}@example.com`;
@@ -963,7 +963,7 @@ try {
   }
   results.crossModuleTenantIsolation = tenantListChecks.length;
 
-  const manager = await login("alex@goodjob.com", "goodjob123");
+  const manager = await login("alex@service-crm.com", "goodjob123");
   const managerCustomers = await request("/api/customers", { headers: bearer(manager.json.token) });
   if (managerCustomers.json.customers?.some((customer: { id: string }) => customer.id === tenantCustomer.json.customer.id)) {
     throw new Error("manager must not see another team's customer");

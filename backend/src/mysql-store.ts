@@ -162,7 +162,7 @@ async function acquireProductionInstanceLock(
   if (Number(result?.acquired || 0) !== 1) {
     connection.release();
     throw new Error(
-      `同一数据库已有 GoodJob CRM ${processRole} 实例运行，拒绝重复启动`
+      `同一数据库已有 Service CRM CRM ${processRole} 实例运行，拒绝重复启动`
     );
   }
   const timer = setInterval(async () => {
@@ -172,7 +172,7 @@ async function acquireProductionInstanceLock(
       // IS_USED_LOCK 查询去问 MySQL「锁还在不在」。
       await connection.ping();
     } catch {
-      console.error("GoodJob CRM 单实例数据库锁连接已断开，进程即将退出");
+      console.error("Service CRM CRM 单实例数据库锁连接已断开，进程即将退出");
       process.exit(1);
     }
   }, 30000);
@@ -613,7 +613,7 @@ export async function createMysqlStore(
   const profile = assertDatabaseProfile(process.env, databaseUrl);
   const processRole = options.processRole || "api";
   const pool = mysql.createPool({ uri: databaseUrl, connectionLimit: 4, namedPlaceholders: true });
-  console.log(`GoodJob CRM database profile: ${profile.profile} (${profile.database})`);
+  console.log(`Service CRM CRM database profile: ${profile.profile} (${profile.database})`);
   // 本项目要求 MySQL 关闭 binlog：生产环境发现开启直接拒绝启动，其他环境只警告
   try {
     await assertBinlogDisabled(pool);
@@ -2212,9 +2212,9 @@ export async function createMysqlStore(
   return store;
 }
 
-export const GOODJOB_MYSQL_SCHEMA_VERSION = "1.4.32-sender-mailbox-signature";
+export const SERVICE_CRM_MYSQL_SCHEMA_VERSION = "1.4.32-sender-mailbox-signature";
 
-// P0-1 FIX (2026-12-06): Removed hardcoded super admin (superadmin@goodjob.com / 969940360Dx).
+// P0-1 FIX (2026-12-06): Removed hardcoded super admin (superadmin@service-crm.com / 969940360Dx).
 // The built-in super admin was a critical security vulnerability: the credentials were
 // hardcoded in source code in a public repository, allowing anyone to log in and access
 // all customer data. Production must use a first-time admin initialization flow that
@@ -2257,7 +2257,7 @@ export async function migrateMysqlSchema(input: {
   const databaseUrl = input.databaseUrl || process.env.DATABASE_URL || process.env.MYSQL_URL;
   if (!databaseUrl) throw new Error("增量迁移需要 DATABASE_URL 或 MYSQL_URL");
   assertDatabaseProfile(process.env, databaseUrl);
-  const releaseId = String(input.releaseId || process.env.GOODJOB_RELEASE_ID || "manual").slice(0, 100);
+  const releaseId = String(input.releaseId || process.env.SERVICE_CRM_RELEASE_ID || "manual").slice(0, 100);
   const pool = mysql.createPool({ uri: databaseUrl, connectionLimit: 4, namedPlaceholders: true });
   // 安装/升级时最先运行的是迁移：binlog 未关闭时在这里就停下，避免后端随后起不来
   try {
@@ -2335,11 +2335,11 @@ export async function migrateMysqlSchema(input: {
          columns_before=VALUES(columns_before),
          columns_after=VALUES(columns_after),
          applied_at=VALUES(applied_at)`,
-      [GOODJOB_MYSQL_SCHEMA_VERSION, releaseId, before.tables, after.tables, before.columns, after.columns]
+      [SERVICE_CRM_MYSQL_SCHEMA_VERSION, releaseId, before.tables, after.tables, before.columns, after.columns]
     );
     return {
       ok: true,
-      schemaVersion: GOODJOB_MYSQL_SCHEMA_VERSION,
+      schemaVersion: SERVICE_CRM_MYSQL_SCHEMA_VERSION,
       releaseId,
       tablesBefore: before.tables,
       tablesAfter: after.tables,

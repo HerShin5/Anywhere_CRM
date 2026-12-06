@@ -24,7 +24,7 @@ async function request(path: string, options: RequestInit = {}) {
 }
 
 const store = getStore();
-const owner = store.users.find((item) => item.email === "shirley@goodjob.com");
+const owner = store.users.find((item) => item.email === "shirley@service-crm.com");
 assert.ok(owner);
 const userSnapshot = structuredClone(owner);
 const logsSnapshot = structuredClone(store.outboundEmailLogs);

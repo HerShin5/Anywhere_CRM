@@ -13,9 +13,9 @@ writeFileSync(path.join(appDirectory, "package.json"), JSON.stringify({ version:
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 writeFileSync(publicKeyFile, publicKey.export({ type: "spki", format: "pem" }));
-process.env.GOODJOB_DATA_DIR = path.join(temporary, "data");
-process.env.GOODJOB_APP_DIR = appDirectory;
-process.env.GOODJOB_UPDATE_PUBLIC_KEY = publicKeyFile;
+process.env.SERVICE_CRM_DATA_DIR = path.join(temporary, "data");
+process.env.SERVICE_CRM_APP_DIR = appDirectory;
+process.env.SERVICE_CRM_UPDATE_PUBLIC_KEY = publicKeyFile;
 
 function manifest(overrides: Record<string, unknown> = {}) {
   return {

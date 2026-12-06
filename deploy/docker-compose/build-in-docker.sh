@@ -4,18 +4,18 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-log() { printf '[GoodJob] %s\n' "$*"; }
-die() { printf '[GoodJob][错误] %s\n' "$*" >&2; exit 1; }
+log() { printf '[Service CRM] %s\n' "$*"; }
+die() { printf '[Service CRM][错误] %s\n' "$*" >&2; exit 1; }
 
 command -v docker >/dev/null 2>&1 || die "缺少 Docker；请先安装 Docker Engine"
 [[ -f "$PACKAGE_ROOT/package.json" && -f "$PACKAGE_ROOT/package-lock.json" ]] \
-  || die "当前目录不是完整 GoodJob 源码目录"
+  || die "当前目录不是完整 Service CRM 源码目录"
 
-if [[ "${GOODJOB_BUILD_ON_HOST:-0}" == "1" ]]; then
+if [[ "${SERVICE_CRM_BUILD_ON_HOST:-0}" == "1" ]]; then
   # bind mount 上跑 npm ci 会删掉宿主机 node_modules 且低频崩溃（Exit handler never called!）。
   # 产物是平台无关的 JS，镜像内的生产依赖仍由 Dockerfile 自行安装，因此可直接用宿主机构建。
-  command -v npm >/dev/null 2>&1 || die "GOODJOB_BUILD_ON_HOST=1 但宿主机没有 npm"
-  log "按 GOODJOB_BUILD_ON_HOST=1 使用宿主机依赖构建"
+  command -v npm >/dev/null 2>&1 || die "SERVICE_CRM_BUILD_ON_HOST=1 但宿主机没有 npm"
+  log "按 SERVICE_CRM_BUILD_ON_HOST=1 使用宿主机依赖构建"
   ( cd "$PACKAGE_ROOT" && env -u NODE_OPTIONS npm run build )
 else
   log "在临时 Node.js 22 构建容器内安装依赖并编译，宿主机不需要安装 Node.js"

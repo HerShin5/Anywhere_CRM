@@ -5,7 +5,7 @@
 
 ## 一、这是什么
 
-Service CRM 是外贸获客 CRM（基于 GoodJob 二次开发，见仓库根目录 AGENTS.md）。
+Service CRM 是外贸获客 CRM（基于 Service CRM 二次开发，见仓库根目录 AGENTS.md）。
 你可以用它查客户、建线索、看商机、写跟进、发邮件、建待办——不用打开网页。
 
 ## 二、两种操作方式（二选一）
@@ -15,8 +15,8 @@ Service CRM 是外贸获客 CRM（基于 GoodJob 二次开发，见仓库根目�
 MCP Server 地址在 `mcp-server/`，stdio 桥接，后端地址与密钥走环境变量：
 
 ```bash
-GOODJOB_API_URL=http://127.0.0.1:5188
-GOODJOB_MCP_API_KEY=gj_mcp_...   # 在 CRM 网页端「设置 → MCP 密钥」创建
+SERVICE_CRM_API_URL=http://127.0.0.1:5188
+SERVICE_CRM_MCP_API_KEY=gj_mcp_...   # 在 CRM 网页端「设置 → MCP 密钥」创建
 ```
 
 - Claude Code：项目根目录 `.mcp.json` 配 `service-crm`（见 `mcp-server/README.md`）。
@@ -26,8 +26,8 @@ GOODJOB_MCP_API_KEY=gj_mcp_...   # 在 CRM 网页端「设置 → MCP 密钥」�
 ### 方式 B：CLI（终端里跑，适合脚本与 Codex CLI）
 
 ```bash
-export GOODJOB_API_URL=http://127.0.0.1:5188
-export GOODJOB_MCP_API_KEY=gj_mcp_...
+export SERVICE_CRM_API_URL=http://127.0.0.1:5188
+export SERVICE_CRM_MCP_API_KEY=gj_mcp_...
 crm customers search "迪拜" --limit 10
 crm leads create --company "ABC Trading" --contact "Ahmed" --country "UAE" --intent 高
 crm followup add --customer <客户ID> --content "..." --type whatsapp

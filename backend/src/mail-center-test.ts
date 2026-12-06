@@ -604,33 +604,33 @@ check("测试连接：底层报错要翻成能照着改的话", () => {
 check("来信：对话对方 = 发件人（去掉空格、统一小写）", () => {
   const address = journeyCounterpartAddress({
     direction: "inbound", fromAddress: " Alice@Demo-Supplier.COM ", toAddresses: ["me@demo-crm.com"]
-  }, ["me@goodjob.com"]);
+  }, ["me@service-crm.com"]);
   assert.equal(address, "alice@demo-supplier.com");
 });
 
 check("去信：跳过我方地址，取第一个真实的客户收件人", () => {
   const address = journeyCounterpartAddress({
-    direction: "outbound", fromAddress: "me@goodjob.com",
-    toAddresses: ["me@goodjob.com", "buyer@nova.io"], ccAddresses: ["boss@nova.io"]
-  }, ["me@goodjob.com"]);
+    direction: "outbound", fromAddress: "me@service-crm.com",
+    toAddresses: ["me@service-crm.com", "buyer@nova.io"], ccAddresses: ["boss@nova.io"]
+  }, ["me@service-crm.com"]);
   assert.equal(address, "buyer@nova.io");
 });
 
 check("去信：只有内部同事时取不到对方（不能拿自己当对话方）", () => {
   const address = journeyCounterpartAddress({
-    direction: "outbound", fromAddress: "me@goodjob.com", toAddresses: ["colleague@goodjob.com"]
-  }, ["me@goodjob.com", "colleague@goodjob.com"]);
+    direction: "outbound", fromAddress: "me@service-crm.com", toAddresses: ["colleague@service-crm.com"]
+  }, ["me@service-crm.com", "colleague@service-crm.com"]);
   assert.equal(address, "");
 });
 
 check("收件人只有显示名、没有地址时退到抄送，仍然取不到就返回空串", () => {
   assert.equal(
-    journeyCounterpartAddress({ direction: "outbound", fromAddress: "me@goodjob.com", toAddresses: ["客户"], ccAddresses: ["cc@apex.com"] },
-      ["me@goodjob.com"]),
+    journeyCounterpartAddress({ direction: "outbound", fromAddress: "me@service-crm.com", toAddresses: ["客户"], ccAddresses: ["cc@apex.com"] },
+      ["me@service-crm.com"]),
     "cc@apex.com"
   );
   assert.equal(
-    journeyCounterpartAddress({ direction: "outbound", fromAddress: "me@goodjob.com", toAddresses: ["客户"] }, ["me@goodjob.com"]),
+    journeyCounterpartAddress({ direction: "outbound", fromAddress: "me@service-crm.com", toAddresses: ["客户"] }, ["me@service-crm.com"]),
     ""
   );
 });

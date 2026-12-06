@@ -4,7 +4,7 @@ import path from "node:path";
 import type { RunnerConfig } from "./types.js";
 
 export function runnerConfigPath() {
-  return process.env.GOODJOB_RUNNER_CONFIG || path.join(homedir(), ".goodjob", "runner.json");
+  return process.env.SERVICE_CRM_RUNNER_CONFIG || path.join(homedir(), ".goodjob", "runner.json");
 }
 
 export function normalizeServerUrl(raw: string) {

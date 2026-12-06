@@ -23,8 +23,8 @@ Claude Code / Codex ──(stdio, MCP/JSON-RPC 2.0)──▶ mcp-server/index.mj
 3. 设置环境变量：
 
 ```bash
-export GOODJOB_API_URL="http://127.0.0.1:5188"
-export GOODJOB_MCP_API_KEY="gj_mcp_..."
+export SERVICE_CRM_API_URL="http://127.0.0.1:5188"
+export SERVICE_CRM_MCP_API_KEY="gj_mcp_..."
 ```
 
 ## Claude Code 接入
@@ -38,8 +38,8 @@ export GOODJOB_MCP_API_KEY="gj_mcp_..."
       "command": "node",
       "args": ["/path/to/Service-CRM/mcp-server/index.mjs"],
       "env": {
-        "GOODJOB_API_URL": "http://127.0.0.1:5188",
-        "GOODJOB_MCP_API_KEY": "gj_mcp_..."
+        "SERVICE_CRM_API_URL": "http://127.0.0.1:5188",
+        "SERVICE_CRM_MCP_API_KEY": "gj_mcp_..."
       }
     }
   }
@@ -54,7 +54,7 @@ export GOODJOB_MCP_API_KEY="gj_mcp_..."
 [mcp_servers.service-crm]
 command = "node"
 args = ["/path/to/Service-CRM/mcp-server/index.mjs"]
-env = { GOODJOB_API_URL = "http://127.0.0.1:5188", GOODJOB_MCP_API_KEY = "gj_mcp_..." }
+env = { SERVICE_CRM_API_URL = "http://127.0.0.1:5188", SERVICE_CRM_MCP_API_KEY = "gj_mcp_..." }
 ```
 
 ## 可用工具
@@ -77,7 +77,7 @@ env = { GOODJOB_API_URL = "http://127.0.0.1:5188", GOODJOB_MCP_API_KEY = "gj_mcp
 ```bash
 # 手动握手测试（输入一行 JSON-RPC，观察输出）
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
-  | GOODJOB_API_URL=http://127.0.0.1:5188 GOODJOB_MCP_API_KEY=gj_mcp_... node index.mjs
+  | SERVICE_CRM_API_URL=http://127.0.0.1:5188 SERVICE_CRM_MCP_API_KEY=gj_mcp_... node index.mjs
 ```
 
 ## 安全

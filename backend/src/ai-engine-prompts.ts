@@ -60,7 +60,7 @@ export function engineOutputContract() {
 /**
  * CLI 领域技能包的注册名 —— **唯一来源**。
  *
- * 这些名字必须与技能包（`GoodJob-CLI-Skills-*.zip`，**独立分发、不在代码仓库里**）
+ * 这些名字必须与技能包（`Service CRM-CLI-Skills-*.zip`，**独立分发、不在代码仓库里**）
  * 中 `.workbuddy/skills/<name>/SKILL.md` 的 frontmatter `name` 逐字一致；
  * Runner 把 `.workbuddy/skills/` 目录注入 CLI 的技能扫描路径
  * （`CODEBUDDY_SESSION_SKILL_DIRS`，见 goodjob-runner/src/workbuddy-adapter.ts），

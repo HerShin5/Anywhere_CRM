@@ -1,6 +1,6 @@
 #!/bin/bash
 # ════════════════════════════════════════════════════════════════
-#  GoodJob CRM Mac 启动器
+#  Service CRM CRM Mac 启动器
 #  功能: 启动 MariaDB → 启动 Node.js 后端 → 打开浏览器
 # ════════════════════════════════════════════════════════════════
 
@@ -8,13 +8,13 @@ set -euo pipefail
 
 # ── 路径定位 ──────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_NAME="GoodJob CRM"
-DATA_DIR="${GOODJOB_DATA_DIR:-$HOME/.goodjob-crm}"
+APP_NAME="Service CRM CRM"
+DATA_DIR="${SERVICE_CRM_DATA_DIR:-$HOME/.goodjob-crm}"
 LOG_FILE="$DATA_DIR/launcher.log"
 
 # 端口配置
-API_PORT="${GOODJOB_API_PORT:-4188}"
-MYSQL_PORT="${GOODJOB_MYSQL_PORT:-13306}"
+API_PORT="${SERVICE_CRM_API_PORT:-4188}"
+MYSQL_PORT="${SERVICE_CRM_MYSQL_PORT:-13306}"
 
 # 颜色
 RED='\033[0;31m'

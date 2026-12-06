@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ════════════════════════════════════════════════════════════════
-#  GoodJob CRM 一键启动包构建脚本
+#  Service CRM CRM 一键启动包构建脚本
 #  用法: ./scripts/build-package.sh [mac|win] [version]
 #  示例: ./scripts/build-package.sh mac 1.0.0
 # ════════════════════════════════════════════════════════════════
@@ -28,7 +28,7 @@ warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 err() { echo -e "${RED}[ERROR]${NC} $1"; }
 
 # ── 前置检查 ──────────────────────────────────────────────────────
-log "开始构建 GoodJob CRM v${VERSION} for ${PLATFORM}"
+log "开始构建 Service CRM CRM v${VERSION} for ${PLATFORM}"
 
 if [ ! -f "$PROJECT_ROOT/backend/package.json" ]; then
   err "未找到 backend/package.json，请在项目根目录运行"

@@ -54,7 +54,7 @@ function testDocument(id: string, ownerId: string, teamId: string, status: Trade
     buyer: "Northstar Test Buyer",
     buyerAddress: "10 Harbor Road, London",
     buyerContact: "Ava / ava@example.test",
-    seller: "GoodJob Test Seller",
+    seller: "Service CRM Test Seller",
     sellerAddress: "Shanghai, China",
     currency: "USD",
     incoterm: "FOB",
@@ -170,12 +170,12 @@ function testVariableTemplatePackage(buffer: Buffer) {
   for (const value of [
     "PI-variable-template",
     "Northstar Test Buyer",
-    "GoodJob Export Limited",
+    "Service CRM Export Limited",
     "Verification Light",
     "Control Enclosure",
     "Precision Bracket",
     "London",
-    "GOODJOB TEST BANK"
+    "SERVICE CRM TEST BANK"
   ]) assert.ok(text.includes(value), `generated variable template must contain ${value}`);
   for (const forbidden of ["{{", "#REF!", "#NAME?", "#VALUE!", "#DIV/0!", "2607-3753", "PT202537", "Nelly Huang", "Römerstrasse"]) {
     assert.ok(!text.includes(forbidden), `generated variable template must not contain ${forbidden}`);
@@ -211,7 +211,7 @@ try {
   const otherAdmin: User = {
     id: "u_excel_other_admin",
     name: "Excel Other Admin",
-    email: "excel-other-admin@goodjob.com",
+    email: "excel-other-admin@service-crm.com",
     password: "goodjob123",
     role: "admin",
     teamId: "excel-other-team",
@@ -266,8 +266,8 @@ try {
   const anonymousSettings = await request("/api/system-settings");
   assert.equal(anonymousSettings.status, 401, "system settings must require authentication");
 
-  const admin = await login("admin@goodjob.com");
-  const sales = await login("shirley@goodjob.com");
+  const admin = await login("admin@service-crm.com");
+  const sales = await login("shirley@service-crm.com");
   const otherTeam = await login(otherAdmin.email);
 
   const anonymousAssets = await request("/api/document-assets");
@@ -280,7 +280,7 @@ try {
   assert.equal(invalidUpload.status, 400, "forged image mime must be rejected");
 
   const templateRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../resources/document-templates");
-  const visualOutput = process.env.GOODJOB_EXCEL_TEST_OUTPUT?.trim();
+  const visualOutput = process.env.SERVICE_CRM_EXCEL_TEST_OUTPUT?.trim();
   const visualBaseFiles = unzipSync(new Uint8Array(await readFile(path.join(templateRoot, "proforma-invoice-variable-base.xlsx"))));
   const logoPng = Buffer.from(visualBaseFiles["xl/media/image1.png"]);
   const productPng = Buffer.from(unzipSync(new Uint8Array(await readFile(path.join(templateRoot, "quotation.xlsx"))))["xl/media/image10.png"]);
@@ -307,7 +307,7 @@ try {
 
   const letterheadResponse = await request("/api/document-assets/letterheads", admin, {
     method: "POST",
-    body: JSON.stringify({ name: "Export HQ", companyName: "GoodJob Export Limited", address: "88 Harbour Road, Hong Kong", bankInfo: "GOODJOB TEST BANK", logoUrl, logoPlacement: { horizontal: "right", vertical: "bottom", offsetX: -12, offsetY: -8, scale: 125 }, isDefault: true, enabled: true })
+    body: JSON.stringify({ name: "Export HQ", companyName: "Service CRM Export Limited", address: "88 Harbour Road, Hong Kong", bankInfo: "SERVICE CRM TEST BANK", logoUrl, logoPlacement: { horizontal: "right", vertical: "bottom", offsetX: -12, offsetY: -8, scale: 125 }, isDefault: true, enabled: true })
   });
   assert.equal(letterheadResponse.status, 200);
   const letterhead = (await letterheadResponse.json()).asset;
@@ -383,8 +383,8 @@ try {
   });
   assert.equal(selectedOptions.status, 200, "valid Excel options must save");
   const selectedDocument = (await selectedOptions.json()).document as TradeDocument;
-  assert.equal(selectedDocument.seller, "GoodJob Test Seller", "selecting a letterhead must not overwrite document business data");
-  assert.equal(selectedDocument.letterheadSnapshot?.bankInfo, "GOODJOB TEST BANK");
+  assert.equal(selectedDocument.seller, "Service CRM Test Seller", "selecting a letterhead must not overwrite document business data");
+  assert.equal(selectedDocument.letterheadSnapshot?.bankInfo, "SERVICE CRM TEST BANK");
   assert.deepEqual(selectedDocument.letterheadSnapshot?.logoPlacement, letterhead.logoPlacement);
   assert.equal(selectedDocument.stampSnapshot?.imageUrl, stampUrl);
   assert.deepEqual(selectedDocument.stampSnapshot?.placement, stamp.placement);
@@ -435,9 +435,9 @@ try {
   assert.equal(directBytes.subarray(0, 2).toString(), "PK", "download must be a valid XLSX package");
   const directFiles = unzipSync(new Uint8Array(directBytes));
   const directPackage = packageText(directFiles);
-  assert.match(directPackage, /GoodJobLetterheadLogo/u, "an export without a configured logo must use the GoodJob default logo");
+  assert.match(directPackage, /Service CRMLetterheadLogo/u, "an export without a configured logo must use the Service CRM default logo");
   assert.doesNotMatch(directPackage, /ProtoTech|Spreadsheet123|huawei|VNN\.R9/iu, "default export metadata and XML must be brand-safe");
-  assert.match(strFromU8(directFiles["docProps/core.xml"]), /GoodJob CRM/u, "export metadata must identify GoodJob CRM");
+  assert.match(strFromU8(directFiles["docProps/core.xml"]), /Service CRM CRM/u, "export metadata must identify Service CRM CRM");
 
   const snapshotExport = await request(`/api/trade-documents/${snapshotImageDocument.id}/export-xlsx`, admin, {
     method: "POST",
@@ -445,8 +445,8 @@ try {
   });
   assert.equal(snapshotExport.status, 200, "document item image snapshot must export without a product-library id");
   const snapshotFiles = unzipSync(new Uint8Array(await snapshotExport.arrayBuffer()));
-  assert.match(packageText(snapshotFiles), /GoodJobProduct1/, "snapshot image must be placed in the Excel drawing");
-  assert.ok(Object.keys(snapshotFiles).some((filePath) => filePath.includes("GoodJobProduct1")), "snapshot image media must exist in the Excel package");
+  assert.match(packageText(snapshotFiles), /Service CRMProduct1/, "snapshot image must be placed in the Excel drawing");
+  assert.ok(Object.keys(snapshotFiles).some((filePath) => filePath.includes("Service CRMProduct1")), "snapshot image media must exist in the Excel package");
 
   const templatesResponse = await request("/api/trade-document-templates", admin);
   assert.equal(templatesResponse.status, 200);
@@ -484,10 +484,10 @@ try {
   assert.match(strFromU8(dynamicPackingFiles["xl/workbook.xml"]), /F(?:\$|&#x24;)29/, "packing print area must expand with item rows");
   assert.match(strFromU8(dynamicPackingFiles["xl/workbook.xml"]), /_xlnm\.Print_Titles/, "packing list must repeat its item header on later pages");
   const dynamicPackingDrawing = strFromU8(dynamicPackingFiles["xl/drawings/drawing1.xml"]);
-  assert.match(dynamicPackingDrawing, /GoodJobProduct12/, "packing list must place the 12th product image");
+  assert.match(dynamicPackingDrawing, /Service CRMProduct12/, "packing list must place the 12th product image");
   const dynamicPackingStampAnchor = [...dynamicPackingDrawing.matchAll(/<xdr:oneCellAnchor>[\s\S]*?<\/xdr:oneCellAnchor>/gu)]
     .map((match) => match[0])
-    .find((anchor) => anchor.includes("GoodJobStamp")) || "";
+    .find((anchor) => anchor.includes("Service CRMStamp")) || "";
   assert.match(dynamicPackingStampAnchor, /<xdr:row>28<\/xdr:row>/u, "packing stamp must move below expanded item rows");
   if (visualOutput) {
     await mkdir(visualOutput, { recursive: true });
@@ -530,19 +530,19 @@ try {
   const drawing1 = strFromU8(variableFiles["xl/drawings/drawing1.xml"]);
   const drawing2 = strFromU8(variableFiles["xl/drawings/drawing2.xml"]);
   for (const drawing of [drawing1, drawing2]) {
-    assert.match(drawing, /GoodJobLetterheadLogo/);
-    assert.match(drawing, /GoodJobProduct1/);
-    assert.match(drawing, /GoodJobProduct2/);
-    assert.match(drawing, /GoodJobProduct3/);
-    assert.match(drawing, /GoodJobStamp/);
-    assert.match(drawing, /GoodJobSignature/);
-    const stampAnchor = [...drawing.matchAll(/<xdr:oneCellAnchor>[\s\S]*?<\/xdr:oneCellAnchor>/gu)].map((match) => match[0]).find((anchor) => anchor.includes("GoodJobStamp")) || "";
+    assert.match(drawing, /Service CRMLetterheadLogo/);
+    assert.match(drawing, /Service CRMProduct1/);
+    assert.match(drawing, /Service CRMProduct2/);
+    assert.match(drawing, /Service CRMProduct3/);
+    assert.match(drawing, /Service CRMStamp/);
+    assert.match(drawing, /Service CRMSignature/);
+    const stampAnchor = [...drawing.matchAll(/<xdr:oneCellAnchor>[\s\S]*?<\/xdr:oneCellAnchor>/gu)].map((match) => match[0]).find((anchor) => anchor.includes("Service CRMStamp")) || "";
     assert.match(stampAnchor, /<xdr:col>1<\/xdr:col>/u, "custom stamp alignment must change the drawing column");
     assert.match(stampAnchor, /<xdr:ext cx="533400" cy="533400"\/>/u, "75% stamp scale must change the drawing dimensions");
   }
-  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("GoodJobProduct1")), "product image media must exist");
-  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("GoodJobStamp")), "stamp media must exist");
-  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("GoodJobSignature")), "signature media must exist");
+  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("Service CRMProduct1")), "product image media must exist");
+  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("Service CRMStamp")), "stamp media must exist");
+  assert.ok(Object.keys(variableFiles).some((filePath) => filePath.includes("Service CRMSignature")), "signature media must exist");
   if (visualOutput) {
     await mkdir(visualOutput, { recursive: true });
     await writeFile(path.join(visualOutput, "PI-assets-verification.xlsx"), variableBytes);
@@ -619,14 +619,14 @@ try {
       assert.match(packageXml, /Aluminum 6061-T6/, `${testCase.templateId} must export optional Material`);
       assert.match(packageXml, /Black anodized/, `${testCase.templateId} must export optional Finish`);
     }
-    assert.match(packageXml, /GoodJobLetterheadLogo/, `${testCase.templateId} must contain selected letterhead logo`);
-    assert.match(packageXml, /GoodJobStamp/, `${testCase.templateId} must contain selected stamp`);
-    assert.match(packageXml, /GoodJobSignature/, `${testCase.templateId} must contain selected signature`);
-    if (testCase.productImages) assert.match(packageXml, /GoodJobProduct1/, `${testCase.templateId} must contain selected product image`);
-    else assert.ok(!packageXml.includes("GoodJobProduct1"), `${testCase.templateId} must not place products over a template without an image column`);
-    assert.ok(Object.keys(files).some((filePath) => filePath.includes("GoodJobStamp")), `${testCase.templateId} stamp media must exist`);
-    assert.ok(Object.keys(files).some((filePath) => filePath.includes("GoodJobSignature")), `${testCase.templateId} signature media must exist`);
-    if (testCase.productImages) assert.ok(Object.keys(files).some((filePath) => filePath.includes("GoodJobProduct1")), `${testCase.templateId} product media must exist`);
+    assert.match(packageXml, /Service CRMLetterheadLogo/, `${testCase.templateId} must contain selected letterhead logo`);
+    assert.match(packageXml, /Service CRMStamp/, `${testCase.templateId} must contain selected stamp`);
+    assert.match(packageXml, /Service CRMSignature/, `${testCase.templateId} must contain selected signature`);
+    if (testCase.productImages) assert.match(packageXml, /Service CRMProduct1/, `${testCase.templateId} must contain selected product image`);
+    else assert.ok(!packageXml.includes("Service CRMProduct1"), `${testCase.templateId} must not place products over a template without an image column`);
+    assert.ok(Object.keys(files).some((filePath) => filePath.includes("Service CRMStamp")), `${testCase.templateId} stamp media must exist`);
+    assert.ok(Object.keys(files).some((filePath) => filePath.includes("Service CRMSignature")), `${testCase.templateId} signature media must exist`);
+    if (testCase.productImages) assert.ok(Object.keys(files).some((filePath) => filePath.includes("Service CRMProduct1")), `${testCase.templateId} product media must exist`);
     assert.ok(files["[Content_Types].xml"]?.length, `${testCase.templateId} package must contain content types`);
     if (visualOutput) {
       await writeFile(path.join(visualOutput, `${testCase.templateId}.xlsx`), xlsxBuffer);

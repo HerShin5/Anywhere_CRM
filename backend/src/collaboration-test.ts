@@ -37,7 +37,7 @@ try {
   store.users.push({
     id: "u_manager_other_team",
     name: "Other Team Manager",
-    email: "other-manager@goodjob.com",
+    email: "other-manager@service-crm.com",
     password: "goodjob123",
     role: "manager",
     teamId: "other-team",
@@ -49,10 +49,10 @@ try {
   const unauthenticated = await request("/api/daily-reports");
   assert(unauthenticated.response.status === 401, "daily report API must require authentication");
 
-  const shirleyToken = await login("shirley@goodjob.com");
-  const miaToken = await login("mia@goodjob.com");
-  const alexToken = await login("alex@goodjob.com");
-  const otherManagerToken = await login("other-manager@goodjob.com");
+  const shirleyToken = await login("shirley@service-crm.com");
+  const miaToken = await login("mia@service-crm.com");
+  const alexToken = await login("alex@service-crm.com");
+  const otherManagerToken = await login("other-manager@service-crm.com");
   const reportDate = "2026-07-16";
 
   const systemMessageKey = `self-test:system-message:${Date.now()}`;

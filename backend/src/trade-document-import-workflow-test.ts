@@ -43,7 +43,7 @@ function importWorkbook() {
   const sheet = XLSX.utils.aoa_to_sheet([
     ["PROFORMA INVOICE"],
     ["Invoice No", "PI-IMPORT-001", "Invoice Date", "August 13, 2026"],
-    ["Seller", "GoodJob Export Limited", "Buyer", "Northstar Distribution LLC"],
+    ["Seller", "Service CRM Export Limited", "Buyer", "Northstar Distribution LLC"],
     ["Seller Address", "88 Harbour Road, Hong Kong", "Buyer Address", "10 Market Street, Seattle, USA"],
     ["Buyer Contact", "Ava / ava@northstar.example", "Currency", "USD"],
     ["Incoterm", "FOB", "Payment Term", "30% deposit, 70% before shipment"],
@@ -142,7 +142,7 @@ try {
   const otherAdmin: User = {
     id: "u_import_other_admin",
     name: "Import Other Admin",
-    email: "import-other-admin@goodjob.com",
+    email: "import-other-admin@service-crm.com",
     password: "goodjob123",
     role: "admin",
     teamId: "import-other-team",
@@ -151,7 +151,7 @@ try {
     authVersion: 1
   };
   store.users.push(otherAdmin);
-  const admin = await login("admin@goodjob.com");
+  const admin = await login("admin@service-crm.com");
   const otherTeam = await login(otherAdmin.email);
 
   const anonymous = await request("/api/trade-document-imports");
@@ -177,7 +177,7 @@ try {
   assert.equal(analyzedBody.duplicate, false);
   assert.equal(analysis.detectedType, "PI");
   assert.equal(analysis.extractedDocument.number, "PI-IMPORT-001");
-  assert.equal(analysis.extractedDocument.seller, "GoodJob Export Limited");
+  assert.equal(analysis.extractedDocument.seller, "Service CRM Export Limited");
   assert.equal(analysis.extractedDocument.buyer, "Northstar Distribution LLC");
   assert.equal(analysis.extractedDocument.items.length, 2);
   assert.equal(analysis.extractedDocument.items[0]?.hsCode, "940542");
@@ -187,7 +187,7 @@ try {
   assert.equal(analysis.declaredTotal, 370);
   assert.ok(analysis.confidence > 0.8);
 
-  const csv = Buffer.from("PROFORMA INVOICE,,,,,,,\nInvoice No,PI-CSV-001,Invoice Date,2026-08-13,,,,,\nSeller,GoodJob Export Limited,Buyer,Northstar Distribution LLC,,,,,\nDescription,Model,HS Code,Quantity,Unit,Unit Price,Amount,Country of Origin\nLED Flood Light,FL-200,940542,10,PCS,25,250,China\nGrand Total,250,,,,,,\n");
+  const csv = Buffer.from("PROFORMA INVOICE,,,,,,,\nInvoice No,PI-CSV-001,Invoice Date,2026-08-13,,,,,\nSeller,Service CRM Export Limited,Buyer,Northstar Distribution LLC,,,,,\nDescription,Model,HS Code,Quantity,Unit,Unit Price,Amount,Country of Origin\nLED Flood Light,FL-200,940542,10,PCS,25,250,China\nGrand Total,250,,,,,,\n");
   const csvResponse = await request("/api/trade-document-imports/analyze", otherTeam, {
     method: "POST",
     headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent("sample.csv"), "x-file-type": "text/csv" },
@@ -309,19 +309,19 @@ try {
 } finally {
   server.close();
   if (createdAnalysisId) {
-    const importsDir = path.resolve(process.env.GOODJOB_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
+    const importsDir = path.resolve(process.env.SERVICE_CRM_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
     await rm(path.join(importsDir, `${createdAnalysisId}.xlsx`), { force: true }).catch(() => undefined);
   }
   if (secondAnalysisId) {
-    const importsDir = path.resolve(process.env.GOODJOB_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
+    const importsDir = path.resolve(process.env.SERVICE_CRM_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
     await rm(path.join(importsDir, `${secondAnalysisId}.xlsx`), { force: true }).catch(() => undefined);
   }
   if (csvAnalysisId) {
-    const importsDir = path.resolve(process.env.GOODJOB_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
+    const importsDir = path.resolve(process.env.SERVICE_CRM_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
     await rm(path.join(importsDir, `${csvAnalysisId}.csv`), { force: true }).catch(() => undefined);
   }
   if (pdfAnalysisId) {
-    const importsDir = path.resolve(process.env.GOODJOB_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
+    const importsDir = path.resolve(process.env.SERVICE_CRM_UPLOADS_DIR?.trim() || path.resolve(process.cwd(), "uploads"), ".trade-document-imports");
     await rm(path.join(importsDir, `${pdfAnalysisId}.pdf`), { force: true }).catch(() => undefined);
   }
 }

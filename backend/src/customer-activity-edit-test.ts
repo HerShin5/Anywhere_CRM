@@ -61,9 +61,9 @@ function isIso(value: unknown) {
 
 try {
   const store = getStore();
-  const manager = store.users.find((item) => item.email === "alex@goodjob.com")!;
-  const management = await login("alex@goodjob.com");
-  const salesToken = await login("shirley@goodjob.com");
+  const manager = store.users.find((item) => item.email === "alex@service-crm.com")!;
+  const management = await login("alex@service-crm.com");
+  const salesToken = await login("shirley@service-crm.com");
 
   // 种子数据：c1/c2 属 shirley(europe)，c3 属 mia(europe)；ca1→c1, ca2→c2, ca3→c3
   const originalCa1CreatedAt = "2026-07-10T03:20:00.000Z";

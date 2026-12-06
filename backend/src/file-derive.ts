@@ -114,7 +114,7 @@ function envPath(name: string) {
  * 会等转换结束并回真实退出码。所以 Windows 上 .com 必须排在 .exe 前面。
  */
 export function libreOfficeCandidates(): string[] {
-  const list: string[] = [envPath("LIBREOFFICE_BIN"), envPath("GOODJOB_SOFFICE_BIN")];
+  const list: string[] = [envPath("LIBREOFFICE_BIN"), envPath("SERVICE_CRM_SOFFICE_BIN")];
   if (process.platform === "win32") {
     const programFiles = envPath("ProgramFiles") || "C:\\Program Files";
     const programFilesX86 = envPath("ProgramFiles(x86)") || "C:\\Program Files (x86)";
@@ -159,7 +159,7 @@ export function probeDeriveCapabilities(force = false): DeriveCapabilities {
     magick: isMac
       ? ""
       : firstExisting([
-        envPath("GOODJOB_MAGICK_BIN"),
+        envPath("SERVICE_CRM_MAGICK_BIN"),
         "/usr/bin/magick",
         "/usr/local/bin/magick",
         "/opt/homebrew/bin/magick",
@@ -167,7 +167,7 @@ export function probeDeriveCapabilities(force = false): DeriveCapabilities {
         isWin ? path.join(envPath("ProgramFiles") || "C:\\Program Files", "ImageMagick-7.1.1-Q16-HDRI", "magick.exe") : ""
       ]),
     pdftoppm: firstExisting([
-      envPath("GOODJOB_PDFTOPPM"),
+      envPath("SERVICE_CRM_PDFTOPPM"),
       "/opt/homebrew/bin/pdftoppm",
       "/usr/local/bin/pdftoppm",
       "/usr/bin/pdftoppm",
@@ -202,7 +202,7 @@ export function fontConfigFile(): string {
   if (process.platform === "win32") return "";
   const filename = process.platform === "darwin" ? "fonts.conf" : "fonts.linux.conf";
   const candidates = [
-    envPath("GOODJOB_FONTCONFIG_FILE"),
+    envPath("SERVICE_CRM_FONTCONFIG_FILE"),
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "deploy", "fontconfig", filename)
   ];
   return candidates.find((candidate) => candidate && existsSync(candidate)) || "";

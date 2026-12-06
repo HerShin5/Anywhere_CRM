@@ -5,12 +5,12 @@ VERSION="${1:?用法：make-update.sh <version> <mirror-output-dir> [asset-base-
 MIRROR_DIR="${2:?请提供镜像源输出目录}"
 ASSET_BASE_URL="${3:-}"
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PORTABLE_ZIP="$PROJECT_ROOT/dist-packages/GoodJob-CRM-v$VERSION-Windows-x64-Portable.zip"
-PRIVATE_KEY="${GOODJOB_UPDATE_PRIVATE_KEY:-}"
+PORTABLE_ZIP="$PROJECT_ROOT/dist-packages/Service CRM-CRM-v$VERSION-Windows-x64-Portable.zip"
+PRIVATE_KEY="${SERVICE_CRM_UPDATE_PRIVATE_KEY:-}"
 
 [[ -f "$PORTABLE_ZIP" ]] || "$PROJECT_ROOT/scripts/build-windows-portable.sh" "$VERSION"
 [[ -n "$PRIVATE_KEY" && -f "$PRIVATE_KEY" ]] || {
-  printf '错误：需要设置 GOODJOB_UPDATE_PRIVATE_KEY=/path/to/ed25519-private-key.pem\n' >&2
+  printf '错误：需要设置 SERVICE_CRM_UPDATE_PRIVATE_KEY=/path/to/ed25519-private-key.pem\n' >&2
   exit 1
 }
 
@@ -44,7 +44,7 @@ cat > "$MIRROR_DIR/manifest.json" <<JSON
         "sha256": "$ASSET_SHA"
       },
       "changelog": "请填写本次更新内容",
-      "credits": "<p>GoodJob CRM 安全更新：数据库备份成功后才会切换版本。</p>"
+      "credits": "<p>Service CRM CRM 安全更新：数据库备份成功后才会切换版本。</p>"
     }
   }
 }

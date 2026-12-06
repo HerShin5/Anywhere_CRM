@@ -324,7 +324,7 @@ export function engineRunnerOfflineIssue(hint: string, code = ""): EngineCliIssu
     code: "cli_failed",
     title,
     detail: hint || "CRM 里没有在线的本地 Runner，任务无法派给本机 CLI。",
-    command: "cd ~/Desktop/GoodJob_private/goodjob-runner && node dist/cli.js start（或在系统里重新启动 com.goodjob.local-runner 服务）"
+    command: "cd ~/Desktop/Service CRM_private/goodjob-runner && node dist/cli.js start（或在系统里重新启动 com.goodjob.local-runner 服务）"
   };
 }
 

@@ -2195,7 +2195,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
       res.setHeader("Cache-Control", "no-store");
-      res.setHeader("X-GoodJob-Excel-SHA256", excelBufferSha256(result.buffer));
+      res.setHeader("X-Service CRM-Excel-SHA256", excelBufferSha256(result.buffer));
       res.send(result.buffer);
     } catch (error) {
       res.status(400).json({ message: error instanceof Error ? error.message : "高级 Excel 导出失败" });
@@ -2226,7 +2226,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(previewName)}"; filename*=UTF-8''${encodeURIComponent(previewName)}`);
       res.setHeader("Cache-Control", "no-store");
-      res.setHeader("X-GoodJob-Excel-SHA256", excelBufferSha256(result.buffer));
+      res.setHeader("X-Service CRM-Excel-SHA256", excelBufferSha256(result.buffer));
       res.send(pdf);
     } catch (error) {
       res.status(error instanceof ExcelPreviewUnavailableError ? 503 : 400).json({

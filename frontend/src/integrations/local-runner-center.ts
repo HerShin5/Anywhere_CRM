@@ -300,7 +300,7 @@ export function mountLocalRunnerCenter(root: HTMLElement, dependencies: Dependen
         <ul>
           <li><span>装好独立版 CLI</span><code>npm i -g @tencent-ai/codebuddy-code</code></li>
           <li><span>CLI 已登录（没登录任务会全部失败）</span><code>codebuddy /login</code></li>
-          <li><span>装好 Runner（有源码时）</span><code>npm link --workspace @goodjob/local-runner</code></li>
+          <li><span>装好 Runner（有源码时）</span><code>npm link --workspace @service-crm/local-runner</code></li>
         </ul>
         <small>登录和装包必须在系统 Terminal 里做，网页无法代劳——这是安全边界。</small>
       </div>

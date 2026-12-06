@@ -26,7 +26,7 @@ try {
   const login = await request("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({
-      email: "shirley@goodjob.com",
+      email: "shirley@service-crm.com",
       password: "goodjob123"
     })
   });
@@ -34,10 +34,10 @@ try {
   const token = String(login.json.token || "");
   const store = getStore();
   const owner = store.users.find((item) =>
-    item.email === "shirley@goodjob.com"
+    item.email === "shirley@service-crm.com"
   );
   const otherOwner = store.users.find((item) =>
-    item.email === "mia@goodjob.com"
+    item.email === "mia@service-crm.com"
   );
   assert.ok(owner);
   assert.ok(otherOwner);

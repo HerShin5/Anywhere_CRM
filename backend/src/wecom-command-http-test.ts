@@ -85,7 +85,7 @@ try {
   const salesLogin = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: "shirley@goodjob.com", password: "goodjob123" })
+    body: JSON.stringify({ email: "shirley@service-crm.com", password: "goodjob123" })
   });
   assert.equal(salesLogin.status, 200);
   const salesLoginBody = await salesLogin.json() as { token?: string };

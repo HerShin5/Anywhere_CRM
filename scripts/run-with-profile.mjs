@@ -49,7 +49,7 @@ const childEnv = { ...process.env };
 delete childEnv.DATABASE_URL;
 delete childEnv.MYSQL_URL;
 Object.assign(childEnv, profileEnv, {
-  GOODJOB_ENV_FILE: envPath
+  SERVICE_CRM_ENV_FILE: envPath
 });
 
 const selectedDatabase = (() => {

@@ -30,11 +30,11 @@ export interface WorkBuddyExecutionResult {
 
 /**
  * 解析 WorkBuddy CLI 可执行文件：
- * 1) GOODJOB_WORKBUDDY_BIN 显式指定；
+ * 1) SERVICE_CRM_WORKBUDDY_BIN 显式指定；
  * 2) macOS 上 WorkBuddy.app 自带的 codebuddy；
  * 3) 回退到 PATH 里的 codebuddy（未安装时版本探测会返回空，能力自动关闭）。
  */
-export function resolveWorkbuddyBinary(configured = process.env.GOODJOB_WORKBUDDY_BIN || "") {
+export function resolveWorkbuddyBinary(configured = process.env.SERVICE_CRM_WORKBUDDY_BIN || "") {
   if (configured) return configured;
   // 独立版 CLI（npm 安装，支持 /login 与完整 headless）优先；
   // 桌面端内置 CLI 是 headless-only 且无法 /login（2026-10-06 实锤：
@@ -160,11 +160,11 @@ export function workbuddyProcessEnvironment(): NodeJS.ProcessEnv {
  * 把路径喂过去。（技能内容自 2026-10-10 r42 起**不进版本库**，改为独立成品包
  * 分发——本函数只关心「目录在哪」，不关心它从哪来。）
  *
- * 覆盖顺序：`GOODJOB_SKILLS_DIRS`（部署方显式指定，支持多目录）> `<workspace>/.workbuddy/skills`。
+ * 覆盖顺序：`SERVICE_CRM_SKILLS_DIRS`（部署方显式指定，支持多目录）> `<workspace>/.workbuddy/skills`。
  * 目录不存在时返回空串，不注入——让 CLI 保持默认行为，不因为一个空路径报错。
  */
 export function workbuddySkillDirs(workspace: string): string {
-  const configured = String(process.env.GOODJOB_SKILLS_DIRS || "").trim();
+  const configured = String(process.env.SERVICE_CRM_SKILLS_DIRS || "").trim();
   if (configured) return configured;
   const local = join(workspace, ".workbuddy", "skills");
   return existsSync(local) ? local : "";

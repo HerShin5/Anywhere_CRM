@@ -34,8 +34,8 @@ async function createLead(token: string, suffix: string) {
 }
 
 try {
-  const ownerToken = await login("shirley@goodjob.com");
-  const otherToken = await login("mia@goodjob.com");
+  const ownerToken = await login("shirley@service-crm.com");
+  const otherToken = await login("mia@service-crm.com");
 
   const plainLeadId = await createLead(ownerToken, `plain-${Date.now()}`);
   const crossOwnerDelete = await request(`/api/leads/${plainLeadId}`, {

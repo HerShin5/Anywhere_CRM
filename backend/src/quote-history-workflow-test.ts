@@ -41,7 +41,7 @@ function documentBody(unitPrice = 125) {
     buyer: "Nordic Tools AB",
     buyerAddress: "Stockholm, Sweden",
     buyerContact: "Emma",
-    seller: "GoodJob Export Limited",
+    seller: "Service CRM Export Limited",
     sellerAddress: "Hong Kong",
     currency: "EUR",
     incoterm: "FOB",
@@ -68,7 +68,7 @@ try {
   const otherTeamUser: User = {
     id: "u_quote_other_team",
     name: "Quote Other Team",
-    email: "quote-other-team@goodjob.com",
+    email: "quote-other-team@service-crm.com",
     password: "goodjob123",
     role: "admin",
     teamId: "quote-other-team",
@@ -78,7 +78,7 @@ try {
   };
   store.users.push(otherTeamUser);
 
-  const adminToken = await login("admin@goodjob.com");
+  const adminToken = await login("admin@service-crm.com");
   const otherToken = await login(otherTeamUser.email);
 
   const anonymous = await request("/api/quote-history");

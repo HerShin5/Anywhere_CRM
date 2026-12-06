@@ -14,8 +14,8 @@ ln -s /path/to/Service-CRM/cli/crm.mjs /usr/local/bin/crm   # 可选：全局可
 ## 配置
 
 ```bash
-export GOODJOB_API_URL="http://127.0.0.1:5188"   # 后端地址
-export GOODJOB_MCP_API_KEY="gj_mcp_..."           # 在 CRM 网页端「设置 → MCP 密钥」创建
+export SERVICE_CRM_API_URL="http://127.0.0.1:5188"   # 后端地址
+export SERVICE_CRM_MCP_API_KEY="gj_mcp_..."           # 在 CRM 网页端「设置 → MCP 密钥」创建
 ```
 
 ## 用法

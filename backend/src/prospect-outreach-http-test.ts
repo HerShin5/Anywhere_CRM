@@ -50,13 +50,13 @@ try {
   const login = await request("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({
-      email: "shirley@goodjob.com",
+      email: "shirley@service-crm.com",
       password: "goodjob123"
     })
   });
   assert.equal(login.response.ok, true);
   const token = String(login.json.token || "");
-  const owner = store.users.find((item) => item.email === "shirley@goodjob.com");
+  const owner = store.users.find((item) => item.email === "shirley@service-crm.com");
   assert.ok(owner);
   const companyProfile = store.companyProfiles.find((item) =>
     item.teamId === owner.teamId
@@ -64,7 +64,7 @@ try {
   if (companyProfile) {
     originalCompanyProfile = structuredClone(companyProfile);
     Object.assign(companyProfile, {
-      companyName: "GoodJob Test Exporter",
+      companyName: "Service CRM Test Exporter",
       productSummary: "Industrial test products",
       website: "https://goodjob.example.test"
     });
@@ -72,7 +72,7 @@ try {
     insertedCompanyProfile = true;
     store.companyProfiles.push({
       teamId: owner.teamId,
-      companyName: "GoodJob Test Exporter",
+      companyName: "Service CRM Test Exporter",
       productSummary: "Industrial test products",
       website: "https://goodjob.example.test",
       address: "",
@@ -345,7 +345,7 @@ try {
 } finally {
   setOutboundEmailDispatchObserverForTest(null);
   if (ownerMailOriginal) {
-    const ownerNow = store.users.find((item) => item.email === "shirley@goodjob.com");
+    const ownerNow = store.users.find((item) => item.email === "shirley@service-crm.com");
     if (ownerNow) Object.assign(ownerNow, ownerMailOriginal);
   }
   if (candidate) {

@@ -133,7 +133,7 @@ function renderLeadAdsConfig() {
         <span class="la-hint">只能在本机访问，中转平台在云端打不到</span>
       </div>
       <div class="la-field is-wide is-token">
-        <div class="la-label">接入令牌 <em>请求头 X-GoodJob-LeadAds-Token</em></div>
+        <div class="la-label">接入令牌 <em>请求头 X-Service CRM-LeadAds-Token</em></div>
         <div class="la-input">
           <code class="la-token-value">${escapeHtml(leadAdsTokenText())}</code>
           ${settings.canReveal ? `<button class="la-copy" type="button" data-ads-token-toggle aria-label="${leadAdsTokenRevealed ? "隐藏令牌" : "显示令牌"}">${ICON_EYE}<span>${leadAdsTokenRevealed ? "隐藏" : "显示"}</span></button>` : ""}

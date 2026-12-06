@@ -48,7 +48,7 @@ function oneLine(value: unknown, maximum = 500) {
 
 function executionEnvironment() {
   const candidates = [
-    process.env.GOODJOB_CODE_MODE_HOST_DIR || "",
+    process.env.SERVICE_CRM_CODE_MODE_HOST_DIR || "",
     "/Applications/ChatGPT.app/Contents/Resources",
     join(homedir(), ".codex", "plugins", ".plugin-appserver")
   ].filter((directory) => directory && existsSync(join(directory, "codex-code-mode-host")));
@@ -73,7 +73,7 @@ export function codexCodeModeHost(binary: string) {
   }
 }
 
-export function resolveCodexBinary(configured = process.env.GOODJOB_CODEX_BIN || "codex") {
+export function resolveCodexBinary(configured = process.env.SERVICE_CRM_CODEX_BIN || "codex") {
   if (codexCodeModeHost(configured)) return configured;
   if (process.platform === "darwin" && existsSync(CHATGPT_CODEX_BINARY) && codexCodeModeHost(CHATGPT_CODEX_BINARY)) {
     return CHATGPT_CODEX_BINARY;

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  安装 GoodJob 文件中心在 Windows 上需要的 Office 转换组件（LibreOffice）。
+  安装 Service CRM 文件中心在 Windows 上需要的 Office 转换组件（LibreOffice）。
 
 .DESCRIPTION
   文件中心的「在线预览 Office / WPS 文档」依赖 LibreOffice 无头转换（soffice）。
@@ -55,7 +55,7 @@ function Test-Command($name) {
   return [bool](Get-Command $name -ErrorAction SilentlyContinue)
 }
 
-Write-Host "== GoodJob 文件中心 · Windows 依赖安装 ==" -ForegroundColor Cyan
+Write-Host "== Service CRM 文件中心 · Windows 依赖安装 ==" -ForegroundColor Cyan
 
 $existing = Find-Soffice
 if ($existing) {

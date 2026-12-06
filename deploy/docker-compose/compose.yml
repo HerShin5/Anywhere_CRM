@@ -78,7 +78,7 @@ services:
       - no-new-privileges:true
 
   backend-migrate:
-    image: ${GOODJOB_BACKEND_IMAGE:-goodjobcrm-backend}:${GOODJOB_RELEASE_ID}
+    image: ${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}:${SERVICE_CRM_RELEASE_ID}
     build:
       context: ../..
       dockerfile: deploy/docker-compose/Dockerfile.backend
@@ -123,9 +123,9 @@ services:
       EMAIL_DKIM_SELECTORS: ""
       AGENT_KNOWLEDGE_DIR: /app/agent-knowledge
       AGENT_SKILLS_DIR: /app/agent-skills
-      GOODJOB_UPLOADS_DIR: /app/uploads
+      SERVICE_CRM_UPLOADS_DIR: /app/uploads
       MYSQL_LOCAL_BACKUP_ENABLED: "false"
-      GOODJOB_RELEASE_ID: ${GOODJOB_RELEASE_ID}
+      SERVICE_CRM_RELEASE_ID: ${SERVICE_CRM_RELEASE_ID}
     secrets: &backend_secrets
       - mysql_password
       - initial_admin_password
@@ -145,7 +145,7 @@ services:
       - no-new-privileges:true
 
   communication-migrate:
-    image: ${GOODJOB_COMMUNICATION_IMAGE:-goodjobcrm-communication}:${GOODJOB_RELEASE_ID}
+    image: ${SERVICE_CRM_COMMUNICATION_IMAGE:-service-crm-communication}:${SERVICE_CRM_RELEASE_ID}
     build:
       context: ../..
       dockerfile: deploy/docker-compose/Dockerfile.communication
@@ -189,7 +189,7 @@ services:
       - no-new-privileges:true
 
   backend:
-    image: ${GOODJOB_BACKEND_IMAGE:-goodjobcrm-backend}:${GOODJOB_RELEASE_ID}
+    image: ${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}:${SERVICE_CRM_RELEASE_ID}
     restart: unless-stopped
     environment: *backend_environment
     secrets: *backend_secrets
@@ -216,7 +216,7 @@ services:
       - no-new-privileges:true
 
   communication:
-    image: ${GOODJOB_COMMUNICATION_IMAGE:-goodjobcrm-communication}:${GOODJOB_RELEASE_ID}
+    image: ${SERVICE_CRM_COMMUNICATION_IMAGE:-service-crm-communication}:${SERVICE_CRM_RELEASE_ID}
     restart: unless-stopped
     environment: *communication_environment
     secrets:
@@ -244,13 +244,13 @@ services:
       - no-new-privileges:true
 
   gateway:
-    image: ${GOODJOB_GATEWAY_IMAGE:-goodjobcrm-gateway}:${GOODJOB_RELEASE_ID}
+    image: ${SERVICE_CRM_GATEWAY_IMAGE:-service-crm-gateway}:${SERVICE_CRM_RELEASE_ID}
     build:
       context: ../..
       dockerfile: deploy/docker-compose/Dockerfile.gateway
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${GOODJOB_HTTP_PORT:-4188}:8080"
+      - "127.0.0.1:${SERVICE_CRM_HTTP_PORT:-4188}:8080"
     networks:
       - private
     depends_on:
@@ -271,19 +271,19 @@ services:
 
 secrets:
   mysql_password:
-    file: ${GOODJOB_SHARED_DIR}/secrets/mysql_password
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/mysql_password
   mysql_root_password:
-    file: ${GOODJOB_SHARED_DIR}/secrets/mysql_root_password
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/mysql_root_password
   postgres_password:
-    file: ${GOODJOB_SHARED_DIR}/secrets/postgres_password
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/postgres_password
   initial_admin_password:
-    file: ${GOODJOB_SHARED_DIR}/secrets/initial_admin_password
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/initial_admin_password
   admin_credentials:
-    file: ${GOODJOB_SHARED_DIR}/secrets/admin_credentials.tsv
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/admin_credentials.tsv
   communication_session_key:
-    file: ${GOODJOB_SHARED_DIR}/secrets/communication_session_key
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/communication_session_key
   crm_runtime_env:
-    file: ${GOODJOB_SHARED_DIR}/secrets/crm_runtime_env
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/crm_runtime_env
 
 volumes:
   mysql_data:

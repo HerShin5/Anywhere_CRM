@@ -285,11 +285,11 @@ assert.ok(
 );
 assert.equal(workbuddySkillDirs(root), path.join(root, ".workbuddy", "skills"), "默认取 <workspace>/.workbuddy/skills");
 assert.equal(workbuddySkillDirs(path.join(root, "no-skills-here")), "", "技能目录不存在时不得注入空路径");
-const savedSkillsOverride = process.env.GOODJOB_SKILLS_DIRS;
-process.env.GOODJOB_SKILLS_DIRS = "/tmp/goodjob-skills-override";
-assert.equal(workbuddySkillDirs(root), "/tmp/goodjob-skills-override", "GOODJOB_SKILLS_DIRS 必须优先于默认约定");
-if (savedSkillsOverride === undefined) delete process.env.GOODJOB_SKILLS_DIRS;
-else process.env.GOODJOB_SKILLS_DIRS = savedSkillsOverride;
+const savedSkillsOverride = process.env.SERVICE_CRM_SKILLS_DIRS;
+process.env.SERVICE_CRM_SKILLS_DIRS = "/tmp/goodjob-skills-override";
+assert.equal(workbuddySkillDirs(root), "/tmp/goodjob-skills-override", "SERVICE_CRM_SKILLS_DIRS 必须优先于默认约定");
+if (savedSkillsOverride === undefined) delete process.env.SERVICE_CRM_SKILLS_DIRS;
+else process.env.SERVICE_CRM_SKILLS_DIRS = savedSkillsOverride;
 for (const key of ENV_PROBE_KEYS) {
   const previous = savedEnvironment[key];
   if (previous === undefined) delete process.env[key];

@@ -32,10 +32,10 @@ compose_major="$(docker compose version --short 2>/dev/null | sed -E 's/^v?([0-9
 log "检查磁盘与内存"
 available_kb="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
 if (( available_kb < 2097152 )); then
-  if [[ "${GOODJOB_ALLOW_LOW_MEMORY:-false}" == "true" ]]; then
+  if [[ "${SERVICE_CRM_ALLOW_LOW_MEMORY:-false}" == "true" ]]; then
     warn "可用内存不足 2 GiB，已按低内存测试模式继续；请持续观察 Swap 和 OOM 状态"
   else
-    die "可用内存不足 2 GiB，暂不建议启动 GoodJob；测试环境可显式设置 GOODJOB_ALLOW_LOW_MEMORY=true"
+    die "可用内存不足 2 GiB，暂不建议启动 Service CRM；测试环境可显式设置 SERVICE_CRM_ALLOW_LOW_MEMORY=true"
   fi
 fi
 available_disk_kb="$(df -Pk "$APP_ROOT" 2>/dev/null | awk 'NR==2 {print $4}')"
@@ -47,20 +47,20 @@ if [[ "$(awk '/SwapTotal:/ {print $2}' /proc/meminfo)" == "0" ]]; then
   warn "服务器没有 Swap；不会阻止安装，但其他服务突发占用内存时更容易触发 OOM"
 fi
 
-log "检查唯一宿主机端口 127.0.0.1:${GOODJOB_HTTP_PORT}"
-if ss -lntH "sport = :$GOODJOB_HTTP_PORT" | grep -q .; then
+log "检查唯一宿主机端口 127.0.0.1:${SERVICE_CRM_HTTP_PORT}"
+if ss -lntH "sport = :$SERVICE_CRM_HTTP_PORT" | grep -q .; then
   if ! docker ps --filter label=com.docker.compose.project=goodjobcrm --format '{{.Names}}' \
-    | grep -q '^goodjobcrm-gateway-'; then
-    ss -lntp "sport = :$GOODJOB_HTTP_PORT" || true
-    die "端口 $GOODJOB_HTTP_PORT 已被非 GoodJob 服务占用"
+    | grep -q '^service-crm-gateway-'; then
+    ss -lntp "sport = :$SERVICE_CRM_HTTP_PORT" || true
+    die "端口 $SERVICE_CRM_HTTP_PORT 已被非 Service CRM 服务占用"
   fi
-  log "检测到现有 GoodJob gateway，按升级场景继续"
+  log "检测到现有 Service CRM gateway，按升级场景继续"
 fi
 
 log "检查 Compose 项目边界"
 foreign="$(docker ps -a --filter name='^/goodjobcrm-' --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
   | awk '$2 != "goodjobcrm" {print}')"
-[[ -z "$foreign" ]] || die "发现名称相近但不属于 GoodJob Compose 的容器：$foreign"
+[[ -z "$foreign" ]] || die "发现名称相近但不属于 Service CRM Compose 的容器：$foreign"
 existing_goodjob_volume=false
 for resource in \
   goodjobcrm_mysql_data \
@@ -71,24 +71,24 @@ for resource in \
     existing_goodjob_volume=true
     owner="$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$resource")"
     [[ "$owner" == "goodjobcrm" ]] \
-      || die "数据卷 $resource 已存在但不属于 GoodJob Compose，拒绝复用"
+      || die "数据卷 $resource 已存在但不属于 Service CRM Compose，拒绝复用"
   fi
 done
 if [[ "$existing_goodjob_volume" == true \
   && ! -s "$STATE_DIR/current-release" \
   && ! -s "$STATE_DIR/install-intent" ]]; then
-  die "发现 GoodJob 数据卷但没有当前版本状态。请先核对是否为遗留生产数据，禁止按首次安装继续"
+  die "发现 Service CRM 数据卷但没有当前版本状态。请先核对是否为遗留生产数据，禁止按首次安装继续"
 fi
 if docker network inspect goodjobcrm_private >/dev/null 2>&1; then
   owner="$(docker network inspect --format '{{index .Labels "com.docker.compose.project"}}' goodjobcrm_private)"
   [[ "$owner" == "goodjobcrm" ]] \
-    || die "网络 goodjobcrm_private 已存在但不属于 GoodJob Compose，拒绝复用"
+    || die "网络 goodjobcrm_private 已存在但不属于 Service CRM Compose，拒绝复用"
 fi
 
 log "校验 Compose 配置"
-export GOODJOB_RELEASE_ID="$(release_id)"
+export SERVICE_CRM_RELEASE_ID="$(release_id)"
 compose --profile tools config --quiet
 
 log "检查现有服务状态（只读）"
 docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
-log "预检通过。只会新增 goodjobcrm 项目的容器、网络、卷，以及 127.0.0.1:${GOODJOB_HTTP_PORT} 监听"
+log "预检通过。只会新增 goodjobcrm 项目的容器、网络、卷，以及 127.0.0.1:${SERVICE_CRM_HTTP_PORT} 监听"

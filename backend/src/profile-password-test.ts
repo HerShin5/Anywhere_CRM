@@ -18,7 +18,7 @@ async function request(path: string, options: RequestInit = {}) {
 async function login(password: string) {
   return request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email: "admin@goodjob.com", password })
+    body: JSON.stringify({ email: "admin@service-crm.com", password })
   });
 }
 

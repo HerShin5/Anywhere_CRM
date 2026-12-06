@@ -22,9 +22,9 @@ async function login(email: string) {
 }
 
 try {
-  const manager = await login("alex@goodjob.com");
-  const sales = await login("shirley@goodjob.com");
-  const otherTeam = { id: "u_skill_asia_test", name: "Skill Asia", email: "skill-asia-test@goodjob.com", password: "goodjob123", role: "sales" as const, teamId: "asia", avatar: "ST", status: "active" as const, authVersion: 1 };
+  const manager = await login("alex@service-crm.com");
+  const sales = await login("shirley@service-crm.com");
+  const otherTeam = { id: "u_skill_asia_test", name: "Skill Asia", email: "skill-asia-test@service-crm.com", password: "goodjob123", role: "sales" as const, teamId: "asia", avatar: "ST", status: "active" as const, authVersion: 1 };
   getStore().users.push(otherTeam);
   const asia = await login(otherTeam.email);
 

@@ -22,9 +22,9 @@ async function login(email: string) {
 }
 
 try {
-  const manager = await login("alex@goodjob.com");
-  const assignedSales = await login("shirley@goodjob.com");
-  const unassignedSales = await login("mia@goodjob.com");
+  const manager = await login("alex@service-crm.com");
+  const assignedSales = await login("shirley@service-crm.com");
+  const unassignedSales = await login("mia@service-crm.com");
 
   const question = await request("/api/exam-questions", manager, {
     method: "POST",

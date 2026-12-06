@@ -67,7 +67,7 @@ die() {
 
 usage() {
   cat <<'EOF'
-GoodJob CRM Ubuntu 无 Docker 一键部署脚本
+Service CRM CRM Ubuntu 无 Docker 一键部署脚本
 
 用法：
   sudo bash deploy-ubuntu.sh
@@ -480,7 +480,7 @@ log "读取 MySQL 现有结构并执行幂等增量迁移（不创建数据库�
 runuser -u "$APP_USER" -- env \
   HOME="/var/lib/$APP_USER" \
   DATABASE_URL="$database_url" \
-  GOODJOB_RELEASE_ID="$RELEASE_ID" \
+  SERVICE_CRM_RELEASE_ID="$RELEASE_ID" \
   node "$RELEASE_DIR/backend/dist/migrate-mysql.js"
 
 cat > "$ENV_FILE" <<EOF
@@ -534,7 +534,7 @@ ln -sfn "$ENV_FILE" "$RELEASE_DIR/.env"
 log "6/9 配置 systemd 服务"
 cat > "/etc/systemd/system/$SERVICE_NAME.service" <<EOF
 [Unit]
-Description=GoodJob CRM API
+Description=Service CRM CRM API
 After=network-online.target mysql.service
 Wants=network-online.target
 Requires=mysql.service
@@ -672,7 +672,7 @@ if is_true "$ENABLE_HTTPS"; then
   access_url="https://$DOMAIN"
 fi
 
-printf '\n\033[1;32mGoodJob CRM 部署成功。\033[0m\n'
+printf '\n\033[1;32mService CRM CRM 部署成功。\033[0m\n'
 printf '访问地址：%s\n' "$access_url"
 printf '服务状态：systemctl status %s\n' "$SERVICE_NAME"
 printf '实时日志：journalctl -u %s -f\n' "$SERVICE_NAME"

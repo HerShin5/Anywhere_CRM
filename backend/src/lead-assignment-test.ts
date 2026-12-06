@@ -24,7 +24,7 @@ function sessionUser(overrides: Partial<SessionUser> = {}): SessionUser {
   return {
     id: "u_admin",
     name: "Admin",
-    email: "admin@goodjob.com",
+    email: "admin@service-crm.com",
     role: "admin",
     teamId: "europe",
     avatar: "AD",
@@ -37,7 +37,7 @@ function user(overrides: Partial<User> = {}): User {
   return {
     id: "u_sales",
     name: "Mia",
-    email: "mia@goodjob.com",
+    email: "mia@service-crm.com",
     password: "x",
     role: "sales",
     teamId: "europe",

@@ -96,7 +96,7 @@ export const SHARE_BLOCK_TEXT: Record<Exclude<ShareBlockReason, "">, string> = {
  */
 export function buildWatermarkText(input: { customerName?: string; sharerName?: string; token?: string; now?: Date }) {
   const date = (input.now || new Date()).toISOString().slice(0, 10);
-  const who = String(input.customerName || input.sharerName || "GoodJob").slice(0, 20);
+  const who = String(input.customerName || input.sharerName || "Service CRM").slice(0, 20);
   const mark = String(input.token || "").slice(0, 6);
   return mark ? `${who} · ${date} · ${mark}` : `${who} · ${date}`;
 }
@@ -109,7 +109,7 @@ export function buildWatermarkText(input: { customerName?: string; sharerName?: 
  * Windows 上 `simhei.ttf`（黑体）就是单文件，`msyh.ttc`/`simsun.ttc` 要走下面的集合拆包。
  */
 export function cjkFontCandidates(): string[] {
-  const configured = String(process.env.GOODJOB_WATERMARK_FONT || "").trim();
+  const configured = String(process.env.SERVICE_CRM_WATERMARK_FONT || "").trim();
   const list = [configured];
   if (process.platform === "win32") {
     const windir = String(process.env.WINDIR || "C:\\Windows");
@@ -231,7 +231,7 @@ function hasCjk(text: string) {
  * 没有中文字形时的降级文案：只留 ASCII（客户名多半是英文公司名，
  * token 前 6 位和日期本来就是 ASCII，倒查能力不丢），只把中文段去掉。
  */
-export function asciiWatermarkFallback(text: string, fallback = "GoodJob") {
+export function asciiWatermarkFallback(text: string, fallback = "Service CRM") {
   const cleaned = String(text || "")
     .replace(/[^\x20-\x7e]+/gu, " ")
     .replace(/\s*·\s*/gu, " · ")

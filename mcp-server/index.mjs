@@ -15,8 +15,8 @@
  * 依赖：零依赖（只用 Node 18+ 内置 fetch 与 readline）。
  *
  * 环境变量：
- *   GOODJOB_API_URL      后端地址，默认 http://127.0.0.1:5188
- *   GOODJOB_MCP_API_KEY  MCP API 密钥（必填，格式 gj_mcp_...，在 CRM 网页端「设置 → MCP 密钥」创建）
+ *   SERVICE_CRM_API_URL      后端地址，默认 http://127.0.0.1:5188
+ *   SERVICE_CRM_MCP_API_KEY  MCP API 密钥（必填，格式 gj_mcp_...，在 CRM 网页端「设置 → MCP 密钥」创建）
  *
  * Claude Code 接入（项目根目录 .mcp.json）：
  *   {
@@ -25,8 +25,8 @@
  *         "command": "node",
  *         "args": ["/path/to/Service-CRM/mcp-server/index.mjs"],
  *         "env": {
- *           "GOODJOB_API_URL": "http://127.0.0.1:5188",
- *           "GOODJOB_MCP_API_KEY": "gj_mcp_..."
+ *           "SERVICE_CRM_API_URL": "http://127.0.0.1:5188",
+ *           "SERVICE_CRM_MCP_API_KEY": "gj_mcp_..."
  *         }
  *       }
  *     }
@@ -36,7 +36,7 @@
  *   [mcp_servers.service-crm]
  *   command = "node"
  *   args = ["/path/to/Service-CRM/mcp-server/index.mjs"]
- *   env = { GOODJOB_API_URL = "http://127.0.0.1:5188", GOODJOB_MCP_API_KEY = "gj_mcp_..." }
+ *   env = { SERVICE_CRM_API_URL = "http://127.0.0.1:5188", SERVICE_CRM_MCP_API_KEY = "gj_mcp_..." }
  *
  * 安全：
  * - 密钥只从环境变量读取，绝不写进代码或打印到日志。
@@ -45,11 +45,11 @@
 
 import readline from "node:readline";
 
-const API_URL = (process.env.GOODJOB_API_URL || "http://127.0.0.1:5188").replace(/\/$/, "");
-const API_KEY = process.env.GOODJOB_MCP_API_KEY || "";
+const API_URL = (process.env.SERVICE_CRM_API_URL || "http://127.0.0.1:5188").replace(/\/$/, "");
+const API_KEY = process.env.SERVICE_CRM_MCP_API_KEY || "";
 
 if (!API_KEY) {
-  console.error("[service-crm-mcp] 缺少环境变量 GOODJOB_MCP_API_KEY，请先在 CRM 网页端创建 MCP 密钥。");
+  console.error("[service-crm-mcp] 缺少环境变量 SERVICE_CRM_MCP_API_KEY，请先在 CRM 网页端创建 MCP 密钥。");
   process.exit(1);
 }
 
@@ -136,7 +136,7 @@ try {
     headers: { Authorization: `Bearer ${API_KEY}` },
   });
   if (!res.ok) {
-    console.error(`[service-crm-mcp] 连接后端失败：HTTP ${res.status}，请检查 GOODJOB_API_URL 与 GOODJOB_MCP_API_KEY 是否正确。`);
+    console.error(`[service-crm-mcp] 连接后端失败：HTTP ${res.status}，请检查 SERVICE_CRM_API_URL 与 SERVICE_CRM_MCP_API_KEY 是否正确。`);
     process.exit(1);
   }
   const data = await res.json();

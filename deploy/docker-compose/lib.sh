@@ -4,7 +4,7 @@ umask 077
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-APP_ROOT="${GOODJOB_APP_ROOT:-/opt/goodjobcrm}"
+APP_ROOT="${SERVICE_CRM_APP_ROOT:-/opt/service-crm}"
 SHARED_DIR="$APP_ROOT/shared"
 ENV_FILE="$SHARED_DIR/deploy.env"
 SECRETS_DIR="$SHARED_DIR/secrets"
@@ -12,9 +12,9 @@ STATE_DIR="$SHARED_DIR/state"
 BACKUP_DIR="$SHARED_DIR/backups"
 COMPOSE_FILE="$PACKAGE_ROOT/deploy/docker-compose/compose.yml"
 
-log() { printf '[GoodJob] %s\n' "$*"; }
-warn() { printf '[GoodJob][警告] %s\n' "$*" >&2; }
-die() { printf '[GoodJob][错误] %s\n' "$*" >&2; exit 1; }
+log() { printf '[Service CRM] %s\n' "$*"; }
+warn() { printf '[Service CRM][警告] %s\n' "$*" >&2; }
+die() { printf '[Service CRM][错误] %s\n' "$*" >&2; exit 1; }
 
 require_command() {
   command -v "$1" >/dev/null 2>&1 || die "缺少命令：$1"
@@ -26,7 +26,7 @@ load_env() {
   # deploy.env 由 configure.sh 生成，只允许 root 写入。
   source "$ENV_FILE"
   set +a
-  export GOODJOB_SHARED_DIR="$SHARED_DIR"
+  export SERVICE_CRM_SHARED_DIR="$SHARED_DIR"
 }
 
 compose() {
@@ -46,8 +46,8 @@ assert_mysql_binlog_disabled() {
 }
 
 release_id() {
-  if [[ -n "${GOODJOB_RELEASE_ID:-}" ]]; then
-    printf '%s\n' "$GOODJOB_RELEASE_ID"
+  if [[ -n "${SERVICE_CRM_RELEASE_ID:-}" ]]; then
+    printf '%s\n' "$SERVICE_CRM_RELEASE_ID"
     return
   fi
   if [[ -f "$PACKAGE_ROOT/RELEASE-ID" ]]; then
@@ -58,15 +58,15 @@ release_id() {
 }
 
 image_mode() {
-  printf '%s\n' "${GOODJOB_IMAGE_MODE:-local}"
+  printf '%s\n' "${SERVICE_CRM_IMAGE_MODE:-local}"
 }
 
 image_repository() {
   case "$1" in
-    backend) printf '%s\n' "${GOODJOB_BACKEND_IMAGE:-goodjobcrm-backend}" ;;
-    communication) printf '%s\n' "${GOODJOB_COMMUNICATION_IMAGE:-goodjobcrm-communication}" ;;
-    gateway) printf '%s\n' "${GOODJOB_GATEWAY_IMAGE:-goodjobcrm-gateway}" ;;
-    *) die "未知 GoodJob 镜像服务：$1" ;;
+    backend) printf '%s\n' "${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}" ;;
+    communication) printf '%s\n' "${SERVICE_CRM_COMMUNICATION_IMAGE:-service-crm-communication}" ;;
+    gateway) printf '%s\n' "${SERVICE_CRM_GATEWAY_IMAGE:-service-crm-gateway}" ;;
+    *) die "未知 Service CRM 镜像服务：$1" ;;
   esac
 }
 
@@ -85,7 +85,7 @@ validate_image_mode() {
       done
       ;;
     *)
-      die "GOODJOB_IMAGE_MODE 只能是 local 或 registry，当前为：$(image_mode)"
+      die "SERVICE_CRM_IMAGE_MODE 只能是 local 或 registry，当前为：$(image_mode)"
       ;;
   esac
 }

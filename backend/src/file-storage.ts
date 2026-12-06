@@ -302,7 +302,7 @@ export function resolveStorageRoot() {
   // 默认放仓库根目录的 storage（backend/src 与 backend/dist 都是上两级）。
   // 根目录下按 key 的首段分家：files/ 本体、将来的 derived/ 派生件，换根时整体搬走即可。
   const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(process.env.GOODJOB_FILE_ROOT || path.resolve(moduleDir, "..", "..", "storage"));
+  return path.resolve(process.env.SERVICE_CRM_FILE_ROOT || path.resolve(moduleDir, "..", "..", "storage"));
 }
 
 /** key 只能落在 root 之内；拒绝 .. / 绝对路径 / 软链 */

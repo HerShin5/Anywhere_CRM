@@ -12,7 +12,7 @@ install -d -m 0700 "$target"
 
 compose ps --status running mysql --quiet | grep -q . \
   || die "统一 MySQL 未运行，拒绝生成不完整备份"
-log "备份 GoodJob 统一 MySQL（包含 CRM 与 Communication）"
+log "备份 Service CRM 统一 MySQL（包含 CRM 与 Communication）"
 compose exec -T mysql sh -ec \
   'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" exec mysqldump -u root --single-transaction --routines --triggers --databases "$MYSQL_DATABASE"' \
   | gzip -c > "$target/mysql.sql.gz"
@@ -58,9 +58,9 @@ chmod -R go-rwx "$target"
   > SHA256SUMS)
 log "备份完成：$target"
 
-retention="${GOODJOB_BACKUP_RETENTION_COUNT:-10}"
+retention="${SERVICE_CRM_BACKUP_RETENTION_COUNT:-10}"
 [[ "$retention" =~ ^[0-9]+$ ]] && (( retention >= 2 && retention <= 100 )) \
-  || die "GOODJOB_BACKUP_RETENTION_COUNT 必须是 2 到 100 之间的整数"
+  || die "SERVICE_CRM_BACKUP_RETENTION_COUNT 必须是 2 到 100 之间的整数"
 kept=0
 while IFS= read -r candidate; do
   name="$(basename "$candidate")"

@@ -221,7 +221,7 @@ export function registerExchangeRoutes(app: Express) {
         : {};
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      "User-Agent": "GoodJobCRM-Exchange/1.0",
+      "User-Agent": "Service CRMCRM-Exchange/1.0",
       ...extraHeaders,
       ...authHeaders
     };

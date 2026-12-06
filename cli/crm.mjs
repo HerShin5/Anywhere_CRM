@@ -13,8 +13,8 @@
  * 依赖：零依赖（只用 Node 18+ 内置 fetch）。
  *
  * 环境变量：
- *   GOODJOB_API_URL      后端地址，默认 http://127.0.0.1:5188
- *   GOODJOB_MCP_API_KEY  MCP API 密钥（必填，格式 gj_mcp_...，在 CRM 网页端「设置 → MCP 密钥」创建）
+ *   SERVICE_CRM_API_URL      后端地址，默认 http://127.0.0.1:5188
+ *   SERVICE_CRM_MCP_API_KEY  MCP API 密钥（必填，格式 gj_mcp_...，在 CRM 网页端「设置 → MCP 密钥」创建）
  *
  * 用法示例：
  *   crm customers search "迪拜" --limit 10
@@ -34,8 +34,8 @@
  * - 发邮件、写操作都会在后端记审计日志（mcpToolCallLogs）。
  */
 
-const API_URL = (process.env.GOODJOB_API_URL || "http://127.0.0.1:5188").replace(/\/$/, "");
-const API_KEY = process.env.GOODJOB_MCP_API_KEY || "";
+const API_URL = (process.env.SERVICE_CRM_API_URL || "http://127.0.0.1:5188").replace(/\/$/, "");
+const API_KEY = process.env.SERVICE_CRM_MCP_API_KEY || "";
 
 const VERSION = "1.0.0";
 
@@ -58,8 +58,8 @@ function usage() {
   tools
 
 环境变量：
-  GOODJOB_API_URL      后端地址（默认 http://127.0.0.1:5188）
-  GOODJOB_MCP_API_KEY  MCP API 密钥（必填）
+  SERVICE_CRM_API_URL      后端地址（默认 http://127.0.0.1:5188）
+  SERVICE_CRM_MCP_API_KEY  MCP API 密钥（必填）
 `);
 }
 
@@ -98,7 +98,7 @@ function need(key, opts, name) {
 /** 调用后端 MCP JSON-RPC tools/call。 */
 async function callTool(name, args) {
   if (!API_KEY) {
-    console.error("缺少环境变量 GOODJOB_MCP_API_KEY，请先在 CRM 网页端创建 MCP 密钥并 export。");
+    console.error("缺少环境变量 SERVICE_CRM_MCP_API_KEY，请先在 CRM 网页端创建 MCP 密钥并 export。");
     process.exit(1);
   }
   const res = await fetch(`${API_URL}/api/mcp`, {

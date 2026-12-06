@@ -271,11 +271,11 @@ async function qualifyCandidateForSelfTest(candidateId: string) {
 }
 
 try {
-  const salesToken = await login("shirley@goodjob.com");
-  const miaToken = await login("mia@goodjob.com");
-  const managerToken = await login("alex@goodjob.com");
-  const adminToken = await login("admin@goodjob.com");
-  const superAdminToken = await login("super@goodjob.com");
+  const salesToken = await login("shirley@service-crm.com");
+  const miaToken = await login("mia@service-crm.com");
+  const managerToken = await login("alex@service-crm.com");
+  const adminToken = await login("admin@service-crm.com");
+  const superAdminToken = await login("super@service-crm.com");
 
   const salesCustomers = await request("/api/customers", { headers: { authorization: `Bearer ${salesToken}` } });
   const managerCustomers = await request("/api/customers", { headers: { authorization: `Bearer ${managerToken}` } });
@@ -586,7 +586,7 @@ try {
     headers: { authorization: `Bearer ${salesToken}` },
     body: JSON.stringify({
       to: "lead.buyer@example.com",
-      subject: "GoodJob 产品资料与报价沟通",
+      subject: "Service CRM 产品资料与报价沟通",
       body: "Dear Lead Buyer, we would like to confirm your specification and prepare a quotation.",
       nextFollowAt: "后天 10:00"
     })
@@ -2849,7 +2849,7 @@ try {
       title: "X".repeat(256),
       number: "PI-LENGTH-CHECK",
       issueDate: "2026-07-24",
-      seller: "GoodJob Trading Test Co., Ltd.",
+      seller: "Service CRM Trading Test Co., Ltd.",
       items: [{ product: "Length validation", quantity: 1, unitPrice: 1 }]
     })
   });
@@ -2868,7 +2868,7 @@ try {
       buyer: "Automation Buyer Ltd.",
       buyerAddress: "Berlin, Germany",
       buyerContact: "Auto Buyer",
-      seller: "GoodJob Trading Test Co., Ltd.",
+      seller: "Service CRM Trading Test Co., Ltd.",
       sellerAddress: "Shanghai, China",
       currency: "USD",
       incoterm: "FOB",
@@ -3106,14 +3106,14 @@ try {
   const forbiddenSuper = await request("/api/accounts", {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ name: "Forbidden Super", email: `forbidden.super.${Date.now()}@goodjob.com`, password: "Forbid1234!@#", role: "super_admin" })
+    body: JSON.stringify({ name: "Forbidden Super", email: `forbidden.super.${Date.now()}@service-crm.com`, password: "Forbid1234!@#", role: "super_admin" })
   });
   if (forbiddenSuper.response.status !== 403) throw new Error("admin must not create super admin");
 
   const account = await request("/api/accounts", {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ name: "Auto Sales", email: `auto.${Date.now()}@goodjob.com`, password: "Start1234!@#", role: "sales", teamId: "europe" })
+    body: JSON.stringify({ name: "Auto Sales", email: `auto.${Date.now()}@service-crm.com`, password: "Start1234!@#", role: "sales", teamId: "europe" })
   });
   if (!account.response.ok || account.json.account.name !== "Auto Sales") throw new Error("account create failed");
 

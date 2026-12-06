@@ -614,7 +614,7 @@ function zipSelectedFiles() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `GoodJob-文件包-${new Date().toISOString().slice(0, 10)}.zip`;
+      link.download = `Service CRM-文件包-${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.append(link);
       link.click();
       link.remove();
@@ -719,7 +719,7 @@ async function openStorageSettingsModal() {
         <div style="margin-top:10px"><span style="color:#6b7d94">已用容量</span> ${ordFileSize(dashboard.summary.bytes)} / ${dashboard.summary.total} 个文件</div>
         <div style="margin-top:6px"><span style="color:#6b7d94">磁盘</span> ${dashboard.disk ? `可用 ${ordFileSize(dashboard.disk.free)}（共 ${ordFileSize(dashboard.disk.total)}）` : "不可用"}</div>
         ${capabilityBlock}
-        <div style="margin-top:14px;color:#94a3b6;font-size:12px">改根目录属于运维操作，需要在服务器上改 GOODJOB_FILE_ROOT 并重启后端；界面只读展示，避免一次误点让全公司文件全部失效。</div>
+        <div style="margin-top:14px;color:#94a3b6;font-size:12px">改根目录属于运维操作，需要在服务器上改 SERVICE_CRM_FILE_ROOT 并重启后端；界面只读展示，避免一次误点让全公司文件全部失效。</div>
       </div>`,
       `<button type="button" class="btn primary" data-modal-close>关闭</button>`,
       { description: "以下为只读信息；预览能力显示「缺少组件」时，按提示装好并重启后端。" }
@@ -730,7 +730,7 @@ async function openStorageSettingsModal() {
 }
 
 export async function openFileShareModal(fileId: string) {
-  const defaultWatermark = `GoodJob · ${new Date().toISOString().slice(0, 10)}`;
+  const defaultWatermark = `Service CRM · ${new Date().toISOString().slice(0, 10)}`;
   openModal(
     "分享文件",
     `<div class="form-field"><label>查看方式</label>

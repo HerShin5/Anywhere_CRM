@@ -15,10 +15,10 @@ set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 set "APP_NAME=GoodJob CRM"
 
 REM 数据目录
-if "%GOODJOB_DATA_DIR%"=="" (
+if "%SERVICE_CRM_DATA_DIR%"=="" (
     set "DATA_DIR=%USERPROFILE%\.goodjob-crm"
 ) else (
-    set "DATA_DIR=%GOODJOB_DATA_DIR%"
+    set "DATA_DIR=%SERVICE_CRM_DATA_DIR%"
 )
 
 set "LOG_FILE=%DATA_DIR%\launcher.log"
