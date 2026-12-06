@@ -46,6 +46,12 @@ import { registerFileCenterRoutes } from "./routes/file-center.js";
 import { registerTeamManagementRoutes } from "./routes/team-management.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerIndependentSiteRoutes } from "./routes/independent-site.js";
+import { registerFeishuRoutes } from "./routes/feishu.js";
+import { registerWeComRoutes } from "./routes/wecom.js";
+import { registerTelegramRoutes } from "./routes/telegram.js";
+import { registerAiIntegrationRoutes } from "./routes/ai-integration.js";
+import { registerScraplingRoutes } from "./routes/scrapling.js";
+import { registerAgentReachRoutes } from "./routes/agent-reach.js";
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);
 registerSystemRoutes(app);
@@ -81,6 +87,12 @@ registerFileCenterRoutes(app);
 registerTeamManagementRoutes(app);
 registerMcpRoutes(app);
 registerIndependentSiteRoutes(app);
+registerFeishuRoutes(app);
+registerWeComRoutes(app);
+registerTelegramRoutes(app);
+registerAiIntegrationRoutes(app);
+registerScraplingRoutes(app);
+registerAgentReachRoutes(app);
 registerSwagger(app);
 app.use((error, _req, res, _next) => {
     if (error instanceof MysqlDataImportError) {

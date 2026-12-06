@@ -171,7 +171,7 @@ export function Approvals() {
         <Input placeholder="搜索审批事项、申请人、类型…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      {actionError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{actionError}</p>}
+      {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
 
       <Card>
         {loading ? (

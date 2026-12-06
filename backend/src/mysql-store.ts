@@ -58,6 +58,7 @@ import { ensureExchangeSchema, MysqlExchangeRepository, setExchangeRepository } 
 import { ensureKbTrainingSchema, MysqlKbTrainingRepository, setKbTrainingRepository } from "./kb-training/kb-training-repository.js";
 import { ensureOutreachJourneySchema, MysqlBackgroundResearchRepository, setBackgroundResearchRepository } from "./outreach-journey.js";
 import { ensureAppSettingsSchema, setAppSettingsPool } from "./app-settings.js";
+import { ensureTelegramSchema, setTelegramPool } from "./telegram.js";
 import { ensureAiEngineSchema, MysqlAiEngineJobRepository, setAiEngineJobRepository } from "./ai-engine-jobs.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "./sender-mailbox.js";
 import { createMysqlSupplierRepository, ensureSupplierSchema, setSupplierRepository } from "./supplier-repository.js";
@@ -677,9 +678,11 @@ export async function createMysqlStore(
   await ensureKnowledgeGovernanceSchema(pool);
   await ensureAppSettingsSchema(pool);
   await ensureAiEngineSchema(pool);
+  await ensureTelegramSchema(pool);
   // P0-1 FIX: Removed ensureBuiltInSuperAdmin() call - hardcoded super admin removed.
   // Admin accounts must now be created via the first-time initialization flow (bootstrap-init.ts).
   setAppSettingsPool(pool);
+  setTelegramPool(pool);
   setAiEngineJobRepository(new MysqlAiEngineJobRepository(pool));
   setIntegrationRepository(new MysqlIntegrationControlRepository(pool));
   setExchangeRepository(new MysqlExchangeRepository(pool));
@@ -2311,6 +2314,7 @@ export async function migrateMysqlSchema(input: {
     await ensureKnowledgeGovernanceSchema(pool);
     await ensureAppSettingsSchema(pool);
     await ensureAiEngineSchema(pool);
+    await ensureTelegramSchema(pool);
     const prospectRunSnapshotRepair =
       await repairProspectRunExecutionSnapshotIntegrity(pool);
     const attemptsBloatRepair =
@@ -2595,6 +2599,9 @@ async function ensureSchema(pool: mysql.Pool) {
   await ensureColumn(pool, "customers", "contact_method", "VARCHAR(40) DEFAULT ''");
   await ensureColumn(pool, "customers", "customer_number", "VARCHAR(64) DEFAULT ''");
   await ensureColumn(pool, "customers", "telegram", "VARCHAR(100) DEFAULT ''");
+  // 2026-12-07：企微外部联系人 userid（同步/收发消息用）与 Telegram chat id（Bot 发消息用）。
+  await ensureColumn(pool, "customers", "wecom_external_userid", "VARCHAR(64) DEFAULT ''");
+  await ensureColumn(pool, "customers", "telegram_chat_id", "VARCHAR(64) DEFAULT ''");
   await ensureColumn(pool, "customers", "lifecycle_status", "VARCHAR(20) NOT NULL DEFAULT 'open'");
   await ensureColumn(pool, "customers", "won_at", "DATETIME(3) NULL");
   await ensureColumn(pool, "customers", "won_by_deal_id", "VARCHAR(64) DEFAULT ''");
@@ -6726,6 +6733,8 @@ function customerFromRow(row: Record<string, any>): Customer {
     wechat: row.wechat || "",
     contactMethod: (["whatsapp", "telegram", "wecom", "phone", "email"].includes(row.contact_method) ? row.contact_method : "whatsapp") as Customer["contactMethod"],
     telegram: row.telegram || "",
+    telegramChatId: row.telegram_chat_id || "",
+    wecomExternalUserId: row.wecom_external_userid || "",
     customerNumber: row.customer_number || "",
     otherNotes: row.other_notes || "",
     ownerId: row.owner_id || "",
@@ -12484,7 +12493,7 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
     await replaceRows(connection, "daily_reports", store.dailyReports, (item) => [item.id, item.reportDate, item.completedWork, item.customerProgress, item.results, item.risks, item.nextPlan, item.supportNeeded, item.status, item.ownerId, item.teamId, mysqlDate(item.submittedAt), mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_date,completed_work,customer_progress,results_text,risks_text,next_plan,support_needed,report_status,owner_id,team_id,submitted_at,created_at,updated_at)");
     await replaceRows(connection, "daily_report_comments", store.dailyReportComments, (item) => [item.id, item.reportId, item.parentId || "", item.content, item.authorId, item.teamId, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_id,parent_id,content,author_id,team_id,created_at,updated_at)");
     await replaceRows(connection, "internal_messages", store.internalMessages, (item) => [item.id, item.threadId, item.senderId, item.recipientId, item.teamId, item.type, item.subject, item.content, item.relatedType, item.relatedId, item.idempotencyKey || null, item.readAt ? mysqlDate(item.readAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,thread_id,sender_id,recipient_id,team_id,message_type,subject,content,related_type,related_id,idempotency_key,read_at,created_at,updated_at)");
-    await replaceRows(connection, "customers", store.customers, (item) => [item.id, item.company, item.country, item.contact, item.whatsapp || "", item.wechat || "", item.otherNotes || "", item.ownerId, item.teamId, item.stage, item.amount, item.health, item.source || "", item.grade || "C", item.lifecycleStatus || "open", item.wonAt ? mysqlDate(item.wonAt) : null, item.wonByDealId || "", item.nextReminder, item.wecomBound, item.billingName || item.companyFullName || item.company || "", item.companyFullName || item.billingName || item.company || "", item.billingAddress || "", item.documentContact || "", item.contactRemark || "", item.phone || "", item.email || "", item.website || "", item.defaultPortDischarge || "", item.defaultIncoterm || "", item.defaultPaymentTerm || "", item.poolStatus || "owned", item.previousOwnerId || "", item.releasedBy || "", item.releasedAt ? mysqlDate(item.releasedAt) : null, item.releaseReason || "", item.claimedAt ? mysqlDate(item.claimedAt) : null, item.ownershipVersion || 0, item.contactMethod || "whatsapp", item.customerNumber || "", item.telegram || ""], "(id,company,country,contact,whatsapp,wechat,other_notes,owner_id,team_id,stage,amount,health,customer_source,customer_grade,lifecycle_status,won_at,won_by_deal_id,next_reminder,wecom_bound,billing_name,company_full_name,billing_address,document_contact,contact_remark,phone,email,website,default_port_discharge,default_incoterm,default_payment_term,pool_status,previous_owner_id,released_by,released_at,release_reason,claimed_at,ownership_version,contact_method,customer_number,telegram)");
+    await replaceRows(connection, "customers", store.customers, (item) => [item.id, item.company, item.country, item.contact, item.whatsapp || "", item.wechat || "", item.otherNotes || "", item.ownerId, item.teamId, item.stage, item.amount, item.health, item.source || "", item.grade || "C", item.lifecycleStatus || "open", item.wonAt ? mysqlDate(item.wonAt) : null, item.wonByDealId || "", item.nextReminder, item.wecomBound, item.billingName || item.companyFullName || item.company || "", item.companyFullName || item.billingName || item.company || "", item.billingAddress || "", item.documentContact || "", item.contactRemark || "", item.phone || "", item.email || "", item.website || "", item.defaultPortDischarge || "", item.defaultIncoterm || "", item.defaultPaymentTerm || "", item.poolStatus || "owned", item.previousOwnerId || "", item.releasedBy || "", item.releasedAt ? mysqlDate(item.releasedAt) : null, item.releaseReason || "", item.claimedAt ? mysqlDate(item.claimedAt) : null, item.ownershipVersion || 0, item.contactMethod || "whatsapp", item.customerNumber || "", item.telegram || "", item.wecomExternalUserId || "", item.telegramChatId || ""], "(id,company,country,contact,whatsapp,wechat,other_notes,owner_id,team_id,stage,amount,health,customer_source,customer_grade,lifecycle_status,won_at,won_by_deal_id,next_reminder,wecom_bound,billing_name,company_full_name,billing_address,document_contact,contact_remark,phone,email,website,default_port_discharge,default_incoterm,default_payment_term,pool_status,previous_owner_id,released_by,released_at,release_reason,claimed_at,ownership_version,contact_method,customer_number,telegram,wecom_external_userid,telegram_chat_id)");
     // ⚠️ 这里**不能**直接写 `mysqlDate(item.updatedAt)`：`mysqlDate(undefined)` 返回的是
     // `new Date()`（见 :15197 的实现），会让所有从未编辑过的记录都落成「刚刚编辑过」——
     // 不报错、不崩溃，只是数据全错。必须显式判空传 null。

@@ -397,7 +397,7 @@ export function AgentSkills() {
               许可
               <Input value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })} />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeForm}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>

@@ -174,15 +174,15 @@ export function Wecom() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
         <Card title="待归档摘要">
           <p style={{ fontSize: 24, margin: "4px 0" }}>{pending}</p>
-          <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>未归档的企微会话摘要</p>
+          <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>未归档的企微会话摘要</p>
         </Card>
         <Card title="已归档">
           <p style={{ fontSize: 24, margin: "4px 0" }}>{archived}</p>
-          <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>已归档摘要</p>
+          <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>已归档摘要</p>
         </Card>
         <Card title="授权状态">
           <p style={{ fontSize: 24, margin: "4px 0" }}>—</p>
-          <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+          <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
             当前接口未提供授权状态
           </p>
         </Card>
@@ -288,10 +288,10 @@ export function Wecom() {
               EncodingAESKey（43 位）*
               <Input type="password" autoComplete="new-password" placeholder="企业微信后台生成的 43 位密钥" value={encodingAesKey} onChange={(e) => setEncodingAesKey(e.target.value)} />
             </label>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               同一连接 ID 重复提交会更新凭证并重新启用该端点；Token 与密钥只保存在服务端加密存储，本页不回显。
             </p>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
               <Button onClick={createEndpoint} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

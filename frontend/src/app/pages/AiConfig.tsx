@@ -293,7 +293,7 @@ export function AiConfig() {
           <EmptyState title="暂无 AI 引擎设置" hint="后端未返回设置，请稍后再试。" />
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--hatch-widget-muted)" }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
               当前：调研来源 {SOURCE_LABEL[settings.researchSource || ""] || settings.researchSource || "—"} · 邮件来源{" "}
               {SOURCE_LABEL[settings.emailSource || ""] || settings.emailSource || "—"} · 适配器{" "}
               {settings.cliAdapter || "—"} · 模型 {settings.cliModel || "跟随默认"} · 超时{" "}
@@ -372,7 +372,7 @@ export function AiConfig() {
             <div>
               <h4 style={{ margin: "8px 0" }}>执行器（Runner）</h4>
               {(q.data?.runners ?? []).length === 0 ? (
-                <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>暂无在线执行器</p>
+                <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无在线执行器</p>
               ) : (
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
                   {q.data!.runners.map((r) => (
@@ -484,10 +484,10 @@ export function AiConfig() {
                 <Input value={modelForm.temperature} onChange={(e) => setModelForm({ ...modelForm, temperature: e.target.value })} style={{ width: 100 }} inputMode="decimal" />
               </label>
             </div>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               接口地址只允许公网 HTTPS 地址；密钥只保存在服务端，本页永不回显。
             </p>
-            {modelError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{modelError}</p>}
+            {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModelForm}>取消</Button>
               <Button onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>

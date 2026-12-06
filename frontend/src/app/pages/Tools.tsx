@@ -159,7 +159,7 @@ export function Tools() {
           {formError && <ErrorState error={new Error(formError)} />}
           {result && (
             <div>
-              <p style={{ fontSize: 13, color: "var(--hatch-widget-muted)", margin: "0 0 4px" }}>
+              <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 4px" }}>
                 {result.sourceLanguage || "自动检测"} → {result.targetLanguage || targetLang}
               </p>
               <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{result.translatedText}</p>
@@ -214,7 +214,7 @@ export function Tools() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
       </p>
 
@@ -227,7 +227,7 @@ export function Tools() {
           <EmptyState title="汇率暂不可用" hint="汇率源不可达时显示此提示，请稍后重试。" />
         ) : (
           <div>
-            <p style={{ fontSize: 13, color: "var(--hatch-widget-muted)", marginTop: 0 }}>
+            <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 0 }}>
               基准 {ratesQ.data.base} · 日期 {ratesQ.data.date}
               {ratesQ.data.fetchedAt ? ` · 获取于 ${fmtTime(ratesQ.data.fetchedAt)}` : ""}
             </p>

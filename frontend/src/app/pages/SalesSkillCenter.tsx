@@ -289,10 +289,10 @@ export function SalesSkillCenter() {
               归拢天数（7-365 天，默认 90 天）
               <Input value={periodDays} onChange={(e) => setPeriodDays(e.target.value)} inputMode="numeric" style={{ width: 160 }} />
             </label>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               训练会归拢该成员在所选时间段内的成交话术，沉淀为团队可复用的销售打法；只有销售主管 / 管理员可以发起。
             </p>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
               <Button onClick={createTraining} disabled={creating || !sourceUserId}>

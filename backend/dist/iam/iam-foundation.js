@@ -512,6 +512,12 @@ async function seedLegacyCompatibility(pool) {
       0, 0, 'active', 1, NOW(3), NOW(3)
     FROM tenants t
     ON DUPLICATE KEY UPDATE name=VALUES(name), updated_at=NOW(3)`);
+    // 单租户自用（2026-12-07）：成员身份覆盖所有 team_id 非空的用户，不再排除
+    // super_admin / team "all"。之前两条语句各排除一部分，导致 owner 建的成员
+    // （新建成员强制继承创建人 teamId，owner 的 teamId 就是 "all"）在
+    // tenant_memberships 里永远没有记录：审批中心报 403、角色指派和审批人
+    // 解析也找不到他们。改成一条全量语句，只做加法，不删任何已有逻辑：
+    // id 生成公式、ON DUPLICATE KEY UPDATE 幂等语义都保持原样。
     await pool.query(`INSERT INTO tenant_memberships
     (id, tenant_id, user_id, title, status, primary_org_unit_id,
      membership_auth_version, joined_at, created_at, updated_at)
@@ -519,19 +525,7 @@ async function seedLegacyCompatibility(pool) {
       u.team_id, u.id, '', IF(u.status='active','active','suspended'),
       CONCAT('org_', LEFT(SHA2(u.team_id, 256), 32)), 1, u.created_at, NOW(3), NOW(3)
     FROM users u
-    WHERE u.role <> 'super_admin' AND u.team_id <> '' AND u.team_id <> 'all'
-    ON DUPLICATE KEY UPDATE status=VALUES(status), primary_org_unit_id=VALUES(primary_org_unit_id), updated_at=NOW(3)`);
-    // 单租户自用（2026-12-07）：同上，给 team "all" 的 owner super_admin 也种一条成员身份，
-    // 否则审批中心 membership() 查不到 tenant_memberships 记录，直接 403
-    // “当前账号没有有效公司成员身份”。
-    await pool.query(`INSERT INTO tenant_memberships
-    (id, tenant_id, user_id, title, status, primary_org_unit_id,
-     membership_auth_version, joined_at, created_at, updated_at)
-    SELECT CONCAT('mem_', LEFT(SHA2(CONCAT(u.team_id, ':', u.id), 256), 40)),
-      u.team_id, u.id, '', IF(u.status='active','active','suspended'),
-      CONCAT('org_', LEFT(SHA2(u.team_id, 256), 32)), 1, u.created_at, NOW(3), NOW(3)
-    FROM users u
-    WHERE u.role = 'super_admin' AND u.team_id = 'all'
+    WHERE u.team_id <> ''
     ON DUPLICATE KEY UPDATE status=VALUES(status), primary_org_unit_id=VALUES(primary_org_unit_id), updated_at=NOW(3)`);
     await pool.query(`INSERT INTO organization_memberships
     (id, tenant_id, membership_id, org_unit_id, relation_type, is_leader,

@@ -158,7 +158,7 @@ export function CustomerPool() {
 
       <div className="toolbar">
         <Input placeholder="搜索公司、联系人、国家…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
-        {claimError && <span style={{ color: "var(--danger, #be123c)", fontSize: 13 }}>{claimError}</span>}
+        {claimError && <span style={{ color: "var(--rose)", fontSize: 13 }}>{claimError}</span>}
       </div>
 
       <Card>
@@ -229,7 +229,7 @@ export function CustomerPool() {
               来源
               <Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
             </label>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>
               <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

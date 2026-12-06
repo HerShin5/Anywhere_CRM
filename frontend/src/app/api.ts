@@ -194,6 +194,27 @@ export interface StewardMessage {
   actions?: { label: string; confirmToken?: string }[];
 }
 
+/** Scrapling 抓取结果（后端 /api/scrapling/scrape）。 */
+export interface ScraplingResult {
+  url: string;
+  title: string;
+  description: string;
+  emails: string[];
+  phones: string[];
+  links: string[];
+  matches: Record<string, { text: string; href: string; emails: string[]; phones: string[] }[]>;
+  durationMs: number;
+}
+
+/** Agent-Reach 平台搜索结果（后端 /api/agent-reach/search）。 */
+export interface AgentReachResult {
+  platform: string;
+  query: string;
+  items: { title: string; url: string; snippet: string }[];
+  rawText: string;
+  durationMs: number;
+}
+
 /* ===================== dataProvider：资源方法组 ===================== */
 
 function qs(params: Record<string, string | number | undefined>): string {
@@ -254,6 +275,21 @@ export const api = {
   autoSearch: {
     configs: () => apiClient<{ configs: unknown[] }>("/api/auto-search/configs"),
     stats: () => apiClient<Record<string, unknown>>("/api/auto-search/stats"),
+  },
+  scrapling: {
+    status: () => apiClient<{ available: boolean; enabled: boolean; message: string }>("/api/scrapling/status"),
+    scrape: (body: { url: string; selectors?: { name: string; css: string }[]; country?: string; useStealth?: boolean; limit?: number }) =>
+      apiClient<{ result: ScraplingResult }>("/api/scrapling/scrape", { method: "POST", body: JSON.stringify(body) }),
+    scrapeAndSync: (body: { url: string; selectors?: { name: string; css: string }[]; country?: string; useStealth?: boolean; limit?: number }) =>
+      apiClient<{ result: ScraplingResult; created: number; duplicates: number; total: number; leads: { id: string; company: string; duplicate: boolean }[] }>("/api/scrapling/scrape-and-sync", { method: "POST", body: JSON.stringify(body) }),
+  },
+  agentReach: {
+    status: () => apiClient<{ available: boolean; enabled: boolean; platforms: string[]; message: string }>("/api/agent-reach/status"),
+    channels: () => apiClient<{ channels: { id: string; label: string; note: string; available: boolean }[] }>("/api/agent-reach/channels"),
+    search: (body: { platform: string; query: string; limit?: number }) =>
+      apiClient<{ result: AgentReachResult }>("/api/agent-reach/search", { method: "POST", body: JSON.stringify(body) }),
+    read: (url: string) =>
+      apiClient<{ result: { url: string; content: string; durationMs: number } }>("/api/agent-reach/read", { method: "POST", body: JSON.stringify({ url }) }),
   },
   translation: {
     history: (limit = 20) =>

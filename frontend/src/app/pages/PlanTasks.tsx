@@ -289,7 +289,7 @@ export function PlanTasks() {
         )}
       </Card>
       {formError && !showCreate && !editing && !actionKind && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 12 }}>
         状态：{Object.entries(STATUS_LABEL).map(([, v]) => v).join(" / ")}；优先级：{Object.entries(PRIORITY_LABEL).map(([, v]) => v).join(" / ")}
       </p>
 
@@ -330,7 +330,7 @@ export function PlanTasks() {
               说明
               <textarea className="input" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
               <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>

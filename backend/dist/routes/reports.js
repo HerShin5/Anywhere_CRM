@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, requireAuth } from "../auth.js";
 import { getStore } from "../store.js";
+import { excelNumber, sendMultiSheetXlsxDownload } from "../excel-export.js";
 import { archiveExpiredTodos, asyncRoute, canAccessExam, canManageTraining, canSeeKnowledgeAsset, currentMinuteText, examReport, roundMoneyValue } from "../server-core.js";
 function isHistoricalTodo(todo) {
     return Boolean(todo.historyAt);
@@ -488,206 +489,54 @@ export function registerReportsRoutes(app) {
         res.json({ created, processed: priorityTasks.length, skipped: priorityTasks.length - created.length });
     }));
     app.get("/api/reports/executive", requireAuth, (req, res) => {
-        const store = getStore();
-        const reportOwner = store.users.find((user) => user.id === req.user.id);
-        const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        const periodStart = reportDate(monthStart);
-        const periodEnd = reportDate(monthEnd);
-        const asOfDate = reportDate(now);
-        const scopedCustomers = store.customers.filter((customer) => canSeeOwner(req.user, customer.ownerId, customer.teamId));
-        const scopedCustomerIds = new Set(scopedCustomers.map((customer) => customer.id));
-        const scopedDeals = store.deals.filter((deal) => canSeeOwner(req.user, deal.ownerId, deal.teamId) && scopedCustomerIds.has(deal.customerId));
-        const activeDeals = scopedDeals.filter((deal) => !deal.archivedAt && deal.stage !== "成交" && deal.stage !== "丢单");
-        const periodClosedDeals = scopedDeals.filter((deal) => {
-            if (deal.stage !== "成交" && deal.stage !== "丢单")
-                return false;
-            const closedDate = (deal.closedAt || deal.stageChangedAt || "").slice(0, 10);
-            return closedDate >= periodStart && closedDate <= asOfDate;
-        });
-        const wonDeals = periodClosedDeals.filter((deal) => deal.stage === "成交");
-        const lostDeals = periodClosedDeals.filter((deal) => deal.stage === "丢单");
-        const expectedThisMonth = activeDeals.filter((deal) => deal.expectedCloseAt >= periodStart && deal.expectedCloseAt <= periodEnd);
-        const customerMap = new Map(scopedCustomers.map((customer) => [customer.id, customer]));
-        const userMap = new Map(store.users.map((user) => [user.id, user]));
-        const riskRows = activeDeals.map((deal) => {
-            const customer = customerMap.get(deal.customerId);
-            const reasons = [
-                customer?.nextReminder.includes("逾期") ? "跟进已逾期" : "",
-                (customer?.health ?? 100) < 60 ? "客户健康度偏低" : "",
-                deal.expectedCloseAt && deal.expectedCloseAt < asOfDate ? "预计成交日已过" : "",
-                !deal.nextAction.trim() ? "缺少下一动作" : "",
-                !deal.nextActionAt.trim() ? "缺少动作日期" : ""
-            ].filter(Boolean);
-            return reasons.length ? {
-                id: deal.id,
-                customerId: deal.customerId,
-                title: deal.title,
-                customer: customer?.company || "客户待确认",
-                owner: userMap.get(deal.ownerId)?.name || deal.ownerId,
-                stage: deal.stage,
-                amount: deal.amount,
-                currency: deal.currency,
-                riskReasons: reasons,
-                nextAction: deal.nextAction,
-                expectedCloseAt: deal.expectedCloseAt
-            } : null;
-        }).filter((row) => Boolean(row));
-        const riskDealIds = new Set(riskRows.map((row) => row.id));
-        const riskDeals = activeDeals.filter((deal) => riskDealIds.has(deal.id));
-        const stageRows = ["询盘", "已联系", "已报价", "样品", "谈判"].map((stage) => {
-            const deals = activeDeals.filter((deal) => deal.stage === stage);
-            return {
-                stage,
-                count: deals.length,
-                amounts: reportMoneyRows(deals),
-                riskCount: deals.filter((deal) => riskDealIds.has(deal.id)).length,
-                weight: reportStageWeights[stage] || 0
-            };
-        });
-        const maxStageCount = Math.max(...stageRows.map((row) => row.count), 1);
-        const funnel = [
-            ...stageRows.map((row) => ({ ...row, width: row.count ? Math.max(8, Math.round((row.count / maxStageCount) * 100)) : 0 })),
-            {
-                stage: "本月成交",
-                count: wonDeals.length,
-                amounts: reportMoneyRows(wonDeals),
-                riskCount: 0,
-                weight: 1,
-                width: wonDeals.length ? Math.max(8, Math.round((wonDeals.length / maxStageCount) * 100)) : 0
-            }
-        ];
-        const marketGroups = new Map();
-        activeDeals.forEach((deal) => {
-            const region = reportRegion(customerMap.get(deal.customerId)?.country || "其他");
-            marketGroups.set(region, [...(marketGroups.get(region) || []), deal]);
-        });
-        const market = [...marketGroups.entries()]
-            .map(([region, deals]) => ({
-            region,
-            count: deals.length,
-            share: activeDeals.length ? Math.round((deals.length / activeDeals.length) * 100) : 0,
-            amounts: reportMoneyRows(deals),
-            riskCount: deals.filter((deal) => riskDealIds.has(deal.id)).length
-        }))
-            .sort((left, right) => right.count - left.count || left.region.localeCompare(right.region));
-        const visibleOwnerIds = new Set([...scopedCustomers.map((customer) => customer.ownerId), ...scopedDeals.map((deal) => deal.ownerId)]);
-        const performance = [...visibleOwnerIds].map((ownerId) => {
-            const ownerCustomers = scopedCustomers.filter((customer) => customer.ownerId === ownerId);
-            const ownerCustomerIds = new Set(ownerCustomers.map((customer) => customer.id));
-            const ownerActiveDeals = activeDeals.filter((deal) => deal.ownerId === ownerId);
-            const ownerRiskDeals = ownerActiveDeals.filter((deal) => riskDealIds.has(deal.id));
-            const followUps = store.customerActivities.filter((activity) => ownerCustomerIds.has(activity.customerId) && activity.createdAt.slice(0, 10) >= periodStart && activity.createdAt.slice(0, 10) <= asOfDate);
-            return {
-                ownerId,
-                owner: userMap.get(ownerId)?.name || ownerId,
-                customerCount: ownerCustomers.length,
-                followUpCount: followUps.length,
-                activeDealCount: ownerActiveDeals.length,
-                forecastAmounts: reportMoneyRows(ownerActiveDeals, (deal) => deal.amount * (reportStageWeights[deal.stage] || 0)),
-                riskCount: ownerRiskDeals.length,
-                riskLabel: ownerRiskDeals.length ? `${ownerRiskDeals.length} 个风险商机` : "当前健康"
-            };
-        }).sort((left, right) => right.activeDealCount - left.activeDealCount || right.followUpCount - left.followUpCount);
-        const busiestStage = [...stageRows].sort((left, right) => right.count - left.count)[0];
-        const topMarket = market[0];
-        const winRate = periodClosedDeals.length ? Math.round((wonDeals.length / periodClosedDeals.length) * 100) : null;
-        const scopeKey = req.user.iamDataScope?.tenantWide
-            ? "tenant"
-            : (req.user.iamDataScope?.ownerIds.length || 0) > 1 ? "organization" : "self";
-        const scopeLabel = scopeKey === "tenant" ? "全公司业务" : scopeKey === "organization" ? "本团队业务" : "本人业务";
-        const currencySet = new Set(activeDeals.map((deal) => deal.currency || "未设置"));
-        const dataStatus = activeDeals.length || periodClosedDeals.length ? "实时数据" : "数据不足";
-        const conclusions = [
-            {
-                title: expectedThisMonth.length ? `本月有 ${expectedThisMonth.length} 个商机预计成交` : "本月暂无明确预计成交商机",
-                detail: expectedThisMonth.length ? "预测基于商机预计成交日期，并按原币分别展示。" : "建议补齐商机预计成交日期，避免预测遗漏。"
-            },
-            {
-                title: riskRows.length ? `${riskRows.length} 个风险商机需要处理` : "当前未识别到风险商机",
-                detail: riskRows.length ? riskRows.slice(0, 2).map((row) => `${row.customer}：${row.riskReasons.join("、")}`).join("；") : "风险规则包含逾期、低健康度、预计成交日已过和动作缺失。"
-            },
-            {
-                title: busiestStage?.count ? `${busiestStage.stage}阶段商机最多` : "当前漏斗暂无活跃商机",
-                detail: busiestStage?.count ? `${busiestStage.count} 个商机处于该阶段，建议优先检查停留时间和下一动作。` : "新增或同步商机后，系统将自动生成漏斗快照。"
-            },
-            {
-                title: winRate === null ? "本月暂无可计算的赢单率" : `本月商机赢单率 ${winRate}%`,
-                detail: winRate === null ? "赢单率仅按本月已关闭的成交与丢单商机计算。" : `${wonDeals.length} 个成交，${lostDeals.length} 个丢单，分母为本月已关闭商机。`
-            }
-        ];
-        const actions = riskRows.length
-            ? riskRows.slice(0, 3).map((row) => ({
-                dealId: row.id,
-                customerId: row.customerId,
-                title: `${row.customer} · ${row.stage}`,
-                detail: `${row.riskReasons.join("、")}；下一动作：${row.nextAction || "待补充"}`
-            }))
-            : expectedThisMonth.slice(0, 3).map((deal) => ({
-                dealId: deal.id,
-                customerId: deal.customerId,
-                title: `${customerMap.get(deal.customerId)?.company || deal.title} · ${deal.stage}`,
-                detail: `预计 ${deal.expectedCloseAt} 成交；下一动作：${deal.nextAction || "待补充"}`
-            }));
-        res.json({
-            title: "外贸销售实时经营快照",
-            scope: {
-                key: scopeKey,
-                label: scopeLabel
-            },
-            period: {
-                label: `${now.getFullYear()} 年 ${now.getMonth() + 1} 月（截至 ${asOfDate}）`,
-                start: periodStart,
-                end: asOfDate,
-                forecastEnd: periodEnd,
-                asOf: now.toISOString(),
-                timezone: "服务器本地时区"
-            },
-            amountBasis: {
-                label: currencySet.size > 1 ? "多币种原币分列，不跨币种合计" : `${[...currencySet][0] || "无金额"} 原币口径`,
-                currencies: [...currencySet].sort(),
-                exchangeRateApplied: false
-            },
-            dataStatus,
-            headline: expectedThisMonth.length
-                ? `本月共有 ${expectedThisMonth.length} 个商机进入预计成交窗口，当前识别 ${riskRows.length} 个风险商机。`
-                : `当前有 ${activeDeals.length} 个活跃商机，本月尚无商机进入明确预计成交窗口。`,
-            note: "活跃漏斗为当前快照；本月成交、丢单和跟进按自然月统计；预计成交按预计成交日期判断。",
-            reportNote: reportOwner?.reportNote || "",
-            metrics: {
-                activeDealCount: activeDeals.length,
-                activePipeline: reportMoneyRows(activeDeals),
-                weightedForecast: reportMoneyRows(activeDeals, (deal) => deal.amount * (reportStageWeights[deal.stage] || 0)),
-                expectedThisMonth: reportMoneyRows(expectedThisMonth),
-                wonThisMonth: reportMoneyRows(wonDeals),
-                riskAmounts: reportMoneyRows(riskDeals),
-                riskDealCount: riskRows.length,
-                winRate,
-                closedCount: periodClosedDeals.length
-            },
-            conclusions,
-            funnel,
-            market,
-            forecastByStage: stageRows.map((row) => ({
-                stage: row.stage,
-                count: row.count,
-                weight: row.weight,
-                weightedAmounts: reportMoneyRows(activeDeals.filter((deal) => deal.stage === row.stage), (deal) => deal.amount * row.weight)
-            })),
-            performanceTitle: scopeKey === "self" ? "个人经营效率" : "成员经营对比",
-            performance,
-            riskRows,
-            actions,
-            definitions: [
-                "活跃管道：未成交、未丢单且未归档的当前商机。",
-                "阶段加权预测：询盘 5%、已联系 10%、已报价 30%、样品 50%、谈判 70%。",
-                "本月赢单率：本月成交数 ÷ 本月已关闭商机数。",
-                "风险商机：跟进逾期、客户健康度低于 60、预计成交日已过或下一动作信息缺失。",
-                "金额未应用汇率，所有金额按原币分别展示。"
-            ]
-        });
+        res.json(buildExecutiveReport(req.user));
     });
+    // 经营报表导出 Excel（2026-12-07）：漏斗 + 成员对比 + 风险商机三个表，
+    // 与 GET /api/reports/executive 同一份计算结果，不另写取数逻辑。
+    app.get("/api/reports/executive/export", requireAuth, asyncRoute(async (req, res) => {
+        const report = buildExecutiveReport(req.user);
+        await sendMultiSheetXlsxDownload(res, `经营报表-${report.period.start.slice(0, 7)}.xlsx`, [
+            {
+                name: "漏斗",
+                columns: [
+                    { header: "阶段", key: "stage" },
+                    { header: "数量", key: "count" },
+                    { header: "风险数", key: "riskCount" }
+                ],
+                rows: report.funnel
+            },
+            {
+                name: "成员对比",
+                columns: [
+                    { header: "成员", key: "owner" },
+                    { header: "客户数", key: "customerCount" },
+                    { header: "跟进数", key: "followUpCount" },
+                    { header: "活跃商机", key: "activeDealCount" },
+                    { header: "风险数", key: "riskCount" }
+                ],
+                rows: report.performance
+            },
+            {
+                name: "风险商机",
+                columns: [
+                    { header: "客户", key: "customer" },
+                    { header: "商机", key: "title" },
+                    { header: "负责人", key: "owner" },
+                    { header: "阶段", key: "stage" },
+                    { header: "金额", key: "amount", decimals: 2 },
+                    { header: "币种", key: "currency" },
+                    { header: "风险原因", key: "riskReasons" },
+                    { header: "下一动作", key: "nextAction" },
+                    { header: "预计成交", key: "expectedCloseAt" }
+                ],
+                rows: report.riskRows.map((row) => ({
+                    ...row,
+                    amount: excelNumber(row.amount),
+                    riskReasons: Array.isArray(row.riskReasons) ? row.riskReasons.join("、") : ""
+                }))
+            }
+        ]);
+    }));
     app.patch("/api/reports/executive/note", requireAuth, asyncRoute(async (req, res) => {
         const body = z.object({
             note: z.string().max(1000).default("")
@@ -702,4 +551,206 @@ export function registerReportsRoutes(app) {
         await store.persist();
         res.json({ note: user.reportNote });
     }));
+}
+// 经营报表计算（GET /api/reports/executive 与导出共用，改一处两处都生效）。
+function buildExecutiveReport(user) {
+    const store = getStore();
+    const reportOwner = store.users.find((item) => item.id === user.id);
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const periodStart = reportDate(monthStart);
+    const periodEnd = reportDate(monthEnd);
+    const asOfDate = reportDate(now);
+    const scopedCustomers = store.customers.filter((customer) => canSeeOwner(user, customer.ownerId, customer.teamId));
+    const scopedCustomerIds = new Set(scopedCustomers.map((customer) => customer.id));
+    const scopedDeals = store.deals.filter((deal) => canSeeOwner(user, deal.ownerId, deal.teamId) && scopedCustomerIds.has(deal.customerId));
+    const activeDeals = scopedDeals.filter((deal) => !deal.archivedAt && deal.stage !== "成交" && deal.stage !== "丢单");
+    const periodClosedDeals = scopedDeals.filter((deal) => {
+        if (deal.stage !== "成交" && deal.stage !== "丢单")
+            return false;
+        const closedDate = (deal.closedAt || deal.stageChangedAt || "").slice(0, 10);
+        return closedDate >= periodStart && closedDate <= asOfDate;
+    });
+    const wonDeals = periodClosedDeals.filter((deal) => deal.stage === "成交");
+    const lostDeals = periodClosedDeals.filter((deal) => deal.stage === "丢单");
+    const expectedThisMonth = activeDeals.filter((deal) => deal.expectedCloseAt >= periodStart && deal.expectedCloseAt <= periodEnd);
+    const customerMap = new Map(scopedCustomers.map((customer) => [customer.id, customer]));
+    const userMap = new Map(store.users.map((user) => [user.id, user]));
+    const riskRows = activeDeals.map((deal) => {
+        const customer = customerMap.get(deal.customerId);
+        const reasons = [
+            customer?.nextReminder.includes("逾期") ? "跟进已逾期" : "",
+            (customer?.health ?? 100) < 60 ? "客户健康度偏低" : "",
+            deal.expectedCloseAt && deal.expectedCloseAt < asOfDate ? "预计成交日已过" : "",
+            !deal.nextAction.trim() ? "缺少下一动作" : "",
+            !deal.nextActionAt.trim() ? "缺少动作日期" : ""
+        ].filter(Boolean);
+        return reasons.length ? {
+            id: deal.id,
+            customerId: deal.customerId,
+            title: deal.title,
+            customer: customer?.company || "客户待确认",
+            owner: userMap.get(deal.ownerId)?.name || deal.ownerId,
+            stage: deal.stage,
+            amount: deal.amount,
+            currency: deal.currency,
+            riskReasons: reasons,
+            nextAction: deal.nextAction,
+            expectedCloseAt: deal.expectedCloseAt
+        } : null;
+    }).filter((row) => Boolean(row));
+    const riskDealIds = new Set(riskRows.map((row) => row.id));
+    const riskDeals = activeDeals.filter((deal) => riskDealIds.has(deal.id));
+    const stageRows = ["询盘", "已联系", "已报价", "样品", "谈判"].map((stage) => {
+        const deals = activeDeals.filter((deal) => deal.stage === stage);
+        return {
+            stage,
+            count: deals.length,
+            amounts: reportMoneyRows(deals),
+            riskCount: deals.filter((deal) => riskDealIds.has(deal.id)).length,
+            weight: reportStageWeights[stage] || 0
+        };
+    });
+    const maxStageCount = Math.max(...stageRows.map((row) => row.count), 1);
+    const funnel = [
+        ...stageRows.map((row) => ({ ...row, width: row.count ? Math.max(8, Math.round((row.count / maxStageCount) * 100)) : 0 })),
+        {
+            stage: "本月成交",
+            count: wonDeals.length,
+            amounts: reportMoneyRows(wonDeals),
+            riskCount: 0,
+            weight: 1,
+            width: wonDeals.length ? Math.max(8, Math.round((wonDeals.length / maxStageCount) * 100)) : 0
+        }
+    ];
+    const marketGroups = new Map();
+    activeDeals.forEach((deal) => {
+        const region = reportRegion(customerMap.get(deal.customerId)?.country || "其他");
+        marketGroups.set(region, [...(marketGroups.get(region) || []), deal]);
+    });
+    const market = [...marketGroups.entries()]
+        .map(([region, deals]) => ({
+        region,
+        count: deals.length,
+        share: activeDeals.length ? Math.round((deals.length / activeDeals.length) * 100) : 0,
+        amounts: reportMoneyRows(deals),
+        riskCount: deals.filter((deal) => riskDealIds.has(deal.id)).length
+    }))
+        .sort((left, right) => right.count - left.count || left.region.localeCompare(right.region));
+    const visibleOwnerIds = new Set([...scopedCustomers.map((customer) => customer.ownerId), ...scopedDeals.map((deal) => deal.ownerId)]);
+    const performance = [...visibleOwnerIds].map((ownerId) => {
+        const ownerCustomers = scopedCustomers.filter((customer) => customer.ownerId === ownerId);
+        const ownerCustomerIds = new Set(ownerCustomers.map((customer) => customer.id));
+        const ownerActiveDeals = activeDeals.filter((deal) => deal.ownerId === ownerId);
+        const ownerRiskDeals = ownerActiveDeals.filter((deal) => riskDealIds.has(deal.id));
+        const followUps = store.customerActivities.filter((activity) => ownerCustomerIds.has(activity.customerId) && activity.createdAt.slice(0, 10) >= periodStart && activity.createdAt.slice(0, 10) <= asOfDate);
+        return {
+            ownerId,
+            owner: userMap.get(ownerId)?.name || ownerId,
+            customerCount: ownerCustomers.length,
+            followUpCount: followUps.length,
+            activeDealCount: ownerActiveDeals.length,
+            forecastAmounts: reportMoneyRows(ownerActiveDeals, (deal) => deal.amount * (reportStageWeights[deal.stage] || 0)),
+            riskCount: ownerRiskDeals.length,
+            riskLabel: ownerRiskDeals.length ? `${ownerRiskDeals.length} 个风险商机` : "当前健康"
+        };
+    }).sort((left, right) => right.activeDealCount - left.activeDealCount || right.followUpCount - left.followUpCount);
+    const busiestStage = [...stageRows].sort((left, right) => right.count - left.count)[0];
+    const topMarket = market[0];
+    const winRate = periodClosedDeals.length ? Math.round((wonDeals.length / periodClosedDeals.length) * 100) : null;
+    const scopeKey = user.iamDataScope?.tenantWide
+        ? "tenant"
+        : (user.iamDataScope?.ownerIds.length || 0) > 1 ? "organization" : "self";
+    const scopeLabel = scopeKey === "tenant" ? "全公司业务" : scopeKey === "organization" ? "本团队业务" : "本人业务";
+    const currencySet = new Set(activeDeals.map((deal) => deal.currency || "未设置"));
+    const dataStatus = activeDeals.length || periodClosedDeals.length ? "实时数据" : "数据不足";
+    const conclusions = [
+        {
+            title: expectedThisMonth.length ? `本月有 ${expectedThisMonth.length} 个商机预计成交` : "本月暂无明确预计成交商机",
+            detail: expectedThisMonth.length ? "预测基于商机预计成交日期，并按原币分别展示。" : "建议补齐商机预计成交日期，避免预测遗漏。"
+        },
+        {
+            title: riskRows.length ? `${riskRows.length} 个风险商机需要处理` : "当前未识别到风险商机",
+            detail: riskRows.length ? riskRows.slice(0, 2).map((row) => `${row.customer}：${row.riskReasons.join("、")}`).join("；") : "风险规则包含逾期、低健康度、预计成交日已过和动作缺失。"
+        },
+        {
+            title: busiestStage?.count ? `${busiestStage.stage}阶段商机最多` : "当前漏斗暂无活跃商机",
+            detail: busiestStage?.count ? `${busiestStage.count} 个商机处于该阶段，建议优先检查停留时间和下一动作。` : "新增或同步商机后，系统将自动生成漏斗快照。"
+        },
+        {
+            title: winRate === null ? "本月暂无可计算的赢单率" : `本月商机赢单率 ${winRate}%`,
+            detail: winRate === null ? "赢单率仅按本月已关闭的成交与丢单商机计算。" : `${wonDeals.length} 个成交，${lostDeals.length} 个丢单，分母为本月已关闭商机。`
+        }
+    ];
+    const actions = riskRows.length
+        ? riskRows.slice(0, 3).map((row) => ({
+            dealId: row.id,
+            customerId: row.customerId,
+            title: `${row.customer} · ${row.stage}`,
+            detail: `${row.riskReasons.join("、")}；下一动作：${row.nextAction || "待补充"}`
+        }))
+        : expectedThisMonth.slice(0, 3).map((deal) => ({
+            dealId: deal.id,
+            customerId: deal.customerId,
+            title: `${customerMap.get(deal.customerId)?.company || deal.title} · ${deal.stage}`,
+            detail: `预计 ${deal.expectedCloseAt} 成交；下一动作：${deal.nextAction || "待补充"}`
+        }));
+    return {
+        title: "外贸销售实时经营快照",
+        scope: {
+            key: scopeKey,
+            label: scopeLabel
+        },
+        period: {
+            label: `${now.getFullYear()} 年 ${now.getMonth() + 1} 月（截至 ${asOfDate}）`,
+            start: periodStart,
+            end: asOfDate,
+            forecastEnd: periodEnd,
+            asOf: now.toISOString(),
+            timezone: "服务器本地时区"
+        },
+        amountBasis: {
+            label: currencySet.size > 1 ? "多币种原币分列，不跨币种合计" : `${[...currencySet][0] || "无金额"} 原币口径`,
+            currencies: [...currencySet].sort(),
+            exchangeRateApplied: false
+        },
+        dataStatus,
+        headline: expectedThisMonth.length
+            ? `本月共有 ${expectedThisMonth.length} 个商机进入预计成交窗口，当前识别 ${riskRows.length} 个风险商机。`
+            : `当前有 ${activeDeals.length} 个活跃商机，本月尚无商机进入明确预计成交窗口。`,
+        note: "活跃漏斗为当前快照；本月成交、丢单和跟进按自然月统计；预计成交按预计成交日期判断。",
+        reportNote: reportOwner?.reportNote || "",
+        metrics: {
+            activeDealCount: activeDeals.length,
+            activePipeline: reportMoneyRows(activeDeals),
+            weightedForecast: reportMoneyRows(activeDeals, (deal) => deal.amount * (reportStageWeights[deal.stage] || 0)),
+            expectedThisMonth: reportMoneyRows(expectedThisMonth),
+            wonThisMonth: reportMoneyRows(wonDeals),
+            riskAmounts: reportMoneyRows(riskDeals),
+            riskDealCount: riskRows.length,
+            winRate,
+            closedCount: periodClosedDeals.length
+        },
+        conclusions,
+        funnel,
+        market,
+        forecastByStage: stageRows.map((row) => ({
+            stage: row.stage,
+            count: row.count,
+            weight: row.weight,
+            weightedAmounts: reportMoneyRows(activeDeals.filter((deal) => deal.stage === row.stage), (deal) => deal.amount * row.weight)
+        })),
+        performanceTitle: scopeKey === "self" ? "个人经营效率" : "成员经营对比",
+        performance,
+        riskRows,
+        actions,
+        definitions: [
+            "活跃管道：未成交、未丢单且未归档的当前商机。",
+            "阶段加权预测：询盘 5%、已联系 10%、已报价 30%、样品 50%、谈判 70%。",
+            "本月赢单率：本月成交数 ÷ 本月已关闭商机数。",
+            "风险商机：跟进逾期、客户健康度低于 60、预计成交日已过或下一动作信息缺失。",
+            "金额未应用汇率，所有金额按原币分别展示。"
+        ]
+    };
 }

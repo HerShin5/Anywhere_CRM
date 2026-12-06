@@ -533,7 +533,7 @@ export function Exams() {
             <ErrorState error={detailQ.error} onRetry={() => detailQ.refetch()} />
           ) : (
             <div style={{ display: "grid", gap: 12 }}>
-              <p style={{ margin: 0, fontSize: 13, color: "var(--hatch-widget-muted)" }}>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
                 {detailQ.data.questions.length} 道题
                 {detailQ.data.latestAttempt
                   ? ` · 我的最新作答：${detailQ.data.latestAttempt.status || ""}${detailQ.data.latestAttempt.score !== undefined ? `，${detailQ.data.latestAttempt.score} 分` : ""}`
@@ -553,7 +553,7 @@ export function Exams() {
                 ) : resultsQ.error ? (
                   <ErrorState error={resultsQ.error} onRetry={() => resultsQ.refetch()} />
                 ) : (resultsQ.data?.assignments ?? []).length === 0 ? (
-                  <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>暂无考生作答记录</p>
+                  <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无考生作答记录</p>
                 ) : (
                   <Table<ExamAssignment>
                     columns={[
@@ -620,7 +620,7 @@ export function Exams() {
                     <label key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
                       <input type="checkbox" checked={selectedQuestions.includes(t.id)} onChange={() => toggleQuestion(t.id)} />
                       <span>{questionText(t)}</span>
-                      <span style={{ color: "var(--hatch-widget-muted)" }}>
+                      <span style={{ color: "var(--muted)" }}>
                         {t.type || ""} {t.category || ""}
                       </span>
                     </label>
@@ -629,11 +629,11 @@ export function Exams() {
               )}
             </div>
             {editing && (
-              <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+              <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
                 已有作答记录的考试后端会拒绝修改（409），请新建一场考试。
               </p>
             )}
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeExamForm}>取消</Button>
               <Button onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0}>
@@ -705,7 +705,7 @@ export function Exams() {
                 style={{ width: "100%" }}
               />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeQuestionForm}>取消</Button>
               <Button onClick={saveQuestion} disabled={questionSaving}>{questionSaving ? "保存中…" : "保存"}</Button>

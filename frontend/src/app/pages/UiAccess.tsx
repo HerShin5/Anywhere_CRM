@@ -124,7 +124,7 @@ export function UiAccess() {
       )}
 
       <div className="toolbar" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>选择角色</span>
+        <span style={{ color: "var(--muted)", fontSize: 13 }}>选择角色</span>
         <Select value={selected?.id || ""} onChange={(e) => setRoleId(e.target.value)} style={{ width: 240 }}>
           {roles.map((r) => (
             <option key={r.id} value={r.id}>
@@ -134,7 +134,7 @@ export function UiAccess() {
           ))}
         </Select>
         {selected && (
-          <span style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+          <span style={{ color: "var(--muted)", fontSize: 13 }}>
             {selected.memberCount ?? 0} 名成员 · {selected.permissionCount ?? 0} 项权限 · {selected.moduleCount ?? 0} 个业务模块
           </span>
         )}
@@ -142,7 +142,7 @@ export function UiAccess() {
 
       {selected?.is_protected && (
         <Card>
-          <span style={{ fontSize: 13, color: "var(--hatch-widget-muted)" }}>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>
             系统预设角色的基础权限不能取消；需要完全自定义时，请先在角色管理里复制角色。
           </span>
         </Card>
@@ -166,14 +166,14 @@ export function UiAccess() {
               title={moduleName}
               extra={<Badge tone={STATUS_TONE[st]}>{STATUS_LABEL[st]}</Badge>}
             >
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, marginTop: 0 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>
                 {granted} / {perms.length} 项权限已授权
               </p>
               <ul style={{ margin: "0 0 12px", paddingLeft: 18, fontSize: 13 }}>
                 {perms.slice(0, 5).map((p) => (
                   <li key={p.code}>
                     {p.name}{" "}
-                    <span style={{ color: "var(--hatch-widget-muted)" }}>
+                    <span style={{ color: "var(--muted)" }}>
                       {selected ? SCOPE_LABEL[p.grants?.[selected.id] || "none"] || p.grants?.[selected.id] : "—"}
                     </span>
                   </li>

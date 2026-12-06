@@ -2,6 +2,7 @@ import { z } from "zod";
 import { hasIamPermission, hasIamScope, requireAuth } from "../auth.js";
 import { getStore } from "../store.js";
 import { asyncRoute, roundMoneyValue } from "../server-core.js";
+import { excelNumber, sendMultiSheetXlsxDownload } from "../excel-export.js";
 function canManageCommissionRules(user) {
     return hasIamPermission(user, "commission.manage");
 }
@@ -755,7 +756,9 @@ export function registerCommissionRoutes(app) {
             month: z.string().regex(/^\d{4}-\d{2}$/).default(currentMonthValue()),
             scopeType: z.enum(["self", "team", "all"]).default("self"),
             ownerId: z.string().optional().default(""),
-            fileType: z.enum(["xlsx", "csv"]).default("xlsx")
+            fileType: z.enum(["xlsx", "csv"]).default("xlsx"),
+            /** download=true 时直接返回 .xlsx 文件下载；默认 false，返回 JSON（老前端不动）。 */
+            download: z.boolean().optional().default(false)
         }).parse(req.body);
         const store = getStore();
         const ownerId = body.scopeType === "all" && canReviewCommission(req.user) ? "" : body.ownerId;
@@ -820,6 +823,57 @@ export function registerCommissionRoutes(app) {
         };
         store.commissionExports.unshift(exportJob);
         await store.persist();
+        // 2026-12-07：download=true 且 fileType=xlsx 时返回真 .xlsx 文件（明细 + 汇总两个表）；
+        // 否则保持原样返回 JSON，老前端不动。
+        if (body.download && body.fileType === "xlsx") {
+            await sendMultiSheetXlsxDownload(res, `提成对账-${body.month}.xlsx`, [
+                {
+                    name: "提成明细",
+                    columns: [
+                        { header: "月份", key: "month" },
+                        { header: "业务员", key: "ownerName" },
+                        { header: "客户", key: "customerName" },
+                        { header: "产品", key: "productName" },
+                        { header: "数量", key: "quantity", decimals: 2 },
+                        { header: "单价", key: "unitPrice", decimals: 2 },
+                        { header: "币种", key: "currency" },
+                        { header: "销售金额", key: "salesAmount", decimals: 2 },
+                        { header: "结算金额", key: "settlementAmount", decimals: 2 },
+                        { header: "提成金额", key: "recordCommission", decimals: 2 },
+                        { header: "状态", key: "status" },
+                        { header: "核算状态", key: "calculationStatus" }
+                    ],
+                    rows: rows.map((row) => ({
+                        ...row,
+                        quantity: excelNumber(row.quantity),
+                        unitPrice: excelNumber(row.unitPrice),
+                        salesAmount: excelNumber(row.salesAmount),
+                        settlementAmount: excelNumber(row.settlementAmount),
+                        recordCommission: excelNumber(row.recordCommission)
+                    }))
+                },
+                {
+                    name: "汇总",
+                    columns: [
+                        { header: "月份", key: "month" },
+                        { header: "业务员", key: "ownerName" },
+                        { header: "销售金额", key: "salesAmount", decimals: 2 },
+                        { header: "自动提成", key: "autoCommission", decimals: 2 },
+                        { header: "手动调整", key: "manualAdjustment", decimals: 2 },
+                        { header: "最终提成", key: "finalCommission", decimals: 2 },
+                        { header: "状态", key: "status" }
+                    ],
+                    rows: summaryRows.map((row) => ({
+                        ...row,
+                        salesAmount: excelNumber(row.salesAmount),
+                        autoCommission: excelNumber(row.autoCommission),
+                        manualAdjustment: excelNumber(row.manualAdjustment),
+                        finalCommission: excelNumber(row.finalCommission)
+                    }))
+                }
+            ]);
+            return;
+        }
         res.json({ exportJob, rows, summaryRows });
     }));
 }

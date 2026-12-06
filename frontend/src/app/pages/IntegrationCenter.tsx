@@ -217,7 +217,7 @@ export function IntegrationCenter() {
 
       {newPlaintext && (
         <Card title="新密钥（只显示一次）">
-          <p style={{ margin: "0 0 8px", color: "var(--hatch-widget-muted)" }}>
+          <p style={{ margin: "0 0 8px", color: "var(--muted)" }}>
             请立即复制保存，关闭后无法再次查看；丢失只能重新创建。
           </p>
           <code style={{ wordBreak: "break-all", fontSize: 13 }}>{newPlaintext}</code>
@@ -251,11 +251,11 @@ export function IntegrationCenter() {
                 ))}
               </div>
             </div>
-            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
               同一枚密钥两种用法：MCP 协议供 Claude Code / Codex 调用；REST API 供 n8n 以 Bearer 认证调用。
               发邮件（mail:send）是独立权限，每天每密钥最多 50 封。
             </p>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); }}>取消</Button>
               <Button onClick={() => void createKey()} disabled={!keyName.trim()}>
@@ -278,7 +278,7 @@ export function IntegrationCenter() {
               render: (r) => (
                 <span className="cell-primary">
                   {r.name}
-                  <span style={{ display: "block", fontWeight: 400, color: "var(--hatch-widget-muted)" }}>{r.desc}</span>
+                  <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>{r.desc}</span>
                 </span>
               ),
             },
@@ -347,7 +347,7 @@ export function IntegrationCenter() {
             rows={keys}
           />
         )}
-        <p style={{ margin: "12px 0 0", color: "var(--hatch-widget-muted)" }}>
+        <p style={{ margin: "12px 0 0", color: "var(--muted)" }}>
           密钥明文只在创建时返回一次，库里只存哈希；设置页另有 n8n 调用示例。
           <a href="#/settings" style={{ marginLeft: 8 }}>
             去设置页

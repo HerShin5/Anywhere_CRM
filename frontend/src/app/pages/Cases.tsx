@@ -141,7 +141,7 @@ export function Cases() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 12 }}>
         已建案例暂不支持修改与删除（后端未提供编辑 / 删除接口），只能发布。
       </p>
 
@@ -182,7 +182,7 @@ export function Cases() {
               可复用点
               <textarea className="input" rows={3} placeholder="下次遇到同类客户可以直接复用的打法…" value={form.reusablePoints} onChange={(e) => setForm({ ...form, reusablePoints: e.target.value })} />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
               <Button onClick={create} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>

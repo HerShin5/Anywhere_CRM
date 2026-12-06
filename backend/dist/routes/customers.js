@@ -16,6 +16,7 @@ import { getStore } from "../store.js";
 import { acceptCustomerIntelligence, rejectCustomerIntelligence } from "../customer-intelligence.js";
 import { CustomerOwnershipError, isPublicCustomer } from "../customer-public-pool.js";
 import { notifyCustomerClaimed } from "../team-notifications.js";
+import { notifyFeishuEvent } from "../feishu.js";
 import { asyncRoute, currentMinuteText, customerGradeFromHealth, customerWithPipeline, entityDuplicateKey, findWritableCustomer, getAiConfig, ownedCustomersFor, uploadsDir } from "../server-core.js";
 function publicPoolCustomersFor(user) {
     if (isPlatformIdentity(user))
@@ -413,6 +414,10 @@ export function registerCustomersRoutes(app) {
             /** 首选联系方式：whatsapp / telegram / 企业微信 / 电话 / 邮箱 */
             contactMethod: z.enum(["whatsapp", "telegram", "wecom", "phone", "email"]).optional().default("whatsapp"),
             telegram: z.string().trim().max(100).optional().default(""),
+            /** 企业微信外部联系人 userid（以 wo 开头，企微同步/收发消息用） */
+            wecomExternalUserId: z.string().trim().max(64).optional().default(""),
+            /** Telegram chat id（Bot 发消息用） */
+            telegramChatId: z.string().trim().max(64).optional().default(""),
             /** 客户编号，可留空 */
             customerNumber: z.string().trim().max(64).optional().default(""),
             otherNotes: z.string().trim().max(2000).optional().default(""),
@@ -464,6 +469,14 @@ export function registerCustomersRoutes(app) {
         };
         store.customers.unshift(customer);
         await store.persist();
+        // 飞书推送（fire-and-forget，推失败不影响新建客户）。
+        void notifyFeishuEvent(req.user.teamId, "new_customer", {
+            company: customer.company,
+            country: customer.country,
+            contact: customer.contact,
+            ownerName: req.user.name,
+            source: customer.source || ""
+        });
         res.json({ customer: customerWithPipeline(customer, req.user) });
     }));
     /** 上传客户资料到本机暂存区（识别前的第一步；这一步就会暴露「Runner 没在跑」） */
@@ -726,6 +739,8 @@ export function registerCustomersRoutes(app) {
             wechat: z.string().trim().max(100).optional(),
             contactMethod: z.enum(["whatsapp", "telegram", "wecom", "phone", "email"]).optional(),
             telegram: z.string().trim().max(100).optional(),
+            wecomExternalUserId: z.string().trim().max(64).optional(),
+            telegramChatId: z.string().trim().max(64).optional(),
             customerNumber: z.string().trim().max(64).optional(),
             otherNotes: z.string().trim().max(2000).optional(),
             stage: z.string().min(1).optional(),
@@ -767,6 +782,35 @@ export function registerCustomersRoutes(app) {
             normalizedBody.wonByDealId = "";
         }
         Object.assign(customer, normalizedBody);
+        await store.persist();
+        res.json({ customer: customerWithPipeline(customer, req.user) });
+    }));
+    // 客户分类口子（2026-12-07，AI 接入口子：客户分类 A/B/C/D，人工或 AI 调）。
+    // 改等级记一条跟进记录，方便以后看是谁/什么时候改的。
+    app.post("/api/customers/:id/classify", requireAuth, asyncRoute(async (req, res) => {
+        const body = z.object({
+            grade: z.enum(["A", "B", "C", "D"]),
+            reason: z.string().trim().max(500).default("")
+        }).parse(req.body);
+        const store = getStore();
+        const customer = findWritableCustomer(req.user, req.params.id, res);
+        if (!customer)
+            return;
+        if (!hasIamPermission(req.user, "customer.update")) {
+            res.status(403).json({ message: "无权维护客户" });
+            return;
+        }
+        const previous = customer.grade || "C";
+        customer.grade = body.grade;
+        store.customerActivities.unshift({
+            id: `ca_${Date.now()}`,
+            customerId: customer.id,
+            type: "note",
+            content: `客户分类：${previous} → ${body.grade}${body.reason ? `（${body.reason}）` : ""}`,
+            operatorId: req.user.id,
+            nextReminder: "",
+            createdAt: new Date().toISOString()
+        });
         await store.persist();
         res.json({ customer: customerWithPipeline(customer, req.user) });
     }));

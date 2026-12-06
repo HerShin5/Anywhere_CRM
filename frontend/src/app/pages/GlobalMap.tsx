@@ -117,7 +117,7 @@ export function GlobalMap() {
             <Badge tone={statusQ.data?.dockerAvailable ? "green" : "amber"}>
               {statusQ.data?.dockerAvailable ? "Docker 可用" : "Docker 不可用"}
             </Badge>{" "}
-            <span style={{ color: "var(--hatch-widget-muted)" }}>{statusQ.data?.message || ""}</span>
+            <span style={{ color: "var(--muted)" }}>{statusQ.data?.message || ""}</span>
           </p>
         )}
       </Card>
@@ -132,7 +132,7 @@ export function GlobalMap() {
             {searching ? "搜索中…" : "搜索"}
           </Button>
         </div>
-        <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, marginBottom: 0 }}>
+        <p style={{ color: "var(--muted)", fontSize: 13, marginBottom: 0 }}>
           每分钟最多 5 次搜索；结果不自动进 CRM，如需同步请用“搜索并同步”接口（自动搜客）。
         </p>
       </Card>
@@ -142,21 +142,21 @@ export function GlobalMap() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
             <Card title="商家总数">
               <p style={{ fontSize: 24, margin: "4px 0" }}>{total}</p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
                 用时 {durationMs ? `${(durationMs / 1000).toFixed(1)} 秒` : "—"}
               </p>
             </Card>
             <Card title="平均评分">
               <p style={{ fontSize: 24, margin: "4px 0" }}>{avgRating}</p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>{rated.length} 家有评分</p>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>{rated.length} 家有评分</p>
             </Card>
             <Card title="有官网">
               <p style={{ fontSize: 24, margin: "4px 0" }}>{withWebsite}</p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>共 {businesses.length} 家</p>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>共 {businesses.length} 家</p>
             </Card>
             <Card title="有电话">
               <p style={{ fontSize: 24, margin: "4px 0" }}>{withPhone}</p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>共 {businesses.length} 家</p>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>共 {businesses.length} 家</p>
             </Card>
           </div>
 

@@ -798,6 +798,8 @@ export interface Customer {
   contactMethod?: CustomerContactMethod;
   /** Telegram 账号（如 @username） */
   telegram?: string;
+  /** Telegram chat id（Bot 发消息用，留口子：以后接 Telegram Bot 时填） */
+  telegramChatId?: string;
   /** 客户编号（可留空） */
   customerNumber?: string;
   otherNotes?: string;
@@ -813,6 +815,8 @@ export interface Customer {
   wonByDealId?: string;
   nextReminder: string;
   wecomBound: boolean;
+  /** 企业微信外部联系人 userid（以 wo 开头，企微同步/收发消息用） */
+  wecomExternalUserId?: string;
   billingName: string;
   companyFullName?: string;
   billingAddress: string;

@@ -275,11 +275,11 @@ export function DailyReports() {
               />
             </label>
             {editing && (
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
                 同一天重复提交会更新当天的日报。
               </p>
             )}
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
               <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>

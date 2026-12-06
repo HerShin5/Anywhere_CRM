@@ -85,6 +85,16 @@ export function LeadFinder() {
   const [configEnabled, setConfigEnabled] = useState(true);
   const [configBusy, setConfigBusy] = useState(false);
   const [configError, setConfigError] = useState("");
+  // Scrapling 网页抓取（2026-12-07）：直接抓目标站页面，命中同步为线索。
+  const [scrapeUrl, setScrapeUrl] = useState("");
+  const [scrapeCountry, setScrapeCountry] = useState("");
+  const [scrapeSelectors, setScrapeSelectors] = useState("company=.company-name\ncontact=.contact-name");
+  const [scrapeStealth, setScrapeStealth] = useState(false);
+  const [scrapeBusy, setScrapeBusy] = useState(false);
+  const [scrapeError, setScrapeError] = useState("");
+  const [scrapeResult, setScrapeResult] = useState<import("../api").ScraplingResult | null>(null);
+  const [scrapeSynced, setScrapeSynced] = useState<{ created: number; duplicates: number } | null>(null);
+  const [scrapeStatus, setScrapeStatus] = useState<{ available: boolean; message: string } | null>(null);
 
   const providersQ = useQuery("lead-finder-providers", () =>
     apiClient<{ providers: ProviderStatus[] }>("/api/lead-finder/providers"),
@@ -215,6 +225,72 @@ export function LeadFinder() {
     }
   }
 
+  /** 选择器文本框解析：每行 name=css，空行跳过。 */
+  function parseSelectors() {
+    return scrapeSelectors
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const eq = line.indexOf("=");
+        if (eq <= 0) throw new Error(`选择器格式不对：${line}（应为 name=css，例如 company=.company-name）`);
+        return { name: line.slice(0, eq).trim(), css: line.slice(eq + 1).trim() };
+      });
+  }
+
+  async function checkScrapeStatus() {
+    try {
+      const s = await apiClient<{ available: boolean; message: string }>("/api/scrapling/status");
+      setScrapeStatus({ available: s.available, message: s.message });
+    } catch (err) {
+      setScrapeStatus({ available: false, message: err instanceof Error ? err.message : "状态检查失败" });
+    }
+  }
+
+  async function scrapePage(sync: boolean) {
+    if (!scrapeUrl.trim()) {
+      setScrapeError("请先填要抓取的网页地址");
+      return;
+    }
+    let selectors: { name: string; css: string }[];
+    try {
+      selectors = parseSelectors();
+    } catch (err) {
+      setScrapeError(err instanceof Error ? err.message : "选择器格式错误");
+      return;
+    }
+    setScrapeBusy(true);
+    setScrapeError("");
+    setScrapeSynced(null);
+    try {
+      const body = {
+        url: scrapeUrl.trim(),
+        selectors,
+        country: scrapeCountry.trim(),
+        useStealth: scrapeStealth,
+      };
+      if (sync) {
+        const res = await apiClient<{ result: import("../api").ScraplingResult; created: number; duplicates: number; total: number }>(
+          "/api/scrapling/scrape-and-sync",
+          { method: "POST", body: JSON.stringify(body) },
+        );
+        setScrapeResult(res.result);
+        setScrapeSynced({ created: res.created, duplicates: res.duplicates });
+        setNotice(`抓取完成：新建线索 ${res.created} 条，重复 ${res.duplicates} 条（已去重）。`);
+      } else {
+        const res = await apiClient<{ result: import("../api").ScraplingResult }>("/api/scrapling/scrape", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        setScrapeResult(res.result);
+      }
+    } catch (err) {
+      setScrapeError(err instanceof Error ? err.message : "抓取失败");
+    } finally {
+      setScrapeBusy(false);
+    }
+  }
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -231,7 +307,7 @@ export function LeadFinder() {
 
       {unready.length > 0 && (
         <Card title="搜索源配置提示">
-          <p style={{ margin: 0, color: "var(--hatch-widget-muted)" }}>
+          <p style={{ margin: 0, color: "var(--muted)" }}>
             以下搜索源需要配置密钥后才能使用：{unready.map((p) => p.name).join("、")}。
             点下方搜索源列表里的「配置密钥」填写；未配置的源本次搜索会自动跳过。
           </p>
@@ -345,7 +421,7 @@ export function LeadFinder() {
                   <span className="cell-primary">
                     {o.company}
                     {o.website ? (
-                      <span style={{ display: "block", fontWeight: 400, color: "var(--hatch-widget-muted)" }}>
+                      <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                         {o.website}
                       </span>
                     ) : null}
@@ -392,6 +468,87 @@ export function LeadFinder() {
         )}
       </Card>
 
+      <Card title="Scrapling 网页抓取">
+        <div style={{ display: "grid", gap: 12 }}>
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+            直接抓目标网站的公开页面（公司名录、黄页、展会名录等），按 CSS 选择器抽出公司与联系方式，一键同步为线索（公司 + 国家自动去重）。
+            {scrapeStatus ? (
+              <span>状态：{scrapeStatus.message}</span>
+            ) : (
+              <Button variant="subtle" onClick={checkScrapeStatus}>检查 Scrapling 是否可用</Button>
+            )}
+          </p>
+          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+            网页地址 *
+            <Input
+              placeholder="https://…（只允许公网地址）"
+              value={scrapeUrl}
+              onChange={(e) => setScrapeUrl(e.target.value)}
+              style={{ width: "100%" }}
+            />
+          </label>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <label style={{ flex: 1, minWidth: 140, display: "grid", gap: 4, fontSize: 13 }}>
+              国家 / 地区（去重用）
+              <Input placeholder="例如：美国" value={scrapeCountry} onChange={(e) => setScrapeCountry(e.target.value)} />
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+              <input type="checkbox" checked={scrapeStealth} onChange={(e) => setScrapeStealth(e.target.checked)} />
+              隐身模式（JS 渲染 / 反爬站点用）
+            </label>
+          </div>
+          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+            CSS 选择器（每行一个，格式 name=css）
+            <textarea
+              className="input"
+              rows={2}
+              value={scrapeSelectors}
+              onChange={(e) => setScrapeSelectors(e.target.value)}
+              placeholder={"company=.company-name\ncontact=.contact-name"}
+            />
+          </label>
+          {scrapeError && <ErrorState error={new Error(scrapeError)} />}
+          {scrapeSynced && (
+            <p style={{ margin: 0, fontSize: 13 }}>
+              同步完成：新建线索 {scrapeSynced.created} 条，重复 {scrapeSynced.duplicates} 条。
+            </p>
+          )}
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button onClick={() => scrapePage(false)} disabled={scrapeBusy}>
+              {scrapeBusy ? "抓取中…" : "只抓取预览"}
+            </Button>
+            <Button variant="subtle" onClick={() => scrapePage(true)} disabled={scrapeBusy}>
+              {scrapeBusy ? "同步中…" : "抓取并同步为线索"}
+            </Button>
+          </div>
+          {scrapeResult && (
+            <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
+              <p style={{ margin: 0 }}>
+                <strong>{scrapeResult.title || scrapeResult.url}</strong>
+                {scrapeResult.description ? <span style={{ color: "var(--muted)" }}> — {scrapeResult.description}</span> : null}
+              </p>
+              <p style={{ margin: 0, color: "var(--muted)" }}>
+                邮箱：{scrapeResult.emails.join("、") || "—"} · 电话：{scrapeResult.phones.join("、") || "—"} · 用时 {(scrapeResult.durationMs / 1000).toFixed(1)} 秒
+              </p>
+              {Object.entries(scrapeResult.matches).map(([name, items]) => (
+                <div key={name}>
+                  <strong>{name}</strong>（{items.length} 条）
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                    {items.slice(0, 5).map((item, i) => (
+                      <li key={i}>
+                        {item.text}
+                        {item.emails[0] ? ` · ${item.emails[0]}` : ""}
+                        {item.phones[0] ? ` · ${item.phones[0]}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+
       {providersQ.loading ? null : providers.length > 0 ? (
         <Card title={`搜索源（${providers.length} 个）`}>
           <div style={{ display: "grid", gap: 8 }}>
@@ -405,7 +562,7 @@ export function LeadFinder() {
                     {p.name}
                     {p.requiresKey ? (p.ready ? " · 已配置" : " · 未配密钥") : ""}
                   </Badge>
-                  {p.category && <span style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>{p.category}</span>}
+                  {p.category && <span style={{ color: "var(--muted)", fontSize: 12 }}>{p.category}</span>}
                 </span>
                 <span style={{ display: "flex", gap: 6 }}>
                   <Button variant="subtle" disabled={busyId === p.id} onClick={() => openConfig(p)}>
@@ -455,7 +612,7 @@ export function LeadFinder() {
               <input type="checkbox" checked={configEnabled} onChange={(e) => setConfigEnabled(e.target.checked)} />
               保存后启用该搜索源
             </label>
-            {configError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{configError}</p>}
+            {configError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{configError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setConfigProvider(null)}>取消</Button>
               <Button onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>

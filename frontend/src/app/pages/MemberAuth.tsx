@@ -119,7 +119,7 @@ export function MemberAuth() {
         <Input placeholder="搜索姓名、邮箱、角色、团队…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+      {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
 
       <Card>
         {q.loading ? (

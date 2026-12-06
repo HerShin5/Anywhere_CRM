@@ -288,7 +288,7 @@ export function Files() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件暂不支持本页上传（分片上传未接入）。
       </p>
     </div>

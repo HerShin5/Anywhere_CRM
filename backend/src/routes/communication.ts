@@ -19,6 +19,7 @@ import { getExchangeRepository } from "../exchange/exchange-repository.js";
 import { getIntegrationRepository } from "../integrations/integration-runtime.js";
 import { decryptIntegrationValue, encryptIntegrationValue } from "../integrations/integration-credential-vault.js";
 import { assertWeComSignature, buildWeComEncryptedReply, decryptWeComMessage, encryptWeComMessage, fastWeComCommand, looksLikeWriteCommand, parseWeComEncryptedXml, type WeComCallbackConfig } from "../wecom-command-gateway.js";
+import { recordWeComExternalCustomerMessage } from "../wecom.js";
 import { type CrmStore, getStore } from "../store.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import { assertCrmOutreachEligible } from "../prospect-outreach-eligibility.js";
@@ -524,6 +525,17 @@ export function registerCommunicationRoutes(app: Express) {
       const duplicate = store.wecomCommandReceipts?.some((item) => item.endpointId === endpoint.id && item.messageKey === messageKey);
       if (duplicate) {
         const reply = "这条指令已经处理过了，请查看 CRM 中的结果。";
+        res.type("application/xml").send(weComCommandResponse(reply, config, query.timestamp, query.nonce));
+        return;
+      }
+      // 客户联系流（2026-12-07）：外部联系人 userid 以 "wo" 开头，是客户发来的消息，
+      // 不是内部成员指令——不进指令处理，按外部 userid 找客户记一条 wecom_messages
+      // （待客服处理），回通用确认。找不到客户也不报错给企微（避免反复重推）。
+      if (message.fromUserName.startsWith("wo")) {
+        const recorded = await recordWeComExternalCustomerMessage(endpoint.teamId, message.fromUserName, message.content);
+        const reply = recorded ? "已收到，客服会尽快回复。" : "已收到。";
+        recordWeComReceipt(endpoint, messageKey, message.fromUserName, reply);
+        await store.persist();
         res.type("application/xml").send(weComCommandResponse(reply, config, query.timestamp, query.nonce));
         return;
       }

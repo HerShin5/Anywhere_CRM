@@ -5,6 +5,7 @@ import { isHeicFile, isOfficeFile } from "../file-derive.js";
 import { getStore } from "../store.js";
 import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderForWonDeal, nextOrderNo, nextSplitSeq, ORDER_STATUS_LABELS, orderShipments, recalcShippedQty, sumOrderItems, syncOrderFulfillment } from "../order-service.js";
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
+import { excelNumber, sendXlsxDownload } from "../excel-export.js";
 /* ==========================================================================
  * 订单（履约主档）
  * --------------------------------------------------------------------------
@@ -175,6 +176,64 @@ export function registerOrdersRoutes(app) {
                 && !store.orders.some((order) => order.dealId === deal.id)).length
         });
     });
+    // 订单导出 Excel（2026-12-07）：与列表同一可见范围 + 同一套筛选（状态/关键词/
+    // 客户/商机/仅逾期），不分页，全量导出。注意：必须注册在 /api/orders/:id 之前，
+    // 否则 "export" 会被当成 :id。
+    app.get("/api/orders/export", requireAuth, asyncRoute(async (req, res) => {
+        if (!hasIamPermission(req.user, "order.read")) {
+            res.status(403).json({ message: "无权查看订单" });
+            return;
+        }
+        const store = getStore();
+        const now = new Date();
+        const status = String(req.query.status || "all");
+        const keyword = String(req.query.q || "").trim().toLowerCase();
+        const customerId = String(req.query.customerId || "");
+        const dealId = String(req.query.dealId || "");
+        const overdueOnly = String(req.query.overdue || "") === "1";
+        const groupOf = (value) => {
+            if (["pending", "confirmed", "in_production", "ready_to_ship"].includes(value))
+                return "active";
+            return value;
+        };
+        const rows = store.orders
+            .filter((order) => orderVisible(req.user, order))
+            .map((order) => orderView(store, order, now))
+            .filter((row) => {
+            if (status === "all")
+                return true;
+            if (status === "overdue")
+                return row.derived.isOverdue;
+            if (status === "active")
+                return groupOf(row.status) === "active";
+            return row.status === status;
+        })
+            .filter((row) => !customerId || row.customerId === customerId)
+            .filter((row) => !dealId || row.dealId === dealId)
+            .filter((row) => !overdueOnly || row.derived.isOverdue)
+            .filter((row) => {
+            if (!keyword)
+                return true;
+            const text = `${row.companyOrderNo} ${row.orderNo} ${row.customerName} ${row.buyerPoNo} ${row.erpOrderNo} ${row.incoterm}`.toLowerCase();
+            return text.includes(keyword);
+        })
+            .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+        await sendXlsxDownload(res, `订单-${new Date().toISOString().slice(0, 10)}.xlsx`, "订单", [
+            { header: "系统单号", key: "orderNo" },
+            { header: "公司单号", key: "companyOrderNo" },
+            { header: "客户", key: "customerName" },
+            { header: "商机", key: "dealTitle" },
+            { header: "状态", key: "status" },
+            { header: "币种", key: "currency" },
+            { header: "金额", key: "amount", decimals: 2 },
+            { header: "贸易术语", key: "incoterm" },
+            { header: "付款方式", key: "paymentTerm" },
+            { header: "起运港", key: "portLoading" },
+            { header: "目的港", key: "portDischarge" },
+            { header: "预计发货", key: "expectedShipAt" },
+            { header: "负责人", key: "ownerName" }
+        ], rows.map((row) => ({ ...row, amount: excelNumber(row.amount) })));
+    }));
     app.get("/api/orders/:id", requireAuth, asyncRoute(async (req, res) => {
         const store = getStore();
         const order = store.orders.find((item) => item.id === req.params.id);

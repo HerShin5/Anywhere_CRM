@@ -370,7 +370,7 @@ export function MaintenanceCenter() {
                 </label>
               ))}
             </div>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowForm(false)}>取消</Button>
               <Button onClick={createWatch} disabled={!newName.trim()}>
@@ -398,7 +398,7 @@ export function MaintenanceCenter() {
                 render: (w) => (
                   <span className="cell-primary">
                     {w.name}
-                    {w.lastError ? <span style={{ color: "#d64545" }}> · {w.lastError}</span> : ""}
+                    {w.lastError ? <span style={{ color: "var(--rose)" }}> · {w.lastError}</span> : ""}
                   </span>
                 ),
               },
@@ -445,7 +445,7 @@ export function MaintenanceCenter() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         守护策略创建后暂不支持修改（后端未提供修改接口）；如需调整巡检条件，请取消该策略后重新新建。取消即本页的删除操作，已取消的策略保留在列表中，不再巡检。
       </p>
 
@@ -469,7 +469,7 @@ export function MaintenanceCenter() {
                   render: (f) => (
                     <span>
                       {f.reason}
-                      {(f.reasonCodes || []).length ? <span style={{ color: "var(--hatch-widget-muted)" }}> · {f.reasonCodes.join(" · ")}</span> : ""}
+                      {(f.reasonCodes || []).length ? <span style={{ color: "var(--muted)" }}> · {f.reasonCodes.join(" · ")}</span> : ""}
                     </span>
                   ),
                 },

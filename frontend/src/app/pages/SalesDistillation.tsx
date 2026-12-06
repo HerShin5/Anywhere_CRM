@@ -400,7 +400,7 @@ export function SalesDistillation() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         训练任务暂不支持彻底删除（后端未提供删除训练任务的接口）；不需要的任务请用“取消”结束，记录会保留在列表中。
       </p>
 
@@ -412,10 +412,10 @@ export function SalesDistillation() {
                 <span>{selectedRun.currentAction || STATUS_LABEL[selectedRun.status]}</span>
                 <strong>{selectedRun.progress}%</strong>
               </div>
-              <div style={{ height: 8, borderRadius: 4, background: "var(--hatch-widget-surface-muted)", marginTop: 6 }}>
-                <div style={{ width: `${Math.max(0, Math.min(100, selectedRun.progress))}%`, height: "100%", borderRadius: 4, background: "#be123c" }} />
+              <div style={{ height: 8, borderRadius: 4, background: "var(--surface-2)", marginTop: 6 }}>
+                <div style={{ width: `${Math.max(0, Math.min(100, selectedRun.progress))}%`, height: "100%", borderRadius: 4, background: "var(--brand)" }} />
               </div>
-              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--hatch-widget-muted)" }}>
+              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)" }}>
                 {selectedRun.modelLabel} · 近 {selectedRun.periodDays} 天 · 成熟度 {MATURITY_LABEL[selectedRun.maturity] || selectedRun.maturity}
                 {selectedRun.error ? ` · 失败原因：${selectedRun.error}` : ""}
               </p>
@@ -434,17 +434,17 @@ export function SalesDistillation() {
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
-              <div><div style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>有效样本</div><b>{selectedRun.sampleStats.valid}</b></div>
-              <div><div style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>淘汰样本</div><b>{selectedRun.sampleStats.rejected}</b></div>
-              <div><div style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>正向 / 负向</div><b>{selectedRun.sampleStats.positive} / {selectedRun.sampleStats.negative}</b></div>
-              <div><div style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>留出评测</div><b>{selectedRun.sampleStats.holdout}</b></div>
-              <div><div style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>离线评测</div><b>{selectedRun.evaluation.overall} 分{selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>有效样本</div><b>{selectedRun.sampleStats.valid}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>淘汰样本</div><b>{selectedRun.sampleStats.rejected}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>正向 / 负向</div><b>{selectedRun.sampleStats.positive} / {selectedRun.sampleStats.negative}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>留出评测</div><b>{selectedRun.sampleStats.holdout}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>离线评测</div><b>{selectedRun.evaluation.overall} 分{selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}</b></div>
             </div>
 
             {selectedRun.evaluation.blockers.length > 0 && (
               <div>
                 {selectedRun.evaluation.blockers.map((b) => (
-                  <p key={b} style={{ margin: "4px 0", color: "#d64545", fontSize: 13 }}>
+                  <p key={b} style={{ margin: "4px 0", color: "var(--rose)", fontSize: 13 }}>
                     {b}
                   </p>
                 ))}
@@ -462,12 +462,12 @@ export function SalesDistillation() {
             <div>
               <h3 style={{ fontSize: 14, margin: "0 0 8px" }}>训练动态（最近 10 条）</h3>
               {selectedRun.events.length === 0 ? (
-                <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>暂无动态</p>
+                <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无动态</p>
               ) : (
                 [...selectedRun.events].reverse().slice(0, 10).map((e) => (
                   <p key={e.id} style={{ margin: "4px 0", fontSize: 13 }}>
                     <b>{STATUS_LABEL[e.stage] || e.stage}</b> · {e.message}{" "}
-                    <span style={{ color: "var(--hatch-widget-muted)" }}>{fmt(e.createdAt)}</span>
+                    <span style={{ color: "var(--muted)" }}>{fmt(e.createdAt)}</span>
                   </p>
                 ))
               )}
@@ -478,7 +478,7 @@ export function SalesDistillation() {
                 训练样本（有效 {selectedRun.sampleStats.valid} · 淘汰 {selectedRun.sampleStats.rejected}）
               </h3>
               {selectedRun.samples.length === 0 ? (
-                <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>暂无训练样本</p>
+                <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无训练样本</p>
               ) : (
                 <Table<{ id: string; title: string; summary: string; label: SampleLabel; included: boolean }>
                   columns={[
@@ -535,7 +535,7 @@ export function SalesDistillation() {
               return (
                 <Card key={d.id} title={`${d.sourceUserName} · 能力 V${d.version ?? "—"}`}>
                   <div style={{ display: "grid", gap: 12 }}>
-                    <p style={{ margin: 0, fontSize: 13, color: "var(--hatch-widget-muted)" }}>
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
                       {MATURITY_LABEL[d.maturity || "observation"]} · {d.sampleCount || 0} 个样本 · 评测 {d.evaluationScore ?? "—"} · {d.modelLabel} · {fmt(d.createdAt)}
                     </p>
                     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
@@ -564,7 +564,7 @@ export function SalesDistillation() {
                           {d.playbook.map((s, i) => (
                             <li key={`${s.stage}-${i}`}>
                               <b>{s.stage}</b>：{s.action}
-                              <span style={{ color: "var(--hatch-widget-muted)" }}>（依据：{s.evidence}）</span>
+                              <span style={{ color: "var(--muted)" }}>（依据：{s.evidence}）</span>
                             </li>
                           ))}
                         </ul>

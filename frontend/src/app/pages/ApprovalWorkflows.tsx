@@ -334,16 +334,16 @@ export function ApprovalWorkflows() {
               />
             </label>
             {showCreate && (
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
                 新建流程默认含“开始 → 审批（申请人上级）→ 结束”三个节点，审批人策略为申请人上级。
               </p>
             )}
             {editing && (
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13, margin: 0 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
                 编辑只改名称、编码、业务类型与优先级；节点与边保持原样。
               </p>
             )}
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving || !form.name.trim() || !form.code.trim()}>

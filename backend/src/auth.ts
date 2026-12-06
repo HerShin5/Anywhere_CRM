@@ -269,6 +269,8 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/tools/website-opportunities",
   "/api/tools/ocr",
   "/api/reminders",
+  // n8n 跟进待办：创建/完成待办是跟进流程的一部分，API 密钥可调（仍受 crm:write + 本人权限约束）。
+  "/api/todos",
   "/api/commission",
   "/api/prospect-list",
   "/api/prospect-runs",
@@ -282,6 +284,8 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/prospect-strategy-suggestions",
   "/api/lead-finder",
   "/api/lead-ads",
+  "/api/scrapling",
+  "/api/agent-reach",
   "/api/organization-relations",
   "/api/organization-identity-conflicts",
   "/api/organizations",

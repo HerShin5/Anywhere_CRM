@@ -448,10 +448,10 @@ export function Exchange() {
                 style={{ width: "100%" }}
               />
             </label>
-            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>
               出于安全考虑，URL 只允许公网地址，内网地址与云元数据地址会被拒绝。
             </p>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeForm}>取消</Button>
               <Button onClick={() => void save()} disabled={!form.name.trim()}>保存</Button>

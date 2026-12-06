@@ -291,7 +291,7 @@ export function Documents() {
         <Modal title={showCreate ? "新建单据" : `编辑单据：${editing?.number}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
           <div style={{ display: "grid", gap: 12 }}>
             {editing && (editing.status === "approved" || editing.status === "exported") && (
-              <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>
+              <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>
                 这张单据已{STATUS_LABEL[editing.status]}，后端不允许直接覆盖，保存会失败——请另存新版本。
               </p>
             )}
@@ -347,7 +347,7 @@ export function Documents() {
                 <Input value={form.itemUnitPrice} onChange={(e) => setForm({ ...form, itemUnitPrice: e.target.value })} inputMode="decimal" />
               </label>
             </div>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

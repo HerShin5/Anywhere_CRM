@@ -229,7 +229,7 @@ export function Mail() {
               正文 *
               <textarea className="input" rows={10} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder={"正文支持 {{公司}} {{联系人}} {{国家}} {{电话}} {{邮箱}} 这类变量，发送时自动替换。"} />
             </label>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

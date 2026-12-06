@@ -284,7 +284,7 @@ export function Members() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 12 位，含大小写字母、数字和特殊字符" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 12, color: "#78716c" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
+              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
@@ -324,7 +324,7 @@ export function Members() {
                 </Select>
               </label>
             )}
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

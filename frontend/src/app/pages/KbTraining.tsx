@@ -272,7 +272,7 @@ export function KbTraining() {
                     <label key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
                       <input type="checkbox" checked={selectedAssets.includes(a.id)} onChange={() => toggleAsset(a.id)} />
                       <span>{a.title || a.name || a.id}</span>
-                      <span style={{ color: "var(--hatch-widget-muted)" }}>
+                      <span style={{ color: "var(--muted)" }}>
                         {a.type || ""} {a.status || ""}
                       </span>
                     </label>
@@ -394,7 +394,7 @@ export function KbTraining() {
                 <option value="team">团队</option>
               </Select>
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditingKb(null)}>取消</Button>
               <Button onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>

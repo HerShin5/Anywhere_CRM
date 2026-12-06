@@ -197,13 +197,13 @@ export function LeadAds() {
             <Badge tone={settings.settings.enabled ? "green" : "rose"}>
               {settings.settings.enabled ? "接入已启用" : "接入已停用"}
             </Badge>
-            <span style={{ color: "var(--hatch-widget-muted)" }}>
+            <span style={{ color: "var(--muted)" }}>
               Webhook：{settings.webhook.publicUrl || settings.webhook.path}
             </span>
-            <span style={{ color: "var(--hatch-widget-muted)" }}>
+            <span style={{ color: "var(--muted)" }}>
               最近收到：{fmt(settings.stats.lastReceivedAt)}
             </span>
-            <span style={{ color: "var(--hatch-widget-muted)" }}>
+            <span style={{ color: "var(--muted)" }}>
               入站口令：{settings.settings.tokenMasked || "未设置"}
             </span>
           </div>
@@ -237,14 +237,14 @@ export function LeadAds() {
               )}
             </div>
           )}
-          <p style={{ margin: "8px 0 0", color: "var(--hatch-widget-muted)" }}>
+          <p style={{ margin: "8px 0 0", color: "var(--muted)" }}>
             接入开关与口令更换在本页操作；口令只显示后四位，更换后新口令只显示一次。
           </p>
         </Card>
       )}
       {newToken && (
         <Card title="新入站口令（只显示一次）">
-          <p style={{ margin: "0 0 8px", color: "var(--hatch-widget-muted)" }}>
+          <p style={{ margin: "0 0 8px", color: "var(--muted)" }}>
             请立即复制并同步更新广告表单 / Make 那边的配置，关闭后无法再次查看。
           </p>
           <code style={{ wordBreak: "break-all", fontSize: 13 }}>{newToken}</code>
@@ -286,7 +286,7 @@ export function LeadAds() {
                   <span className="cell-primary">
                     {l.company}
                     {l.inquiryContent ? (
-                      <span style={{ display: "block", fontWeight: 400, color: "var(--hatch-widget-muted)" }}>
+                      <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                         {l.inquiryContent.length > 60 ? `${l.inquiryContent.slice(0, 60)}…` : l.inquiryContent}
                       </span>
                     ) : null}
@@ -300,7 +300,7 @@ export function LeadAds() {
                 render: (l) => (
                   <span>
                     {l.email || "—"}
-                    {l.phone ? <span style={{ display: "block", color: "var(--hatch-widget-muted)" }}>{l.phone}</span> : null}
+                    {l.phone ? <span style={{ display: "block", color: "var(--muted)" }}>{l.phone}</span> : null}
                   </span>
                 ),
               },

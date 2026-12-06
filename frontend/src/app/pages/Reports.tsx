@@ -224,7 +224,7 @@ export function Reports() {
                 style={{ width: "100%" }}
               />
             </label>
-            {noteError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{noteError}</p>}
+            {noteError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{noteError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowNoteModal(false)}>取消</Button>
               <Button onClick={saveNote} disabled={noteSaving}>

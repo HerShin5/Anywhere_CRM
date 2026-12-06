@@ -232,7 +232,7 @@ export function AutoFlow() {
       </div>
 
       <Card title="说明">
-        <p style={{ margin: 0, color: "var(--hatch-widget-muted)" }}>
+        <p style={{ margin: 0, color: "var(--muted)" }}>
           触发方式为每 N 小时跑一次，但后端定时调度尚未实现，当前需手动点“立即运行”。
           后端也没有启用 / 停用接口，停用即删除规则；删除不影响已跑出的候选和线索。
         </p>
@@ -257,7 +257,7 @@ export function AutoFlow() {
                 render: (c) => (
                   <span className="cell-primary">
                     {c.name}
-                    <span style={{ display: "block", fontWeight: 400, color: "var(--hatch-widget-muted)" }}>
+                    <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                       {c.industry}
                       {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || c.companySize}企业` : ""} · 每 {c.intervalHours} 小时
                     </span>
@@ -400,7 +400,7 @@ export function AutoFlow() {
                 自动同步为线索
               </label>
             </div>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
               <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>

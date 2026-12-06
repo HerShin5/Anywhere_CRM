@@ -212,7 +212,7 @@ export function Problems() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 12 }}>
         严重程度：{Object.entries(SEVERITY_LABEL).map(([k, v]) => `${v}`).join(" / ")}；状态：{Object.values(STATUS_LABEL).join(" / ")}
       </p>
 
@@ -257,7 +257,7 @@ export function Problems() {
               下一步行动
               <Input placeholder="下一步做什么…" value={form.nextAction} onChange={(e) => setForm({ ...form, nextAction: e.target.value })} />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
               <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>

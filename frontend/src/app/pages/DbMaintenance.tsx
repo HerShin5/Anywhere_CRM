@@ -164,7 +164,7 @@ export function DbMaintenance() {
                   {status?.backup.enabled ? "已启用" : "未启用"}
                 </Badge>
               </p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13 }}>
                 {status?.backup.enabled
                   ? `保留 ${status.backup.retentionDays ?? "—"} 天`
                   : status?.backup.reason || "当前模式不支持本地备份"}
@@ -182,7 +182,7 @@ export function DbMaintenance() {
                   {status?.migration.enabled ? "已启用" : "未启用"}
                 </Badge>
               </p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+              <p style={{ color: "var(--muted)", fontSize: 13 }}>
                 仅支持 {(status?.migration.acceptedExtensions || []).join("、") || "—"} 文件
                 {status?.migration.maxFileSize ? `，单文件上限 ${fmtSize(status.migration.maxFileSize)}` : ""}
               </p>
@@ -198,10 +198,10 @@ export function DbMaintenance() {
                 <Badge tone="brand">{JOB_TYPE_LABEL[status.latest.type] || status.latest.type}</Badge>{" "}
                 {status.latest.status || "—"}
               </p>
-              <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>{fmt(status.latest.createdAt)}</p>
+              <p style={{ color: "var(--muted)", fontSize: 13 }}>{fmt(status.latest.createdAt)}</p>
             </>
           ) : (
-            <p style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>暂无任务</p>
+            <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无任务</p>
           )}
         </Card>
       </div>

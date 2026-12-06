@@ -377,7 +377,7 @@ export function Orders() {
                 <Input value={createForm.unitPrice} onChange={(e) => setCreateForm({ ...createForm, unitPrice: e.target.value })} inputMode="decimal" />
               </label>
             </div>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
               <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
@@ -389,7 +389,7 @@ export function Orders() {
       {editing && (
         <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)}>
           <div style={{ display: "grid", gap: 12 }}>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #888)" }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               状态：{STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。
             </p>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -434,7 +434,7 @@ export function Orders() {
               备注
               <Input value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} />
             </label>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>
               <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

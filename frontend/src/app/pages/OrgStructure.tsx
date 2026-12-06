@@ -294,7 +294,7 @@ export function OrgStructure() {
                 placeholder="例如：zhangsan，只能用字母、数字、. _ -"
                 disabled={!!editing && !!editing.username}
               />
-              {editing && editing.username && <span style={{ fontSize: 12, color: "#78716c" }}>用户名一旦注册即锁定，不可修改。</span>}
+              {editing && editing.username && <span style={{ fontSize: 12, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               邮箱（选填）
@@ -303,7 +303,7 @@ export function OrgStructure() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 12 位，含大小写字母、数字和特殊字符" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 12, color: "#78716c" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
+              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
@@ -343,7 +343,7 @@ export function OrgStructure() {
                 </Select>
               </label>
             )}
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

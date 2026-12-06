@@ -164,8 +164,13 @@ export function Memos() {
                 label: "标题",
                 render: (m) => (
                   <span className="cell-primary">
-                    {m.pinned ? "📌 " : ""}
                     {m.title}
+                    {m.pinned ? (
+                      <>
+                        {" "}
+                        <Badge tone="brand">置顶</Badge>
+                      </>
+                    ) : null}
                   </span>
                 ),
               },
@@ -240,7 +245,7 @@ export function Memos() {
               />
               置顶
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
               <Button onClick={save} disabled={saving || !form.title.trim()}>

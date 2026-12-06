@@ -6,6 +6,7 @@ import { getStore } from "../store.js";
 import { readWebsiteLeadIngressSettings } from "../website-lead-ingress-settings.js";
 import { PROSPECT_LEAD_SOURCE_CHANNEL } from "../prospect-lead-conversion.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
+import { notifyFeishuEvent } from "../feishu.js";
 import { assertCrmOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
 import { accountUser, asyncRoute, createDealEvent, createLeadFromSource, customerWithPipeline, dispatchOutboundEmail, findDuplicateLead, findWritableCustomer, leadWritableSchema, procurementContextForCandidate, requestCorrelationId, sendOutboundEmailFailure, sendProspectQualificationError, websiteLeadLimiter } from "../server-core.js";
@@ -317,6 +318,14 @@ export function registerLeadsRoutes(app) {
         }
         const { lead, sourceEvent, duplicate: sourceDuplicate } = createLeadFromSource(req.user, body);
         await store.persist();
+        // 飞书推送（fire-and-forget，推失败不影响新建线索）。
+        void notifyFeishuEvent(req.user.teamId, "new_lead", {
+            company: lead.company,
+            country: lead.country,
+            contact: lead.contact,
+            ownerName: req.user.name,
+            source: lead.source || ""
+        });
         res.json({ lead, sourceEvent, duplicate: sourceDuplicate });
     }));
     app.post("/api/leads/ingest", requireAuth, asyncRoute(async (req, res) => {
@@ -327,6 +336,16 @@ export function registerLeadsRoutes(app) {
         const body = schema.parse(req.body);
         const result = createLeadFromSource(req.user, body);
         await getStore().persist();
+        // 官网/外部渠道进来的线索同样推飞书（fire-and-forget）。
+        if (!result.duplicate) {
+            void notifyFeishuEvent(req.user.teamId, "new_lead", {
+                company: result.lead.company,
+                country: result.lead.country,
+                contact: result.lead.contact,
+                ownerName: req.user.name,
+                source: result.lead.source || "官网/外部渠道"
+            });
+        }
         res.status(result.duplicate ? 200 : 201).json(result);
     }));
     app.patch("/api/leads/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -355,6 +374,50 @@ export function registerLeadsRoutes(app) {
             });
         }
         await store.persist();
+        res.json({ lead });
+    }));
+    // 意向分级口子（2026-12-07，AI 接入口子：人工或 AI 调，意向 高/中/低）。
+    // 升为高意向时自动推飞书；改意向记一条跟进记录，方便追溯。
+    app.post("/api/leads/:id/intent", requireAuth, asyncRoute(async (req, res) => {
+        const body = z.object({
+            intent: z.enum(["高", "中", "低"]),
+            reason: z.string().trim().max(500).default("")
+        }).parse(req.body);
+        const store = getStore();
+        const lead = store.leads.find((item) => item.id === req.params.id);
+        if (!lead || !canSeeOwner(req.user, lead.ownerId, lead.teamId)) {
+            res.status(404).json({ message: "线索不存在或无权访问" });
+            return;
+        }
+        if (!hasIamPermission(req.user, "lead.update")) {
+            res.status(403).json({ message: "无权维护线索" });
+            return;
+        }
+        const previous = lead.intent || "中";
+        lead.intent = body.intent;
+        lead.lastActivityAt = "刚刚";
+        store.leadActivities.unshift({
+            id: `la_${Date.now()}`,
+            leadId: lead.id,
+            type: "note",
+            content: `意向分级：${previous} → ${body.intent}${body.reason ? `（${body.reason}）` : ""}`,
+            operatorId: req.user.id,
+            nextFollowAt: "",
+            createdAt: new Date().toISOString()
+        });
+        await store.persist();
+        // 高意向客户自动推飞书（fire-and-forget）。
+        if (body.intent === "高") {
+            void notifyFeishuEvent(req.user.teamId, "high_intent", {
+                company: lead.company,
+                country: lead.country,
+                contact: lead.contact,
+                ownerName: req.user.name,
+                source: lead.source || "",
+                intent: "高",
+                note: body.reason ? `分级原因：${body.reason}` : ""
+            });
+        }
         res.json({ lead });
     }));
     app.delete("/api/leads/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -744,6 +807,16 @@ export function registerLeadsRoutes(app) {
             createdAt: now
         });
         await store.persist();
+        // 线索转化为客户 = 最强意向信号，推飞书（fire-and-forget）。
+        void notifyFeishuEvent(req.user.teamId, "high_intent", {
+            company: lead.company,
+            country: lead.country,
+            contact: lead.contact,
+            ownerName: req.user.name,
+            source: lead.source || "",
+            intent: "高",
+            note: "线索已转化为客户"
+        });
         res.json({ lead, customer: customerWithPipeline(customer, req.user), deal, duplicate: false });
     }));
 }

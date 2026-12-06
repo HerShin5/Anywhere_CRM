@@ -166,7 +166,7 @@ export function AiAgent() {
                 style={{ width: "100%", marginTop: 4 }}
               />
             </label>
-            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>
               Agent 会先理解目标、拆解步骤再执行；涉及写操作或对外发送时需要人工确认。
             </p>
             {formError && <ErrorState error={new Error(formError)} />}

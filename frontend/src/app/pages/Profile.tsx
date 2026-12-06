@@ -126,7 +126,7 @@ export function Profile() {
                   width: 56,
                   height: 56,
                   borderRadius: "50%",
-                  background: "#be123c",
+                  background: "var(--brand)",
                   color: "#fff",
                   display: "flex",
                   alignItems: "center",
@@ -138,7 +138,7 @@ export function Profile() {
               </span>
               <div>
                 <div style={{ fontSize: 20, fontWeight: 600 }}>{user.name}</div>
-                <div style={{ color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+                <div style={{ color: "var(--muted)", fontSize: 13 }}>
                   {ROLE_LABEL[user.role] || user.role}
                   {user.department ? ` · ${user.department}` : ""}
                   {user.teamId ? ` · ${user.teamId === "all" ? "全局团队" : `${user.teamId} 组`}` : ""}
@@ -151,7 +151,7 @@ export function Profile() {
             <dl style={{ display: "grid", gridTemplateColumns: "120px 1fr", rowGap: 10, margin: 0 }}>
               {rows.map(([label, value]) => (
                 <div key={label} style={{ display: "contents" }}>
-                  <dt style={{ color: "var(--hatch-widget-muted)" }}>{label}</dt>
+                  <dt style={{ color: "var(--muted)" }}>{label}</dt>
                   <dd style={{ margin: 0 }}>{value}</dd>
                 </div>
               ))}
@@ -176,12 +176,12 @@ export function Profile() {
                 disabled={Boolean(user.username)}
               />
               {user.username ? (
-                <span style={{ fontSize: 12, color: "#78716c" }}>用户名一旦注册即锁定，不可修改。</span>
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>
               ) : (
-                <span style={{ fontSize: 12, color: "#78716c" }}>未设置用户名时可填一次，保存后即锁定；留空则不设置。</span>
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>未设置用户名时可填一次，保存后即锁定；留空则不设置。</span>
               )}
             </label>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowEdit(false)}>取消</Button>
               <Button onClick={saveProfile} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

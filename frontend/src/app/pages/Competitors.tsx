@@ -40,6 +40,14 @@ export function Competitors() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Agent-Reach 社交平台搜索（2026-12-07）：在 Twitter / Reddit / YouTube /
+  // B站 / 小红书 / GitHub 上搜竞品动态，不用 API 费。
+  const [arPlatform, setArPlatform] = useState("youtube");
+  const [arQuery, setArQuery] = useState("");
+  const [arChannels, setArChannels] = useState<{ id: string; label: string; note: string; available: boolean }[]>([]);
+  const [arBusy, setArBusy] = useState(false);
+  const [arError, setArError] = useState("");
+  const [arResult, setArResult] = useState<import("../api").AgentReachResult | null>(null);
   const q = useQuery("competitors", () => apiClient<{ competitors: Competitor[] }>("/api/competitors"));
   const rows = useMemo(() => {
     const list = q.data?.competitors ?? [];
@@ -51,6 +59,35 @@ export function Competitors() {
   async function refresh() {
     invalidateQueries("competitors");
     await q.refetch();
+  }
+
+  async function loadChannels() {
+    try {
+      const res = await apiClient<{ channels: { id: string; label: string; note: string; available: boolean }[] }>("/api/agent-reach/channels");
+      setArChannels(res.channels);
+    } catch (err) {
+      setArError(err instanceof Error ? err.message : "渠道列表加载失败");
+    }
+  }
+
+  async function searchSocial() {
+    if (!arQuery.trim()) {
+      setArError("请先填搜索关键词（竞品公司名、产品名等）");
+      return;
+    }
+    setArBusy(true);
+    setArError("");
+    try {
+      const res = await apiClient<{ result: import("../api").AgentReachResult }>("/api/agent-reach/search", {
+        method: "POST",
+        body: JSON.stringify({ platform: arPlatform, query: arQuery.trim(), limit: 10 }),
+      });
+      setArResult(res.result);
+    } catch (err) {
+      setArError(err instanceof Error ? err.message : "搜索失败");
+    } finally {
+      setArBusy(false);
+    }
   }
 
   function closeModal() {
@@ -118,6 +155,66 @@ export function Competitors() {
         <Input placeholder="搜索公司、国家、细分市场…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
+      <Card title="社交平台搜索（Agent-Reach）">
+        <div style={{ display: "grid", gap: 12 }}>
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+            在 Twitter / Reddit / YouTube / B站 / 小红书 / GitHub 上搜竞品公司与产品的最新动态，不用 API 费。
+            {arChannels.length === 0 ? (
+              <Button variant="subtle" onClick={loadChannels}>查看可用渠道</Button>
+            ) : (
+              <span>{arChannels.map((c) => `${c.label}${c.available ? "" : "（未安装）"}`).join(" · ")}</span>
+            )}
+          </p>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              平台
+              <Select value={arPlatform} onChange={(e) => setArPlatform(e.target.value)} style={{ width: 160 }}>
+                <option value="twitter">Twitter / X</option>
+                <option value="reddit">Reddit</option>
+                <option value="youtube">YouTube</option>
+                <option value="bilibili">哔哩哔哩</option>
+                <option value="xiaohongshu">小红书</option>
+                <option value="github">GitHub</option>
+              </Select>
+            </label>
+            <label style={{ flex: 1, minWidth: 200, display: "grid", gap: 4, fontSize: 13 }}>
+              关键词
+              <Input
+                placeholder="例如：竞品公司名、产品名…"
+                value={arQuery}
+                onChange={(e) => setArQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") searchSocial(); }}
+              />
+            </label>
+            <Button onClick={searchSocial} disabled={arBusy}>{arBusy ? "搜索中…" : "搜索"}</Button>
+          </div>
+          {arError && <ErrorState error={new Error(arError)} />}
+          {arResult && (
+            <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
+              <p style={{ margin: 0, color: "var(--muted)" }}>
+                {arResult.platform} · “{arResult.query}” · {arResult.items.length} 条 · 用时 {(arResult.durationMs / 1000).toFixed(1)} 秒
+              </p>
+              {arResult.items.length === 0 ? (
+                <EmptyState title="没有搜到结果" hint="换个关键词或平台再试一次。" />
+              ) : (
+                <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8 }}>
+                  {arResult.items.map((item, i) => (
+                    <li key={i}>
+                      {item.url ? (
+                        <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+                      ) : (
+                        <strong>{item.title}</strong>
+                      )}
+                      {item.snippet ? <div style={{ color: "var(--muted)" }}>{item.snippet}</div> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
+
       <Card>
         {q.loading ? (
           <Spinner />
@@ -157,7 +254,7 @@ export function Competitors() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--hatch-widget-muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 12 }}>
         档案建好后暂不支持修改与删除（后端未提供编辑 / 删除接口），威胁等级可随时调整。
       </p>
 
@@ -206,7 +303,7 @@ export function Competitors() {
               我方策略
               <textarea className="input" rows={2} value={form.ourStrategy} onChange={(e) => setForm({ ...form, ourStrategy: e.target.value })} />
             </label>
-            {formError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{formError}</p>}
+            {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
               <Button onClick={create} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>

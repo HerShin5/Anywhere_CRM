@@ -164,7 +164,7 @@ export function Products() {
                 render: (r) => (
                   <span className="cell-primary">
                     {r.nameZh}
-                    {r.nameEn ? <span style={{ color: "var(--muted, #888)", fontSize: 12 }}> · {r.nameEn}</span> : null}
+                    {r.nameEn ? <span style={{ color: "var(--muted)", fontSize: 12 }}> · {r.nameEn}</span> : null}
                   </span>
                 ),
               },
@@ -236,7 +236,7 @@ export function Products() {
               HS 编码
               <Input value={form.hsCode} onChange={(e) => setForm({ ...form, hsCode: e.target.value })} placeholder="报关用 HS 编码，可留空" />
             </label>
-            {saveError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{saveError}</p>}
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { graphSnapshot, graphStartNode, nextApprovalNodeAfter, normalizeApprovalGraph, validateApprovalGraph, workflowMatches } from "./approval-graph.js";
 function id(prefix) { return `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 36)}`; }
 function one(value) { return value[0]; }
@@ -126,13 +126,25 @@ export async function ensureApprovalIndexes(pool) {
     ]);
 }
 async function membership(queryable, actor) {
-    // 单租户自用：owner super_admin 有 teamId 但种子账号在 tenant_memberships 里没有记录，
-    // 直接返回一个合成成员身份，不查表。纯平台运维（无 teamId）仍走原逻辑，会被拦截。
+    // 先查表：启动种子已给全部成员（含 team "all" 的 owner 与业务员）建好
+    // tenant_memberships 记录，返回真实成员 id，审批实例的 applicant_membership_id
+    // 才能关联到 tenant_memberships；原来 super_admin 直接返回 user id 当成员 id，
+    // 与表里的 mem_… id 对不上，下游按成员 id 的关联会查不到。
+    const [existing] = await queryable.query(`SELECT id, primary_org_unit_id FROM tenant_memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active' LIMIT 1`, [actor.teamId, actor.id]);
+    const found = one(existing);
+    if (found)
+        return found;
+    // 兜底（只做加法，原行为保留）：账号刚建好、后端还没重启、种子还没跑过时，
+    // owner super_admin 仍可用合成身份，不影响审批流程走通。
+    // 合成 id 与种子用同一公式（mem_ + SHA256(teamId:userId) 前 40 位），
+    // 种子跑过后能对上同一行，不会产生两套 id。
     if (actor.role === "super_admin" && actor.teamId) {
-        return { id: actor.id, primary_org_unit_id: null };
+        return {
+            id: `mem_${createHash("sha256").update(`${actor.teamId}:${actor.id}`).digest("hex").slice(0, 40)}`,
+            primary_org_unit_id: null
+        };
     }
-    const [result] = await queryable.query(`SELECT id, primary_org_unit_id FROM tenant_memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active' LIMIT 1`, [actor.teamId, actor.id]);
-    return one(result) || fail(403, "当前账号没有有效公司成员身份");
+    return fail(403, "当前账号没有有效公司成员身份");
 }
 async function resolveApprovers(queryable, actor, node, applicantMembershipId = "") {
     const config = parsed(node.approver_config_json, {});

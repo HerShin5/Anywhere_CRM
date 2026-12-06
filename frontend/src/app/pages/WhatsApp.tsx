@@ -256,20 +256,20 @@ export function WhatsApp() {
                     textAlign: "left",
                     padding: 10,
                     borderRadius: 6,
-                    border: `1px solid ${t.customerId === selectedId ? "#be123c" : "var(--hatch-widget-border)"}`,
-                    background: t.customerId === selectedId ? "var(--hatch-widget-surface-muted)" : "transparent",
+                    border: `1px solid ${t.customerId === selectedId ? "var(--brand)" : "var(--line)"}`,
+                    background: t.customerId === selectedId ? "var(--surface-2)" : "transparent",
                     cursor: "pointer",
-                    color: "var(--hatch-widget-text)",
+                    color: "var(--text)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <strong>{t.company}</strong>
                     {t.unreadCount > 0 && <Badge tone="rose">{t.unreadCount} 条未读</Badge>}
                   </div>
-                  <div style={{ color: "var(--hatch-widget-muted)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
                     {t.contact || t.phoneNumber || "—"} · {t.country || ""}
                   </div>
-                  <div style={{ color: "var(--hatch-widget-muted)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
                     {t.lastMessage ? (t.lastMessage.length > 40 ? `${t.lastMessage.slice(0, 40)}…` : t.lastMessage) : "暂无消息"}
                   </div>
                   <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -303,7 +303,7 @@ export function WhatsApp() {
                       : "未连接"}
                 </Badge>
                 <Badge tone="muted">{MODE_LABEL[binding?.bindingMode || ""] || binding?.bindingMode || "未绑定"}</Badge>
-                <span style={{ color: "var(--hatch-widget-muted)" }}>
+                <span style={{ color: "var(--muted)" }}>
                   {binding?.phoneNumber || selected.phoneNumber || "未绑定号码"}
                   {binding?.waProfileName ? ` · ${binding.waProfileName}` : ""}
                 </span>
@@ -326,17 +326,17 @@ export function WhatsApp() {
                         justifySelf: m.direction === "outbound" ? "end" : "start",
                         padding: "8px 12px",
                         borderRadius: 6,
-                        border: "1px solid var(--hatch-widget-border)",
-                        background: m.direction === "outbound" ? "var(--hatch-widget-surface-muted)" : "transparent",
+                        border: "1px solid var(--line)",
+                        background: m.direction === "outbound" ? "var(--surface-2)" : "transparent",
                       }}
                     >
                       <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.content}</div>
                       {m.contentTranslated && m.contentTranslated !== m.content && (
-                        <div style={{ color: "var(--hatch-widget-muted)", fontSize: 12, marginTop: 4 }}>
+                        <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
                           译：{m.contentTranslated}
                         </div>
                       )}
-                      <div style={{ color: "var(--hatch-widget-muted)", fontSize: 11, marginTop: 4 }}>
+                      <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 4 }}>
                         {m.direction === "outbound" ? "我" : "对方"} · {fmt(m.createdAt)} · {m.status}
                         {canManage && (
                           <button
@@ -373,7 +373,7 @@ export function WhatsApp() {
                 </Button>
               </div>
               {!canManage && (
-                <p style={{ margin: 0, color: "var(--hatch-widget-muted)" }}>只有客户负责人可以发起 WhatsApp 绑定与消息。</p>
+                <p style={{ margin: 0, color: "var(--muted)" }}>只有客户负责人可以发起 WhatsApp 绑定与消息。</p>
               )}
             </div>
           )}
@@ -383,7 +383,7 @@ export function WhatsApp() {
       {showBind && selected && (
         <Modal title={`绑定 WhatsApp 号码：${selected.company}`} onClose={() => setShowBind(false)}>
           <div style={{ display: "grid", gap: 12 }}>
-            <p style={{ margin: 0, color: "var(--hatch-widget-muted)", fontSize: 13 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
               手动绑定只记录号码与消息，不会真发到对方手机；扫码登录或 Twilio 绑定后才会真发。
             </p>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -402,7 +402,7 @@ export function WhatsApp() {
                 onChange={(e) => setBindName(e.target.value)}
               />
             </label>
-            {bindError && <p style={{ margin: 0, color: "#be123c", fontSize: 13 }}>{bindError}</p>}
+            {bindError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{bindError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setShowBind(false)}>取消</Button>
               <Button onClick={saveBind} disabled={bindSaving}>{bindSaving ? "保存中…" : "保存绑定"}</Button>

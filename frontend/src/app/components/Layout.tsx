@@ -60,11 +60,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="topbar-user">
             {loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}
             {user && (
-              <button
-                type="button"
-                onClick={logout}
-                style={{ marginLeft: 12, height: 30, padding: "0 12px", border: "1px solid #d6d3d1", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 13 }}
-              >
+              <button type="button" onClick={logout} className="btn btn-subtle btn-sm" style={{ marginLeft: 12 }}>
                 退出
               </button>
             )}
