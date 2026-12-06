@@ -146,7 +146,169 @@ function requestToken(req) {
     const token = parseCookies(req.headers.cookie)[AUTH_COOKIE_NAME];
     return { token, source: "cookie" };
 }
+/** 与 mcp-api-key.ts 的 MCP_API_KEY_PREFIX 同值；改格式时两边一起改。 */
+const REST_API_KEY_PREFIX = "gj_mcp_";
+/** 每密钥每分钟调用上限（与 MCP 同口径）。 */
+const REST_API_KEY_RATE_LIMIT_PER_MINUTE = 300;
+const restApiKeyRateBuckets = new Map();
+function checkRestApiKeyRateLimit(keyId) {
+    const now = Date.now();
+    const bucket = restApiKeyRateBuckets.get(keyId);
+    if (!bucket || now - bucket.windowStart >= 60_000) {
+        restApiKeyRateBuckets.set(keyId, { windowStart: now, count: 1 });
+        return true;
+    }
+    if (bucket.count >= REST_API_KEY_RATE_LIMIT_PER_MINUTE)
+        return false;
+    bucket.count += 1;
+    return true;
+}
+/**
+ * API 密钥可调用的 REST 路径白名单（业务数据读写）。
+ * 不在白名单里的路径（如 /api/auth、/api/iam、/api/mcp/keys、发消息、系统设置）
+ * 一律拒绝密钥，必须用网页登录。
+ */
+const REST_API_KEY_ALLOWED_PREFIXES = [
+    "/api/customers",
+    "/api/leads",
+    "/api/deals",
+    "/api/deal-recommendations",
+    "/api/suppliers",
+    "/api/dashboard",
+    "/api/reports",
+    "/api/daily-reports",
+    "/api/problems",
+    "/api/competitors",
+    "/api/case-studies",
+    "/api/memos",
+    "/api/plan-tasks",
+    "/api/plan-templates",
+    "/api/peers",
+    "/api/trade-documents",
+    "/api/trade-document-imports",
+    "/api/trade-document-templates",
+    "/api/trade-document-recognition-templates",
+    "/api/document-assets",
+    "/api/document-defaults",
+    "/api/quote-history",
+    "/api/tools/products",
+    "/api/tools/product-categories",
+    "/api/tools/website-scrape",
+    "/api/tools/website-opportunities",
+    "/api/tools/ocr",
+    "/api/reminders",
+    "/api/commission",
+    "/api/prospect-list",
+    "/api/prospect-runs",
+    "/api/prospect-super-search",
+    "/api/prospect-schedules",
+    "/api/prospect-campaigns",
+    "/api/prospect-strategies",
+    "/api/prospect-agent-jobs",
+    "/api/prospects",
+    "/api/prospect-performance",
+    "/api/prospect-strategy-suggestions",
+    "/api/lead-finder",
+    "/api/lead-ads",
+    "/api/organization-relations",
+    "/api/organization-identity-conflicts",
+    "/api/organizations",
+    "/api/agent",
+    "/api/knowledge",
+    "/api/exams",
+    "/api/exam-questions",
+    "/api/exam-attempts",
+    "/api/kb",
+    "/api/products",
+    "/api/shipments",
+    "/api/orders",
+    "/api/files",
+    "/api/file-center",
+    "/api/storage",
+    "/api/import-export",
+    "/api/customs-documents",
+    "/api/v1/approval-workflows",
+    "/api/v1/approval-instances",
+    "/api/v1/approval-tasks",
+    "/api/ai-background-research",
+    "/api/auto-search",
+    "/api/duplicates",
+    "/api/product-listing",
+    "/api/independent-sites",
+];
+function isRestApiKeyAllowedPath(pathName) {
+    return REST_API_KEY_ALLOWED_PREFIXES.some((prefix) => pathName === prefix || pathName.startsWith(`${prefix}/`));
+}
+/** 提取调用方出示的 API 密钥；返回 null 表示调用方没出示密钥（走正常 JWT 流程）。 */
+function extractApiKeyCredential(req) {
+    const header = req.headers.authorization ?? "";
+    const bearerMatch = /^Bearer\s+(\S+)$/.exec(header);
+    if (bearerMatch?.[1]?.startsWith(REST_API_KEY_PREFIX))
+        return bearerMatch[1];
+    const xApiKey = req.headers["x-api-key"];
+    const xValue = typeof xApiKey === "string" ? xApiKey : Array.isArray(xApiKey) ? xApiKey[0] : undefined;
+    if (xValue)
+        return xValue;
+    return null;
+}
+/** 校验 API 密钥并按密钥主人的身份完成认证（不通过返回统一错误，不区分原因细节）。 */
+async function authenticateApiKey(req, credential) {
+    const { verifyMcpApiKey } = await import("./mcp-api-key.js");
+    const verified = await verifyMcpApiKey(credential);
+    if (!verified)
+        return { ok: false, status: 401, message: "API 密钥无效" };
+    if (!checkRestApiKeyRateLimit(verified.key.id)) {
+        return { ok: false, status: 429, message: "API 密钥调用过于频繁，请稍后再试" };
+    }
+    // 账号状态与 JWT 流程同口径：停用 / 过期账号的密钥一并失效。
+    const rawUser = getStore().users.find((item) => item.id === verified.user.id);
+    if (!rawUser || rawUser.status !== "active") {
+        return { ok: false, status: 401, message: "登录状态已失效，请重新登录" };
+    }
+    if (userExpired(rawUser)) {
+        return { ok: false, status: 401, message: "账号已过有效期，请联系管理员续期" };
+    }
+    const pathName = req.originalUrl.split("?")[0];
+    if (!isRestApiKeyAllowedPath(pathName)) {
+        return { ok: false, status: 403, message: "该接口不支持 API 密钥调用，请使用网页登录" };
+    }
+    const isRead = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+    const requiredScope = isRead ? "crm:read" : "crm:write";
+    if (!verified.key.scopes.includes(requiredScope)) {
+        return { ok: false, status: 403, message: `API 密钥缺少 ${requiredScope} 权限` };
+    }
+    const user = { ...verified.user };
+    try {
+        const iamSession = await getStore().validateIamSession?.(user);
+        if (iamSession && !iamSession.valid) {
+            return { ok: false, status: 403, message: iamSession.message || "当前成员身份已失效" };
+        }
+        const snapshot = await getStore().getIamCapabilitySnapshot?.(user);
+        if (snapshot) {
+            user.iamPermissions = snapshot.permissions;
+            user.iamRoleNames = snapshot.roleNames;
+            user.iamSource = snapshot.source;
+        }
+    }
+    catch {
+        return { ok: false, status: 503, message: "身份状态校验暂不可用，请稍后重试" };
+    }
+    return { ok: true, user, key: verified.key };
+}
 export async function requireAuth(req, res, next) {
+    // API 密钥优先：出示 gj_mcp_ 密钥的请求走密钥认证，不走 JWT。
+    const apiKeyCredential = extractApiKeyCredential(req);
+    if (apiKeyCredential !== null) {
+        const authed = await authenticateApiKey(req, apiKeyCredential);
+        if (!authed.ok) {
+            res.status(authed.status).json({ message: authed.message });
+            return;
+        }
+        req.user = authed.user;
+        req.mcpKey = authed.key;
+        next();
+        return;
+    }
     const { token, source } = requestToken(req);
     if (!token) {
         res.status(401).json({ message: "未登录" });
