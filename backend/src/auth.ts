@@ -499,6 +499,11 @@ export function hasIamScope(
   acceptedScopes: Array<"self" | "org_unit" | "org_subtree" | "tenant" | "public_pool">
 ) {
   if (!user) return false;
+  // 单租户自用：owner super_admin 永远有所有权限范围（与 hasIamPermission 同口径）。
+  // 必须放最前面：平台快照里没有业务权限码，iamPermissions 是平台码集合，
+  // 否则下面的 `user.iamPermissions || super_admin → false` 会让 owner 连指派线索、
+  // 跨阶段推进商机、看提成等操作全被拒绝。只放行有 teamId 的 owner，不管 iamSource。
+  if (user.role === "super_admin" && user.teamId) return true;
   const scopes = user.iamPermissions?.[permissionCode];
   if (scopes) return scopes.some((scope) => acceptedScopes.includes(scope));
   if (user.iamPermissions || user.role === "super_admin") return false;
@@ -590,6 +595,11 @@ export function csrfCookieOptions() {
 }
 
 export function canSeeOwner(user: IamActor, ownerId: string, teamId: string) {
+  // 单租户自用：owner super_admin 永远能看本团队的全部业务数据（与 hasIamPermission 同口径）。
+  // 必须放最前面：平台快照里没有业务权限码，iamDataScope 会是空的
+  // （tenantWide false、ownerIds 空），否则客户/线索/商机列表永远为空。
+  // 只放行本团队（teamId 必须相等），不跨团队——P3-4 的多租户隔离仍在。
+  if (user.role === "super_admin" && user.teamId) return teamId === user.teamId;
   if (user.iamDataScope) {
     return teamId === user.teamId
       && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(ownerId));
