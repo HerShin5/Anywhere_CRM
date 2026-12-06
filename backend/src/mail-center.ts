@@ -855,8 +855,14 @@ class MysqlMailCenterRepository {
     const list = addresses.map(normalizeAddress).filter(Boolean);
     if (!list.length) return [] as MailMessage[];
     const placeholders = list.map(() => "?").join(",");
-    const likeClauses = list.map(() => "(to_addresses LIKE ? OR cc_addresses LIKE ?)").join(" OR ");
-    const likeParams = list.flatMap((address) => [`%"${address}"%`, `%"${address}"%`]);
+    // P2-5 FIX (2026-12-06): Escape LIKE wildcards in email addresses.
+    // Email local part can contain % and _ which are LIKE wildcards.
+    // Without escaping, a%b@example.com could match other recipients' emails.
+    const likeClauses = list.map(() => "(to_addresses LIKE ? ESCAPE '\\' OR cc_addresses LIKE ? ESCAPE '\\')").join(" OR ");
+    const likeParams = list.flatMap((address) => {
+      const escaped = address.replace(/[%_\\]/g, "\\$&");
+      return [`%"${escaped}"%`, `%"${escaped}"%`];
+    });
     const [rows] = await this.pool.query(
       `SELECT * FROM mail_center_messages
        WHERE owner_id = ? AND team_id = ?

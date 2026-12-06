@@ -13,6 +13,8 @@ import { type SessionUser } from "../types.js";
 import { getExchangeRepository } from "../exchange/exchange-repository.js";
 import { getStore } from "../store.js";
 import { type LeadIntake, asyncRoute, createLeadFromSource, findDuplicateLead } from "../server-core.js";
+// P0-3 FIX (2026-12-06): Import SSRF protection to validate outbound URLs
+import { assertPublicHttpUrl } from "../outbound-security.js";
 
 // ---------------------------------------------------------------------------
 // 系统对接模块：对接方管理 + 报文收发 + 报文日志
@@ -123,6 +125,16 @@ export function registerExchangeRoutes(app: Express) {
     const repository = exchangeRepositoryOr500(res);
     if (!repository) return;
     const input = exchangeEndpointPayload(req.body);
+    // P0-3 FIX (2026-12-06): Validate baseUrl at creation time to prevent SSRF.
+    // Blocks private IPs, localhost, and cloud metadata endpoints.
+    if (input.baseUrl) {
+      try {
+        await assertPublicHttpUrl(input.baseUrl);
+      } catch (error) {
+        res.status(400).json({ message: error instanceof Error ? error.message : "URL 不允许访问内网地址" });
+        return;
+      }
+    }
     const endpoint = await repository.createEndpoint({
       teamId: req.user!.teamId,
       ownerId: req.user!.id,
@@ -144,6 +156,16 @@ export function registerExchangeRoutes(app: Express) {
     const repository = exchangeRepositoryOr500(res);
     if (!repository) return;
     const input = exchangeEndpointPayload(req.body);
+    // P0-3 FIX (2026-12-06): Validate baseUrl at update time to prevent SSRF.
+    // Blocks private IPs, localhost, and cloud metadata endpoints.
+    if (input.baseUrl) {
+      try {
+        await assertPublicHttpUrl(input.baseUrl);
+      } catch (error) {
+        res.status(400).json({ message: error instanceof Error ? error.message : "URL 不允许访问内网地址" });
+        return;
+      }
+    }
     const endpoint = await repository.updateEndpoint(req.params.id, req.user!.teamId, input);
     if (!endpoint) {
       res.status(404).json({ message: "对接方不存在或无权访问" });
@@ -211,12 +233,25 @@ export function registerExchangeRoutes(app: Express) {
     let responseBody = "";
     let errorMessage = "";
     try {
+      // P0-3 FIX (2026-12-06): Validate URL before fetching to prevent SSRF.
+      // Blocks private IPs, localhost, and cloud metadata endpoints (169.254.169.254).
+      // Without this, any logged-in user could make the server fetch internal URLs
+      // and read the response, potentially accessing internal services or cloud metadata.
+      await assertPublicHttpUrl(endpoint.baseUrl);
+      // N3 FIX (2026-12-06): Set redirect to manual to prevent SSRF via redirect.
+      // Previously, fetch followed redirects automatically (up to 20), allowing
+      // attacker to return 302 to http://169.254.169.254/ and bypass URL validation.
       const response = await fetch(endpoint.baseUrl, {
         method: input.method,
         headers,
         body: bodyText,
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(30_000),
+        redirect: "manual"
       });
+      // If response is a redirect, treat it as failed - do not follow to avoid SSRF.
+      if (response.status >= 300 && response.status < 400) {
+        throw new Error(`不允许重定向 (HTTP ${response.status})，请使用最终 URL`);
+      }
       httpStatus = response.status;
       responseHeaders = JSON.stringify(Object.fromEntries(response.headers.entries()));
       responseBody = (await response.text()).slice(0, 200_000);

@@ -22,7 +22,7 @@ import "./trade-document-recognition-template.js"; // 保持模块加载顺序�
 import "node:events"; // 保持模块加载顺序与拆分前一致
 import { resolveTxt } from "node:dns/promises";
 import "./auth.js"; // 保持模块加载顺序与拆分前一致
-import { canSeeOwner, hasIamPermission, isPlatformIdentity, publicUser, requireAuth, signToken, userExpired, validateAuthSecurity } from "./auth.js";
+import { AUTH_COOKIE_NAME, canSeeOwner, hasIamPermission, isPlatformIdentity, publicUser, requireAuth, signToken, userExpired, validateAuthSecurity, verifySessionToken } from "./auth.js";
 import "./access-control-overview.js"; // 保持模块加载顺序与拆分前一致
 import "./ai-http-security.js"; // 保持模块加载顺序与拆分前一致
 import {
@@ -239,6 +239,15 @@ import { twilioManager } from "./whatsapp-service.js";
 loadLocalEnv();
 
 export const app = express();
+
+// P0-2 FIX (2026-12-06): Enable case-sensitive routing to prevent permission bypass.
+// The iamBusinessPermission gate uses case-sensitive startsWith("/api/customers"),
+// but Express routing is case-insensitive by default. This allowed attackers to
+// bypass permission checks by using uppercase paths like /API/suppliers/bulk-delete.
+// With case-sensitive routing enabled, /API/... will not match /api/... routes at all.
+app.set("case sensitive routing", true);
+app.set("strict routing", true);
+
 export let activeProspectWorkerService: ProspectWorkerService | null = null;
 let activeIntegrationControlPlane: IntegrationControlPlaneService | null = null;
 const communicationTarget = process.env.COMMUNICATION_API_ORIGIN?.trim() || "http://127.0.0.1:3100";
@@ -309,7 +318,22 @@ function originAllowed(origin?: string) {
     || /^chrome-extension:\/\/[a-p]{32}$/.test(origin);
 }
 app.use(helmet({
-  contentSecurityPolicy: false,
+  // P2-25 FIX (2026-12-06): Enable Content Security Policy.
+  // Previously CSP was disabled, allowing XSS attacks via injected scripts.
+  // Now CSP blocks inline scripts and only allows same-origin resources.
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      connectSrc: ["'self'"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      mediaSrc: ["'self'"],
+      frameSrc: ["'none'"]
+    }
+  },
   crossOriginEmbedderPolicy: false
 }));
 app.use((req, res, next) => {
@@ -325,7 +349,13 @@ app.use(cors({
     callback(null, originAllowed(origin));
   }
 }));
-app.use("/whatsapp-plugin/api", (req, res) => {
+// P3-10b FIX (2026-12-06): CRM -> plugin proxy requires a logged-in user.
+// Previously anyone could reach the plugin through the CRM origin without any
+// authentication (the plugin's own /api/v1 check only covers v1 paths; health
+// and webhook paths were openly reachable via this proxy, and any future
+// plugin path without its own check would be exposed too). requireAuth accepts
+// the HttpOnly session cookie (same-origin CRM frontend) or a Bearer token.
+app.use("/whatsapp-plugin/api", requireAuth, (req, res) => {
   req.url = `/api${req.url}`;
   communicationProxy.web(req, res);
 });
@@ -385,7 +415,10 @@ export const websiteLeadLimiter = rateLimit({
 app.use("/api/integrations", integrationHttpRouter);
 
 function iamBusinessPermission(req: Request) {
-  const pathName = req.originalUrl.split("?")[0];
+  // P0-2 FIX (2026-12-06): Normalize path to lowercase for defense-in-depth.
+  // Even with case-sensitive routing enabled, normalizing here ensures the
+  // permission gate cannot be bypassed by case variations.
+  const pathName = req.originalUrl.split("?")[0].toLowerCase();
   const method = req.method.toUpperCase();
   if (pathName.startsWith("/api/customers")) {
     if (pathName.includes("/bulk-delete")) return "customer.delete";
@@ -746,7 +779,7 @@ export function createInternalNotification(input: {
   teamId: string;
   subject: string;
   content: string;
-  relatedType?: "daily_report" | "message" | "lead" | "quote_history" | "";
+  relatedType?: "daily_report" | "message" | "lead" | "quote_history" | "customer_assignment" | "deal_reminder" | "announcement" | "customer" | "deal" | "";
   relatedId?: string;
   threadId?: string;
   idempotencyKey?: string;
@@ -1625,6 +1658,17 @@ export function createLeadFromSource(user: SessionUser, input: LeadIntake) {
     );
     const priorLead = priorEvent ? store.leads.find((lead) => lead.id === priorEvent.leadId) : undefined;
     if (priorEvent && priorLead) return { lead: priorLead, sourceEvent: priorEvent, duplicate: true };
+  }
+
+  // P0-4 FIX (2026-12-06)：公司名 + 国家去重。
+  // 之前只按 externalId 去重；externalId 为空时（如 MCP crm_create_lead
+  // 固定传 ""），连续调用会建出重复线索。findDuplicateLead 早已存在却无人调用。
+  const companyDuplicate = findDuplicateLead(store, user.teamId, input.company, input.country);
+  if (companyDuplicate) {
+    const latestEvent = store.leadSourceEvents
+      .filter((event) => event.leadId === companyDuplicate.id)
+      .sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))[0];
+    return { lead: companyDuplicate, sourceEvent: latestEvent, duplicate: true };
   }
 
   const receivedAt = new Date().toISOString();
@@ -4881,8 +4925,14 @@ export function orderVisible(user: SessionUser, order: Order): boolean {
   return canSeeOwner(user, order.ownerId, order.teamId);
 }
 
-export function fileIsAdmin(user: SessionUser) {
-  return user.role === "super_admin" || user.role === "admin" || hasIamPermission(user, "system.settings.manage");
+export function fileIsAdmin(user: SessionUser, fileTeamId?: string) {
+  // P0-2 FIX (2026-12-06): Admin must be in same team as file.
+  // If fileTeamId is provided, verify user.teamId matches.
+  // If not provided (legacy calls), fall back to role check only.
+  const isAdminRole = user.role === "super_admin" || user.role === "admin" || hasIamPermission(user, "system.settings.manage");
+  if (!isAdminRole) return false;
+  if (fileTeamId && user.teamId !== fileTeamId) return false;
+  return true;
 }
 
 /** 引用 → 业务对象归属；解析不到的引用直接忽略（业务对象已删除） */
@@ -7215,8 +7265,35 @@ export async function startServer() {
   });
   httpServer.on("upgrade", (request, socket, head) => {
     if (!request.url?.startsWith("/whatsapp-plugin/socket.io")) return;
-    request.url = request.url.replace(/^\/whatsapp-plugin\/socket\.io/u, "/socket.io");
-    communicationProxy.ws(request, socket, head);
+    // P3-10b FIX (2026-12-06): Same auth gap as the HTTP proxy above, but for the
+    // WebSocket path: previously any unauthenticated client could open a socket.io
+    // connection through the CRM origin. Verify the CRM session (Bearer header or
+    // gj_session cookie) before proxying; the plugin re-verifies it again.
+    const authorization = request.headers.authorization;
+    const bearer = authorization?.startsWith("Bearer ") ? authorization.slice(7) : "";
+    const cookieToken = String(request.headers.cookie || "").split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${AUTH_COOKIE_NAME}=`))
+      ?.slice(AUTH_COOKIE_NAME.length + 1) || "";
+    let token = bearer || cookieToken;
+    try { token = decodeURIComponent(token); } catch { token = ""; }
+    // NEW-P3-A FIX (2026-12-06): 先把 request.url 存入局部变量。直接在
+    // .then 回调里读 request.url 时 TS 丢失收窄，报 possibly 'undefined'；
+    // 上方守卫已保证此时 url 存在（undefined 会提前 return），局部变量
+    // 保留 string 收窄，回调内可安全使用。
+    const requestUrl = request.url;
+    void verifySessionToken(token).then((sessionUser) => {
+      if (!sessionUser) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      request.url = requestUrl.replace(/^\/whatsapp-plugin\/socket\.io/u, "/socket.io");
+      communicationProxy.ws(request, socket, head);
+    }).catch(() => {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+    });
   });
   scheduleMidnightTodoArchive();
   startReminderRuleScheduler();

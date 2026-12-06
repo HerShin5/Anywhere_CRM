@@ -95,7 +95,11 @@ export async function callAiModel(
     url: string,
     init?: RequestInit
   ) => Promise<globalThis.Response>,
-  timeoutMs = AI_MODEL_TIMEOUT_MS
+  timeoutMs = AI_MODEL_TIMEOUT_MS,
+  // P0-5 FIX (2026-12-06)：可选的输出 token 上限。之前 Anthropic 分支写死
+  // max_tokens: 800，长文本翻译输出会被拦腰截断；不传时保持 800 不变，
+  // 其他调用方行为不受影响。
+  maxOutputTokens?: number
 ) {
   const protocol = config.protocol || "openai-compatible";
   const endpointBase = config.baseUrl.replace(/\/+$/, "");
@@ -121,7 +125,7 @@ export async function callAiModel(
         },
         body: JSON.stringify({
           model: config.model,
-          max_tokens: 800,
+          max_tokens: maxOutputTokens ?? 800,
           temperature: config.temperature ?? 0.1,
           system:
             "你擅长整理授权 API、搜索服务和用户提供的结构化资料。"

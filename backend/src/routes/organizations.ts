@@ -55,12 +55,12 @@ function sendOrganizationRelationError(
   return true;
 }
 
-function parseWebsiteOpportunity(
+async function parseWebsiteOpportunity(
   rawUrl: string,
   index: number,
   user: SessionUser
-): WebsiteOpportunity {
-  const website = normalizeWebsiteReference(rawUrl);
+): Promise<WebsiteOpportunity> {
+  const website = await normalizeWebsiteReference(rawUrl);
   const createdAt = new Date().toISOString();
   return withProspectVerificationReport({
     id: `web_${Date.now()}_${index}`,
@@ -246,9 +246,9 @@ export function registerOrganizationsRoutes(app: Express) {
       return;
     }
     const store = getStore();
-    const parsed = body.urls.map((url, index) =>
+    const parsed = await Promise.all(body.urls.map((url, index) =>
       parseWebsiteOpportunity(url, index, req.user!)
-    );
+    ));
     await store.reloadProspectCandidates?.();
     const persistence = persistProviderOpportunities(parsed, {
       rawCount: parsed.length,

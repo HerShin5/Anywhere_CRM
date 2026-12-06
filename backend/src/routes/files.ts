@@ -435,7 +435,8 @@ export function registerFilesRoutes(app: Express) {
 
     const clientToken = String(req.headers["x-client-token"] || "").trim().slice(0, 64);
     if (clientToken) {
-      const existing = await repository.findByClientToken(clientToken);
+      // P2-10 FIX (2026-12-06): Pass teamId to prevent cross-tenant dedup hits.
+      const existing = await repository.findByClientToken(clientToken, req.user!.teamId);
       // 弱网重试：同一个 clientToken 直接返回上次的结果，不产生第二份文件
       if (existing) {
         res.json({ file: fileClientView(existing), duplicated: true });
@@ -453,7 +454,8 @@ export function registerFilesRoutes(app: Express) {
     const kind = String(req.query.kind || "other").slice(0, 20);
 
     const sha256 = createHash("sha256").update(buffer).digest("hex");
-    const duplicate = await repository.findBySha(sha256);
+    // P2-10 FIX (2026-12-06): Pass teamId to prevent cross-tenant dedup hits.
+    const duplicate = await repository.findBySha(sha256, req.user!.teamId);
     const key = newStorageKey(sniffed.ext);
     let written: { sha256: string; size: number };
     try {
@@ -488,7 +490,8 @@ export function registerFilesRoutes(app: Express) {
       // 落库失败就把刚写的字节删掉，避免盘上留下无主文件
       await fileDriver.remove(key).catch(() => undefined);
       if ((error as { code?: string }).code === "ER_DUP_ENTRY" && clientToken) {
-        const existing = await repository.findByClientToken(clientToken);
+        // P2-10 FIX (2026-12-06): Pass teamId to prevent cross-tenant dedup hits.
+        const existing = await repository.findByClientToken(clientToken, req.user!.teamId);
         if (existing) {
           res.json({ file: fileClientView(existing), duplicated: true });
           return;
@@ -729,7 +732,8 @@ export function registerFilesRoutes(app: Express) {
     } catch (error) {
       await fileDriver.remove(key).catch(() => undefined);
       if ((error as { code?: string }).code === "ER_DUP_ENTRY") {
-        const existing = await repository.findByClientToken(session.clientToken);
+        // P2-10 FIX (2026-12-06): Pass teamId to prevent cross-tenant dedup hits.
+        const existing = await repository.findByClientToken(session.clientToken, req.user!.teamId);
         if (existing) {
           await repository.finishUploadSession(session.id, existing.id);
           await fileDriver.discardChunks(session.id).catch(() => undefined);
@@ -972,7 +976,17 @@ export function registerFilesRoutes(app: Express) {
     const admin = fileIsAdmin(req.user!);
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
     const offset = Math.max(0, Number(req.query.offset) || 0);
-    const rows = await repository.ledger({ ownerId: admin ? undefined : req.user!.id, limit, offset });
+    // P2-7 FIX (2026-12-06): Admin queries must filter by teamId.
+    // Previously, admin=true meant no filter (ownerId=undefined), allowing
+    // cross-tenant access. Now admins only see their own team's files.
+    // NEW-P1-A FIX (2026-12-06): the teamId passed here was silently ignored
+    // until ledger() in file-storage.ts accepted it into its WHERE clause.
+    const rows = await repository.ledger({ 
+      ownerId: admin ? undefined : req.user!.id, 
+      teamId: req.user!.teamId,
+      limit, 
+      offset 
+    });
     const store = getStore();
     res.json({
       scope: admin ? "all" : "self",
@@ -999,7 +1013,9 @@ export function registerFilesRoutes(app: Express) {
       return;
     }
     const admin = fileIsAdmin(req.user!);
-    const summary = await repository.dashboard(admin ? undefined : req.user!.id);
+    // N2 FIX (2026-12-06): Pass teamId to filter dashboard by tenant.
+    // Previously, admin=true meant no filter, showing all tenants' stats.
+    const summary = await repository.dashboard(admin ? undefined : req.user!.id, req.user!.teamId);
     const root = fileDriver.getRoot();
     let disk: { total: number; free: number } | null = null;
     try {
@@ -1009,18 +1025,31 @@ export function registerFilesRoutes(app: Express) {
       disk = null;
     }
     const settings = await repository.listSettings();
+    // P3-10a FIX (2026-12-06): Never return the absolute storage root path — it
+    // discloses the server filesystem layout to any logged-in user. Only the
+    // directory name is shown. Same redaction for the fontconfig path inside
+    // the derive status (it is also an absolute server path).
+    const deriveStatus = deriveQueue.status();
     res.json({
       scope: admin ? "all" : "self",
       summary,
       disk,
-      root,
+      root: path.basename(root),
       // 转换组件与队列健康：管理员一眼看出「Office 预览为什么全失败」
-      derive: { ...deriveQueue.status(), timeoutMs: 60_000 },
+      derive: { ...deriveStatus, fontconfig: deriveStatus.fontconfig ? path.basename(deriveStatus.fontconfig) : "", timeoutMs: 60_000 },
       autoPurgeEnabled: String(settings.auto_purge_enabled || "0") === "1"
     });
   }));
 
-  app.post("/api/storage/settings", asyncRoute(async (req, res) => {
+  // P2-12 FIX (2026-12-06): Added requireAuth + super_admin check.
+  // Previously, this endpoint had NO authentication at all, and any tenant
+  // admin could change the global storage root directory, affecting all tenants.
+  // Storage root is a deployment-level setting, only platform super_admin can change it.
+  app.post("/api/storage/settings", requireAuth, asyncRoute(async (req, res) => {
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有平台超级管理员可以修改存储根目录" });
+      return;
+    }
     const repository = getFileRepository();
     if (!repository) {
       res.status(503).json({ message: "文件存储未就绪" });
@@ -1175,10 +1204,14 @@ export function registerFilesRoutes(app: Express) {
       res.status(403).json({ message: "只有管理员能查看全量访问日志" });
       return;
     }
+    // NEW-P1-2 FIX (2026-12-06): Pass req.user.teamId so a tenant admin only
+    // sees access logs for their own team's files (see accessLogs in
+    // file-storage.ts). Previously this call had no tenant filter at all.
     const page = await repository.accessLogs({
       fileId: String(req.query.fileId || "").trim() || undefined,
       userId: String(req.query.userId || "").trim() || undefined,
       action: String(req.query.action || "").trim() || undefined,
+      teamId: req.user!.teamId,
       limit: Number(req.query.limit) || 50,
       offset: Number(req.query.offset) || 0
     });
@@ -1695,7 +1728,10 @@ export function registerFilesRoutes(app: Express) {
       return;
     }
     // httpOnly：前端脚本拿不到；2 小时够看完一份单证，过期要重新输密码
-    res.setHeader("Set-Cookie", `${shareCookieName(token)}=${shareCookieValue(target.share)}; Path=/api/share/${token}; Max-Age=7200; HttpOnly; SameSite=Lax`);
+    // P2-20 FIX (2026-12-06): Added Secure flag to prevent cookie theft over HTTP.
+    const isSecure = process.env.NODE_ENV === "production" || req.protocol === "https";
+    const secureFlag = isSecure ? "; Secure" : "";
+    res.setHeader("Set-Cookie", `${shareCookieName(token)}=${shareCookieValue(target.share)}; Path=/api/share/${token}; Max-Age=7200; HttpOnly; SameSite=Lax${secureFlag}`);
     res.redirect(303, `/api/share/${encodeURIComponent(token)}`);
   }));
 

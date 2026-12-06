@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { z } from "zod";
 import { getStore } from "./store.js";
 import type { SessionUser } from "./types.js";
 import { legacyPermissionScope } from "./iam/iam-foundation.js";
@@ -29,7 +30,10 @@ const TOKEN_TTL_SECONDS = 8 * 60 * 60;
  * （见 auth.ts 的 requireAuth），插件侧 `verifyCrmToken` 也校验 `exp`，
  * 所以停用账号 / 改密 / 提权后，旧令牌会随 `authVersion` 变化立即失效。
  */
-export const PLUGIN_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+// P2-3 FIX (2026-12-06): Reduced plugin token TTL from 30 days to 7 days.
+// A 30-day token gives attackers a long window if stolen. 7 days is sufficient
+// for plugin operations while limiting exposure. Tokens can be refreshed.
+export const PLUGIN_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 const EPHEMERAL_DEVELOPMENT_SECRET = randomBytes(48).toString("base64url");
 export const AUTH_COOKIE_NAME = "gj_session";
 export const CSRF_COOKIE_NAME = "gj_csrf";
@@ -246,6 +250,33 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   next();
 }
 
+/**
+ * P3-10b FIX (2026-12-06): Verify a CRM session token outside Express middleware.
+ * Used by the raw WebSocket upgrade handler for the WhatsApp plugin proxy, where
+ * requireAuth (req/res/next) cannot run. Mirrors the core identity checks of
+ * requireAuth (JWT validity, active user, authVersion, expiry) without the
+ * IAM/CSRF steps, which do not apply to an upgrade handshake. The plugin
+ * re-verifies the token itself; this is defense in depth at the CRM edge.
+ */
+export async function verifySessionToken(token: string | undefined): Promise<SessionUser | null> {
+  if (!token) return null;
+  let claims: TokenClaims;
+  try {
+    claims = jwt.verify(token, jwtSecret(), {
+      issuer: TOKEN_ISSUER,
+      audience: TOKEN_AUDIENCE,
+      algorithms: ["HS256"]
+    }) as TokenClaims;
+  } catch {
+    return null;
+  }
+  if (claims.purpose) return null;
+  const user = getStore().users.find((item) => item.id === claims.sub);
+  if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) return null;
+  if (userExpired(user)) return null;
+  return publicUser(user);
+}
+
 export function hasIamPermission(user: IamActor | undefined, permissionCode: string) {
   if (!user) return false;
   if (user.iamPermissions) return Boolean(user.iamPermissions[permissionCode]?.length);
@@ -281,10 +312,12 @@ export async function hashPassword(password: string) {
 }
 
 export async function verifyPassword(stored: string, supplied: string) {
+  // P1-2 FIX (2026-12-06): Removed plaintext/SHA-256 password fallback.
+  // Previously, passwords not in scrypt format were verified with SHA-256,
+  // meaning legacy plaintext passwords could be used. If a password is not
+  // in scrypt format, it must be rejected and the admin must reset it.
   if (!stored.startsWith("scrypt$")) {
-    const left = createHash("sha256").update(stored).digest();
-    const right = createHash("sha256").update(supplied).digest();
-    return { valid: timingSafeEqual(left, right), needsUpgrade: true };
+    return { valid: false, needsUpgrade: true };
   }
   const [, saltValue, hashValue] = stored.split("$");
   if (!saltValue || !hashValue) return { valid: false, needsUpgrade: false };
@@ -295,6 +328,37 @@ export async function verifyPassword(stored: string, supplied: string) {
     needsUpgrade: false
   };
 }
+
+// P3-1 FIX (2026-12-06): Timing-oracle guard for login.
+// Previously the login route skipped scrypt entirely when the email did not
+// exist, so a non-existent email answered much faster than a wrong password
+// for a real account — an attacker could enumerate registered emails by
+// response time. This runs one scrypt with the same cost (default params,
+// 64-byte output) against a fixed dummy salt and always fails, so both
+// paths cost the same.
+const DUMMY_PASSWORD_SALT = Buffer.from("goodjob-dummy-salt-v1", "utf8");
+export async function dummyPasswordCheck(password: string): Promise<{ valid: false; needsUpgrade: false }> {
+  await scrypt(password, DUMMY_PASSWORD_SALT, 64);
+  return { valid: false, needsUpgrade: false };
+}
+
+// P3-2 FIX (2026-12-06): Shared password policy — single source of truth.
+// Old rule was "min 8 chars" only. New rule: at least 12 chars, must contain
+// lowercase, uppercase, digit and special character. All password-setting
+// routes (auth + iam) and the initial-admin env check use this.
+export function passwordStrengthError(password: string): string | null {
+  if (password.length < 12) return "密码至少 12 位";
+  if (!/[a-z]/.test(password)) return "密码必须包含小写字母";
+  if (!/[A-Z]/.test(password)) return "密码必须包含大写字母";
+  if (!/[0-9]/.test(password)) return "密码必须包含数字";
+  if (!/[^A-Za-z0-9]/.test(password)) return "密码必须包含特殊字符";
+  return null;
+}
+
+export const strongPasswordSchema = z.string().max(128, "密码最多 128 位").superRefine((value, ctx) => {
+  const error = passwordStrengthError(value);
+  if (error) ctx.addIssue({ code: "custom", message: error });
+});
 
 export function sessionCookieOptions() {
   return {
@@ -323,15 +387,18 @@ export function canSeeOwner(user: IamActor, ownerId: string, teamId: string) {
   }
   if (isPlatformIdentity(user)) return false;
   if (user.iamPermissions) return false;
-  if (user.role === "super_admin") return true;
-  if (user.role === "admin" || user.role === "manager") return user.teamId === teamId;
+  // P3-4 FIX (2026-12-06): Deleted unconditional `if (user.role === "super_admin") return true`.
+  // A tenant-scoped super_admin (iamSource set, not platform) could previously see
+  // records in EVERY team. Now super_admin goes through the same teamId check as
+  // admin/manager. Platform super_admins (no iamSource / iamSource "platform")
+  // are already rejected by isPlatformIdentity above.
+  if (user.role === "super_admin" || user.role === "admin" || user.role === "manager") return user.teamId === teamId;
   return user.id === ownerId;
 }
 
-export function canSeeTeam(user: SessionUser, teamId: string) {
-  return user.role === "super_admin" || user.teamId === teamId;
-}
-
+// NEW-P2-A FIX (2026-12-06): 已删除 canSeeTeam——它与 canSeeOwner 的 P3-4
+// 修复犯同样错误（super_admin 无条件 return true），且全仓无调用者
+// （routes/outreach.ts:136 是同名局部变量，不是它），属死代码。
 export function canSeePersonalData(user: SessionUser, ownerId: string) {
   return user.id === ownerId;
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import pino from "pino";
 import { z, ZodError } from "zod";
 import { E164_PHONE_PATTERN, isE164PhoneNumber, type ChatMessage, type CommercialReadinessCheck, type ContactOrigin, type CrmSandboxContact, type TrainingLibraryKind } from "../shared/types.js";
@@ -33,6 +34,7 @@ import { ResourceHubClient } from "./services/crm-resources.js";
 import { ResourceRecommendService } from "./services/resource-recommend-service.js";
 import { TrainingService, trainingImportSchema } from "./services/training-service.js";
 import { CallTranscribeService } from "./services/call-transcribe-service.js";
+import { VoiceMessageService } from "./services/voice-message-service.js";
 import { TrainingLibraryService, trainingLibraryInputSchema, trainingLibraryKindSchema } from "./services/training-library-service.js";
 import { historyMessageId, parseWhatsAppHistory, previewWhatsAppHistory } from "./services/whatsapp-history-import.js";
 
@@ -94,17 +96,43 @@ function validateMediaUpload(input: z.infer<typeof mediaUploadSchema>, sizeBytes
   if (sizeBytes < 1 || sizeBytes > MEDIA_UPLOAD_LIMIT_BYTES) {
     throw new DomainError("MEDIA_SIZE_INVALID", 413, "附件大小必须在 1B 到 25MB 之间");
   }
-  if (input.kind === "image" && !input.mimeType.startsWith("image/")) {
+  // P1-4 FIX (2026-12-06): Changed from blacklist to whitelist for XSS prevention.
+  // Previously, blacklist missed XHTML/XML types, allowing stored XSS via uploaded files.
+  // Now only explicitly allowed safe types are permitted.
+  const ALLOWED_MIME_TYPES = [
+    // Images (excluding SVG which can contain scripts)
+    "image/jpeg", "image/png", "image/gif", "image/webp",
+    // Videos
+    "video/mp4", "video/webm", "video/quicktime",
+    // Audio
+    "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/webm",
+    // Documents (PDF only, no Office macros)
+    "application/pdf",
+    // Plain text (safe)
+    "text/plain"
+  ];
+  const ALLOWED_EXTENSIONS = [
+    ".jpg", ".jpeg", ".png", ".gif", ".webp",
+    ".mp4", ".webm", ".mov",
+    ".mp3", ".m4a", ".wav", ".ogg",
+    ".pdf",
+    ".txt"
+  ];
+  const mimeType = input.mimeType.toLowerCase();
+  const fileName = input.fileName.toLowerCase();
+  const ext = fileName.slice(fileName.lastIndexOf("."));
+  if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件类型不允许发送");
+  }
+  if (!ALLOWED_EXTENSIONS.includes(ext)) {
+    throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件扩展名不允许发送");
+  }
+  // Additional check: kind must match MIME type category
+  if (input.kind === "image" && !mimeType.startsWith("image/")) {
     throw new DomainError("MEDIA_TYPE_INVALID", 400, "图片附件的 MIME 类型无效");
   }
-  if (input.kind === "video" && !input.mimeType.startsWith("video/")) {
+  if (input.kind === "video" && !mimeType.startsWith("video/")) {
     throw new DomainError("MEDIA_TYPE_INVALID", 400, "视频附件的 MIME 类型无效");
-  }
-  if (
-    /(?:x-msdownload|x-executable|x-sh|x-dosexec|text\/html|image\/svg\+xml|javascript)/iu.test(input.mimeType)
-    || /\.(?:exe|dll|dmg|pkg|sh|bat|cmd|app|html?|svg|js|mjs|cjs)$/iu.test(input.fileName)
-  ) {
-    throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件类型不允许发送");
   }
 }
 
@@ -418,7 +446,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     });
   };
   const demo = new DemoProvider(repository, realtime, translation, onInbound);
-  const baileys = new BaileysProvider(repository, encryption, realtime, translation, config);
+  const baileys = new BaileysProvider(repository, encryption, realtime, translation, config, voiceMessage);
   const meta = new MetaProvider(repository, encryption, realtime, translation, config, intelligence, onInbound);
   const providers = new ProviderManager(repository, demo, baileys, meta, demoProviderEnabled, officialOnly);
   // 本机 WorkBuddy CLI 引擎：自动回复的默认生成通道（与 CRM 的「默认走 CLI」一致）。
@@ -449,6 +477,12 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
    * 它只把 PCM 变成文字，不碰训练库、不碰 CRM、不发消息 —— 翻译那一步仍走扩展自己的通道。
    */
   const callTranscribe = new CallTranscribeService();
+  /**
+   * WhatsApp 语音消息转文字：复用同一台本机 whisper-server。
+   * 入站语音在 BaileysProvider 落库前转写，正文直接存转写文本，
+   * 翻译与自动聊读到的就是文字，不用改它们。
+   */
+  const voiceMessage = new VoiceMessageService(callTranscribe, mediaStorage);
   // CRM 只读通道：把「这个客户的跟进/报价历史」与「知识检索命中」喂进回复提示词。
   // 用 owner 自己的身份去读（`GET /api/customers` 只返回他名下的客户，号码字段也只对 owner 可见），
   // 这就是「按手机号把 WhatsApp 会话关联到 CRM 客户」能成立的前提。
@@ -579,8 +613,48 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     });
     next();
   });
-  app.use(helmet({ crossOriginResourcePolicy: false }));
+  // P2-25 FIX (2026-12-06): Enable Content Security Policy for WhatsApp plugin.
+  // Previously CSP was not configured, allowing XSS via uploaded media files.
+  app.use(helmet({
+    crossOriginResourcePolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "blob:"],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        mediaSrc: ["'self'"],
+        frameSrc: ["'none'"]
+      }
+    }
+  }));
   app.use(cors({ origin: config.webOrigin, credentials: true }));
+
+  // P2-24 FIX (2026-12-06): Add rate limiting to WhatsApp plugin API.
+  // Previously, the plugin API (port 3100) had no rate limiting, allowing
+  // unlimited brute force probing and DoS attacks.
+  // General API: 600 requests per minute per IP
+  const generalLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 600,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { message: "请求过于频繁，请稍后再试" }
+  });
+  // Webhook: 100 requests per minute per IP (Meta webhooks are less frequent)
+  const webhookLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 100,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { message: "Webhook 请求过于频繁" }
+  });
+  app.use("/api/v1", generalLimiter);
+  app.use("/api/webhooks", webhookLimiter);
+
   app.get(
     "/api/webhooks/meta/:webhookKey",
     asyncRoute(async (request, response) => {
@@ -621,6 +695,14 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
    */
   app.get("/api/v1/call-transcribe/status", (_request, response) => {
     response.json(callTranscribe.status());
+  });
+
+  /**
+   * 语音消息转写体检：面板用它判断「客户发语音能不能自动转文字」，
+   * 没装 whisper/ffmpeg 时给一句人话，而不是等语音来了才静默失败。
+   */
+  app.get("/api/v1/voice-transcribe/status", (_request, response) => {
+    response.json(voiceMessage.status());
   });
 
   /**

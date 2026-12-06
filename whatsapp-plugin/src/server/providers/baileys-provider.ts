@@ -1,6 +1,7 @@
 import {
   Browsers,
   DisconnectReason,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
   getContentType,
   jidNormalizedUser,
@@ -21,6 +22,7 @@ import { Repository } from "../db/repository.js";
 import { RealtimeHub } from "../realtime.js";
 import { EncryptionService } from "../security/encryption.js";
 import { TranslationService, detectLanguage } from "../services/translation.js";
+import { MAX_VOICE_BYTES, type VoiceMessageService } from "../services/voice-message-service.js";
 import { createEncryptedAuthState } from "./baileys-auth-store.js";
 import type { ChannelProvider, SendMediaCommand, SendMessageCommand } from "./types.js";
 
@@ -97,7 +99,12 @@ export class BaileysProvider implements ChannelProvider {
     private readonly encryption: EncryptionService,
     private readonly realtime: RealtimeHub,
     private readonly translation: TranslationService,
-    config: AppConfig
+    config: AppConfig,
+    /**
+     * 语音转文字服务（可选）。不传时语音消息保持老行为（`[语音消息]` 占位），
+     * 测试里构造 provider 不用改；app.ts 正常启动时传入。
+     */
+    private readonly voiceMessage?: VoiceMessageService | null
   ) {
     if (config.baileysProxyUrl) {
       this.proxyAgent = new HttpsProxyAgent(config.baileysProxyUrl);
@@ -548,17 +555,52 @@ export class BaileysProvider implements ChannelProvider {
         providerConversationId: remoteJid
       });
       const timestamp = item.messageTimestamp ? new Date(Number(item.messageTimestamp) * 1000).toISOString() : undefined;
+      // 入站语音：下载原音频 → 本机 whisper 转文字 → 正文用转写结果落库。
+      // 转写失败/未配置时落回 `[语音消息]`（老行为），消息本身绝不丢；
+      // 翻译、自动聊兜底扫描读的都是落库后的 body，转写文本天然进 AI 流程。
+      let body = content.body;
+      let sourceLanguage: string | null = content.type === "text" ? detectLanguage(content.body) : null;
+      let voiceMedia: { fileName: string; mimeType: string; sizeBytes: number } | null = null;
+      let voiceStorageKey: string | null = null;
+      let voiceExpiresAt: string | null = null;
+      if (content.type === "audio" && !item.key.fromMe && this.voiceMessage) {
+        try {
+          const audio = await downloadMediaMessage(item, "buffer", {});
+          if (audio && audio.length > 0 && audio.length <= MAX_VOICE_BYTES) {
+            // 保留策略：只有 days 模式才存原始语音（immediate 模式要求不留本地副本）。
+            const account = await this.repository.getAccount(accountId);
+            const policy = await this.repository.getMediaRetentionPolicy(account?.ownerUserId ?? undefined);
+            if (policy.mode === "days") {
+              const stored = await this.voiceMessage.storeVoiceNote(audio, "voice.ogg");
+              voiceStorageKey = stored.storageKey;
+              voiceExpiresAt = new Date(Date.now() + policy.days * 86_400_000).toISOString();
+              voiceMedia = { fileName: "voice.ogg", mimeType: "audio/ogg", sizeBytes: stored.sizeBytes };
+            }
+            const transcript = await this.voiceMessage.transcribeVoiceNote(audio);
+            if (transcript?.text) {
+              body = transcript.text;
+              sourceLanguage = detectLanguage(transcript.text);
+            }
+          }
+        } catch {
+          // 下载/转码/转写任一步失败都静默落回占位文本，不阻塞消息落库。
+        }
+      }
       const message = await this.repository.createMessage({
         accountId,
         conversationId: conversation.id,
         providerMessageId: item.key.id,
         direction: item.key.fromMe ? "outbound" : "inbound",
         messageType: content.type,
-        body: content.body,
+        body,
         status: item.key.fromMe ? statusFromBaileys(item.status) : "delivered",
-        sourceLanguage: detectLanguage(content.body),
-        occurredAt: timestamp
+        sourceLanguage,
+        occurredAt: timestamp,
+        ...(voiceMedia ? { media: voiceMedia } : {})
       });
+      if (voiceStorageKey && voiceExpiresAt) {
+        await this.repository.updateMessageMediaStorage(message.id, voiceStorageKey, voiceExpiresAt);
+      }
       this.realtime.publish(item.key.fromMe ? "message.accepted" : "message.received", accountId, message);
 
       if (!item.key.fromMe) {

@@ -174,8 +174,11 @@ export function registerSystemRoutes(app: Express) {
       return;
     }
     const backup = mysqlLocalBackupConfig();
+    // N6 FIX (2026-12-06): Pass actorId to filter by requesting user.
+    // Previously, status endpoint returned all tenants' latest backup/import tasks,
+    // leaking metadata like actorId, fileName, fileSize, errorMessage.
     const [imports, backups] = getStore().mode === "mysql"
-      ? await Promise.all([listMysqlDataImports(1), listDatabaseBackupJobs(1)])
+      ? await Promise.all([listMysqlDataImports(1, req.user!.id), listDatabaseBackupJobs(1, req.user!.id)])
       : [[], []];
     const latest = [...imports.map((job) => ({ ...job, type: "migration" as const })), ...backups.map((job) => ({ ...job, type: "backup" as const }))]
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
@@ -207,7 +210,9 @@ export function registerSystemRoutes(app: Express) {
       return;
     }
     const limit = Math.max(1, Math.min(100, Number(req.query.limit || 30)));
-    const [imports, backups] = await Promise.all([listMysqlDataImports(limit), listDatabaseBackupJobs(limit)]);
+    // P0-1 FIX (2026-12-06): Pass actorId to filter backups by requesting user.
+    // P2-9 FIX (2026-12-06): Also filter imports by actorId to prevent metadata leak.
+    const [imports, backups] = await Promise.all([listMysqlDataImports(limit, req.user!.id), listDatabaseBackupJobs(limit, req.user!.id)]);
     const jobs = [
       ...imports.map((job) => ({ ...job, type: "migration" as const })),
       ...backups.map((job) => ({ ...job, type: "backup" as const }))
@@ -288,23 +293,27 @@ export function registerSystemRoutes(app: Express) {
 
   app.get("/api/system/database-backups/jobs/:id", requireAuth, asyncRoute(async (req, res) => {
     assertDatabaseImportAccess(req);
-    res.json({ job: await getDatabaseBackupJob(req.params.id) });
+    // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
+    res.json({ job: await getDatabaseBackupJob(req.params.id, req.user!.id) });
   }));
 
   app.post("/api/system/database-backups/jobs/:id/cancel", requireAuth, asyncRoute(async (req, res) => {
     assertDatabaseImportAccess(req);
-    res.json({ job: await cancelDatabaseBackup(req.params.id) });
+    // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
+    res.json({ job: await cancelDatabaseBackup(req.params.id, req.user!.id) });
   }));
 
   app.get("/api/system/database-backups/jobs/:id/download", requireAuth, asyncRoute(async (req, res) => {
     assertDatabaseImportAccess(req);
-    const { job, path } = await databaseBackupDownload(req.params.id);
+    // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
+    const { job, path } = await databaseBackupDownload(req.params.id, req.user!.id);
     res.download(path, job.fileName);
   }));
 
   app.delete("/api/system/database-backups/jobs/:id", requireAuth, asyncRoute(async (req, res) => {
     assertDatabaseImportAccess(req);
-    res.json(await deleteDatabaseBackup(req.params.id));
+    // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
+    res.json(await deleteDatabaseBackup(req.params.id, req.user!.id));
   }));
 
   app.get("/api/system-settings", requireAuth, (req, res) => {

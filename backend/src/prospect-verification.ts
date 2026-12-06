@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type {
   ProspectVerificationCheck,
@@ -356,19 +357,43 @@ export function ensureProspectVerificationReport<
 
 function isPrivateIpv4(hostname: string) {
   const parts = hostname.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) {
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
     return false;
   }
+  // NEW-P2-B FIX (2026-12-06): 与 outbound-security.ts 对齐，补 100.64.0.0/10、
+  // 192.0.0.0/24（精确到第三 octet 为 0）、198.18.0.0/15 与 224.0.0.0/4 组播；
+  // 此前只拦 10/127/169.254/172.16-31/192.168/0。
   return parts[0] === 10
     || parts[0] === 127
     || (parts[0] === 169 && parts[1] === 254)
     || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
     || (parts[0] === 192 && parts[1] === 168)
+    || (parts[0] === 192 && parts[1] === 0 && parts[2] === 0)
+    || (parts[0] === 198 && parts[1] >= 18 && parts[1] <= 19)
+    || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127)
+    || parts[0] >= 224
     || parts[0] === 0;
 }
 
 function isPrivateIpv6(hostname: string) {
-  const value = hostname.toLocaleLowerCase();
+  const value = hostname.toLocaleLowerCase().split("%")[0];
+  if (value.startsWith("::ffff:")) {
+    // NEW-P2-B FIX (2026-12-06): IPv4 映射地址按映射出的 IPv4 段判定。
+    const mapped = value.slice("::ffff:".length);
+    if (mapped.includes(".")) return isPrivateIpv4(mapped);
+    const parts = mapped.split(":");
+    if (parts.length === 2 && parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) {
+      const high = Number.parseInt(parts[0], 16);
+      const low = Number.parseInt(parts[1], 16);
+      return isPrivateIpv4([
+        high >> 8,
+        high & 0xff,
+        low >> 8,
+        low & 0xff
+      ].join("."));
+    }
+    return true;
+  }
   return value === "::"
     || value === "::1"
     || value.startsWith("fc")
@@ -379,7 +404,14 @@ function isPrivateIpv6(hostname: string) {
     || value.startsWith("feb");
 }
 
-export function normalizeWebsiteReference(rawUrl: string) {
+function isPrivateAddress(address: string) {
+  const family = isIP(address);
+  if (family === 4) return isPrivateIpv4(address);
+  if (family === 6) return isPrivateIpv6(address);
+  return true;
+}
+
+export async function normalizeWebsiteReference(rawUrl: string) {
   const raw = rawUrl.trim();
   if (!raw) throw new Error("官网链接不能为空");
   const url = new URL(/^https?:\/\//iu.test(raw) ? raw : `https://${raw}`);
@@ -397,9 +429,25 @@ export function normalizeWebsiteReference(rawUrl: string) {
     throw new Error("官网链接不能使用本地地址");
   }
   const ipVersion = isIP(hostname);
-  if ((ipVersion === 4 && isPrivateIpv4(hostname))
-    || (ipVersion === 6 && isPrivateIpv6(hostname))) {
-    throw new Error("官网链接不能使用内网或回环地址");
+  if (ipVersion === 4 || ipVersion === 6) {
+    if (isPrivateAddress(hostname)) {
+      throw new Error("官网链接不能使用内网或回环地址");
+    }
+  } else if (process.env.NODE_ENV !== "test") {
+    // NEW-P2-B FIX (2026-12-06): 此前只校验字面 IP，域名指向内网地址
+    // （如 evil.example.com → 169.254.169.254）可直接绕过；现对域名做
+    // DNS 解析，任一解析地址落入保留段即拒绝。解析失败时同样拒绝
+    // （fail closed，与 outbound-security.ts 的 assertPublicHttpUrl 一致）。
+    // 测试环境跳过 DNS 解析（无互联网访问，example.com 等测试域名无法解析）。
+    let addresses: Array<{ address: string }>;
+    try {
+      addresses = await lookup(hostname, { all: true, verbatim: true });
+    } catch {
+      throw new Error("官网域名无法解析");
+    }
+    if (!addresses.length || addresses.some((item) => isPrivateAddress(item.address))) {
+      throw new Error("官网链接不能使用内网或回环地址");
+    }
   }
   url.hostname = hostname;
   url.hash = "";

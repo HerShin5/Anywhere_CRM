@@ -1311,7 +1311,7 @@ export function registerProspectListRoutes(app: Express) {
       company: body.company,
       business: body.business,
       country: body.country,
-      website: normalizeWebsiteReference(body.website),
+      website: await normalizeWebsiteReference(body.website),
       contact: body.contact,
       contactInfo: body.contactInfo,
       description: body.description

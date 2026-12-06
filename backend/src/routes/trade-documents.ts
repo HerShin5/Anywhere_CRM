@@ -13,6 +13,7 @@ import { z } from "zod";
 import { exportAdvancedDocumentTemplate, listAdvancedDocumentTemplates } from "../advanced-document-templates.js";
 import { excelBufferSha256, ExcelPreviewUnavailableError, renderExcelBufferToPdf } from "../excel-preview.js";
 import { createTradeDocumentImportAnalysis, parseTradeDocumentImport, TRADE_DOCUMENT_IMPORT_MAX_BYTES, tradeDocumentImportSha256 } from "../trade-document-import.js";
+import { buildBodyFromDeal, buildBodyFromOrder, type PiCiDocumentType } from "../pi-ci-generator.js";
 import { applyTradeDocumentRecognitionTemplate, buildTradeDocumentRecognitionTemplate, matchTradeDocumentRecognitionTemplate } from "../trade-document-recognition-template.js";
 import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { isTradeDocumentOcrMime, recognizeConfiguredTradeDocument, recognizeTradeDocument } from "../trade-document-ocr.js";
@@ -1725,6 +1726,132 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const dealSync = syncDealPricingFromDocument(document, req.user!);
     await store.persist();
     res.json({ document, dealSync });
+  }));
+
+  // ── 一键生成 PI/CI（第三批功能，2026-12-06）─────────────────────
+  // 从商机或订单一键生成形式发票（PI）或商业发票（CI）：
+  // 买方/明细/币种/条款自动从客户+商机/订单提取，卖方/银行等走单据默认配置补齐。
+  const piCiGenerateSchema = z.object({
+    type: z.enum(["PI", "CI"]),
+    language: z.enum(["EN", "ES", "RU", "AR", "ZH"]).optional(),
+    templateStyle: z.enum(["executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b"]).optional(),
+    title: z.string().trim().min(1).max(255).optional(),
+    notes: z.string().max(8000).optional()
+  });
+
+  function createDocumentFromGeneratedBody(
+    generated: ReturnType<typeof buildBodyFromDeal>,
+    user: SessionUser,
+    customer: Customer | undefined,
+    deal: Deal | undefined,
+    sourceFields: Set<string>
+  ) {
+    const store = getStore();
+    // templateStyle 未指定时不传，让 applyDocumentCreationDefaults 走默认配置。
+    const bodyInput: Record<string, unknown> = {
+      customerId: generated.customerId,
+      dealId: generated.dealId,
+      orderId: generated.orderId,
+      type: generated.type,
+      title: generated.title,
+      number: generated.number,
+      issueDate: generated.issueDate,
+      buyer: generated.buyer,
+      buyerAddress: generated.buyerAddress,
+      buyerContact: generated.buyerContact,
+      currency: generated.currency,
+      incoterm: generated.incoterm,
+      paymentTerm: generated.paymentTerm,
+      portLoading: generated.portLoading,
+      portDischarge: generated.portDischarge,
+      notes: generated.notes,
+      language: generated.language,
+      items: generated.items
+    };
+    if (generated.templateStyle) bodyInput.templateStyle = generated.templateStyle;
+    const body = documentBodySchema.parse(bodyInput);
+    const completedBody = applyDocumentCreationDefaults({ ...body, customerId: generated.customerId }, user, customer, deal, sourceFields);
+    if (!completedBody.seller.trim()) {
+      return { error: "请填写卖方公司，或先在单据默认配置中维护公司资料" as const };
+    }
+    const revision = Math.max(0, ...store.tradeDocuments.filter((item) => item.dealId === generated.dealId && item.type === generated.type).map((item) => item.revision || 1)) + 1;
+    const document = normalizeDocument({ ...completedBody, revision }, user);
+    store.tradeDocuments.unshift(document);
+    if (deal) {
+      createDealEvent({
+        dealId: deal.id,
+        type: "document",
+        content: `${document.type} ${document.number} v${document.revision} 已创建（一键生成）`,
+        operatorId: user.id,
+        fromStage: deal.stage,
+        toStage: deal.stage,
+        nextAction: deal.nextAction,
+        nextActionAt: deal.nextActionAt,
+        relatedDocumentId: document.id
+      });
+    }
+    return { document };
+  }
+
+  app.post("/api/trade-documents/generate-from-deal", requireAuth, asyncRoute(async (req, res) => {
+    const input = z.object({ dealId: z.string().trim().min(1).max(64), ...piCiGenerateSchema.shape }).parse(req.body || {});
+    const store = getStore();
+    const deal = store.deals.find((item) => item.id === input.dealId && canSeeOwner(req.user!, item.ownerId, item.teamId));
+    if (!deal) {
+      res.status(404).json({ message: "关联商机不存在" });
+      return;
+    }
+    const customer = store.customers.find((item) => item.id === deal.customerId && canSeeOwner(req.user!, item.ownerId, item.teamId));
+    if (!customer) {
+      res.status(404).json({ message: "关联客户不存在" });
+      return;
+    }
+    const type = input.type as PiCiDocumentType;
+    const generated = buildBodyFromDeal(deal, customer, store, { type, language: input.language, templateStyle: input.templateStyle, title: input.title, notes: input.notes });
+    if (!generated.items.length) {
+      res.status(400).json({ message: "商机没有产品明细，请先在商机里添加产品" });
+      return;
+    }
+    const sourceFields = new Set(["title", "number", "issueDate", "buyer", "buyerAddress", "buyerContact", "currency", "incoterm", "paymentTerm", "portLoading", "portDischarge", "notes", "language", ...(input.templateStyle ? ["templateStyle"] : [])]);
+    const result = createDocumentFromGeneratedBody(generated, req.user!, customer, deal, sourceFields);
+    if ("error" in result) {
+      res.status(400).json({ message: result.error });
+      return;
+    }
+    const dealSync = syncDealPricingFromDocument(result.document, req.user!);
+    await store.persist();
+    res.json({ document: result.document, dealSync });
+  }));
+
+  app.post("/api/trade-documents/generate-from-order", requireAuth, asyncRoute(async (req, res) => {
+    const input = z.object({ orderId: z.string().trim().min(1).max(64), ...piCiGenerateSchema.shape }).parse(req.body || {});
+    const store = getStore();
+    const order = store.orders.find((item) => item.id === input.orderId && canSeeOwner(req.user!, item.ownerId, item.teamId));
+    if (!order) {
+      res.status(404).json({ message: "关联订单不存在" });
+      return;
+    }
+    const deal = order.dealId ? store.deals.find((item) => item.id === order.dealId && canSeeOwner(req.user!, item.ownerId, item.teamId)) : undefined;
+    const customer = store.customers.find((item) => item.id === order.customerId && canSeeOwner(req.user!, item.ownerId, item.teamId));
+    if (!customer) {
+      res.status(404).json({ message: "关联客户不存在" });
+      return;
+    }
+    const type = input.type as PiCiDocumentType;
+    const generated = buildBodyFromOrder(order, deal, customer, store, { type, language: input.language, templateStyle: input.templateStyle, title: input.title, notes: input.notes });
+    if (!generated.items.length) {
+      res.status(400).json({ message: "订单没有产品明细，请先在订单里添加产品" });
+      return;
+    }
+    const sourceFields = new Set(["title", "number", "issueDate", "buyer", "buyerAddress", "buyerContact", "currency", "incoterm", "paymentTerm", "portLoading", "portDischarge", "notes", "language", ...(input.templateStyle ? ["templateStyle"] : [])]);
+    const result = createDocumentFromGeneratedBody(generated, req.user!, customer, deal, sourceFields);
+    if ("error" in result) {
+      res.status(400).json({ message: result.error });
+      return;
+    }
+    const dealSync = deal ? syncDealPricingFromDocument(result.document, req.user!) : null;
+    await store.persist();
+    res.json({ document: result.document, dealSync });
   }));
 
   app.patch("/api/trade-documents/:id", requireAuth, asyncRoute(async (req, res) => {

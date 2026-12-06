@@ -11,13 +11,19 @@ export interface EndpointPolicy {
 function blockedIpv4(address: string) {
   const octets = address.split(".").map(Number);
   if (octets.length !== 4 || octets.some((item) => !Number.isInteger(item))) return true;
-  const [a, b] = octets;
+  const [a, b, c] = octets;
   return a === 0
     || a === 10
     || a === 127
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
     || (a === 192 && b === 168)
+    // P3-8 FIX (2026-12-06): 192.0.0.0/24 (IANA 特殊用途，含 192.0.0.170/171 NAT64 well-known prefix
+    // 与 192.0.0.8/9/10) 与 198.18.0.0/15 (CGNAT 基准测试网段) 此前遗漏，
+    // 攻击者可让集成端点解析到这些保留地址，绕过内网拦截。
+    // 注意 192.0.0.0/24 必须精确到第三个 octet 为 0：192.0.1.x 不属于该段。
+    || (a === 192 && b === 0 && c === 0)
+    || (a === 198 && b >= 18 && b <= 19)
     || (a === 100 && b >= 64 && b <= 127)
     || a >= 224;
 }

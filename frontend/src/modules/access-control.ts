@@ -6,11 +6,13 @@
  */
 import { activateNavView, closeModal, confirmAction, openModal, state } from "../prototype-api";
 import { type AccessAuditEvent, type AccessControlOverview, type AccessControlPage, type AccessControlScope, type Role, type User } from "./models";
-import { badge, escapeHtml, qs, qsa, roleLabel, viewLabels } from "./shared";
+import { badge, escapeHtml, PASSWORD_POLICY_HINT, passwordStrengthError, qs, qsa, roleLabel, viewLabels } from "./shared";
 import { loadIamCapabilities } from "./platform-approvals";
 import { api, setButtonPending, toast } from "./ui";
 import { accessControlViews, canAccessWorkspaceView, hasIamCapability } from "./auth";
 import { formatDateTime } from "./deals";
+// P2-18 FIX (2026-12-06): Import CSV escape to prevent formula injection.
+import { escapeCsvCell } from "../utils/csv-escape";
 import {
   type AccessControlUiModule, accessControlLoading, accessControlModulePermissions, accessControlModuleState,
   accessControlPermissionVersion, accessControlScopeBadge, accessControlScopeText, accessControlSuggestedScope,
@@ -127,12 +129,13 @@ function openAccessControlMemberDeleter(overview: AccessControlOverview, member:
 }
 
 function openAccessControlMemberCreator(overview: AccessControlOverview) {
-  openModal("新增成员", `<div class="form-grid"><div class="form-field"><label>姓名</label><input id="iamNewMemberName" maxlength="100"></div><div class="form-field"><label>邮箱</label><input id="iamNewMemberEmail" type="email" maxlength="180"></div><div class="form-field"><label>初始密码</label><input id="iamNewMemberPassword" type="password" minlength="8" autocomplete="new-password"></div><div class="form-field"><label>角色</label><select id="iamNewMemberRole">${overview.roles.filter((role) => role.status !== "disabled").map((role) => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`).join("")}</select></div></div>`, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveIamNewMember">创建成员</button>`);
+  openModal("新增成员", `<div class="form-grid"><div class="form-field"><label>姓名</label><input id="iamNewMemberName" maxlength="100"></div><div class="form-field"><label>邮箱</label><input id="iamNewMemberEmail" type="email" maxlength="180"></div><div class="form-field"><label>初始密码</label><input id="iamNewMemberPassword" type="password" minlength="12" autocomplete="new-password" placeholder="${PASSWORD_POLICY_HINT}"></div><div class="form-field"><label>角色</label><select id="iamNewMemberRole">${overview.roles.filter((role) => role.status !== "disabled").map((role) => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`).join("")}</select></div></div>`, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="saveIamNewMember">创建成员</button>`);
   qs("#saveIamNewMember")?.addEventListener("click", () => {
     const name = qs<HTMLInputElement>("#iamNewMemberName")?.value.trim() || "";
     const email = qs<HTMLInputElement>("#iamNewMemberEmail")?.value.trim() || "";
     const password = qs<HTMLInputElement>("#iamNewMemberPassword")?.value || "";
-    if (!name || !email || password.length < 8) { toast("请填写姓名、邮箱和至少 8 位密码", "error"); return; }
+    const passwordError = passwordStrengthError(password);
+    if (!name || !email || passwordError) { toast(passwordError || "请填写姓名、邮箱和符合强度要求的密码", "error"); return; }
     void mutateAccessControl(() => api("/api/v1/members", { method: "POST", body: JSON.stringify({ ...accessControlTenantBody(overview), name, email, password, roleId: qs<HTMLSelectElement>("#iamNewMemberRole")?.value, reason: "新增成员" }) }), "成员已创建");
   });
 }
@@ -884,7 +887,8 @@ function renderTrialBatchResult(accounts: Array<{ id: string; name: string; emai
 }
 
 function trialCsvCell(value: unknown) {
-  const text = String(value ?? "");
+  // P2-18 FIX: Use escapeCsvCell to prevent formula injection (=, +, -, @, |, %).
+  const text = escapeCsvCell(value);
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -952,8 +956,9 @@ async function saveAccount() {
   const password = qs<HTMLInputElement>("#accountPasswordInput")?.value || "";
   const role = qs<HTMLSelectElement>("#accountRoleInput")?.value || "sales";
   const teamId = qs<HTMLInputElement>("#accountTeamInput")?.value.trim() || "";
-  if (!name || !email || password.length < 8) {
-    toast("请填写账号姓名、邮箱和至少 8 位密码", "error");
+  const passwordError = passwordStrengthError(password);
+  if (!name || !email || passwordError) {
+    toast(passwordError || "请填写账号姓名、邮箱和符合强度要求的密码", "error");
     return;
   }
   if (state.user.role === "super_admin" && role !== "super_admin" && !teamId) {
@@ -1005,7 +1010,7 @@ function openPasswordModal(id: string) {
   openModal("设置账号密码", `
     <div class="form-grid">
       <div class="form-field full"><label>账号</label><input value="${escapeHtml(account.email)}" disabled></div>
-      <div class="form-field full"><label>新密码</label><input id="accountNewPasswordInput" type="password" value="" autocomplete="new-password" placeholder="至少 8 位"></div>
+      <div class="form-field full"><label>新密码</label><input id="accountNewPasswordInput" type="password" value="" autocomplete="new-password" placeholder="${PASSWORD_POLICY_HINT}"></div>
     </div>
   `, `<button class="btn" data-modal-close>取消</button><button class="btn primary" id="savePasswordButton">保存密码</button>`);
   qs("#savePasswordButton")?.addEventListener("click", () => void saveAccountPassword(id));
@@ -1013,8 +1018,9 @@ function openPasswordModal(id: string) {
 
 async function saveAccountPassword(id: string) {
   const password = qs<HTMLInputElement>("#accountNewPasswordInput")?.value || "";
-  if (password.length < 8) {
-    toast("密码至少 8 位", "error");
+  const passwordError = passwordStrengthError(password);
+  if (passwordError) {
+    toast(passwordError, "error");
     return;
   }
   await api(`/api/accounts/${id}/password`, {

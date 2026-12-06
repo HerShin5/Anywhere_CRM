@@ -7,7 +7,7 @@
 import { type CustomerMapController, type CustomerMapRegion } from "../customer-map";
 import { closeModal, openModal, state } from "../prototype-api";
 import { type Customer, type Deal } from "./models";
-import { badge, escapeHtml, money, qs, qsa } from "./shared";
+import { badge, cookieValue, escapeHtml, money, qs, qsa } from "./shared";
 import {
   closeCustomerDrawer, contactDockElement, countryFlag, customerContactDockSubject, hideContactDock,
   isContactDockRowAction, openCustomerDetailPage, openCustomerDrawer, poolCustomerContactDockSubject,
@@ -672,9 +672,13 @@ export function normalizeWhatsAppPhone(value: string) {
 }
 
 export async function whatsappPluginRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // P3-10b FIX (2026-12-06): The /whatsapp-plugin/api proxy now requires auth, and
+  // requireAuth enforces CSRF for cookie-based non-GET requests. Send the CSRF
+  // token like every other CRM fetch so future POST/PUT calls keep working.
+  const csrfToken = cookieValue("gj_csrf");
   const response = await fetch(`/whatsapp-plugin/api${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...(init.headers || {}) }
+    headers: { "content-type": "application/json", ...(csrfToken ? { "x-csrf-token": csrfToken } : {}), ...(init.headers || {}) }
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };

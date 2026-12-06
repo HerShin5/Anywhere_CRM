@@ -17,12 +17,13 @@ import { OFFICE_BINARY_EXTENSIONS, officeDocumentToText, officeExtensionHint } f
 import { aiEngineAdapterLabel, clampAiEngineTimeout, engineCliProfile, readTeamAiEngineSettings } from "../ai-engine-settings.js";
 import { classifyEngineCliIssue, cliTaskDone, type EngineCliIssue, type EngineCliTaskSnapshot, engineRunnerOfflineIssue, engineRunnerQueueState, EngineUnavailableError, enqueueEngineCliTask, pickEngineRunner, readEngineCliTask, waitForEngineCliTask } from "../ai-engine-service.js";
 import { getSupplierRepository, SupplierCodeConflictError, supplierDuplicateKey, type SupplierInput } from "../supplier-repository.js";
-import { getFileRepository } from "../file-storage.js";
+import { getFileRepository, sniffFileType } from "../file-storage.js";
 import { type Customer, type CustomerIntelligenceFieldKey, type SessionUser } from "../types.js";
 import { getLocalRunnerService } from "../integrations/integration-runtime.js";
 import { getStore } from "../store.js";
 import { acceptCustomerIntelligence, rejectCustomerIntelligence } from "../customer-intelligence.js";
 import { CustomerOwnershipError, isPublicCustomer } from "../customer-public-pool.js";
+import { notifyCustomerClaimed } from "../team-notifications.js";
 import {
   asyncRoute,
   currentMinuteText,
@@ -71,8 +72,11 @@ const CUSTOMER_INTAKE_MAX_BYTES = 12 * 1024 * 1024;
 
 const CUSTOMER_INTAKE_EXTENSIONS = new Set([
   "pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff",
-  "txt", "md", "csv", "json", "eml", "html", "htm", "doc", "docx", "xls", "xlsx"
+  "txt", "md", "csv", "json", "doc", "docx", "xls", "xlsx"
 ]);
+// P2-14 FIX (2026-12-06): Removed html/htm/eml from whitelist.
+// HTML files can contain scripts, EML files can contain phishing content.
+// If needed, these should be parsed in a sandboxed environment, not uploaded directly.
 
 /** 回填字段白名单与长度上限见 customer-intake-parse.ts（与解析归因放在一起，便于单测） */
 
@@ -565,6 +569,14 @@ export function registerCustomersRoutes(app: Express) {
       res.status(415).json({ message: `暂不支持 ${extension ? `.${extension}` : "该"} 文件；请上传 PDF、图片、Word / Excel、CSV 或文本资料` });
       return;
     }
+    // P2-14 FIX (2026-12-06): Validate file content with magic number sniffing.
+    // Previously, only extension was checked, allowing attackers to upload
+    // malicious files with fake extensions (e.g., HTML file renamed to .pdf).
+    const sniffed = sniffFileType(buffer, fileName);
+    if (!sniffed) {
+      res.status(415).json({ message: "文件内容与扩展名不符，请上传真实的 PDF、图片、Word / Excel、CSV 或文本文件" });
+      return;
+    }
     await purgeCustomerIntakeStaging();
     const mine = Array.from(customerIntakeStaged.values()).filter((file) => file.ownerId === req.user!.id);
     if (mine.length >= CUSTOMER_INTAKE_MAX_FILES) {
@@ -891,6 +903,9 @@ export function registerCustomersRoutes(app: Express) {
           canClaim: hasIamPermission(req.user, "customer.pool.claim")
         }
       });
+      // 第三批功能 - 站内信 (Batch 3, 2026-12-06)：认领成功后通知本团队
+      // 管理者。通知是同步内存写入，不抛错，不影响认领结果。
+      notifyCustomerClaimed(result.customer, req.user!);
       res.json({
         customer: customerWithPipeline(result.customer, req.user!),
         event: result.event,
@@ -1021,7 +1036,7 @@ export function registerCustomersRoutes(app: Express) {
     };
     store.customerActivities.unshift(activity);
     if (body.nextReminder) customer.nextReminder = body.nextReminder;
-    void store.persist().catch((err) => console.error("customer activity persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 审计写入，失败返回 500 而不是假成功
     res.json({ activity, customer: customerWithPipeline(customer, req.user!) });
   }));
 
@@ -1062,7 +1077,7 @@ export function registerCustomersRoutes(app: Express) {
     }
     activity.updatedAt = new Date().toISOString();
     activity.editedBy = req.user!.id;
-    void store.persist().catch((err) => console.error("customer activity persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 审计写入，失败返回 500 而不是假成功
     res.json({ activity, customer: customerWithPipeline(customer, req.user!) });
   }));
 
@@ -1085,7 +1100,7 @@ export function registerCustomersRoutes(app: Express) {
       return;
     }
     const [removed] = store.customerActivities.splice(index, 1);
-    void store.persist().catch((err) => console.error("customer activity persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 审计写入，失败返回 500 而不是假成功
     res.json({ removed: removed.id, customer: customerWithPipeline(customer, req.user!) });
   }));
 

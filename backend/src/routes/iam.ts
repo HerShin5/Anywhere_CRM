@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { type Request, type Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { canManageAccount, canManageAccounts, canManageRole, canSeeOwner, hashPassword, publicUser, requireAuth } from "../auth.js";
+import { canManageAccount, canManageAccounts, canManageRole, canSeeOwner, hashPassword, passwordStrengthError, publicUser, requireAuth, strongPasswordSchema } from "../auth.js";
 import { AccessControlOverviewError, buildAccessControlOverview } from "../access-control-overview.js";
 import { type CrmStore, getStore } from "../store.js";
 import { activeProspectRunsForOwner } from "../prospect-run-guards.js";
@@ -194,7 +194,7 @@ export function registerIamRoutes(app: Express) {
   }));
 
   app.post("/api/v1/members", requireAuth, asyncRoute(async (req, res) => {
-    const body = z.object({ tenantId: z.string().max(64).optional(), name: z.string().trim().min(1).max(100), email: z.string().email().max(180), password: z.string().min(8).max(200), roleId: z.string().min(1).max(90), reason: z.string().max(500).optional() }).parse(req.body);
+    const body = z.object({ tenantId: z.string().max(64).optional(), name: z.string().trim().min(1).max(100), email: z.string().email().max(180), password: strongPasswordSchema, roleId: z.string().min(1).max(90), reason: z.string().max(500).optional() }).parse(req.body);
     await sendIamMutation(req, res, "member.create", body);
   }));
 
@@ -321,7 +321,7 @@ export function registerIamRoutes(app: Express) {
     const body = z.object({
       name: z.string().trim().min(1).max(100),
       email: z.string().trim().email().max(180),
-      password: z.string().min(12).max(200),
+      password: strongPasswordSchema, // P3-2 FIX (2026-12-06): was min(12) length-only — now full complexity policy.
       reason: z.string().trim().min(2).max(500).optional()
     }).parse(req.body);
     await sendPlatformAction(res, () => service.bootstrapTenantAdmin(req.user!, req.params.id, body, platformMutationContext(req)), "公司管理员初始化失败");
@@ -506,7 +506,7 @@ export function registerIamRoutes(app: Express) {
     const schema = z.object({
       name: z.string().min(1),
       email: z.string().email(),
-      password: z.string().min(8).max(128),
+      password: strongPasswordSchema, // P3-2 FIX (2026-12-06): was min(8) only.
       role: z.enum(["sales", "manager", "admin", "super_admin"]).default("sales"),
       teamId: z.string().min(1).optional(),
       /** 账号有效期天数（1-3650）；不传 = 永久。也可直接传 expiresAt（ISO 时间）。 */
@@ -559,13 +559,17 @@ export function registerIamRoutes(app: Express) {
       expiresInDays: z.number().int().min(1).max(3650).default(TRIAL_ACCOUNT_DAYS),
       namePrefix: z.string().min(1).max(30).default("临时账号"),
       emailPrefix: z.string().min(1).max(30).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).default("trial"),
-      emailDomain: z.string().min(3).max(100).regex(/^[A-Za-z0-9.-]+$/).default("goodjob.com"),
-      teamId: z.string().min(1).max(64).optional()
+      emailDomain: z.string().min(3).max(100).regex(/^[A-Za-z0-9.-]+$/).default("goodjob.com")
+      // N1 FIX: Removed teamId from schema - team is now forced to req.user.teamId
     });
     const body = schema.parse(req.body ?? {});
-    const teamId = (body.teamId || req.user!.teamId || "").trim();
+    // N1 FIX (2026-12-06): Force teamId to requesting user's team.
+    // Previously, attacker could specify any teamId in request body to create
+    // accounts in victim tenant and get plaintext passwords in response.
+    // Now teamId is always the requesting user's team, ignoring body.teamId.
+    const teamId = (req.user!.teamId || "").trim();
     if (!teamId || teamId === "all") {
-      res.status(400).json({ message: "请填写临时账号所属团队编号（不能是 all）" });
+      res.status(400).json({ message: "当前账号没有所属团队，无法创建临时账号" });
       return;
     }
     const store = getStore();
@@ -611,7 +615,7 @@ export function registerIamRoutes(app: Express) {
       res.status(403).json({ message: "无账号管理权限" });
       return;
     }
-    const schema = z.object({ password: z.string().min(8).max(128) });
+    const schema = z.object({ password: strongPasswordSchema }); // P3-2 FIX (2026-12-06): was min(8) only.
     const body = schema.parse(req.body);
     const store = getStore();
     const user = store.users.find((item) => item.id === req.params.id);

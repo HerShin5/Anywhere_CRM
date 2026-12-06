@@ -11,6 +11,8 @@ import { collectWebsiteRows, loadProspectQualification, prospectRequestId } from
 import { escapeHtml, qs, qsa } from "./shared";
 import { api, toast } from "./ui";
 import { formatDateTime } from "./deals";
+// P2-18 FIX (2026-12-06): Import CSV escape to prevent formula injection.
+import { rowsToCsv } from "../utils/csv-escape";
 
 export async function openWebsiteQualification(button?: HTMLButtonElement) {
   const opportunities = collectWebsiteRows();
@@ -812,7 +814,8 @@ export function exportPlanCsv() {
     ["任务", "优先级", "状态", "计划时间", "业务关联", "验收目标", "执行说明", "完成结果", "完成时间", "取消原因", "取消时间", "改期前时间", "改期原因", "历史阶段", "历史分类"],
     ...taskRows
   ];
-  const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+  // P2-18 FIX: Use rowsToCsv which escapes formula injection characters (=, +, -, @, |, %).
+  const csv = rowsToCsv(rows);
   const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);

@@ -38,6 +38,15 @@ import { registerFilesRoutes } from "./routes/files.js";
 import { registerLeadFinderRoutes } from "./routes/lead-finder.js";
 import { registerProspectingRoutes } from "./routes/prospecting.js";
 import { registerReportsRoutes } from "./routes/reports.js";
+import { registerTranslationRoutes } from "./routes/translation.js";
+import { registerAutoSearchRoutes } from "./routes/auto-search.js";
+import { registerGoogleMapsRoutes } from "./routes/google-maps.js";
+import { registerProductListingRoutes } from "./routes/product-listing.js";
+import { registerAiStewardRoutes } from "./routes/ai-steward.js";
+import { registerFileCenterRoutes } from "./routes/file-center.js";
+import { registerTeamManagementRoutes } from "./routes/team-management.js";
+import { registerMcpRoutes } from "./routes/mcp.js";
+import { registerIndependentSiteRoutes } from "./routes/independent-site.js";
 
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);
@@ -65,6 +74,15 @@ registerFilesRoutes(app);
 registerLeadFinderRoutes(app);
 registerProspectingRoutes(app);
 registerReportsRoutes(app);
+registerTranslationRoutes(app);
+registerAutoSearchRoutes(app);
+registerGoogleMapsRoutes(app);
+registerProductListingRoutes(app);
+registerAiStewardRoutes(app);
+registerFileCenterRoutes(app);
+registerTeamManagementRoutes(app);
+registerMcpRoutes(app);
+registerIndependentSiteRoutes(app);
 
 registerSwagger(app);
 

@@ -42,7 +42,10 @@ function canViewDailyReport(user: SessionUser, report: ReturnType<typeof getStor
     return report.teamId === user.teamId
       && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(report.ownerId));
   }
-  if (user.role === "super_admin") return true;
+  // NEW-P2-A FIX (2026-12-06): super_admin 不再无条件放行。此前 return true 让
+  // 租户级超管可读全租户日报；与 auth.ts canSeeOwner 的 P3-4 修复一致，
+  // super_admin 与 admin/manager 一样只看本团队日报。
+  if (user.role === "super_admin") return report.teamId === user.teamId;
   if (user.role === "manager" || user.role === "admin") return report.teamId === user.teamId;
   return report.ownerId === user.id;
 }
@@ -518,7 +521,9 @@ export function registerWorkspaceRoutes(app: Express) {
   app.get("/api/todos", requireAuth, (req, res) => {
     const store = getStore();
     const archived = archiveExpiredTodos(store.todos, new Date());
-    if (archived.length) void store.persist();
+    // P3-7 FIX (2026-12-06): 同步处理器无法 await，必须加 .catch 记录失败；
+    // 此前无 .catch，持久化失败会静默丢失且触发未处理 rejection。
+    if (archived.length) void store.persist().catch((err) => console.error("todo archive persist failed:", err));
     const { todos } = store;
     const scoped = todos.filter((todo) => canSeePersonalData(req.user!, todo.ownerId));
     res.json({ todos: scoped });

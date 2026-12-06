@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import XLSX from "xlsx-js-style";
+import XLSX from "xlsx";
 import { app } from "./server.js";
 import { renderExcelBufferToPdf } from "./excel-preview.js";
 import { getStore } from "./store.js";

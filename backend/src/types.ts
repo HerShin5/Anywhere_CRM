@@ -705,6 +705,70 @@ export interface TeamSystemSettings {
   updatedAt: string;
 }
 
+/**
+ * 第三批功能 - 多团队管理 (Batch 3, 2026-12-06)。
+ * 团队是显式实体：此前团队只是 User 上的 teamId 字符串，没有团队
+ * 创建/成员管理/业绩统计入口。本表补上这层管理能力。
+ * 团队间数据隔离仍按 teamId 过滤（已有基础，本批只补管理面）。
+ */
+export interface Team {
+  id: string;
+  name: string;
+  description: string;
+  leaderId: string;
+  status: "active" | "disabled";
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * 第三批功能 - 日报推送配置 (Batch 3, 2026-12-06)。
+ * 每个团队可配一个推送渠道（飞书 / 企业微信机器人 Webhook），
+ * 每日自动生成的日报汇总按配置推送。webhookUrl 属敏感配置，
+ * 列表接口只返回掩码后的地址，完整地址仅创建/更新时接收。
+ */
+export interface DailyReportPushConfig {
+  id: string;
+  teamId: string;
+  channel: "feishu" | "wecom";
+  webhookUrl: string;
+  enabled: boolean;
+  pushTime: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * 第三批功能 - 团队日报汇总 (Batch 3, 2026-12-06)。
+ * 纯派生数据，不单独落表：每次按日期从客户/线索/跟进/商机/
+ * 待办等原始记录实时汇总，历史查询同样按日期重算。
+ * 注意：Customer 没有 createdAt，新增客户数以当日认领
+ * （customerOwnershipEvents action=claimed）为准。
+ */
+export interface TeamDailySummary {
+  date: string;
+  teamId: string;
+  newCustomers: number;
+  newLeads: number;
+  followupCount: number;
+  dealsAdvanced: number;
+  dealsWon: number;
+  dealsLost: number;
+  wonAmount: number;
+  todosCompleted: number;
+  activeMembers: number;
+  perMember: Array<{
+    userId: string;
+    name: string;
+    newCustomers: number;
+    newLeads: number;
+    followups: number;
+    dealsWon: number;
+  }>;
+}
+
 export type CustomerGrade = "A" | "B" | "C" | "D";
 export type CustomerLifecycleStatus = "open" | "won";
 
@@ -803,6 +867,47 @@ export interface CustomerActivity {
   editedBy?: string;
 }
 
+/**
+ * 翻译插件 · 翻译记录（2026-12-06，第二批功能：获客核心）。
+ * 全渠道通用：WhatsApp / 邮件 / 网页聊天 / 手动输入。
+ * teamId 隔离：查询必须按 teamId 过滤，跨租户不可见。
+ */
+export type TranslationChannel = "whatsapp" | "email" | "webchat" | "manual";
+
+export interface TranslationRecord {
+  id: string;
+  teamId: string;
+  ownerId: string;
+  channel: TranslationChannel;
+  /** 关联客户 ID（可选）。 */
+  customerId?: string;
+  /** 关联线索 ID（可选）。 */
+  leadId?: string;
+  originalText: string;
+  translatedText: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  /** 是否同步写入了客户跟进记录。 */
+  syncedToCustomer: boolean;
+  createdAt: string;
+}
+
+/**
+ * 翻译插件 · 客户语言偏好（自动跟随）。
+ * 业务员发中文时，自动翻译成该客户的偏好语言；默认英文。
+ */
+export interface TranslationPreference {
+  id: string;
+  teamId: string;
+  customerId: string;
+  /** 客户偏好语言，如 en / es / pt。 */
+  preferredLanguage: string;
+  /** 是否自动翻译该客户的消息。 */
+  autoTranslate: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 export interface CustomerAcquisitionSourceEvent {
   id: string;
   teamId: string;
@@ -818,6 +923,54 @@ export interface CustomerAcquisitionSourceEvent {
   mode: "create_new" | "link_existing";
   processingKeyHash: string;
   requestHash: string;
+  createdAt: string;
+}
+
+/**
+ * MCP / CLI 集成 · MCP API 密钥（第四批功能：扩展，2026-12-06）。
+ * 供 Claude Code、Codex 等 AI 工具调用 Service CRM 的 MCP Server / CLI 使用。
+ *
+ * 安全：
+ * - 明文只在创建时返回一次，库里只存 scrypt 哈希（与登录密码同一算法）。
+ * - 密钥前缀 `gj_mcp_`，可凭前缀快速定位记录，再用 scrypt 比对。
+ * - 每个密钥绑定一个 teamId，所有 MCP 工具调用强制按该 teamId 隔离。
+ * - `mail:send` 是独立权限，默认不开；发邮件必须建 key 时显式勾选。
+ * - 内存模式；MySQL 表持久化待后续迁移（与 Batch 2/3 同口径）。
+ */
+export type McpApiKeyScope = "crm:read" | "crm:write" | "mail:send";
+
+export interface McpApiKey {
+  id: string;
+  teamId: string;
+  userId: string;
+  /** 密钥名称，如 "Codex CLI"、"Claude Code"。 */
+  name: string;
+  /** scrypt 哈希，与登录密码同一算法；明文永不入库。 */
+  keyHash: string;
+  /** 密钥前缀（前 12 个字符），用于定位记录与列表展示。 */
+  keyPrefix: string;
+  scopes: McpApiKeyScope[];
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+}
+
+/**
+ * MCP / CLI 集成 · MCP 工具调用日志（第四批功能：扩展，2026-12-06）。
+ * 所有经 MCP/CLI 发起的工具调用都记一条，用于审计与排障。
+ */
+export interface McpToolCallLog {
+  id: string;
+  teamId: string;
+  userId: string;
+  keyId: string;
+  toolName: string;
+  /** 调用是否成功。 */
+  ok: boolean;
+  /** 失败时的错误信息。 */
+  error?: string;
+  /** 调用耗时（毫秒）。 */
+  durationMs: number;
   createdAt: string;
 }
 
@@ -1285,6 +1438,185 @@ export interface OutboundEmailLog {
   repliedAt?: string;
   bouncedAt?: string;
   createdAt: string;
+}
+
+/**
+ * 邮件链接点击事件（链接点击追踪，2026-12-06）
+ * 每次客户点击邮件里的链接，记录一条。
+ * 比打开追踪更准确：Apple MPP 会虚增打开数，但不会虚增点击数。
+ */
+export interface EmailClickEvent {
+  id: string;
+  messageId: string;
+  teamId: string;
+  ownerId: string;
+  clickedAt: string;
+  targetUrl: string;
+  userAgent: string;
+  deviceType: "desktop" | "mobile" | "tablet" | "unknown";
+  deviceName: string;
+  browser: string;
+  mailClient: string;
+  ipAddress: string;
+}
+
+/**
+ * 邮件模板（第三批功能，2026-12-06）
+ * 变量用 {{name}} / {{company}} / {{product}} 等占位符，渲染时替换。
+ * 模板分两类：development（开发信）与 follow_up（跟进邮件）。
+ */
+export interface MailTemplate {
+  id: string;
+  name: string;
+  category: "development" | "follow_up" | "quotation" | "general";
+  language: "EN" | "ZH" | "ES" | "RU" | "AR";
+  subject: string;
+  /** 纯文本正文，支持 {{变量}} 占位符 */
+  body: string;
+  /** 模板声明的变量名列表，如 ["company", "contact", "product"] */
+  variables: string[];
+  /** 使用次数统计 */
+  usageCount: number;
+  ownerId: string;
+  teamId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 独立站状态 */
+export type IndependentSiteStatus = "draft" | "published" | "unpublished";
+/** 独立站模板 */
+export type IndependentSiteTemplate = "classic" | "modern" | "minimal";
+/** 独立站询盘状态 */
+export type SiteInquiryStatus = "new" | "contacted" | "converted" | "ignored";
+/** 独立站访客行为类型 */
+export type SiteVisitAction = "page_view" | "product_view" | "download" | "inquiry_submit" | "order_submit";
+
+/**
+ * 独立站（第四批功能，2026-12-06）。
+ * 参考 Kevin 视频 #17（独立站建站 SKILL）、#20（独立站开源接入 CRM）：
+ * 产品信息自动生成独立站页面，询盘表单自动接入 CRM。
+ */
+export interface IndependentSite {
+  id: string;
+  /** 站点名称，如 "KiroForge Outdoor Parts" */
+  name: string;
+  /** 子域名 slug，用于默认访问地址，如 "kiroforge-parts" */
+  slug: string;
+  /** 自定义域名（可选），如 "www.example.com"；为空则用平台默认地址 */
+  customDomain: string;
+  template: IndependentSiteTemplate;
+  /** 默认语言 */
+  language: "EN" | "ZH";
+  /** 公司简介（展示用，会经 HTML 转义后渲染） */
+  description: string;
+  /** 联系邮箱（公开） */
+  contactEmail: string;
+  /** WhatsApp 号码（公开） */
+  whatsapp: string;
+  status: IndependentSiteStatus;
+  /** 关联产品 ID 列表（从产品档案取数生成页面） */
+  productIds: string[];
+  /** 公开访问密钥：询盘/访客上报/订单同步接口的鉴权凭证，创建时随机生成，不可修改 */
+  publicKey: string;
+  /** 询盘表单是否开启 */
+  inquiryEnabled: boolean;
+  /** 访客统计是否开启 */
+  analyticsEnabled: boolean;
+  ownerId: string;
+  teamId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 独立站生成的页面（快照：生成时把产品标题/描述固化，避免产品改价后历史页面错乱） */
+export interface SitePage {
+  id: string;
+  siteId: string;
+  /** 关联产品 ID；公司介绍页为空 */
+  productId: string;
+  /** 页面类型：home 首页 / product 产品页 / about 关于页 / contact 联系页 */
+  kind: "home" | "product" | "about" | "contact";
+  title: string;
+  /** SEO 标题 */
+  seoTitle: string;
+  /** SEO 描述 */
+  seoDescription: string;
+  /** 页面正文（已转义的纯文本段落，渲染时不再拼接原始 HTML） */
+  bodyText: string;
+  /** 关键词 */
+  keywords: string[];
+  teamId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 独立站访客询盘（访客在站点表单提交后自动进入 CRM） */
+export interface SiteInquiry {
+  id: string;
+  siteId: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  country: string;
+  /** 咨询的产品 ID（可选） */
+  productId: string;
+  /** 询盘内容原文 */
+  message: string;
+  /** 期望数量 */
+  quantity: number;
+  status: SiteInquiryStatus;
+  /** 转化后生成的线索 ID */
+  convertedLeadId: string;
+  /** 访客 IP（仅记录哈希前缀用于去重统计，不存明文 IP） */
+  visitorHash: string;
+  teamId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 独立站访客行为（浏览产品、下载资料、提交询盘/订单） */
+export interface SiteVisit {
+  id: string;
+  siteId: string;
+  action: SiteVisitAction;
+  /** 关联产品 ID（product_view / download 时） */
+  productId: string;
+  /** 页面路径，如 "/products/steel-bumper" */
+  path: string;
+  /** 访客标识哈希（Cookie 生成的匿名 ID 哈希，不存明文） */
+  visitorHash: string;
+  /** 访客国家（由服务端从请求头推断，可为空） */
+  country: string;
+  /** 关联询盘 ID（inquiry_submit 时） */
+  inquiryId: string;
+  teamId: string;
+  createdAt: string;
+}
+
+/** 独立站订单同步记录（站点订单 webhook 同步到 CRM 后的记录） */
+export interface SiteOrderSync {
+  id: string;
+  siteId: string;
+  /** 站点侧订单号 */
+  externalOrderId: string;
+  /** CRM 侧订单 ID（同步成功后回填） */
+  orderId: string;
+  /** 买家公司名 */
+  buyerCompany: string;
+  /** 买家邮箱 */
+  buyerEmail: string;
+  /** 订单金额 */
+  amount: number;
+  currency: string;
+  /** 同步状态：pending 待处理 / synced 已同步 / failed 失败 */
+  status: "pending" | "synced" | "failed";
+  /** 失败原因 */
+  errorMessage: string;
+  teamId: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /**
@@ -5018,7 +5350,7 @@ export interface InternalMessage {
   type: "system" | "manual";
   subject: string;
   content: string;
-  relatedType: "daily_report" | "message" | "lead" | "email_return" | "quote_history" | "integration_approval" | "integration_call" | "integration_connection" | "integration_event" | "integration_connector" | "";
+  relatedType: "daily_report" | "message" | "lead" | "email_return" | "quote_history" | "integration_approval" | "integration_call" | "integration_connection" | "integration_event" | "integration_connector" | "customer_assignment" | "deal_reminder" | "announcement" | "customer" | "deal" | "";
   relatedId: string;
   idempotencyKey?: string;
   readAt: string;

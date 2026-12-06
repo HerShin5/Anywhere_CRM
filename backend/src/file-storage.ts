@@ -270,7 +270,11 @@ export function evaluateFileAccess(
   options: AccessOptions
 ): AccessDecision {
   const isOwner = user.id === file.ownerId || user.id === file.createdBy;
-  const canManage = options.isAdmin || isOwner || options.hasManagePermission;
+  // P0-2 FIX (2026-12-06): Admin must be in same team as file.
+  // Previously, any admin could access any file from any tenant.
+  // Now, isAdmin only grants access if user.teamId === file.teamId.
+  const isSameTeamAdmin = options.isAdmin && user.teamId && user.teamId === file.teamId;
+  const canManage = isSameTeamAdmin || isOwner || options.hasManagePermission;
   const deny = (reason: string, code: 403 | 404 = 403): AccessDecision => ({ ok: false, code, reason, visible: false, canManage: false });
   const allow = (reason: string): AccessDecision => ({ ok: true, reason, visible: true, canManage });
 
@@ -280,7 +284,8 @@ export function evaluateFileAccess(
   if (file.status === "recycled" && !canManage) {
     return deny("文件已进入回收站", 404);
   }
-  if (options.isAdmin || isOwner) return allow("owner");
+  // P0-2 FIX: Only same-team admin or owner can access file.
+  if (isSameTeamAdmin || isOwner) return allow("owner");
   if (file.visibility === "private") return deny("这是他人的私人文件");
   if (file.visibility === "team") {
     return user.teamId && user.teamId === file.teamId ? allow("team") : deny("不在同一团队");
@@ -816,18 +821,27 @@ export class MysqlFileRepository {
     return rows[0] ? mapFile(rows[0]) : null;
   }
 
-  async findByClientToken(token: string): Promise<StoredFile | null> {
+  async findByClientToken(token: string, teamId?: string): Promise<StoredFile | null> {
     if (!token) return null;
-    const [rows] = await this.pool.query<RowDataPacket[]>("SELECT * FROM files WHERE client_token = ? LIMIT 1", [token]);
+    // P2-10 FIX (2026-12-06): Filter by teamId to prevent cross-tenant dedup hits.
+    const [rows] = teamId
+      ? await this.pool.query<RowDataPacket[]>("SELECT * FROM files WHERE client_token = ? AND team_id = ? LIMIT 1", [token, teamId])
+      : await this.pool.query<RowDataPacket[]>("SELECT * FROM files WHERE client_token = ? LIMIT 1", [token]);
     return rows[0] ? mapFile(rows[0]) : null;
   }
 
-  async findBySha(sha256: string): Promise<StoredFile | null> {
+  async findBySha(sha256: string, teamId?: string): Promise<StoredFile | null> {
     if (!sha256) return null;
-    const [rows] = await this.pool.query<RowDataPacket[]>(
-      "SELECT * FROM files WHERE sha256 = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
-      [sha256]
-    );
+    // P2-10 FIX (2026-12-06): Filter by teamId to prevent cross-tenant dedup hits.
+    const [rows] = teamId
+      ? await this.pool.query<RowDataPacket[]>(
+          "SELECT * FROM files WHERE sha256 = ? AND team_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
+          [sha256, teamId]
+        )
+      : await this.pool.query<RowDataPacket[]>(
+          "SELECT * FROM files WHERE sha256 = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
+          [sha256]
+        );
     return rows[0] ? mapFile(rows[0]) : null;
   }
 
@@ -940,26 +954,54 @@ export class MysqlFileRepository {
     }));
   }
 
-  async ledger(input: { ownerId?: string; limit?: number; offset?: number }) {
+  async ledger(input: { ownerId?: string; teamId?: string; limit?: number; offset?: number }) {
     const limit = Math.max(1, Math.min(input.limit || 50, 200));
     const offset = Math.max(0, input.offset || 0);
+    // NEW-P1-A FIX (2026-12-06): Filter ledger by teamId. P2-7 only added
+    // teamId at the route (files.ts:984) but ledger() had no teamId in its
+    // input type, so JS silently ignored the extra property and the SQL had
+    // no team filter — any tenant admin could list every tenant's orphan
+    // files via GET /api/files/ledger. Now teamId lands in the WHERE clause
+    // (same "filter when provided" pattern as accessLogs / dashboard).
     // 不能写 HAVING ref_count = 0：没有 GROUP BY 时 MySQL 对非聚合列的处理依赖 sql_mode，
     // 用 NOT EXISTS 既稳定又能吃到 (file_id) 索引。
-    const where = input.ownerId
-      ? "WHERE f.status='active' AND f.owner_id = ? AND NOT EXISTS (SELECT 1 FROM file_references r WHERE r.file_id = f.id)"
-      : "WHERE f.status='active' AND NOT EXISTS (SELECT 1 FROM file_references r WHERE r.file_id = f.id)";
-    const params = input.ownerId ? [input.ownerId, limit, offset] : [limit, offset];
+    const conditions: string[] = [
+      "f.status='active'",
+      "NOT EXISTS (SELECT 1 FROM file_references r WHERE r.file_id = f.id)"
+    ];
+    const params: unknown[] = [];
+    if (input.ownerId) {
+      conditions.push("f.owner_id = ?");
+      params.push(input.ownerId);
+    }
+    if (input.teamId) {
+      conditions.push("f.team_id = ?");
+      params.push(input.teamId);
+    }
+    const where = `WHERE ${conditions.join(" AND ")}`;
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT f.*, 0 AS ref_count FROM files f ${where}
        ORDER BY f.created_at DESC LIMIT ? OFFSET ?`,
-      params
+      [...params, limit, offset]
     );
     return rows.map((row) => ({ ...mapFile(row), referenceCount: 0 }));
   }
 
-  async dashboard(ownerId?: string) {
-    const scope = ownerId ? "WHERE owner_id = ?" : "";
-    const params = ownerId ? [ownerId] : [];
+  async dashboard(ownerId?: string, teamId?: string) {
+    // N2 FIX (2026-12-06): Add teamId filter for multi-tenant isolation.
+    // Previously, admin=true meant no filter, showing all tenants' files.
+    // Now dashboard is filtered by teamId when provided.
+    const conditions: string[] = [];
+    const params: string[] = [];
+    if (ownerId) {
+      conditions.push("owner_id = ?");
+      params.push(ownerId);
+    }
+    if (teamId) {
+      conditions.push("team_id = ?");
+      params.push(teamId);
+    }
+    const scope = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const [summary] = await this.pool.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS total, COALESCE(SUM(size),0) AS bytes,
         SUM(status='recycled') AS recycled,
@@ -967,8 +1009,11 @@ export class MysqlFileRepository {
        FROM files ${scope}`,
       params
     );
+    const orphanWhere = conditions.length
+      ? `WHERE ${conditions.join(" AND ")} AND f.status='active'`
+      : "WHERE f.status='active'";
     const [orphans] = await this.pool.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS total FROM files f ${ownerId ? "WHERE f.owner_id = ? AND" : "WHERE"} f.status='active'
+      `SELECT COUNT(*) AS total FROM files f ${orphanWhere}
          AND NOT EXISTS (SELECT 1 FROM file_references r WHERE r.file_id = f.id)`,
       params
     );
@@ -1020,9 +1065,22 @@ export class MysqlFileRepository {
     const offset = Math.max(0, input.offset || 0);
     const where: string[] = ["1=1"];
     const params: unknown[] = [];
-    if (input.scope && !input.scope.isAdmin) {
-      where.push("(f.owner_id = ? OR f.team_id = ? OR f.created_by = ?)");
-      params.push(input.scope.userId, input.scope.teamId, input.scope.userId);
+    if (input.scope) {
+      // NEW-P1-1 FIX (2026-12-06): Admin queries must also filter by teamId.
+      // Previously, isAdmin=true meant no filter at all, so a tenant admin
+      // could list every other tenant's files via GET /api/files.
+      // P2-13 FIX (2026-12-06): Non-admin users can only see:
+      // - Files they own (owner_id = userId)
+      // - Files they created (created_by = userId)
+      // - Team-visible files (team_id = teamId AND visibility != 'private')
+      // Previously, team members could enumerate colleagues' private file metadata.
+      if (input.scope.isAdmin) {
+        where.push("f.team_id = ?");
+        params.push(input.scope.teamId);
+      } else {
+        where.push("((f.owner_id = ? OR f.created_by = ?) OR (f.team_id = ? AND f.visibility != 'private'))");
+        params.push(input.scope.userId, input.scope.userId, input.scope.teamId);
+      }
     }
     if (input.status && input.status !== "all") {
       where.push("f.status = ?");
@@ -1044,8 +1102,11 @@ export class MysqlFileRepository {
     }
     const keyword = String(input.q || "").trim();
     if (keyword) {
-      where.push("(f.original_name LIKE ? OR f.id = ?)");
-      params.push(`%${keyword.slice(0, 60)}%`, keyword);
+      // P2-4 FIX (2026-12-06): Escape LIKE wildcards to prevent wildcard injection.
+      // Previously, q=% would match all files. Now % _ \ are escaped.
+      const escapedKeyword = keyword.slice(0, 60).replace(/[%_\\]/g, "\\$&");
+      where.push("(f.original_name LIKE ? ESCAPE '\\' OR f.id = ?)");
+      params.push(`%${escapedKeyword}%`, keyword);
     }
     const clause = where.join(" AND ");
     const [rows] = await this.pool.query<RowDataPacket[]>(
@@ -1081,11 +1142,21 @@ export class MysqlFileRepository {
     return names;
   }
 
-  async accessLogs(input: { fileId?: string; userId?: string; action?: string; limit?: number; offset?: number; since?: Date }) {
+  async accessLogs(input: { fileId?: string; userId?: string; action?: string; limit?: number; offset?: number; since?: Date; teamId?: string }) {
     const limit = Math.max(1, Math.min(input.limit || 50, 200));
     const offset = Math.max(0, input.offset || 0);
     const where: string[] = ["1=1"];
     const params: unknown[] = [];
+    // NEW-P1-2 FIX (2026-12-06): Filter audit logs by tenant. file_access_logs
+    // has no team_id column, so join back to files via EXISTS: only logs whose
+    // file belongs to this team are returned. Previously, any tenant admin
+    // could read every tenant's access logs via GET /api/files/audit.
+    // Side effect: logs for files already permanently deleted (no files row)
+    // no longer appear — acceptable, the file they describe is gone.
+    if (input.teamId) {
+      where.push("EXISTS (SELECT 1 FROM files f WHERE f.id = file_access_logs.file_id AND f.team_id = ?)");
+      params.push(input.teamId);
+    }
     if (input.fileId) {
       where.push("file_id = ?");
       params.push(input.fileId);
@@ -1164,8 +1235,13 @@ export class MysqlFileRepository {
 
   /** 分享管理列表：按文件归属范围取，避免普通用户看到别人的分享 */
   async listSharesInScope(scope: { userId: string; teamId: string; isAdmin: boolean }, limit = 100) {
-    const where = scope.isAdmin ? "1=1" : "(s.created_by = ? OR s.team_id = ?)";
-    const params = scope.isAdmin ? [limit] : [scope.userId, scope.teamId, limit];
+    // NEW-P1-B FIX (2026-12-06): Admin queries must also filter by teamId.
+    // Previously, isAdmin=true meant "1=1" (no filter), so a tenant admin
+    // could list every other tenant's share links via GET /api/shares — and
+    // shareClientView returns the real token-bearing URL, usable at the
+    // public /api/share/:token endpoint. Same pattern as queryFiles (NEW-P1-1).
+    const where = scope.isAdmin ? "s.team_id = ?" : "(s.created_by = ? OR s.team_id = ?)";
+    const params = scope.isAdmin ? [scope.teamId, limit] : [scope.userId, scope.teamId, limit];
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT s.*, f.original_name, f.mime, f.status AS file_status FROM share_links s
        LEFT JOIN files f ON f.id = s.file_id

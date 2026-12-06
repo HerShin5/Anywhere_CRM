@@ -688,7 +688,7 @@ export function registerToolsRoutes(app: Express) {
     const config = getAiConfig(req.user!);
     res.json({ config: config ? publicAiConfig(config) : null, configs: getAiConfigs(req.user!).map(publicAiConfig) });
     // 持久化在后台进行，不阻塞删除响应（全量快照写入较慢）
-    void store.persist().catch((err) => console.error("ai-config delete persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 删除写入，失败返回 500 而不是假成功
   }));
 
   app.get("/api/tools/products", requireAuth, (req, res) => {
@@ -842,7 +842,11 @@ export function registerToolsRoutes(app: Express) {
     res.json({ product: removed, products: store.products.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)), categories: productCategoriesForUser(req.user!) });
   }));
 
-  app.use("/uploads", express.static(uploadsDir));
+  // P1-5 FIX (2026-12-06): Added requireAuth middleware to /uploads.
+  // Previously, /uploads was served without authentication, allowing anyone
+  // to enumerate files by guessing predictable filenames (e.g., ship_ocr_ timestamps).
+  // Now users must be logged in to access uploaded files.
+  app.use("/uploads", requireAuth, express.static(uploadsDir));
 
   app.get("/api/tools/shipments", requireAuth, (req, res) => {
     const store = getStore();
@@ -1149,7 +1153,10 @@ export function registerToolsRoutes(app: Express) {
     }
     const mime = body.mime.includes("png") ? "image/png" : "image/jpeg";
     const ext = mime === "image/png" ? "png" : "jpg";
-    const fileId = `ship_ocr_${req.user!.id}_${Date.now()}`;
+    // P1-5 FIX (2026-12-06): Use randomUUID instead of predictable timestamp.
+    // Previously, filename was ship_ocr_{userId}_{timestamp}, which could be
+    // enumerated by guessing timestamps. Now uses random UUID.
+    const fileId = `ship_ocr_${randomUUID()}`;
     let imageUrl = "";
     try {
       await mkdir(uploadsDir, { recursive: true });

@@ -7,7 +7,7 @@
 import { closeModal, confirmAction, openModal, state } from "../prototype-api";
 import { type User } from "./models";
 import { formatTime } from "./dashboard";
-import { badge, escapeHtml, qs, qsa, roleLabel, setFieldValue, storage } from "./shared";
+import { badge, escapeHtml, PASSWORD_POLICY_HINT, passwordStrengthError, qs, qsa, roleLabel, setFieldValue, storage } from "./shared";
 import { loadCompanyProfile, renderEmailConfigurationReminders } from "./development-email";
 import { api, setButtonPending, toast } from "./ui";
 import { applyAuthedUser, roleScopeText, updateProfileSmtpHints } from "./auth";
@@ -405,8 +405,9 @@ export async function changeProfilePassword(button?: HTMLButtonElement) {
     toast("请输入当前密码", "error");
     return;
   }
-  if (newPassword.length < 8 || newPassword.length > 128) {
-    toast("新密码长度需要为 8 至 128 位", "error");
+  const passwordError = passwordStrengthError(newPassword);
+  if (passwordError || newPassword.length > 128) {
+    toast(passwordError || "新密码长度最多 128 位", "error");
     return;
   }
   if (newPassword !== confirmPassword) {

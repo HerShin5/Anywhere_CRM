@@ -14,6 +14,7 @@ import {
   customerActivities,
   customers,
   dailyReportComments,
+  dailyReportPushConfigs,
   dailyReports,
   dealEvents,
   deals,
@@ -85,6 +86,7 @@ import {
   prospectSuppressionEvents,
   prospectTouchpoints,
   outboundEmailLogs,
+  emailClickEvents,
   procurementSignals,
   dealRecommendations,
   customerIntelligenceSuggestions,
@@ -107,6 +109,7 @@ import {
   marketOpportunityCalculationEvents,
   reminders,
   salesRecordAudits,
+  teams,
   todos,
   tradeDocuments,
   users,
@@ -167,7 +170,7 @@ import {
   type ProspectRunFeedReadInput,
   type ProspectRunFeedReadResult
 } from "./prospect-live-events.js";
-import type { AcquisitionOutcomeFeedback, AgentJob, AgentJobIdempotencyAlias, AgentMemoryRecord, AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStepRecord, AiModelConfig, CaseStudy, CommissionCalculation, CommissionExport, CommissionItem, CommissionProduct, CommissionRule, Competitor, Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerIntelligenceSuggestion, CustomerMaintenanceWatch, CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult, DailyReport, DailyReportComment, Deal, DealEvent, DealRecommendation, Exam, ExamAssignment, ExamAttempt, ExamQuestion, ExamQuestionLink, ExamSnapshot, ImportExportJob, InternalMessage, KnowledgeAsset, Lead, LeadActivity, LeadSourceConfig, LeadSourceEvent, MarketOpportunityBatch, MarketOpportunityCalculationEvent, MarketOpportunitySnapshot, MarketTradeObservation, Memo, MonthlySalesRecord, OcrJob, Organization, OutboundEmailLog, OrganizationAcceptedIdentifier, OrganizationAliasFact, OrganizationCanonicalMapping, OrganizationIdentityClaim, OrganizationIdentityConflict, OrganizationIdentityConflictReview, OrganizationIdentityEvent, OrganizationIdentityResolution, OrganizationRelationFact, OrganizationSourceBinding, OutreachSequence, PlanTask, PlanTemplate, ProblemItem, ProcurementSignal, ProspectCampaign, ProspectCampaignEvent, ProspectCampaignVersion, ProspectCandidateProcessingState, ProspectCoverageEvent, ProspectExecutionAttempt, ProspectExecutionCheckpoint, ProspectExecutionEvent, ProspectExecutionKernelState, ProspectExecutionLease, ProspectExecutionPage, ProspectExecutionThrottleBucket, ProspectProviderRequestAccountingEvidence, ProspectProviderRequestAttemptBinding, ProspectProviderRequestDispatch, ProspectProviderRequestEvent, ProspectProviderRequestLedger, ProspectRunEvent, ProspectRunQueueChildBinding, ProspectRunQueueParentBinding, ProspectRunShard, ProspectSchedule, ProspectSearchRun, ProspectSourceRawBatch, ProspectSourceRawHit, ProspectSourceRawRecord, ProspectStrategy, ProspectStrategyEvent, ProspectStrategySourcePosition, ProspectStrategySuggestion, ProspectSuperSearchEvent, ProspectSuperSearchMission, ProspectSuperSearchRound, ProspectTouchpoint, Peer, ProviderCatalogItem, ProviderConnection, ProviderRequestLog, ProviderResponseCache, QuoteHistoryRecord, Reminder, SalesRecordAudit, SalesTrainingRun, SessionUser, SkillResource, TenantProspect, Todo, TradeDocument, TradeDocumentImportAnalysis, User, WecomCommandEndpoint, WecomCommandReceipt, WecomMemberBinding, WecomMessage, WebsiteOpportunity, WhatsAppMessage, WhatsAppBinding } from "./types.js";
+import type { AcquisitionOutcomeFeedback, AgentJob, AgentJobIdempotencyAlias, AgentMemoryRecord, AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStepRecord, AiModelConfig, CaseStudy, CommissionCalculation, CommissionExport, CommissionItem, CommissionProduct, CommissionRule, Competitor, Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerIntelligenceSuggestion, CustomerMaintenanceWatch, CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult, DailyReport, DailyReportComment, DailyReportPushConfig, Deal, DealEvent, DealRecommendation, EmailClickEvent, Exam, ExamAssignment, ExamAttempt, ExamQuestion, ExamQuestionLink, ExamSnapshot, ImportExportJob, InternalMessage, KnowledgeAsset, Lead, LeadActivity, LeadSourceConfig, LeadSourceEvent, MarketOpportunityBatch, MarketOpportunityCalculationEvent, MarketOpportunitySnapshot, MarketTradeObservation, MailTemplate, Memo, MonthlySalesRecord, OcrJob, Organization, OutboundEmailLog, OrganizationAcceptedIdentifier, OrganizationAliasFact, OrganizationCanonicalMapping, OrganizationIdentityClaim, OrganizationIdentityConflict, OrganizationIdentityConflictReview, OrganizationIdentityEvent, OrganizationIdentityResolution, OrganizationRelationFact, OrganizationSourceBinding, OutreachSequence, PlanTask, PlanTemplate, ProblemItem, ProcurementSignal, ProspectCampaign, ProspectCampaignEvent, ProspectCampaignVersion, ProspectCandidateProcessingState, ProspectCoverageEvent, ProspectExecutionAttempt, ProspectExecutionCheckpoint, ProspectExecutionEvent, ProspectExecutionKernelState, ProspectExecutionLease, ProspectExecutionPage, ProspectExecutionThrottleBucket, ProspectProviderRequestAccountingEvidence, ProspectProviderRequestAttemptBinding, ProspectProviderRequestDispatch, ProspectProviderRequestEvent, ProspectProviderRequestLedger, ProspectRunEvent, ProspectRunQueueChildBinding, ProspectRunQueueParentBinding, ProspectRunShard, ProspectSchedule, ProspectSearchRun, ProspectSourceRawBatch, ProspectSourceRawHit, ProspectSourceRawRecord, ProspectStrategy, ProspectStrategyEvent, ProspectStrategySourcePosition, ProspectStrategySuggestion, ProspectSuperSearchEvent, ProspectSuperSearchMission, ProspectSuperSearchRound, ProspectTouchpoint, Peer, ProviderCatalogItem, ProviderConnection, ProviderRequestLog, ProviderResponseCache, QuoteHistoryRecord, Reminder, SalesRecordAudit, SalesTrainingRun, SessionUser, SkillResource, Team, TenantProspect, Todo, TradeDocument, TradeDocumentImportAnalysis, TranslationPreference, TranslationRecord, User, WecomCommandEndpoint, WecomCommandReceipt, WecomMemberBinding, WecomMessage, WebsiteOpportunity, WhatsAppMessage, WhatsAppBinding, IndependentSite, SitePage, SiteInquiry, SiteVisit, SiteOrderSync, McpApiKey, McpToolCallLog } from "./types.js";
 import { mutateCustomerOwnershipMemory } from "./customer-public-pool.js";
 import type { SalesDistillation, SalesPlaybookActivation } from "./types.js";
 import type { ProspectOutreachBatch, ProspectOutreachPlan } from "./types.js";
@@ -211,12 +214,36 @@ export interface CrmStore {
   documentSignatures: DocumentSignature[];
   documentDefaultProfiles: DocumentDefaultProfile[];
   teamSystemSettings: TeamSystemSettings[];
+  /** 第三批功能 - 多团队管理 (Batch 3, 2026-12-06)。内存模式；MySQL 表持久化待后续迁移。 */
+  teams: Team[];
+  /** 第三批功能 - 日报推送配置 (Batch 3, 2026-12-06)。内存模式；MySQL 表持久化待后续迁移。 */
+  dailyReportPushConfigs: DailyReportPushConfig[];
   dailyReports: DailyReport[];
   dailyReportComments: DailyReportComment[];
   internalMessages: InternalMessage[];
   customers: Customer[];
   customerOwnershipEvents: CustomerOwnershipEvent[];
   customerActivities: CustomerActivity[];
+  /** 翻译插件 · 翻译历史（2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  translationHistory: TranslationRecord[];
+  /** 翻译插件 · 客户语言偏好（2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  translationPreferences: TranslationPreference[];
+  /** 邮件模板（第三批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  mailTemplates: MailTemplate[];
+  /** MCP / CLI 集成 · MCP API 密钥（第四批功能：扩展，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  mcpApiKeys: McpApiKey[];
+  /** MCP / CLI 集成 · MCP 工具调用日志（第四批功能：扩展，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  mcpToolCallLogs: McpToolCallLog[];
+  /** 独立站（第四批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  independentSites: IndependentSite[];
+  /** 独立站生成页面快照（第四批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  sitePages: SitePage[];
+  /** 独立站访客询盘（第四批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  siteInquiries: SiteInquiry[];
+  /** 独立站访客行为（第四批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  siteVisits: SiteVisit[];
+  /** 独立站订单同步记录（第四批功能，2026-12-06）。内存模式；MySQL 表持久化待后续迁移。 */
+  siteOrderSyncs: SiteOrderSync[];
   customerAcquisitionSourceEvents: CustomerAcquisitionSourceEvent[];
   customerIntelligenceSuggestions: CustomerIntelligenceSuggestion[];
   leads: Lead[];
@@ -337,6 +364,7 @@ export interface CrmStore {
   prospectContactabilityDecisions: ProspectContactabilityDecision[];
   prospectTouchpoints: ProspectTouchpoint[];
   outboundEmailLogs: OutboundEmailLog[];
+  emailClickEvents: EmailClickEvent[];
   procurementSignals: ProcurementSignal[];
   dealRecommendations: DealRecommendation[];
   acquisitionOutcomeFeedback: AcquisitionOutcomeFeedback[];
@@ -449,12 +477,24 @@ export const memoryStore: CrmStore = {
   documentSignatures: [],
   documentDefaultProfiles: [],
   teamSystemSettings: [],
+  teams,
+  dailyReportPushConfigs,
   dailyReports,
   dailyReportComments,
   internalMessages,
   customers,
   customerOwnershipEvents: [],
   customerActivities,
+  translationHistory: [],
+  translationPreferences: [],
+  mailTemplates: [],
+  mcpApiKeys: [],
+  mcpToolCallLogs: [],
+  independentSites: [],
+  sitePages: [],
+  siteInquiries: [],
+  siteVisits: [],
+  siteOrderSyncs: [],
   customerAcquisitionSourceEvents: [],
   customerIntelligenceSuggestions,
   leads,
@@ -574,6 +614,7 @@ export const memoryStore: CrmStore = {
     prospectContactabilityDecisions,
     prospectTouchpoints,
     outboundEmailLogs,
+    emailClickEvents,
     procurementSignals,
     dealRecommendations,
     acquisitionOutcomeFeedback,

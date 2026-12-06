@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import * as cheerio from "cheerio";
-import { strFromU8, unzipSync } from "fflate";
-import XLSX from "xlsx-js-style";
+import { strFromU8 } from "fflate";
+import XLSX from "xlsx";
+// P2-17 FIX (2026-12-06): Use safeUnzipSync to prevent zip bomb attacks.
+import { safeUnzipSync } from "./safe-unzip.js";
 import type {
   TradeDocument,
   TradeDocumentImportAnalysis,
@@ -498,7 +500,8 @@ function importedItemIndex(sheet: XLSX.WorkSheet, row: number, items: TradeDocum
 
 function extractEmbeddedWorkbookImages(buffer: Buffer, workbook: XLSX.WorkBook, items: TradeDocumentItem[]) {
   if (!items.length || buffer.length < 4 || !buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return [];
-  const files = unzipSync(new Uint8Array(buffer));
+  // P2-17 FIX: Use safeUnzipSync with size limits to prevent zip bomb.
+  const files = safeUnzipSync(new Uint8Array(buffer));
   const result = new Map<number, { itemIndex: number; data: Uint8Array; extension: "png" | "jpg" }>();
   const add = (sheet: XLSX.WorkSheet, row: number, column: number, image: ReturnType<typeof packageImage>, fallbackIndex: number) => {
     if (!image || !hasImageHeader(sheet, row, column)) return;

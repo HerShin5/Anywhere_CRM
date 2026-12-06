@@ -1,7 +1,9 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8 } from "fflate";
 
 import { KbSourceExtractError } from "./kb-source-error.js";
 import { KB_PDF_OCR_MAX_PAGES, ocrPdfPages } from "./pdf-ocr.js";
+// P2-17 FIX (2026-12-06): Use safeUnzipSync to prevent zip bomb attacks.
+import { safeUnzipSync } from "../safe-unzip.js";
 
 export { KbSourceExtractError } from "./kb-source-error.js";
 
@@ -197,7 +199,8 @@ async function pdfText(buffer: Buffer): Promise<{ body: string; warnings: string
 
 /** Word 正文：`word/document.xml` 里 `<w:p>` 是段落、`<w:t>` 是文字；表格单元格会出现 `<w:tc>`。 */
 function docxText(buffer: Buffer): { body: string; warnings: string[] } {
-  const files = unzipSync(new Uint8Array(buffer));
+  // P2-17 FIX: Use safeUnzipSync with size limits to prevent zip bomb.
+  const files = safeUnzipSync(new Uint8Array(buffer));
   const entry = files["word/document.xml"];
   if (!entry) throw new KbSourceExtractError("这个 .docx 里找不到正文（可能不是 Word 文档）", 422);
   const xml = strFromU8(entry);

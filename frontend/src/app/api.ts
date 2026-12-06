@@ -1,0 +1,201 @@
+/**
+ * Service CRM 新前端数据层：仿 Refine 的 dataProvider 契约。
+ * 所有后端通信只走这里；页面禁止直接 fetch。
+ *
+ * 认证与旧前端 `modules/ui.ts` 的 api() 一字不差：
+ * 同源 Cookie 会话 + 写操作带 x-csrf-token（gj_csrf）；401 → 回登录页。
+ */
+
+function cookieValue(name: string): string {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function apiClient<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method || "GET").toUpperCase();
+  const csrfToken = cookieValue("gj_csrf");
+  const response = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      "content-type": "application/json",
+      ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken
+        ? { "x-csrf-token": csrfToken }
+        : {}),
+      ...(init.headers || {}),
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({ message: "请求失败" }));
+    if (response.status === 401 && path !== "/api/auth/login") {
+      localStorage.removeItem("gj-user");
+      window.location.hash = "#/login";
+      window.location.href = "/";
+    }
+    throw new ApiError(response.status, (body as { message?: string }).message || "请求失败");
+  }
+  return response.json() as Promise<T>;
+}
+
+/* ===================== 类型（与后端 types.ts 对齐的最小子集） ===================== */
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  teamId: string;
+}
+
+export interface Customer {
+  id: string;
+  company: string;
+  companyFullName?: string;
+  country: string;
+  contact: string;
+  whatsapp?: string;
+  wechat?: string;
+  stage: string;
+  amount: number;
+  health: number;
+  source: string;
+  grade: "A" | "B" | "C" | "D";
+  lifecycleStatus: "open" | "won";
+  ownerId: string;
+  teamId: string;
+  updatedAt?: string;
+}
+
+export interface Lead {
+  id: string;
+  company: string;
+  country: string;
+  contact?: string;
+  email?: string;
+  phone?: string;
+  source: string;
+  status?: string;
+  ownerId: string;
+  teamId: string;
+  deletedAt?: string | null;
+  createdAt?: string;
+}
+
+export type DealStage = "询盘" | "已联系" | "已报价" | "样品" | "谈判" | "成交" | "丢单";
+export const DEAL_STAGES: DealStage[] = ["询盘", "已联系", "已报价", "样品", "谈判", "成交", "丢单"];
+
+export interface Deal {
+  id: string;
+  customerId: string;
+  title: string;
+  stage: DealStage;
+  product: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  currency: string;
+  ownerId: string;
+  teamId: string;
+  nextAction?: string;
+  nextActionAt?: string;
+  expectedCloseAt?: string;
+}
+
+export interface MailTemplate {
+  id: string;
+  name: string;
+  category: "development" | "follow_up" | "quotation" | "general";
+  language: string;
+  subject: string;
+  body: string;
+  usageCount: number;
+}
+
+export interface FileCenterStats {
+  totalFiles?: number;
+  totalSize?: number;
+  byCategory?: { category: string; count: number }[];
+  recentUploads?: number;
+  [key: string]: unknown;
+}
+
+export interface StewardMessage {
+  role: "user" | "assistant";
+  text: string;
+  actions?: { label: string; confirmToken?: string }[];
+}
+
+/* ===================== dataProvider：资源方法组 ===================== */
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) sp.set(k, String(v));
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+export const api = {
+  auth: {
+    me: () => apiClient<{ user: User }>("/api/auth/me"),
+  },
+  customers: {
+    list: (scope: "mine" | "public" | "team" = "mine") =>
+      apiClient<{ customers: Customer[] }>(`/api/customers${qs({ scope })}`),
+    create: (body: Partial<Customer>) =>
+      apiClient<{ customer: Customer }>("/api/customers", { method: "POST", body: JSON.stringify(body) }),
+    update: (id: string, body: Partial<Customer>) =>
+      apiClient<{ customer: Customer }>(`/api/customers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    claim: (id: string) =>
+      apiClient<{ customer: Customer }>(`/api/customers/${id}/claim`, { method: "POST" }),
+  },
+  leads: {
+    list: () => apiClient<{ leads: Lead[] }>("/api/leads"),
+    assign: (id: string, memberId: string) =>
+      apiClient(`/api/leads/${id}/assign`, { method: "POST", body: JSON.stringify({ memberId }) }),
+  },
+  deals: {
+    list: () => apiClient<{ deals: Deal[]; events: unknown[] }>("/api/deals"),
+  },
+  mailTemplates: {
+    list: () => apiClient<{ templates: MailTemplate[] }>("/api/mail-templates"),
+    create: (body: Partial<MailTemplate>) =>
+      apiClient<{ template: MailTemplate }>("/api/mail-templates", { method: "POST", body: JSON.stringify(body) }),
+    render: (id: string, variables: Record<string, string>) =>
+      apiClient<{ subject: string; body: string }>(`/api/mail-templates/${id}/render`, {
+        method: "POST",
+        body: JSON.stringify({ variables }),
+      }),
+  },
+  fileCenter: {
+    stats: () => apiClient<FileCenterStats>("/api/file-center/stats"),
+  },
+  autoSearch: {
+    configs: () => apiClient<{ configs: unknown[] }>("/api/auto-search/configs"),
+    stats: () => apiClient<Record<string, unknown>>("/api/auto-search/stats"),
+  },
+  translation: {
+    history: (limit = 20) =>
+      apiClient<{ records: unknown[] }>(`/api/translation/history${qs({ limit })}`),
+  },
+  aiSteward: {
+    chat: (text: string) =>
+      apiClient<{ reply: string; intent?: string; confirmToken?: string; executionId?: string }>(
+        "/api/ai-steward/chat",
+        { method: "POST", body: JSON.stringify({ text }) },
+      ),
+    confirm: (confirmToken: string, confirmed: boolean) =>
+      apiClient<{ ok: boolean; message?: string }>("/api/ai-steward/confirm", {
+        method: "POST",
+        body: JSON.stringify({ confirmToken, confirmed }),
+      }),
+    executions: () => apiClient<{ executions: unknown[] }>("/api/ai-steward/executions"),
+  },
+};

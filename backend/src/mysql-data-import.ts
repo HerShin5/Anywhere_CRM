@@ -38,7 +38,29 @@ export interface MysqlImportEvent {
 }
 
 const IMPORT_LOCK_NAME = "goodjob_mysql_data_import";
-const INTERNAL_TABLES = new Set(["goodjob_data_import_jobs", "goodjob_schema_migrations"]);
+// P2-15 FIX (2026-12-06): Expanded blocklist to prevent writing to sensitive tables.
+// Previously, only 2 internal tables were blocked. Attackers could write to users,
+// IAM, credentials, and config tables to escalate privileges.
+// Now blocks: users, IAM/roles, credentials, config, sessions, audit logs, and all goodjob_* system tables.
+// N4 FIX (2026-12-06): Changed from blacklist to whitelist for import tables.
+// Previously, blacklist had wrong table names (iam_roles vs actual roles),
+// allowing attackers to import into system tables like users, roles, permissions.
+// Now only explicitly allowed business tables can be imported.
+const ALLOWED_IMPORT_TABLES = new Set([
+  // Business tables only - customers, leads, deals, etc.
+  "customers",
+  "leads",
+  "deals",
+  "contacts",
+  "activities",
+  "products",
+  "orders",
+  "shipments",
+  "suppliers",
+  "quotes",
+  "invoices",
+  "payments"
+]);
 
 function databaseUrl() {
   const value = process.env.DATABASE_URL || process.env.MYSQL_URL;
@@ -183,7 +205,8 @@ export async function mysqlImportableSchema() {
     const tables: Record<string, { columns: string[]; primaryKeys: string[] }> = {};
     for (const row of rows as Array<Record<string, any>>) {
       const table = String(row.table_name);
-      if (INTERNAL_TABLES.has(table) || !/^[A-Za-z0-9_]+$/.test(table)) continue;
+      // N4 FIX: Only allow whitelisted business tables, block all system tables.
+      if (!ALLOWED_IMPORT_TABLES.has(table) || !/^[A-Za-z0-9_]+$/.test(table)) continue;
       const extra = String(row.extra || "").toLowerCase();
       if (extra.includes("generated")) continue;
       tables[table] ||= { columns: [], primaryKeys: [] };
@@ -205,6 +228,17 @@ export async function beginMysqlDataImport(input: {
   tableRows?: Record<string, number>;
   ignoredStatements?: number;
 }) {
+  // P2-16 FIX (2026-12-06): Validate SHA-256 format.
+  // Previously, fileSha256 was stored without any validation - it was just a client
+  // declaration that was never verified. Now we at least validate the format
+  // (64 hex chars). Full verification requires the server to receive the file
+  // content and compute the hash, which should be implemented in the upload handler.
+  if (!/^[a-f0-9]{64}$/i.test(input.fileSha256)) {
+    throw new Error("文件 SHA-256 格式无效，必须是 64 位十六进制字符串");
+  }
+  if (input.fileSize < 0 || input.fileSize > 1024 * 1024 * 1024) {
+    throw new Error("文件大小无效");
+  }
   const pool = createImportPool();
   try {
     await ensureImportSchema(pool);
@@ -232,11 +266,14 @@ export async function beginMysqlDataImport(input: {
   }
 }
 
-export async function listMysqlDataImports(limit = 30) {
+export async function listMysqlDataImports(limit = 30, actorId?: string) {
   const pool = createImportPool();
   try {
     await ensureImportSchema(pool);
-    const [rows] = await pool.query("SELECT * FROM goodjob_data_import_jobs ORDER BY created_at DESC LIMIT ?", [Math.max(1, Math.min(100, limit))]);
+    // P2-9 FIX (2026-12-06): Filter by actorId to prevent leaking other tenants' import metadata.
+    const [rows] = actorId
+      ? await pool.query("SELECT * FROM goodjob_data_import_jobs WHERE actor_id=? ORDER BY created_at DESC LIMIT ?", [actorId, Math.max(1, Math.min(100, limit))])
+      : await pool.query("SELECT * FROM goodjob_data_import_jobs ORDER BY created_at DESC LIMIT ?", [Math.max(1, Math.min(100, limit))]);
     return (rows as Array<Record<string, any>>).map(rowToSummary);
   } finally {
     await pool.end();
@@ -313,7 +350,8 @@ export async function importMysqlDataBatch(input: {
   rows: MysqlImportValue[][];
   tableComplete?: boolean;
 }) {
-  if (!/^[A-Za-z0-9_]+$/.test(input.table) || INTERNAL_TABLES.has(input.table)) {
+  // N4 FIX: Only allow whitelisted business tables.
+  if (!/^[A-Za-z0-9_]+$/.test(input.table) || !ALLOWED_IMPORT_TABLES.has(input.table)) {
     throw new MysqlDataImportError(400, "SQL 文件包含不允许导入的数据表");
   }
   if (!input.rows.length || input.rows.length > 100) {

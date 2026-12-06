@@ -525,7 +525,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.lastActivityAt = "刚刚";
     if (body.nextFollowAt) lead.nextFollowAt = body.nextFollowAt;
     if (lead.status === "new") lead.status = "following";
-    void store.persist().catch((err) => console.error("lead activity persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 活动写入，失败返回 500 而不是假成功
     res.json({ activity, lead });
   }));
 
@@ -557,7 +557,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.lastActivityAt = "刚刚";
     if (body.nextFollowAt) lead.nextFollowAt = body.nextFollowAt;
     if (lead.status === "new") lead.status = "following";
-    void store.persist().catch((err) => console.error("lead social-touch persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 社交触点写入，失败返回 500 而不是假成功
     res.json({ activity, lead });
   }));
 
@@ -707,8 +707,11 @@ export function registerLeadsRoutes(app: Express) {
       return;
     }
     if (lead.convertedCustomerId) {
-      const customer = store.customers.find((item) => item.id === lead.convertedCustomerId);
-      const deal = lead.convertedDealId ? store.deals.find((item) => item.id === lead.convertedDealId) : undefined;
+      // P3-6 FIX (2026-12-06): Converted customer/deal lookups must be scoped to the lead's team.
+      // Previously only the id was matched, so a tampered convertedCustomerId/convertedDealId
+      // pointing at another team's record would leak that record in the response.
+      const customer = store.customers.find((item) => item.id === lead.convertedCustomerId && item.teamId === lead.teamId);
+      const deal = lead.convertedDealId ? store.deals.find((item) => item.id === lead.convertedDealId && item.teamId === lead.teamId) : undefined;
       res.json({ lead, customer: customer ? customerWithPipeline(customer, req.user!) : null, deal, duplicate: true });
       return;
     }

@@ -155,23 +155,35 @@ async function getJobRow(pool: Pool, id: string) {
   return row;
 }
 
-export async function getDatabaseBackupJob(id: string) {
+export async function getDatabaseBackupJob(id: string, actorId?: string) {
   const pool = createPool();
   try {
-    return rowToJob(await getJobRow(pool, id));
+    const job = rowToJob(await getJobRow(pool, id));
+    // P0-1 FIX (2026-12-06): Verify job belongs to requesting user.
+    // Prevents tenant A admin from accessing tenant B's backup jobs.
+    if (actorId && job.actorId !== actorId) {
+      throw new MysqlDataImportError(403, "无权访问此备份任务");
+    }
+    return job;
   } finally {
     await pool.end();
   }
 }
 
-export async function listDatabaseBackupJobs(limit = 30) {
+export async function listDatabaseBackupJobs(limit = 30, actorId?: string) {
   const pool = createPool();
   try {
     await ensureBackupSchema(pool);
-    const [rows] = await pool.query(
-      "SELECT * FROM goodjob_database_backup_jobs ORDER BY created_at DESC LIMIT ?",
-      [Math.max(1, Math.min(100, limit))]
-    );
+    // P0-1 FIX (2026-12-06): Filter by actorId to prevent listing other tenants' backups.
+    const [rows] = actorId
+      ? await pool.query(
+          "SELECT * FROM goodjob_database_backup_jobs WHERE actor_id=? ORDER BY created_at DESC LIMIT ?",
+          [actorId, Math.max(1, Math.min(100, limit))]
+        )
+      : await pool.query(
+          "SELECT * FROM goodjob_database_backup_jobs ORDER BY created_at DESC LIMIT ?",
+          [Math.max(1, Math.min(100, limit))]
+        );
     return (rows as Array<Record<string, unknown>>).map(rowToJob);
   } finally {
     await pool.end();
@@ -433,10 +445,14 @@ export async function beginDatabaseBackup(input: { actorId: string; allowedTable
   }
 }
 
-export async function cancelDatabaseBackup(id: string) {
+export async function cancelDatabaseBackup(id: string, actorId?: string) {
   const pool = createPool();
   try {
     const job = rowToJob(await getJobRow(pool, id));
+    // P0-1 FIX (2026-12-06): Verify job belongs to requesting user.
+    if (actorId && job.actorId !== actorId) {
+      throw new MysqlDataImportError(403, "无权取消此备份任务");
+    }
     if (!new Set<DatabaseBackupStatus>(["queued", "running"]).has(job.status)) return job;
     const control = activeBackups.get(id);
     if (control) {
@@ -450,10 +466,11 @@ export async function cancelDatabaseBackup(id: string) {
   }
 }
 
-export async function databaseBackupDownload(id: string) {
+export async function databaseBackupDownload(id: string, actorId?: string) {
   const config = mysqlLocalBackupConfig();
   if (!config.enabled) throw new MysqlDataImportError(403, "服务器已禁止本地备份下载");
-  const job = await getDatabaseBackupJob(id);
+  // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
+  const job = await getDatabaseBackupJob(id, actorId);
   if (job.status !== "completed" || !job.fileName) throw new MysqlDataImportError(409, "备份文件尚未生成");
   const path = resolve(config.directory, job.fileName);
   if (!path.startsWith(`${config.directory}${sep}`)) throw new MysqlDataImportError(400, "备份文件路径无效");
@@ -461,12 +478,16 @@ export async function databaseBackupDownload(id: string) {
   return { job, path };
 }
 
-export async function deleteDatabaseBackup(id: string) {
+export async function deleteDatabaseBackup(id: string, actorId?: string) {
   const config = mysqlLocalBackupConfig();
   if (!config.enabled) throw new MysqlDataImportError(403, "服务器已禁止本地备份管理");
   const pool = createPool();
   try {
     const job = rowToJob(await getJobRow(pool, id));
+    // P0-1 FIX (2026-12-06): Verify job belongs to requesting user.
+    if (actorId && job.actorId !== actorId) {
+      throw new MysqlDataImportError(403, "无权删除此备份任务");
+    }
     if (["queued", "running"].includes(job.status)) throw new MysqlDataImportError(409, "运行中的备份不能删除，请先取消");
     if (job.fileName) {
       const path = resolve(config.directory, job.fileName);

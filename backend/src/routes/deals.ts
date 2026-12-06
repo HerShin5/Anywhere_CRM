@@ -388,7 +388,8 @@ export function registerDealsRoutes(app: Express) {
         ensureOrderForWonDeal({
           store,
           deal,
-          customer: store.customers.find((item) => item.id === deal.customerId),
+          // P3-6 FIX (2026-12-06): scope to the deal's team, same as the lookup below.
+          customer: store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId),
           operatorId: req.user!.id
         });
       } catch (error) {
@@ -432,7 +433,7 @@ export function registerDealsRoutes(app: Express) {
       nextAction: body.nextAction,
       nextActionAt: body.nextActionAt
     });
-    void store.persist().catch((err) => console.error("deal event persist failed:", err));
+    await store.persist(); // P3-7 FIX (2026-12-06): await 事件写入，失败返回 500 而不是假成功
     res.json({ deal, event });
   }));
 
@@ -649,8 +650,9 @@ export function registerDealsRoutes(app: Express) {
     const stageScores: Record<string, number> = { "询盘": 5, "已联系": 15, "已报价": 30, "样品": 50, "谈判": 75, "成交": 100, "丢单": 0 };
     const stageScore = stageScores[deal.stage] ?? 10;
 
-    // Factor 2: Customer historical win rate
-    const customerDeals = store.deals.filter((d) => d.customerId === deal.customerId && d.id !== deal.id);
+    // Factor 2: Customer historical win rate (same team only — P3-5 FIX 2026-12-06:
+    // previously counted other teams' deals for this customer, leaking their win rate).
+    const customerDeals = store.deals.filter((d) => d.teamId === deal.teamId && d.customerId === deal.customerId && d.id !== deal.id);
     const wonCount = customerDeals.filter((d) => d.stage === "成交").length;
     const lostCount = customerDeals.filter((d) => d.stage === "丢单").length;
     const totalClosed = wonCount + lostCount;
@@ -662,8 +664,10 @@ export function registerDealsRoutes(app: Express) {
     const recentEvents = events.filter((event) => new Date(event.createdAt).getTime() > sevenDaysAgo);
     const followUpScore = Math.min(100, recentEvents.length * 20);
 
-    // Factor 4: Amount reasonableness (compare with avg won deal amount)
-    const wonDeals = store.deals.filter((d) => d.stage === "成交" && d.currency === deal.currency);
+    // Factor 4: Amount reasonableness (compare with avg won deal amount).
+    // P3-5 FIX (2026-12-06): previously averaged ALL teams' won deals, leaking
+    // other teams'成交均价 into this team's win probability. Now team-scoped.
+    const wonDeals = store.deals.filter((d) => d.teamId === deal.teamId && d.stage === "成交" && d.currency === deal.currency);
     const avgWonAmount = wonDeals.length > 0 ? wonDeals.reduce((sum, d) => sum + d.amount, 0) / wonDeals.length : 0;
     let amountScore: number;
     if (avgWonAmount === 0) {
@@ -731,7 +735,10 @@ export function registerDealsRoutes(app: Express) {
       .filter((deal) => status === "all" || deal.stage === status || (status === "archived" && Boolean(deal.archivedAt)))
       .filter((deal) => !stage || stage === "all" || deal.stage === stage)
       .filter((deal) => {
-        const customer = store.customers.find((item) => item.id === deal.customerId);
+        // P3-6 FIX (2026-12-06): Customer lookup must be scoped to the deal's team.
+        // Previously only the id was matched, so a deal whose customerId pointed at
+        // another team's customer would leak that customer in the keyword search.
+        const customer = store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId);
         const text = `${deal.title} ${deal.product} ${customer?.company || ""} ${customer?.country || ""} ${deal.lostReasonCategory || ""}`.toLowerCase();
         return !keyword || text.includes(keyword);
       })
@@ -762,7 +769,11 @@ export function registerDealsRoutes(app: Express) {
       return;
     }
 
-    const customer = store.customers.find((item) => item.id === deal.customerId);
+    // P3-6 FIX (2026-12-06): Customer lookup must be scoped to the deal's team.
+    // Previously only the id was matched, so a deal whose customerId pointed at
+    // another team's customer would leak that customer (including billing data)
+    // in the customs document response.
+    const customer = store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId);
     if (!customer) {
       res.status(404).json({ message: "请先关联客户" });
       return;

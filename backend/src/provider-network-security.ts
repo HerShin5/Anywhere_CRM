@@ -7,13 +7,18 @@ export function normalizeNetworkHostname(hostname: string) {
 function isPrivateIpv4(address: string) {
   const parts = address.split(".").map(Number);
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   return a === 0
     || a === 10
     || a === 127
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
     || (a === 192 && b === 168)
+    // NEW-P2-B FIX (2026-12-06): 补与 outbound-security.ts 一致的两个保留段——
+    // 192.0.0.0/24（精确到第三 octet 为 0）与 198.18.0.0/15；::ffff: 映射
+    // 形式由下方 isPrivateIpv6 委托本函数判定，同步覆盖。
+    || (a === 192 && b === 0 && c === 0)
+    || (a === 198 && b >= 18 && b <= 19)
     || (a === 100 && b >= 64 && b <= 127)
     || a >= 224;
 }

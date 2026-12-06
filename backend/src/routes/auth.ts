@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { type Response } from "express";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, requireAuth, sessionCookieOptions, signMfaSetupToken, signToken, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
+import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, dummyPasswordCheck, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, requireAuth, sessionCookieOptions, signMfaSetupToken, signToken, strongPasswordSchema, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
@@ -38,7 +38,11 @@ function sendLoginSession(res: Response, sessionUser: SessionUser, mfaVerified =
   const csrfToken = createCsrfToken();
   res.cookie(AUTH_COOKIE_NAME, token, sessionCookieOptions());
   res.cookie(CSRF_COOKIE_NAME, csrfToken, csrfCookieOptions());
-  res.json({ token, csrfToken, user: sessionUser });
+  // P2-3 FIX (2026-12-06): Do not return token in JSON body for web login.
+  // Previously, token was returned in both cookie AND JSON body, exposing it
+  // to XSS attacks and log leakage. Now web login only uses HttpOnly cookie.
+  // Plugin clients still need token in JSON (cross-origin, no cookies).
+  res.json({ csrfToken, user: sessionUser });
 }
 
 function mfaSetupActor(token: string) {
@@ -48,16 +52,49 @@ function mfaSetupActor(token: string) {
   return user ? publicUser(user) : null;
 }
 
+// P3-10d FIX (2026-12-06): Per-account login lockout (in-memory; a process restart
+// clears locks). The IP-based loginLimiter alone cannot stop distributed brute
+// force: an attacker can rotate IPs and keep guessing one account forever. After
+// 5 failed attempts against one email, that email is locked for 15 minutes.
+// Tracked by normalized email for every attempt, including unknown emails, so
+// the lock check itself does not reveal whether an account exists.
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+function recordLoginFailure(email: string) {
+  const entry = loginFailures.get(email) || { count: 0, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= MAX_LOGIN_FAILURES) entry.lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+  loginFailures.set(email, entry);
+  // Bound memory against attacker-controlled email enumeration: sweep expired locks.
+  if (loginFailures.size > 10_000) {
+    const now = Date.now();
+    for (const [key, value] of loginFailures) {
+      if (value.lockedUntil <= now && value.count < MAX_LOGIN_FAILURES) loginFailures.delete(key);
+    }
+  }
+}
+
 export function registerAuthRoutes(app: Express) {
   app.post("/api/auth/login", loginLimiter, asyncRoute(async (req, res) => {
     const body = loginSchema.parse(req.body);
+    const lock = loginFailures.get(body.email);
+    if (lock && lock.lockedUntil > Date.now()) {
+      res.status(429).json({ message: "账号已锁定，请 15 分钟后再试" });
+      return;
+    }
     const store = getStore();
     const user = store.users.find((item) => item.email.toLowerCase() === body.email && item.status === "active");
-    const passwordCheck = user ? await verifyPassword(user.password, body.password) : { valid: false, needsUpgrade: false };
+    // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
+    // matches a real password check — email existence is no longer observable.
+    const passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
     if (!user || !passwordCheck.valid) {
+      recordLoginFailure(body.email);
       res.status(401).json({ message: "账号或密码错误" });
       return;
     }
+    loginFailures.delete(body.email);
     if (passwordCheck.needsUpgrade) {
       user.password = await hashPassword(body.password);
       user.authVersion = user.authVersion || 1;
@@ -68,9 +105,12 @@ export function registerAuthRoutes(app: Express) {
       return;
     }
     const sessionUser = publicUser(user);
-    // 运维 MFA（扫码/6 位码）默认关闭：只有显式设置 PLATFORM_MFA_ENFORCED=true 才启用。
-    // 平台运维双重验证代码保留，需要时配置环境变量即可恢复强制。
-    if (process.env.PLATFORM_MFA_ENFORCED === "true" && user.role === "super_admin" && store.platformMfa) {
+    // P2-1 FIX (2026-12-06): Extended MFA to admin and manager roles.
+    // Previously, MFA was only available for super_admin, leaving admin/manager
+    // accounts vulnerable to credential theft. Now admin, manager, and super_admin
+    // can all enroll in MFA. Production should set PLATFORM_MFA_ENFORCED=true
+    // to require MFA for all admin-level accounts.
+    if (process.env.PLATFORM_MFA_ENFORCED === "true" && ["super_admin", "admin", "manager"].includes(user.role) && store.platformMfa) {
       const mfa = await store.platformMfa.status(sessionUser);
       if (mfa.required && !mfa.configured) {
         res.status(202).json({ mfaRequired: true, mfaSetupRequired: true, setupToken: signMfaSetupToken(sessionUser) });
@@ -138,8 +178,9 @@ export function registerAuthRoutes(app: Express) {
   app.patch("/api/profile/password", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({
       currentPassword: z.string().min(1).max(128),
-      newPassword: z.string().min(8).max(128),
-      confirmPassword: z.string().min(8).max(128)
+      // P3-2 FIX (2026-12-06): was min(8) only — now shared 12-char + complexity policy.
+      newPassword: strongPasswordSchema,
+      confirmPassword: strongPasswordSchema
     });
     const body = schema.parse(req.body);
     if (body.newPassword !== body.confirmPassword) {

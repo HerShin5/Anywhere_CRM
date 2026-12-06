@@ -18,11 +18,13 @@ export const TRANSPARENT_GIF = Buffer.from(
 );
 
 export function emailTrackingSecret() {
-  const configured =
-    process.env.EMAIL_TRACKING_SECRET?.trim() || process.env.JWT_SECRET?.trim();
+  // P2-23 FIX (2026-12-06): Removed JWT_SECRET fallback.
+  // Previously, JWT_SECRET was reused for email tracking, meaning a leak
+  // would compromise both JWT signing and email tracking.
+  const configured = process.env.EMAIL_TRACKING_SECRET?.trim();
   if (configured && configured.length >= 16) return configured;
   if (process.env.NODE_ENV === "production") {
-    throw new Error("生产环境必须配置至少 16 个字符的 EMAIL_TRACKING_SECRET 或 JWT_SECRET");
+    throw new Error("生产环境必须配置至少 16 个字符的 EMAIL_TRACKING_SECRET");
   }
   return DEV_TRACKING_SECRET;
 }

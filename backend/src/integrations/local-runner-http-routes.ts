@@ -148,7 +148,8 @@ webRouter.post("/local-runner-tasks", handle(async (req, res) => {
     prompt: z.string().trim().min(1).max(20_000),
     workspace: z.string().min(1).max(1000),
     executionMode: z.enum(["read_only", "workspace_write"]).default("read_only"),
-    timeoutSeconds: z.number().int().min(30).max(86_400).default(600)
+    // P2-19 FIX: Timeout max reduced from 86400 to 3600 seconds.
+    timeoutSeconds: z.number().int().min(30).max(3600).default(600)
   }).strict().parse(req.body);
   envelope(req, res, await service().createTask(req.user!, body), 201);
 }));

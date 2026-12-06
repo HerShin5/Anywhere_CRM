@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { type Request } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { canSeeOwner, requireAuth } from "../auth.js";
+import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { aggregateReplyStats } from "../development-email-reply-stats.js";
 import { callAiModel, extractJsonObject } from "../ai-model-runtime.js";
 import { buildOutreachJourney, getBackgroundResearchRepository, type OutreachJourneyEntityType } from "../outreach-journey.js";
@@ -18,11 +18,13 @@ import { buildEmailCliPrompt } from "../ai-engine-prompts.js";
 import { getSenderMailboxRepository, senderMailboxOverrides, toSenderMailboxView } from "../sender-mailbox.js";
 import { buildContactIndex, buildMailAssistPrompt, buildMailPersonalizePrompt, FOLDER_LABELS, getMailCenterRepository, getMailCenterSyncService, isMailAssistAction, journeyCounterpartAddress, journeyCounterpartName, journeyStats, mailAccountOverview, mailAddressesIn, type MailPersonalizeResearch, mergeJourneyEvents, SYNC_FOLDER_KINDS, threadSubjectPrefix } from "../mail-center.js";
 import { runCliSummary } from "../cli-ai.js";
-import { type OutboundEmailLog } from "../types.js";
+import { type MailTemplate, type OutboundEmailLog } from "../types.js";
 import { getStore } from "../store.js";
 import { assertCrmOutreachEligible, assertProspectEmailOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { findOutboundTouchpointByMessageId, recordProspectEngagementEvent } from "../prospect-outreach.js";
 import { emailTrackingSecret, emailTrackingStatus, extractInlineDataImages, messageIdDomain, normalizeMessageIdValue, sanitizeEmailHtml, setEmailTrackingRuntimeBaseUrl, TRANSPARENT_GIF, verifyClickToken, verifyOpenToken } from "../email-tracking.js";
+import { parseDeviceType, parseDeviceName, parseMailClient } from "../email-open-tracking.js";
+import { buildClickStats, calculateIntentLevel, parseBrowser } from "../email-click-tracking.js";
 import { EMAIL_TRACKING_BASE_URL_KEY, setAppSetting } from "../app-settings.js";
 import { InboundMailWatcher } from "../inbound-mail-watcher.js";
 import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
@@ -71,7 +73,8 @@ function resolveTrackedCandidate(
 async function applyEmailEngagement(
   messageId: string,
   eventType: "open" | "click",
-  targetUrl: string
+  targetUrl: string,
+  deviceInfo?: { userAgent: string; ipAddress: string; deviceType: string; deviceName: string; mailClient: string }
 ) {
   const store = getStore();
   const log = store.outboundEmailLogs.find((item) => item.messageId === messageId);
@@ -81,10 +84,41 @@ async function applyEmailEngagement(
       log.openCount = (log.openCount || 0) + 1;
       log.firstOpenedAt = log.firstOpenedAt || occurredAt;
       log.lastOpenedAt = occurredAt;
+      // 增强版：记录设备信息
+      if (deviceInfo) {
+        (log as any).lastDeviceType = deviceInfo.deviceType;
+        (log as any).lastDeviceName = deviceInfo.deviceName;
+        (log as any).lastMailClient = deviceInfo.mailClient;
+        (log as any).lastOpenIp = deviceInfo.ipAddress;
+        (log as any).lastUserAgent = deviceInfo.userAgent;
+      }
     } else {
       log.clickCount = (log.clickCount || 0) + 1;
       log.lastClickedAt = occurredAt;
       log.lastClickedUrl = targetUrl.slice(0, 900);
+      // 链接点击追踪增强：记录每次点击的完整事件（时间、链接、设备、浏览器、IP）
+      // 用于按链接分别统计、按设备统计、点击时间分布
+      if (deviceInfo) {
+        (log as any).lastClickDeviceType = deviceInfo.deviceType;
+        (log as any).lastClickDeviceName = deviceInfo.deviceName;
+        (log as any).lastClickBrowser = parseBrowser(deviceInfo.userAgent);
+        (log as any).lastClickIp = deviceInfo.ipAddress;
+        // 存储点击事件到独立集合（用于 click-stats API）
+        const { buildClickRecord } = await import("../email-click-tracking.js");
+        const clickEvent = buildClickRecord(
+          messageId,
+          log.teamId,
+          log.ownerId,
+          targetUrl,
+          deviceInfo.userAgent,
+          deviceInfo.ipAddress
+        );
+        store.emailClickEvents.push(clickEvent);
+        // 保留最近 10000 条，防止内存无限增长
+        if (store.emailClickEvents.length > 10000) {
+          store.emailClickEvents.splice(0, store.emailClickEvents.length - 10000);
+        }
+      }
     }
   }
   const candidate = resolveTrackedCandidate(store, log, messageId);
@@ -373,7 +407,15 @@ export function registerMailRoutes(app: Express) {
         String(req.params.token || ""),
         String(req.query.s || "")
       );
-      if (messageId) await applyEmailEngagement(messageId, "open", "");
+      if (messageId) {
+        // 增强版：记录设备信息（User-Agent、IP）
+        const userAgent = req.headers["user-agent"] || "";
+        const ipAddress = req.ip || req.socket.remoteAddress || "";
+        const deviceType = parseDeviceType(userAgent);
+        const deviceName = parseDeviceName(userAgent);
+        const mailClient = parseMailClient(userAgent);
+        await applyEmailEngagement(messageId, "open", "", { userAgent, ipAddress, deviceType, deviceName, mailClient });
+      }
     } catch (error) {
       console.error(
         `email open tracking failed: ${error instanceof Error ? error.message : String(error)}`
@@ -393,7 +435,20 @@ export function registerMailRoutes(app: Express) {
       return;
     }
     try {
-      await applyEmailEngagement(verified.messageId, "click", verified.targetUrl);
+      // 链接点击追踪增强：记录设备信息（User-Agent、IP、浏览器）
+      // 与打开追踪保持一致，用于按链接、按设备分别统计
+      const userAgent = req.headers["user-agent"] || "";
+      const ipAddress = req.ip || req.socket.remoteAddress || "";
+      const deviceType = parseDeviceType(userAgent);
+      const deviceName = parseDeviceName(userAgent);
+      const mailClient = parseMailClient(userAgent);
+      await applyEmailEngagement(verified.messageId, "click", verified.targetUrl, {
+        userAgent,
+        ipAddress,
+        deviceType,
+        deviceName,
+        mailClient
+      });
     } catch (error) {
       console.error(
         `email click tracking failed: ${error instanceof Error ? error.message : String(error)}`
@@ -415,6 +470,111 @@ export function registerMailRoutes(app: Express) {
     logs.sort((a, b) => (b.sentAt || "").localeCompare(a.sentAt || ""));
     const page = logs.slice(0, limit).map((log) => enrichOutboundLogEntity(store, log));
     res.json({ logs: page, total: logs.length, tracking: emailTrackingStatus() });
+  }));
+
+  // 开发信打开追踪详情：显示打开时间、次数、设备
+  app.get("/api/outbound-emails/:id/open-stats", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const log = store.outboundEmailLogs.find((item) => item.id === req.params.id);
+    if (!log) {
+      res.status(404).json({ message: "邮件记录不存在" });
+      return;
+    }
+    // 权限检查：只能看自己的邮件
+    if (log.ownerId !== req.user!.id) {
+      res.status(403).json({ message: "无权查看此邮件" });
+      return;
+    }
+    res.json({
+      messageId: log.messageId,
+      subject: log.subject,
+      to: log.to,
+      sentAt: log.sentAt,
+      openCount: log.openCount || 0,
+      firstOpenedAt: log.firstOpenedAt || null,
+      lastOpenedAt: log.lastOpenedAt || null,
+      clickCount: log.clickCount || 0,
+      lastClickedAt: log.lastClickedAt || null,
+      // 增强版设备信息
+      lastDeviceType: (log as any).lastDeviceType || null,
+      lastDeviceName: (log as any).lastDeviceName || null,
+      lastMailClient: (log as any).lastMailClient || null,
+      lastOpenIp: (log as any).lastOpenIp || null,
+      isOpened: (log.openCount || 0) > 0,
+    });
+  }));
+
+  // 开发信链接点击追踪详情：按链接分别统计、按设备统计、点击时间分布
+  // 比打开追踪更准确：Apple MPP 会虚增打开数，但不会虚增点击数
+  app.get("/api/outbound-emails/:id/click-stats", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const log = store.outboundEmailLogs.find((item) => item.id === req.params.id);
+    if (!log) {
+      res.status(404).json({ message: "邮件记录不存在" });
+      return;
+    }
+    // 权限检查：只能看自己的邮件（teamId 隔离）
+    if (log.ownerId !== req.user!.id || log.teamId !== req.user!.teamId) {
+      res.status(403).json({ message: "无权查看此邮件" });
+      return;
+    }
+    const clicks = store.emailClickEvents.filter(
+      (item) => item.messageId === log.messageId && item.teamId === req.user!.teamId
+    );
+    const stats = buildClickStats(log.messageId, clicks);
+    res.json({
+      subject: log.subject,
+      to: log.to,
+      sentAt: log.sentAt,
+      ...stats,
+      isClicked: stats.totalClicks > 0
+    });
+  }));
+
+  // 开发信客户意向评估：打开 + 点击 + 回复，三者一起判断
+  // 高意向：打开 + 点击 + 回复；中意向：打开 + 点击；低意向：只打开；无意向：未打开
+  app.get("/api/outbound-emails/:id/engagement", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const log = store.outboundEmailLogs.find((item) => item.id === req.params.id);
+    if (!log) {
+      res.status(404).json({ message: "邮件记录不存在" });
+      return;
+    }
+    // 权限检查：只能看自己的邮件（teamId 隔离）
+    if (log.ownerId !== req.user!.id || log.teamId !== req.user!.teamId) {
+      res.status(403).json({ message: "无权查看此邮件" });
+      return;
+    }
+    const openCount = log.openCount || 0;
+    const clickCount = log.clickCount || 0;
+    const replied = Boolean(log.repliedAt);
+    const intent = calculateIntentLevel(openCount, clickCount, replied);
+    intent.messageId = log.messageId;
+    const clicks = store.emailClickEvents.filter(
+      (item) => item.messageId === log.messageId && item.teamId === req.user!.teamId
+    );
+    const clickStats = buildClickStats(log.messageId, clicks);
+    res.json({
+      messageId: log.messageId,
+      subject: log.subject,
+      to: log.to,
+      sentAt: log.sentAt,
+      openCount,
+      firstOpenedAt: log.firstOpenedAt || null,
+      lastOpenedAt: log.lastOpenedAt || null,
+      clickCount,
+      lastClickedAt: log.lastClickedAt || null,
+      lastClickedUrl: log.lastClickedUrl || null,
+      repliedAt: log.repliedAt || null,
+      bouncedAt: log.bouncedAt || null,
+      intent,
+      clickStats: {
+        totalClicks: clickStats.totalClicks,
+        uniqueUrls: clickStats.uniqueUrls,
+        clicksByUrl: clickStats.clicksByUrl,
+        clicksByDevice: clickStats.clicksByDevice
+      }
+    });
   }));
 
   // ── 开发信回复统计：按日 / 按月 / 回复率 / 邮箱风险预警 ───────────────────────
@@ -439,6 +599,14 @@ export function registerMailRoutes(app: Express) {
   }));
 
   app.put("/api/email-tracking/config", requireAuth, asyncRoute(async (req, res) => {
+    // N5 FIX (2026-12-06): Only platform super_admin can modify global email tracking domain.
+    // Previously, P2-11 only checked system.settings.manage, but every tenant admin
+    // has this permission. The tracking domain is a GLOBAL config shared by all tenants,
+    // so allowing any tenant admin to change it enables phishing attacks against all tenants.
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有平台超级管理员可以修改全局邮件追踪域名配置" });
+      return;
+    }
     const schema = z.object({ baseUrl: z.string().max(300).default("") });
     const body = schema.parse(req.body || {});
     const raw = body.baseUrl.trim().replace(/\/+$/, "");
@@ -678,6 +846,159 @@ export function registerMailRoutes(app: Express) {
     } catch (error) {
       res.status(400).json({ message: outboundEmailError(error, { ...user, ...senderMailboxOverrides(mailbox) }) });
     }
+  }));
+
+  // ── 邮件模板（第三批功能，2026-12-06）────────────────────────────
+  // 模板变量用 {{name}} 占位符；渲染时按传入变量替换，未提供的变量保留原样。
+  const mailTemplateSchema = z.object({
+    name: z.string().trim().min(1).max(100),
+    category: z.enum(["development", "follow_up", "quotation", "general"]).default("general"),
+    language: z.enum(["EN", "ZH", "ES", "RU", "AR"]).default("EN"),
+    subject: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(20000)
+  });
+
+  function extractTemplateVariables(subject: string, body: string): string[] {
+    const found = new Set<string>();
+    for (const text of [subject, body]) {
+      for (const match of text.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/gu)) {
+        found.add(match[1]);
+      }
+    }
+    return [...found];
+  }
+
+  function renderMailTemplate(template: MailTemplate, variables: Record<string, string>): { subject: string; body: string } {
+    const render = (text: string) => text.replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/gu, (whole, name: string) => {
+      const value = variables[name];
+      return value !== undefined ? value : whole;
+    });
+    return { subject: render(template.subject), body: render(template.body) };
+  }
+
+  function mailTemplateView(template: MailTemplate): MailTemplate {
+    return template;
+  }
+
+  app.get("/api/mail-templates", requireAuth, (req, res) => {
+    const store = getStore();
+    const category = String(req.query.category || "").trim();
+    const templates = store.mailTemplates
+      .filter((item) => item.teamId === req.user!.teamId)
+      .filter((item) => !category || item.category === category)
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    res.json({ templates: templates.map(mailTemplateView) });
+  });
+
+  app.post("/api/mail-templates", requireAuth, asyncRoute(async (req, res) => {
+    const input = mailTemplateSchema.parse(req.body || {});
+    const store = getStore();
+    const teamTemplates = store.mailTemplates.filter((item) => item.teamId === req.user!.teamId);
+    if (teamTemplates.length >= 100) {
+      res.status(409).json({ message: "邮件模板最多 100 个" });
+      return;
+    }
+    const now = new Date().toISOString();
+    const template: MailTemplate = {
+      id: `mt_${randomUUID()}`,
+      name: input.name,
+      category: input.category,
+      language: input.language,
+      subject: input.subject,
+      body: input.body,
+      variables: extractTemplateVariables(input.subject, input.body),
+      usageCount: 0,
+      ownerId: req.user!.id,
+      teamId: req.user!.teamId,
+      createdAt: now,
+      updatedAt: now
+    };
+    store.mailTemplates.unshift(template);
+    await store.persist();
+    res.json({ template: mailTemplateView(template) });
+  }));
+
+  app.get("/api/mail-templates/:id", requireAuth, (req, res) => {
+    const store = getStore();
+    const template = store.mailTemplates.find((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+    if (!template) {
+      res.status(404).json({ message: "邮件模板不存在" });
+      return;
+    }
+    res.json({ template: mailTemplateView(template) });
+  });
+
+  app.put("/api/mail-templates/:id", requireAuth, asyncRoute(async (req, res) => {
+    const input = mailTemplateSchema.parse(req.body || {});
+    const store = getStore();
+    const index = store.mailTemplates.findIndex((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+    if (index < 0) {
+      res.status(404).json({ message: "邮件模板不存在" });
+      return;
+    }
+    const existing = store.mailTemplates[index];
+    const updated: MailTemplate = {
+      ...existing,
+      name: input.name,
+      category: input.category,
+      language: input.language,
+      subject: input.subject,
+      body: input.body,
+      variables: extractTemplateVariables(input.subject, input.body),
+      updatedAt: new Date().toISOString()
+    };
+    store.mailTemplates[index] = updated;
+    await store.persist();
+    res.json({ template: mailTemplateView(updated) });
+  }));
+
+  app.delete("/api/mail-templates/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const index = store.mailTemplates.findIndex((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+    if (index < 0) {
+      res.status(404).json({ message: "邮件模板不存在" });
+      return;
+    }
+    store.mailTemplates.splice(index, 1);
+    await store.persist();
+    res.json({ ok: true });
+  }));
+
+  // 渲染模板：可传 variables 手动填变量，或传 customerId 自动从客户档案取值。
+  app.post("/api/mail-templates/:id/render", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({
+      variables: z.record(z.string(), z.string()).optional().default({}),
+      customerId: z.string().trim().max(64).optional().default("")
+    }).parse(req.body || {});
+    const store = getStore();
+    const template = store.mailTemplates.find((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+    if (!template) {
+      res.status(404).json({ message: "邮件模板不存在" });
+      return;
+    }
+    const variables: Record<string, string> = { ...body.variables };
+    if (body.customerId) {
+      const customer = store.customers.find((item) => item.id === body.customerId && canSeeOwner(req.user!, item.ownerId, item.teamId));
+      if (!customer) {
+        res.status(404).json({ message: "关联客户不存在" });
+        return;
+      }
+      // 客户档案自动填变量：手动传入的变量优先，不覆盖。
+      const autoFilled: Record<string, string> = {
+        company: customer.company,
+        contact: customer.contact,
+        email: customer.email || "",
+        country: customer.country,
+        phone: customer.phone || ""
+      };
+      for (const [key, value] of Object.entries(autoFilled)) {
+        if (variables[key] === undefined) variables[key] = value;
+      }
+    }
+    const rendered = renderMailTemplate(template, variables);
+    template.usageCount += 1;
+    await store.persist();
+    res.json({ template: mailTemplateView(template), ...rendered, variables });
   }));
 
   app.get("/api/mail-center/accounts", requireAuth, asyncRoute(async (req, res) => {

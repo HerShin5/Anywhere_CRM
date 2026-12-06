@@ -149,7 +149,9 @@ export function registerReportsRoutes(app: Express) {
   app.get("/api/dashboard/summary", requireAuth, (req, res) => {
     const store = getStore();
     const archived = archiveExpiredTodos(store.todos, new Date());
-    if (archived.length) void store.persist();
+    // P3-7 FIX (2026-12-06): 同步处理器无法 await，必须加 .catch 记录失败；
+    // 此前无 .catch，持久化失败会静默丢失且触发未处理 rejection。
+    if (archived.length) void store.persist().catch((err) => console.error("dashboard todo archive persist failed:", err));
     const { customers, todos, deals, reminders, knowledgeAssets, exams, wecomMessages, leads } = store;
     const scopedCustomers = customers.filter((customer) => canSeeOwner(req.user!, customer.ownerId, customer.teamId));
     const scopedLeads = leads.filter((lead) => canSeeOwner(req.user!, lead.ownerId, lead.teamId));

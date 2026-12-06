@@ -1,8 +1,10 @@
 import * as cheerio from "cheerio";
-import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
+import { zipSync, strFromU8, strToU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// P2-17 FIX (2026-12-06): Use safeUnzipSync to prevent zip bomb attacks.
+import { safeUnzipSync } from "./safe-unzip.js";
 import type { DocumentAssetPlacement, TradeDocument, TradeDocumentItem } from "./types.js";
 
 export interface AdvancedDocumentTemplate {
@@ -1310,7 +1312,8 @@ export async function exportAdvancedDocumentTemplate(templateId: string, documen
   if (!document.items.length) throw new Error("当前单据没有商品明细");
   if (!template.dynamicItems && document.items.length > template.maxItems) throw new Error(`该模板最多支持 ${template.maxItems} 项商品，当前为 ${document.items.length} 项`);
   const source = await readFile(path.join(TEMPLATE_ROOT, template.assetName));
-  const files = unzipSync(new Uint8Array(source));
+  // P2-17 FIX: Use safeUnzipSync with size limits to prevent zip bomb.
+  const files = safeUnzipSync(new Uint8Array(source));
   const resolvedAssets = assets.logo ? assets : {
     ...assets,
     logo: {

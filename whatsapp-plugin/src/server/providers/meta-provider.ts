@@ -85,6 +85,9 @@ function inboundMessageContent(item: NonNullable<MetaWebhookValue["messages"]>[n
   if (item.type === "text") return { body: item.text?.body?.trim() || "[空文本消息]", messageType: "text" };
   if (item.type === "image") return { body: item.image?.caption?.trim() || "[图片]", messageType: "image" };
   if (item.type === "video") return { body: item.video?.caption?.trim() || "[视频]", messageType: "video" };
+  // TODO(voice): Meta 语音同样可走 VoiceMessageService 转写 —— 需先用 Graph API
+  // `GET /{media-id}` 拿下载 URL（带 Page Token）取回音频字节，再调
+  // voiceMessage.transcribeVoiceNote()。Baileys 侧已接通，先跑通再接这里。
   if (item.type === "audio") return { body: item.audio?.voice ? "[语音消息]" : "[音频]", messageType: "audio" };
   if (item.type === "document") return { body: item.document?.caption?.trim() || `[文档] ${item.document?.filename || "未命名文件"}`, messageType: "file" };
   if (item.type === "sticker") return { body: item.sticker?.animated ? "[动态贴纸]" : "[贴纸]", messageType: "image" };

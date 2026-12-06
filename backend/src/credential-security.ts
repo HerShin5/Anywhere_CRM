@@ -42,10 +42,10 @@ function credentialSecret() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("生产环境必须配置至少 32 个字符的 PROVIDER_CREDENTIAL_KEY");
   }
-  return process.env.JWT_SECRET
-    || process.env.DATABASE_URL
-    || process.env.MYSQL_URL
-    || DEVELOPMENT_FALLBACK_SECRET;
+  // P2-23 FIX (2026-12-06): Removed JWT_SECRET/DATABASE_URL fallback.
+  // Previously, these keys were reused for encryption, meaning a leak of one
+  // would compromise all. Now only dedicated keys or dev fallback are allowed.
+  return DEVELOPMENT_FALLBACK_SECRET;
 }
 
 function encryptionKey() {

@@ -1,5 +1,5 @@
 import type { CustomsDocument, TradeDocument, Deal, Customer } from "./types.js";
-import XLSX from "xlsx-js-style";
+import XLSX from "xlsx";
 
 /**
  * 从商机和客户信息生成报关资料

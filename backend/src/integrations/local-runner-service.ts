@@ -163,6 +163,13 @@ export class LocalRunnerService {
     if (!runner || runner.status !== "active" || !this.canAccess(actor, runner.ownerId, runner.teamId)) {
       serviceError("LOCAL_RUNNER_NOT_FOUND", "Runner 不存在、已停用或无权访问", 404);
     }
+    // P2-19 FIX (2026-12-06): workspace_write mode only allowed for Runner owner.
+    // Previously, any team manager could dispatch workspace_write tasks to subordinates'
+    // machines, executing arbitrary commands with --approve-for-me.
+    // Now, managers can only dispatch read_only tasks; write mode requires ownership.
+    if (input.executionMode === "workspace_write" && actor.id !== runner.ownerId) {
+      serviceError("LOCAL_RUNNER_WRITE_DENIED", "写模式任务仅限 Runner 所有者本人派发，管理者只能派发只读任务", 403);
+    }
     if (!runner.workspaces.includes(input.workspace)) {
       serviceError("LOCAL_RUNNER_WORKSPACE_DENIED", "该工作目录未在本机 Runner 授权范围内", 403);
     }
@@ -178,7 +185,8 @@ export class LocalRunnerService {
     const task: LocalRunnerTask = {
       id: `lrt_${randomUUID()}`, runnerId: runner.id, teamId: runner.teamId, ownerId: runner.ownerId,
       createdBy: actor.id, adapter, prompt: input.prompt.trim(), workspace: input.workspace,
-      executionMode: input.executionMode, timeoutSeconds: Math.max(30, Math.min(86_400, input.timeoutSeconds)),
+      // P2-19 FIX: Timeout reduced from 86400 (24h) to 3600 (1h) to prevent long-running task abuse.
+      executionMode: input.executionMode, timeoutSeconds: Math.max(30, Math.min(3600, input.timeoutSeconds)),
       status: "queued", attemptCount: 0, leaseHash: "", leaseExpiresAt: "", cancelRequestedAt: "",
       resultText: "", errorMessage: "", outputTruncated: false, codexThreadId: "",
       createdAt, queuedAt: createdAt, startedAt: "", finishedAt: "", updatedAt: createdAt

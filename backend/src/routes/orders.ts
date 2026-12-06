@@ -595,8 +595,14 @@ export function registerOrdersRoutes(app: Express) {
     }
     const store = getStore();
     const repository = getFileRepository();
+    // P2-8 FIX (2026-12-06): Filter by teamId to prevent cross-tenant access.
+    // Previously, audit returned all tenants' order files.
     const items = store.orderFiles
       .filter((file) => !file.supersededByFileId)
+      .filter((file) => {
+        const order = store.orders.find((item) => item.id === file.orderId);
+        return order && order.teamId === req.user!.teamId;
+      })
       .map((file) => {
         const asset = store.knowledgeAssets.find((item) => item.id === file.assetId);
         const order = store.orders.find((item) => item.id === file.orderId);

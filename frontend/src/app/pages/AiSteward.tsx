@@ -1,0 +1,103 @@
+/**
+ * AI 管家（大内总管）：自然语言对话界面。
+ * 危险操作（删客户、发邮件）后端会返回 confirmToken，需要点确认才会执行。
+ */
+import { useRef, useState } from "react";
+import { api } from "../api";
+import type { StewardMessage } from "../api";
+import { Button, Card, Input } from "../components/ui";
+
+export function AiSteward() {
+  const [messages, setMessages] = useState<StewardMessage[]>([
+    { role: "assistant", text: "我是大内总管。试试这样问我：\n“帮我找一下上周联系过的客户”\n“给张三发一封跟进邮件”\n“这个月成交了多少？”" },
+  ]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+
+  const scrollDown = () => {
+    requestAnimationFrame(() => {
+      logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+    });
+  };
+
+  const send = async () => {
+    const value = text.trim();
+    if (!value || busy) return;
+    setText("");
+    setMessages((m) => [...m, { role: "user", text: value }]);
+    setBusy(true);
+    scrollDown();
+    try {
+      const res = await api.aiSteward.chat(value);
+      setMessages((m) => [...m, { role: "assistant", text: res.reply }]);
+      if (res.confirmToken) setPendingConfirm(res.confirmToken);
+    } catch (err) {
+      setMessages((m) => [...m, { role: "assistant", text: `出错了：${err instanceof Error ? err.message : "请求失败"}` }]);
+    } finally {
+      setBusy(false);
+      scrollDown();
+    }
+  };
+
+  const confirm = async (confirmed: boolean) => {
+    if (!pendingConfirm) return;
+    const token = pendingConfirm;
+    setPendingConfirm(null);
+    try {
+      const res = await api.aiSteward.confirm(token, confirmed);
+      setMessages((m) => [...m, { role: "assistant", text: confirmed ? res.message || "已执行。" : "已取消。" }]);
+    } catch (err) {
+      setMessages((m) => [...m, { role: "assistant", text: `确认失败：${err instanceof Error ? err.message : "请求失败"}` }]);
+    }
+    scrollDown();
+  };
+
+  return (
+    <div className="page-grid">
+      <div className="page-head">
+        <div>
+          <h1>AI 管家</h1>
+          <p>大内总管 · 用一句话操作 CRM，危险操作会先问你再执行</p>
+        </div>
+      </div>
+
+      <Card>
+        <div className="chat">
+          <div className="chat-log" ref={logRef}>
+            {messages.map((m, i) => (
+              <div key={i} className={`chat-msg ${m.role}`}>
+                {m.text}
+              </div>
+            ))}
+            {busy && <div className="chat-msg assistant">想了一下…</div>}
+          </div>
+          {pendingConfirm && (
+            <div style={{ display: "flex", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-soft)" }}>
+              <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>这个操作需要你确认才会执行。</span>
+              <Button onClick={() => confirm(true)}>确认执行</Button>
+              <Button variant="subtle" onClick={() => confirm(false)}>
+                取消
+              </Button>
+            </div>
+          )}
+          <div className="chat-input">
+            <Input
+              placeholder="输入一句话，比如：帮我找一下上周联系过的客户"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") send();
+              }}
+              disabled={busy}
+            />
+            <Button onClick={send} disabled={busy || !text.trim()}>
+              发送
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}

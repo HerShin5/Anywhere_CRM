@@ -1,5 +1,9 @@
 .env
 .env.*.local
+# P2-22 FIX (2026-12-06): Prevent accidental commit of production secrets.
+# deploy-secrets.json contains JWT_SECRET and other production keys.
+deploy-secrets.json
+backend/deploy-secrets.json
 .data/
 backups/
 *.dump

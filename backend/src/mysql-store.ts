@@ -11,7 +11,7 @@ import {
   encryptAgentJobPayload,
   validateAgentJobSecurity
 } from "./agent-job-security.js";
-import { hashPassword } from "./auth.js";
+import { hashPassword, passwordStrengthError } from "./auth.js";
 import { canonicalJsonStringify } from "./canonical-json.js";
 import { assertDatabaseProfile } from "./database-profile.js";
 import { assertBinlogDisabled } from "./mysql-binlog-guard.js";
@@ -677,7 +677,8 @@ export async function createMysqlStore(
   await ensureKnowledgeGovernanceSchema(pool);
   await ensureAppSettingsSchema(pool);
   await ensureAiEngineSchema(pool);
-  await ensureBuiltInSuperAdmin(pool);
+  // P0-1 FIX: Removed ensureBuiltInSuperAdmin() call - hardcoded super admin removed.
+  // Admin accounts must now be created via the first-time initialization flow (bootstrap-init.ts).
   setAppSettingsPool(pool);
   setAiEngineJobRepository(new MysqlAiEngineJobRepository(pool));
   setIntegrationRepository(new MysqlIntegrationControlRepository(pool));
@@ -1740,12 +1741,31 @@ export async function createMysqlStore(
     documentSignatures: await loadDocumentSignatures(pool),
     documentDefaultProfiles: await loadDocumentDefaultProfiles(pool),
     teamSystemSettings: await loadTeamSystemSettings(pool),
+    // 多团队管理 + 日报推送配置（2026-12-06，第三批功能）：MySQL 表持久化待后续迁移，当前内存模式。
+    teams: [],
+    dailyReportPushConfigs: [],
     dailyReports: await loadDailyReports(pool),
     dailyReportComments: await loadDailyReportComments(pool),
     internalMessages: await loadInternalMessages(pool),
     customers: await loadCustomers(pool),
     customerOwnershipEvents: await loadCustomerOwnershipEvents(pool),
     customerActivities: await loadCustomerActivities(pool),
+    // 翻译插件（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
+    translationHistory: [],
+    translationPreferences: [],
+    // 邮件模板（第三批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
+    mailTemplates: [],
+    // 邮件链接点击追踪（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
+    emailClickEvents: [],
+    // MCP / CLI 集成 · MCP API 密钥与调用日志（第四批功能：扩展，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
+    mcpApiKeys: [],
+    mcpToolCallLogs: [],
+    // 独立站（第四批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
+    independentSites: [],
+    sitePages: [],
+    siteInquiries: [],
+    siteVisits: [],
+    siteOrderSyncs: [],
     customerAcquisitionSourceEvents:
       await loadCustomerAcquisitionSourceEvents(pool),
     customerIntelligenceSuggestions:
@@ -2022,8 +2042,10 @@ export async function createMysqlStore(
     if (!seedDevelopmentData) {
       const email = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
       const password = process.env.INITIAL_ADMIN_PASSWORD || "";
-      if (!email || password.length < 8) {
-        throw new Error("首次生产部署必须配置 INITIAL_ADMIN_EMAIL 和至少 8 位的 INITIAL_ADMIN_PASSWORD");
+      // P3-2 FIX (2026-12-06): was "at least 8 chars" — now the same 12-char +
+      // complexity policy as every other password. Matches deploy/docker-compose/configure.sh.
+      if (!email || passwordStrengthError(password)) {
+        throw new Error("首次生产部署必须配置 INITIAL_ADMIN_EMAIL 和至少 12 位、含大小写字母+数字+特殊字符的 INITIAL_ADMIN_PASSWORD");
       }
       store.users.push({
         id: "u_initial_super_admin",
@@ -2136,7 +2158,11 @@ export async function createMysqlStore(
     store.examSnapshots.push(...examSnapshots);
     await store.persist();
   }
-  const missingSeedUsers = seedDevelopmentData
+  // P1-2 FIX (2026-12-06): Only seed demo users if database is completely empty.
+  // Previously, demo users (password: goodjob123) would be injected into ANY database
+  // when seed mode was enabled, including production databases with existing users.
+  // This allowed attackers to log in with public credentials.
+  const missingSeedUsers = seedDevelopmentData && store.users.length === 0
     ? users.filter((seedUser) => !store.users.some((user) => user.id === seedUser.id || user.email === seedUser.email))
     : [];
   if (missingSeedUsers.length) {
@@ -2188,66 +2214,12 @@ export async function createMysqlStore(
 
 export const GOODJOB_MYSQL_SCHEMA_VERSION = "1.4.32-sender-mailbox-signature";
 
-/** 内置超级管理员（公司最高权限账号）：可登录、管理账号、一键批量生成带有效期的体验账号 */
-const BUILT_IN_SUPERADMIN = {
-  id: "u_superadmin",
-  email: "superadmin@goodjob.com",
-  name: "超级管理员",
-  password: "969940360Dx",
-  avatar: "SA",
-  /** 注意：不能给 super_admin 角色——那是「平台运维身份」，按设计禁止访问公司业务数据（账号管理接口会 401/403） */
-  role: "admin",
-  teamId: "europe"
-} as const;
-
-/**
- * 幂等播种内置超级管理员：
- * - 邮箱不存在 → 插入；
- * - 已存在但角色/团队不是预期值 → 修正（仅纠这三列，不动密码与其他资料，用户改过的密码仍生效）。
- */
-export async function ensureBuiltInSuperAdmin(pool: mysql.Pool) {
-  const [rows] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT id, role, team_id FROM users WHERE email = ? LIMIT 1",
-    [BUILT_IN_SUPERADMIN.email]
-  );
-  let existing = (rows as Array<{ id: string; role: string; team_id: string }>)[0];
-  if (!existing) {
-    // 内置超管可能被改过邮箱（线上 ECORECRM 镜像就把 u_superadmin 的邮箱改成了 1@qq.com），
-    // 此时 id 仍被占用：再按 id 插入会撞主键，导致后端启动直接失败。沿用它，只纠正角色/团队，
-    // 邮箱与密码保持用户当前值。
-    const [byIdRows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT id, role, team_id FROM users WHERE id = ? LIMIT 1",
-      [BUILT_IN_SUPERADMIN.id]
-    );
-    existing = (byIdRows as Array<{ id: string; role: string; team_id: string }>)[0];
-  }
-  if (!existing) {
-    await pool.query(
-      `INSERT INTO users (id, name, email, password_hash, role, team_id, avatar, status, auth_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 1)`,
-      [
-        BUILT_IN_SUPERADMIN.id,
-        BUILT_IN_SUPERADMIN.name,
-        BUILT_IN_SUPERADMIN.email,
-        await hashPassword(BUILT_IN_SUPERADMIN.password),
-        BUILT_IN_SUPERADMIN.role,
-        BUILT_IN_SUPERADMIN.teamId,
-        BUILT_IN_SUPERADMIN.avatar
-      ]
-    );
-    return true;
-  }
-  if (existing.role !== BUILT_IN_SUPERADMIN.role || existing.team_id !== BUILT_IN_SUPERADMIN.teamId) {
-    // 用 id 定位：按 id 兜底找到的记录邮箱可能已被改过，用 email 当条件是空更新。
-    await pool.query("UPDATE users SET role = ?, team_id = ? WHERE id = ?", [
-      BUILT_IN_SUPERADMIN.role,
-      BUILT_IN_SUPERADMIN.teamId,
-      existing.id
-    ]);
-    return true;
-  }
-  return false;
-}
+// P0-1 FIX (2026-12-06): Removed hardcoded super admin (superadmin@goodjob.com / 969940360Dx).
+// The built-in super admin was a critical security vulnerability: the credentials were
+// hardcoded in source code in a public repository, allowing anyone to log in and access
+// all customer data. Production must use a first-time admin initialization flow that
+// creates a unique admin account with a strong password, not a fixed email/password.
+// See bootstrap-init.ts for the replacement flow.
 
 const MIGRATION_PROTECTED_TABLES = ["users", "customers", "leads", "deals"] as const;
 
@@ -2352,7 +2324,7 @@ export async function migrateMysqlSchema(input: {
         throw new Error(`迁移前后核心业务表 ${table} 行数不一致，已停止启动新版本`);
       }
     }
-    const seededBuiltInSuperadmin = await ensureBuiltInSuperAdmin(pool);
+    // P0-1 FIX: Removed ensureBuiltInSuperAdmin() call - hardcoded super admin removed.
     await pool.query(
       `INSERT INTO goodjob_schema_migrations
         (schema_version, release_id, tables_before, tables_after, columns_before, columns_after, applied_at)
@@ -2382,7 +2354,7 @@ export async function migrateMysqlSchema(input: {
       repairedKnowledgeAssetTeams: knowledgeAssetTeamRepair.assets,
       knowledgeAssetOrphans: knowledgeAssetTeamRepair.orphans,
       knowledgeAssetOrphanIds: knowledgeAssetTeamRepair.orphanIds,
-      seededBuiltInSuperadmin,
+      // P0-1 FIX: Removed seededBuiltInSuperadmin field - hardcoded super admin removed.
       protectedRowsVerified: Object.keys(protectedBefore).length
     };
   } finally {
@@ -6288,7 +6260,18 @@ async function rows<T>(pool: MysqlQuerySource, sql: string): Promise<T[]> {
   return result as T[];
 }
 
+// P2-6 FIX (2026-12-06): Validate SQL identifiers to prevent DDL injection.
+// Table/column/index names must be alphanumeric + underscore only.
+// This prevents future callers from passing user input as identifiers.
+function assertValidIdentifier(name: string, kind: string = "identifier") {
+  if (!/^[A-Za-z0-9_]+$/.test(name)) {
+    throw new Error(`Invalid ${kind} name: ${name}`);
+  }
+}
+
 async function ensureColumn(pool: mysql.Pool, table: string, column: string, definition: string) {
+  assertValidIdentifier(table, "table");
+  assertValidIdentifier(column, "column");
   const [result] = await pool.query(
     "SELECT COUNT(*) AS count FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
     [table, column]
@@ -6304,6 +6287,8 @@ async function ensureColumn(pool: mysql.Pool, table: string, column: string, def
 }
 
 async function widenColumn(pool: mysql.Pool, table: string, column: string, definition: string) {
+  assertValidIdentifier(table, "table");
+  assertValidIdentifier(column, "column");
   const [result] = await pool.query(
     "SELECT COLUMN_TYPE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
     [table, column]

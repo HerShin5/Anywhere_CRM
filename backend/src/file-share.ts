@@ -1,9 +1,17 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { ShareLinkRecord } from "./file-storage.js";
+
+// P2-20 FIX (2026-12-06): Share cookie now uses HMAC with server secret.
+// Previously, cookie was SHA256(passwordHash|token) which could be forged
+// by anyone with database read access. Now uses HMAC with FILE_SHARE_SECRET
+// (or JWT_SECRET as fallback) and binds expiry time.
+function getShareSecret(): string {
+  return process.env.FILE_SHARE_SECRET || process.env.JWT_SECRET || "dev-only-share-secret-change-me";
+}
 
 // ---------------------------------------------------------------------------
 // 分享链接 + 水印（M3）
@@ -42,13 +50,18 @@ export function verifySharePassword(password: string, stored: string): boolean {
   }
 }
 
-/** 密码通过后下的通行 cookie：值由 hash+token 派生，服务端可重算，不需要额外密钥 */
+/** 密码通过后下的通行 cookie：值由 HMAC(服务端密钥, token|passwordHash|expiry) 派生 */
 export function shareCookieName(token: string) {
   return `gj_sh_${token.slice(0, 10)}`;
 }
 
 export function shareCookieValue(share: ShareLinkRecord) {
-  return createHash("sha256").update(`${share.passwordHash}|${share.token}`).digest("hex").slice(0, 32);
+  // P2-20 FIX: Use HMAC with server secret and bind expiry time.
+  // Previously SHA256(passwordHash|token) could be forged with DB read access.
+  const expiry = share.expiresAt || "";
+  const hmac = createHmac("sha256", getShareSecret());
+  hmac.update(`${share.token}|${share.passwordHash}|${expiry}`);
+  return hmac.digest("hex").slice(0, 32);
 }
 
 export function shareCookieMatches(share: ShareLinkRecord, value: string) {

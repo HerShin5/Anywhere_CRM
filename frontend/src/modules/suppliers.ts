@@ -13,6 +13,8 @@ import { formatFileSize } from "./exams";
 import { badge, cookieValue, escapeHtml, qs, qsa } from "./shared";
 import { countryFlag } from "./customer-detail";
 import { api, setButtonPending, toast } from "./ui";
+// P2-18 FIX (2026-12-06): Import CSV escape to prevent formula injection.
+import { escapeCsvCell } from "../utils/csv-escape";
 import { hasIamCapability } from "./auth";
 import { formatLeadDate } from "./leads";
 import { ordDownloadFile, ordPreviewFile } from "./orders";
@@ -195,7 +197,8 @@ export function exportSuppliers(rows: Supplier[]) {
     return;
   }
   const header = ["供应商编码", "供应商名称", "公司全名", "国家", "供应品类", "分级", "状态", "联系人", "邮箱", "电话", "微信", "官网", "交期(天)", "付款条款", "来源", "地址", "备注", "建档时间"];
-  const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/gu, '""')}"`;
+  // P2-18 FIX: Use escapeCsvCell to prevent formula injection (=, +, -, @, |, %).
+  const escapeCsv = (value: unknown) => `"${escapeCsvCell(value).replace(/"/gu, '""')}"`;
   const lines = [header.map(escapeCsv).join(",")].concat(rows.map((item) => [
     item.code, item.company, item.companyFullName, item.country, item.category, item.grade,
     SUPPLIER_STATUS_META[item.status]?.label || item.status, item.contact, item.email, item.phone,

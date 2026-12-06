@@ -44,7 +44,9 @@ function websiteDomain(raw: string) {
 async function login(email: string) {
   const { response, json } = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    // P2-3 FIX (2026-12-06): Web login no longer returns token in JSON body
+    // (only HttpOnly cookie). Tests must use client:"plugin" to get token.
+    body: JSON.stringify({ email, password: "goodjob123", client: "plugin" })
   });
   if (!response.ok) throw new Error(`login failed ${email}`);
   return json.token as string;
@@ -3104,26 +3106,26 @@ try {
   const forbiddenSuper = await request("/api/accounts", {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ name: "Forbidden Super", email: `forbidden.super.${Date.now()}@goodjob.com`, password: "forbid123", role: "super_admin" })
+    body: JSON.stringify({ name: "Forbidden Super", email: `forbidden.super.${Date.now()}@goodjob.com`, password: "Forbid1234!@#", role: "super_admin" })
   });
   if (forbiddenSuper.response.status !== 403) throw new Error("admin must not create super admin");
 
   const account = await request("/api/accounts", {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ name: "Auto Sales", email: `auto.${Date.now()}@goodjob.com`, password: "start123", role: "sales", teamId: "europe" })
+    body: JSON.stringify({ name: "Auto Sales", email: `auto.${Date.now()}@goodjob.com`, password: "Start1234!@#", role: "sales", teamId: "europe" })
   });
   if (!account.response.ok || account.json.account.name !== "Auto Sales") throw new Error("account create failed");
 
   const passwordChanged = await request(`/api/accounts/${account.json.account.id}/password`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ password: "changed123" })
+    body: JSON.stringify({ password: "Changed1234!@#" })
   });
   if (!passwordChanged.response.ok) throw new Error("account password update failed");
   const loginCreated = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email: account.json.account.email, password: "changed123" })
+    body: JSON.stringify({ email: account.json.account.email, password: "Changed1234!@#" })
   });
   if (!loginCreated.response.ok) throw new Error("created account password login failed");
 
@@ -3140,7 +3142,7 @@ try {
   if (!deleted.response.ok || deleted.json.ok !== true) throw new Error("account delete failed");
   const loginDeleted = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email: account.json.account.email, password: "changed123" })
+    body: JSON.stringify({ email: account.json.account.email, password: "Changed1234!@#" })
   });
   if (loginDeleted.response.status !== 401) throw new Error("deleted account must not login");
 

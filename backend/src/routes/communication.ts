@@ -895,7 +895,11 @@ export function registerCommunicationRoutes(app: Express) {
 
       res.json({ clientId, bindingId: binding.id, status: "qr-pending" });
     } catch (error: any) {
-      res.status(500).json({ message: "启动扫码失败: " + error.message });
+      // P3-10c FIX (2026-12-06): Never return error.message to the client — it can
+      // leak internal details (paths, library errors, upstream responses). Log the
+      // detail server-side and return a generic message.
+      console.error("whatsapp web-scan start failed:", error);
+      res.status(500).json({ message: "启动扫码失败，请稍后重试" });
     }
   }));
 
@@ -946,7 +950,9 @@ export function registerCommunicationRoutes(app: Express) {
     if (binding.connectionStatus !== status) {
       binding.connectionStatus = status;
       if (status === "connected") binding.lastConnectedAt = new Date().toISOString();
-      void getStore().persist();
+      // P3-7 FIX (2026-12-06): 同步处理器无法 await，必须加 .catch 记录失败；
+      // 此前无 .catch，持久化失败会静默丢失且触发未处理 rejection。
+      void getStore().persist().catch((err) => console.error("whatsapp binding status persist failed:", err));
     }
     res.json({ status });
   });

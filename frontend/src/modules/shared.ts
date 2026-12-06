@@ -382,6 +382,21 @@ export function newAgentConversationId() {
   return `agc_${crypto.randomUUID()}`;
 }
 
+// P3-2 FIX (2026-12-06): Client-side mirror of the backend password policy
+// (backend/src/auth.ts passwordStrengthError): 12+ chars, lowercase, uppercase,
+// digit and special character. Backend is the enforcement point; this only
+// keeps the UI from promising "8 chars is enough" before the server rejects it.
+export function passwordStrengthError(password: string): string | null {
+  if (password.length < 12) return "密码至少 12 位";
+  if (!/[a-z]/.test(password)) return "密码必须包含小写字母";
+  if (!/[A-Z]/.test(password)) return "密码必须包含大写字母";
+  if (!/[0-9]/.test(password)) return "密码必须包含数字";
+  if (!/[^A-Za-z0-9]/.test(password)) return "密码必须包含特殊字符";
+  return null;
+}
+
+export const PASSWORD_POLICY_HINT = "至少 12 位，含大小写字母、数字和特殊字符";
+
 export function cookieValue(name: string) {
   return document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) || "";
 }
