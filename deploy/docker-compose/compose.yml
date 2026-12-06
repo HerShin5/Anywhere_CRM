@@ -200,6 +200,7 @@ services:
       - private
     volumes:
       - uploads_data:/app/uploads
+      - /opt/service-crm/shared/backend-data:/app/backend/.data
     expose:
       - "4188"
     depends_on:

@@ -7,9 +7,7 @@ read_secret() {
   printf '%s' "$value"
 }
 
-set -a
-. /run/secrets/crm_runtime_env
-set +a
+export $(cat /run/secrets/crm_runtime_env | xargs)
 
 export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"
 export SESSION_MASTER_KEY="$(read_secret /run/secrets/communication_session_key)"
