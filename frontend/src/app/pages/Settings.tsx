@@ -134,7 +134,7 @@ export function Settings() {
                 : "用户名设置后即锁定，不可再改；全系统唯一，别人注册不了相同的用户名。只能用字母、数字、. _ -，3-80 个字符。"}
             </p>
             {profileMsg && (
-              <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--success, #15803d)" : "var(--danger, #be123c)", margin: "8px 0" }}>
+              <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--green)" : "var(--rose)", margin: "8px 0" }}>
                 {profileMsg.text}
               </p>
             )}
@@ -164,7 +164,7 @@ export function Settings() {
               <dd>{user.teamId}</dd>
             </dl>
             {profileMsg && (
-              <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--success, #15803d)" : "var(--danger, #be123c)", margin: "8px 0 0" }}>
+              <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--green)" : "var(--rose)", margin: "8px 0 0" }}>
                 {profileMsg.text}
               </p>
             )}
@@ -205,7 +205,7 @@ export function Settings() {
         </div>
         <p style={hintStyle}>密码不显示明文；修改后需要重新登录。忘记密码请联系管理员在成员管理里重置。</p>
         {pwdMsg && (
-          <p style={{ fontSize: 13, color: pwdMsg.ok ? "var(--success, #15803d)" : "var(--danger, #be123c)", margin: "8px 0" }}>
+          <p style={{ fontSize: 13, color: pwdMsg.ok ? "var(--green)" : "var(--rose)", margin: "8px 0" }}>
             {pwdMsg.text}
           </p>
         )}
@@ -228,7 +228,7 @@ export function Settings() {
           权限是多少就是多少；登录、改密、密钥管理、成员管理、发邮件 / 发 WhatsApp
           不接受密钥，必须网页登录。每密钥每分钟 300 次。
         </p>
-        <pre style={{ margin: 0, fontSize: 12, color: "var(--muted)", background: "var(--surface-muted)", padding: 10, borderRadius: 6, overflowX: "auto" }}>
+        <pre style={{ margin: 0, fontSize: 12, color: "var(--text)", background: "var(--surface-muted)", padding: 10, borderRadius: 6, overflowX: "auto" }}>
 {`# 查客户（n8n 示例）
 curl http://38.76.191.196:4188/api/customers \\
   -H "Authorization: Bearer gj_mcp_你的密钥"

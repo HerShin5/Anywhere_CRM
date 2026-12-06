@@ -24,23 +24,28 @@
   --bg: #f6f7f8;
   --surface: #ffffff;
   --surface-2: #fafafa;
+  --surface-muted: #f3f4f6;
   --surface-hover: #f3f4f6;
 
-  /* 文字：三档，按 Apple HIG 的层级 */
+  /* 文字：三档，按 Apple HIG 的层级
+     faint 只用于占位符与计数，且必须 ≥4.5:1（#9ca3af 只有 2.5:1，
+     placeholder 在白底上几乎看不见，impeccable craft floor 明确要求） */
   --ink: #111827;
   --text: #374151;
   --muted: #6b7280;
-  --faint: #9ca3af;
+  --faint: #737373;
 
   /* 线：发丝线为主，阴影只在浮层用一次 */
   --line: #e5e7eb;
   --line-soft: #f0f1f2;
   --shadow-modal: 0 12px 40px rgba(17, 24, 39, 0.14), 0 2px 8px rgba(17, 24, 39, 0.08);
 
-  /* 语义色：只在状态处出现，克制使用 */
-  --green: #15803d;
+  /* 语义色：只在状态处出现，克制使用
+     green/amber 的文字档取深一档：徽章是深字 + 淡底，旧值在淡底上
+     只有 4.49:1 / 4.48:1，刚好卡在 WCAG AA 线下 */
+  --green: #166534;
   --green-tint: #e7f6ee;
-  --amber: #b45309;
+  --amber: #92400e;
   --amber-tint: #fbf1dc;
   --rose: #be123c;
   --rose-tint: #fdeceb;
@@ -98,6 +103,15 @@ a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button { font-family: inherit; }
 ::selection { background: var(--brand-tint); }
+
+/* 浏览器表面：滚动条与光标也走同一套 token。没画的部分也要带设计，
+   这是最便宜的“做出来而不是拼出来”的信号（craft floor）。
+   只做克制的中性灰，不抢品牌色。 */
+html { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 8px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+::-webkit-scrollbar-track { background: transparent; }
 
 /* 数字用等宽数字，避免金额列跳动（Linear 式细节） */
 .num { font-variant-numeric: tabular-nums; }
@@ -217,6 +231,7 @@ button { font-family: inherit; }
   border: 1px solid var(--line); border-radius: var(--r-btn);
   background: var(--surface); color: var(--ink);
   font-size: var(--fs-body); font-family: inherit;
+  caret-color: var(--brand);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
