@@ -86,7 +86,15 @@ export function Login() {
       </div>
 
       {/* Right Login Section */}
-      <div className="flex items-center justify-center p-8 bg-background">
+      <div className="flex flex-col items-center justify-center p-8 bg-background">
+        {/* Mobile animated characters (small screens only) */}
+        <div className="lg:hidden w-full max-w-[320px] h-[180px] flex items-end justify-center mb-6 overflow-hidden">
+          <AnimatedCharacters
+            isTyping={isTyping}
+            showPassword={showPassword}
+            passwordLength={password.length}
+          />
+        </div>
         <div className="w-full max-w-[420px]">
           {/* Header */}
           <div className="text-center mb-10">
@@ -112,7 +120,7 @@ export function Login() {
                 {...form.register("email")}
                 onFocus={() => setIsTyping(true)}
                 onBlur={() => setIsTyping(false)}
-                className="h-12 bg-background border-border/60 focus:border-primary"
+                className="h-12"
               />
               {form.formState.errors.email && (
                 <p className="text-sm text-destructive">
@@ -131,12 +139,12 @@ export function Login() {
                   type={showPassword ? "text" : "password"}
                   placeholder="••••••••"
                   {...form.register("password")}
-                  className="h-12 pr-10 bg-background border-border/60 focus:border-primary"
+                  className="h-12 pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-900 transition-colors bg-transparent border-0 cursor-pointer p-1"
                 >
                   {showPassword ? (
                     <EyeOff className="size-5" />
