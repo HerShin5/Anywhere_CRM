@@ -428,7 +428,9 @@ function iamBusinessPermission(req) {
     return "";
 }
 export async function enforceIamTenantPermission(req, res, next, permissionCode) {
-    if (isPlatformIdentity(req.user)) {
+    // 单租户自用：owner super_admin 有 teamId（属于本公司），放行到下面的权限校验。
+    // 只有纯平台运维身份（无 teamId）才拦截。
+    if (isPlatformIdentity(req.user) && !req.user?.teamId) {
         res.status(403).json({ message: "平台运维身份不能直接访问公司业务数据，请使用租户支持流程", permissionCode });
         return;
     }

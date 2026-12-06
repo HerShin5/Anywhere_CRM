@@ -4,11 +4,23 @@
 import type { ReactNode } from "react";
 import { ROUTES, navigate, useRoute } from "../router";
 import { useAuth } from "../store";
+import { apiClient } from "../api";
 import { ICONS } from "./icons";
 
 export function Layout({ children }: { children: ReactNode }) {
   const route = useRoute();
   const { user, loading } = useAuth();
+
+  async function logout() {
+    try {
+      await apiClient("/api/auth/logout", { method: "POST" });
+    } catch {
+      // 忽略登出错误，直接回登录页
+    }
+    localStorage.removeItem("gj-user");
+    window.location.hash = "#/login";
+    window.location.reload();
+  }
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -44,6 +56,15 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
           <div className="topbar-user">
             {loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}
+            {user && (
+              <button
+                type="button"
+                onClick={logout}
+                style={{ marginLeft: 12, height: 30, padding: "0 12px", border: "1px solid #d6d3d1", borderRadius: 6, background: "#fff", cursor: "pointer", fontSize: 13 }}
+              >
+                退出
+              </button>
+            )}
           </div>
         </header>
         <main className="content">{children}</main>
