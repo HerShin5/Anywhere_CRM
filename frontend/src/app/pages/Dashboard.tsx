@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
 import { Badge, Card, EmptyState, ErrorState, Spinner, StatCard } from "../components/ui";
+import { WorldClock } from "../components/WorldClock";
 
 const STAGE_ORDER = ["询盘", "已联系", "已报价", "样品", "谈判", "成交", "丢单"];
 
@@ -51,6 +52,13 @@ export function Dashboard() {
         <StatCard label="进行中商机" value={String(stats.deals - stats.won)} sub={`${stats.won} 个已成交`} />
         <StatCard label="在途金额" value={`¥${stats.pipeline.toLocaleString()}`} sub="未成交商机合计" />
       </div>
+
+      <Card title="世界时间" extra={<Badge tone="muted">每秒刷新</Badge>}>
+        <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 0 }}>
+          海外客户在不同时区，约电话、发邮件前先对一下当地时间。
+        </p>
+        <WorldClock />
+      </Card>
 
       <Card title="商机阶段分布">
         {stats.deals === 0 ? (

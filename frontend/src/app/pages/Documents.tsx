@@ -336,15 +336,15 @@ export function Documents() {
             </div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>明细（第一行；更多明细行请在单据详情里维护）</div>
             <div style={{ display: "flex", gap: 8 }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 2 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 2, minWidth: 0 }}>
                 产品 *
                 <Input value={form.itemProduct} onChange={(e) => setForm({ ...form, itemProduct: e.target.value })} placeholder="产品名" />
               </label>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 80 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 80, minWidth: 0 }}>
                 数量
                 <Input value={form.itemQty} onChange={(e) => setForm({ ...form, itemQty: e.target.value })} inputMode="decimal" />
               </label>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110, minWidth: 0 }}>
                 单价
                 <Input value={form.itemUnitPrice} onChange={(e) => setForm({ ...form, itemUnitPrice: e.target.value })} inputMode="decimal" />
               </label>

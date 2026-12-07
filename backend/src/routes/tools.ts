@@ -1065,7 +1065,10 @@ export function registerToolsRoutes(app: Express) {
     const limitRaw = Number(req.query.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200;
     const u = req.user!;
-    if (isPlatformIdentity(u) || !hasIamPermission(u, "audit.read")) {
+    // 2026-12-08 修：原来 isPlatformIdentity(u) 把带 team 的 super_admin 也拦了（他 teamId="all"，
+    // 但 isPlatformIdentity 只看 role+iamSource）。纯平台操作员才是不带 team 的那一种，按既定写法
+    // isPlatformIdentity(u) && !u.teamId 判断；super_admin 的 hasIamPermission 本来就直接返回 true。
+    if ((isPlatformIdentity(u) && !u.teamId) || !hasIamPermission(u, "audit.read")) {
       res.status(403).json({ message: "当前账号没有操作审计查看权限" });
       return;
     }
