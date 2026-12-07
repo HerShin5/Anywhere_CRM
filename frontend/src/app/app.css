@@ -38,7 +38,18 @@
   /* 线：发丝线为主，阴影只在浮层用一次 */
   --line: #e5e7eb;
   --line-soft: #f0f1f2;
+  --line-strong: #d1d5db;
   --shadow-modal: 0 12px 40px rgba(17, 24, 39, 0.14), 0 2px 8px rgba(17, 24, 39, 0.08);
+  --shadow-sm: 0 1px 4px rgba(17, 24, 39, 0.06);
+  --shadow-drawer: -8px 0 32px rgba(17, 24, 39, 0.08);
+  --overlay: rgba(17, 24, 39, 0.32);
+
+  /* 品牌上的文字：白字，固定值（不是 token 里的灰） */
+  --on-brand: #ffffff;
+
+  /* 滚动条：中性灰，克制 */
+  --scrollbar: #d1d5db;
+  --scrollbar-hover: #9ca3af;
 
   /* 语义色：只在状态处出现，克制使用
      green/amber 的文字档取深一档：徽章是深字 + 淡底，旧值在淡底上
@@ -107,10 +118,10 @@ button { font-family: inherit; }
 /* 浏览器表面：滚动条与光标也走同一套 token。没画的部分也要带设计，
    这是最便宜的“做出来而不是拼出来”的信号（craft floor）。
    只做克制的中性灰，不抢品牌色。 */
-html { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+html { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 8px; border: 2px solid var(--bg); }
-::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* 数字用等宽数字，避免金额列跳动（Linear 式细节） */
@@ -130,7 +141,7 @@ html { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; }
 .brand-mark {
   width: 28px; height: 28px; border-radius: 7px;
-  background: var(--brand); color: #fff;
+  background: var(--brand); color: var(--on-brand);
   display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 700; letter-spacing: -0.02em;
 }
@@ -205,10 +216,10 @@ html { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
 }
 .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-primary { background: var(--brand); color: #fff; }
+.btn-primary { background: var(--brand); color: var(--on-brand); }
 .btn-primary:hover:not(:disabled) { background: var(--brand-strong); }
 .btn-subtle { background: var(--surface); border-color: var(--line); color: var(--text); }
-.btn-subtle:hover:not(:disabled) { background: var(--surface-hover); border-color: #d1d5db; }
+.btn-subtle:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--line-strong); }
 .btn-ghost { background: transparent; color: var(--text); padding: 0 8px; }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); }
 .btn-danger { background: transparent; color: var(--rose); }
@@ -246,7 +257,7 @@ html { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
   display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
   border-radius: 999px; font-size: var(--fs-caption); font-weight: 500; line-height: 1;
 }
-.badge-muted { background: #f3f4f6; color: var(--text); }
+.badge-muted { background: var(--surface-muted); color: var(--text); }
 .badge-green { background: var(--green-tint); color: var(--green); }
 .badge-amber { background: var(--amber-tint); color: var(--amber); }
 .badge-rose { background: var(--rose-tint); color: var(--rose); }
@@ -278,7 +289,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.kanban-card:hover { border-color: #d1d5db; box-shadow: 0 1px 4px rgba(17, 24, 39, 0.06); }
+.kanban-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
 .kanban-card-title { font-size: var(--fs-body); font-weight: 500; color: var(--ink); line-height: 20px; }
 .kanban-card-meta { margin-top: 4px; font-size: var(--fs-meta); color: var(--muted); }
 
@@ -286,7 +297,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 .chat { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h) - 130px); min-height: 420px; }
 .chat-log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; }
 .chat-msg { max-width: 76%; padding: 10px 14px; border-radius: 12px; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; }
-.chat-msg.user { align-self: flex-end; background: var(--brand); color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg.user { align-self: flex-end; background: var(--brand); color: var(--on-brand); border-bottom-right-radius: 4px; }
 .chat-msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); color: var(--text); border-bottom-left-radius: 4px; }
 .chat-input { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .chat-input .input { flex: 1; }
@@ -294,7 +305,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 /* ============ Modal / states ============ */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 50;
-  background: rgba(17, 24, 39, 0.32);
+  background: var(--overlay);
   display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px;
 }
 .modal { width: 560px; max-width: 100%; background: var(--surface); border-radius: var(--r-modal); box-shadow: var(--shadow-modal); }
@@ -310,7 +321,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
   width: 480px; max-width: 92vw; background: var(--surface);
-  border-left: 1px solid var(--line); box-shadow: -8px 0 32px rgba(17, 24, 39, 0.08);
+  border-left: 1px solid var(--line); box-shadow: var(--shadow-drawer);
   display: flex; flex-direction: column;
 }
 .drawer-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 20px 24px 0; }
@@ -345,7 +356,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
   max-width: 380px;
   padding: 12px 14px;
   background: var(--surface);
-  border: 1px solid var(--border, #e5e7eb);
+  border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: var(--shadow-modal);
   font-size: 14px;
@@ -380,4 +391,4 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
   font-size: 12px;
   padding: 2px 4px;
 }
-.toast-close:hover { color: var(--text, #111827); }
+.toast-close:hover { color: var(--ink); }
