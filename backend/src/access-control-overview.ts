@@ -43,7 +43,8 @@ const permissionDefinitions: Array<{
   grants: {
     sales: legacyPermissionScope("sales", permission.code) || "none",
     manager: legacyPermissionScope("manager", permission.code) || "none",
-    admin: legacyPermissionScope("admin", permission.code) || "none"
+    admin: legacyPermissionScope("admin", permission.code) || "none",
+    finance: legacyPermissionScope("finance", permission.code) || "none"
   }
 }));
 
