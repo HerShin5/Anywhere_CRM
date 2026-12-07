@@ -55,6 +55,23 @@ export function invalidateQueries(prefix?: string) {
   for (const key of [...cache.keys()]) {
     if (!prefix || key.startsWith(prefix)) cache.delete(key);
   }
+  // 删了缓存要通知正在显示的页面重新取数，否则页面一直转圈：
+  // 以前只删缓存不通知，组件的 useEffect 只在 key 变化时才取数，
+  // 同一页内操作（比如在客户页把客户放回公池）删了缓存却没人触发 refetch，
+  // 列表就卡在 loading 上，非得点别的页面再回来才刷新。
+  notifyCacheInvalidated();
+}
+
+// 缓存失效订阅：正在显示的页面收到通知后，没有数据就重新取。
+const cacheListeners = new Set<() => void>();
+function notifyCacheInvalidated() {
+  cacheListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // 忽略单个监听的错误，不影响其他页面
+    }
+  });
 }
 
 export interface QueryResult<T> {
@@ -108,6 +125,20 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     // 首访必取；已有数据时后台静默刷新（stale-while-revalidate）
     if (!entry.data && !entry.promise) refetch();
     else if (entry.data && Date.now() - entry.updatedAt > 60_000 && !entry.promise) refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // 订阅缓存失效：同一页内增删改后 invalidateQueries 删了缓存，
+  // 这里收到通知就重新取数，列表不会一直转圈。
+  useEffect(() => {
+    const onInvalidated = () => {
+      const entry = getEntry();
+      if (!entry.data && !entry.promise) void refetch();
+    };
+    cacheListeners.add(onInvalidated);
+    return () => {
+      cacheListeners.delete(onInvalidated);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
