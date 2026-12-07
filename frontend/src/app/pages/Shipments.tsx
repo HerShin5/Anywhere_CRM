@@ -10,6 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
@@ -68,6 +69,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Shipments() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState("");
@@ -166,7 +168,7 @@ export function Shipments() {
       invalidateQueries("shipments");
       await q.refetch();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "删除失败");
+      toast.error(err instanceof Error ? err.message : "删除失败");
     }
   };
 

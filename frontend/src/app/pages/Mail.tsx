@@ -8,6 +8,7 @@ import { useState } from "react";
 import { api, apiClient } from "../api";
 import type { MailTemplate } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -42,6 +43,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Mail() {
+  const toast = useToast();
   const q = useQuery("mail-templates", () => api.mailTemplates.list());
   const [preview, setPreview] = useState<MailTemplate | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -119,7 +121,7 @@ export function Mail() {
       invalidateQueries("mail-templates");
       await q.refetch();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除失败");
+      toast.error(e instanceof Error ? e.message : "删除失败");
     }
   };
 

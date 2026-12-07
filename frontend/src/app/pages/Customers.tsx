@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
@@ -12,10 +13,15 @@ const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand">
 
 export function Customers() {
   const route = useRoute();
+  const toast = useToast();
   const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
+  // 放回公池：用页面里的对话框输原因，不再用浏览器 prompt。
+  const [showRelease, setShowRelease] = useState(false);
+  const [releaseReason, setReleaseReason] = useState("释放回公池");
+  const [releasing, setReleasing] = useState(false);
   const [form, setForm] = useState({
     company: "",
     country: "",
@@ -131,7 +137,7 @@ export function Customers() {
       invalidateQueries("deals");
       if (selectedId === c.id) navigate("/customers");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "删除失败");
+      toast.error(err instanceof Error ? err.message : "删除失败");
     }
   };
 
@@ -257,9 +263,9 @@ export function Customers() {
                     await api.customers.claim(selected.id);
                     invalidateQueries("customers-");
                     invalidateQueries("pool");
-                    alert(`「${selected.company}」已认领到你名下。`);
+                    toast.success(`「${selected.company}」已认领到你名下。`);
                   } catch (err) {
-                    alert(err instanceof Error ? err.message : "认领失败");
+                    toast.error(err instanceof Error ? err.message : "认领失败");
                   }
                 }}
               >
@@ -267,19 +273,9 @@ export function Customers() {
               </Button>
               <Button
                 variant="subtle"
-                onClick={async () => {
-                  const reason = window.prompt("把客户放入公池的原因（会记录在案）：", "释放回公池");
-                  if (reason === null) return;
-                  const text = reason.trim() || "释放回公池";
-                  try {
-                    await api.customers.release(selected.id, text);
-                    invalidateQueries("customers-");
-                    invalidateQueries("pool");
-                    navigate("/customers");
-                    alert(`「${selected.company}」已放入公池，其他人可以认领。`);
-                  } catch (err) {
-                    alert(err instanceof Error ? err.message : "放入公池失败");
-                  }
+                onClick={() => {
+                  setReleaseReason("释放回公池");
+                  setShowRelease(true);
                 }}
               >
                 放入公池
@@ -351,6 +347,45 @@ export function Customers() {
             </Button>
             <Button onClick={create} disabled={saving}>
               {saving ? "保存中…" : "保存"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+
+      {showRelease && selected && (
+        <Modal title={`把「${selected.company}」放入公池`} onClose={() => setShowRelease(false)}>
+          <div className="field">
+            <label>原因（会记录在案）</label>
+            <Input
+              value={releaseReason}
+              onChange={(e) => setReleaseReason(e.target.value)}
+              placeholder="比如：客户暂无意向，释放回公池"
+            />
+          </div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+            <Button variant="subtle" onClick={() => setShowRelease(false)}>
+              取消
+            </Button>
+            <Button
+              disabled={releasing}
+              onClick={async () => {
+                const text = releaseReason.trim() || "释放回公池";
+                setReleasing(true);
+                try {
+                  await api.customers.release(selected.id, text);
+                  invalidateQueries("customers-");
+                  invalidateQueries("pool");
+                  setShowRelease(false);
+                  navigate("/customers");
+                  toast.success(`「${selected.company}」已放入公池，其他人可以认领。`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "放入公池失败");
+                } finally {
+                  setReleasing(false);
+                }
+              }}
+            >
+              {releasing ? "放入中…" : "确认放入公池"}
             </Button>
           </div>
         </Modal>

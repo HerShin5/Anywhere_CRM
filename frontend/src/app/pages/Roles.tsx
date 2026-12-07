@@ -12,6 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 interface RoleOverview {
@@ -51,6 +52,7 @@ const EMPTY_FORM: FormState = {
 const isLegacyRole = (r: RoleOverview) => r.id.startsWith("legacy_") || r.source === "legacy_policy";
 
 export function Roles() {
+  const toast = useToast();
   const { user } = useAuth();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -180,7 +182,7 @@ export function Roles() {
   // 后端暂无 DELETE /api/v1/roles/:id：删除改为停用角色，并明确告诉用户。
   const remove = async (r: RoleOverview) => {
     if (r.memberCount && r.memberCount > 0) {
-      alert(`角色「${r.name}」下还有 ${r.memberCount} 名成员，请先把成员移到其他角色再停用。`);
+      toast.error(`角色「${r.name}」下还有 ${r.memberCount} 名成员，请先把成员移到其他角色再停用。`);
       return;
     }
     if (!window.confirm(`后端暂无删除角色的接口，确定停用角色「${r.name}」吗？停用后该角色不再可分配给新成员。`)) return;

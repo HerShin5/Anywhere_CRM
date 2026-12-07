@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 export interface Supplier {
@@ -60,6 +61,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Suppliers() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -149,7 +151,7 @@ export function Suppliers() {
       invalidateQueries("suppliers");
       await q.refetch();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除失败");
+      toast.error(e instanceof Error ? e.message : "删除失败");
     }
   };
 

@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { api, apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface FormState {
@@ -40,6 +41,7 @@ function contactValueOf(c: Customer): string {
 }
 
 export function CustomerPool() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [claimError, setClaimError] = useState("");
@@ -58,6 +60,7 @@ export function CustomerPool() {
   }, [q.data, keyword]);
 
   async function claim(id: string) {
+    const target = q.data?.customers.find((c) => c.id === id);
     setClaimingId(id);
     setClaimError("");
     try {
@@ -68,8 +71,11 @@ export function CustomerPool() {
       invalidateQueries("pool");
       invalidateQueries("customers-");
       await q.refetch();
+      toast.success(`「${target?.company || "客户"}」已认领到你名下。`);
     } catch (err) {
-      setClaimError(err instanceof Error ? err.message : "领取失败");
+      const message = err instanceof Error ? err.message : "领取失败";
+      setClaimError(message);
+      toast.error(message);
     } finally {
       setClaimingId(null);
     }

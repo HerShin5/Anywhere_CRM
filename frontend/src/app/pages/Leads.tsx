@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import type { Lead } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -43,6 +44,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Leads() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Lead | null>(null);
@@ -129,7 +131,7 @@ export function Leads() {
       invalidateQueries("leads");
       await q.refetch();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "删除失败");
+      toast.error(err instanceof Error ? err.message : "删除失败");
     }
   };
 
@@ -148,9 +150,9 @@ export function Leads() {
       // 转线索会新建一条客户记录，客户页的缓存也要清掉，否则去客户页看不到新客户。
       invalidateQueries("customers-");
       await q.refetch();
-      alert(`「${l.company}」已转成客户，可在「客户」页查看。`);
+      toast.success(`「${l.company}」已转成客户，可在「客户」页查看。`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "转化失败");
+      toast.error(err instanceof Error ? err.message : "转化失败");
     } finally {
       setConvertingId("");
     }

@@ -12,6 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
@@ -99,6 +100,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Documents() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<TradeDocument | null>(null);
@@ -215,7 +217,7 @@ export function Documents() {
   // 而不是假装删了或静默失败。
   const remove = (d: TradeDocument) => {
     if (!window.confirm(`要删除单据「${d.number}」吗？`)) return;
-    alert("删不了：后端暂无删除单据接口（DELETE /api/trade-documents/:id 未提供）。如需删除，请联系后端补齐接口。");
+    toast.error("删不了：后端暂无删除单据接口。如需删除，请联系后端补齐接口。");
   };
 
   return (

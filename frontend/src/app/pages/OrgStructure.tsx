@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { DEPARTMENTS, MEMBER_ROLES, api } from "../api";
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -50,6 +51,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function OrgStructure() {
+  const toast = useToast();
   const { user } = useAuth();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -182,7 +184,7 @@ export function OrgStructure() {
 
   const remove = async (m: Member) => {
     if (m.id === user?.id) {
-      alert("不能删除当前登录账号。");
+      toast.error("不能删除当前登录账号。");
       return;
     }
     if (!window.confirm(`确定删除成员「${m.name}」吗？删除后该账号无法登录。`)) return;
@@ -193,7 +195,7 @@ export function OrgStructure() {
       invalidateQueries("member-auth");
       invalidateQueries("profile-members");
     } catch (e) {
-      alert(e instanceof Error ? e.message : "删除失败");
+      toast.error(e instanceof Error ? e.message : "删除失败");
     }
   };
 

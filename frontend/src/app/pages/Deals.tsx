@@ -11,6 +11,7 @@ import { useState } from "react";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
 
 interface FormState {
@@ -38,6 +39,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Deals() {
+  const toast = useToast();
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Deal | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -138,7 +140,7 @@ export function Deals() {
       });
       await refresh();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "改阶段失败");
+      toast.error(err instanceof Error ? err.message : "改阶段失败");
     } finally {
       setStageChangingId(null);
     }
@@ -150,7 +152,7 @@ export function Deals() {
       await apiClient(`/api/deals/${encodeURIComponent(d.id)}`, { method: "DELETE" });
       await refresh();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "删除失败");
+      toast.error(err instanceof Error ? err.message : "删除失败");
     }
   };
 

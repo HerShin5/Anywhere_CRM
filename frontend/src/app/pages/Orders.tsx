@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 export type OrderStatus =
@@ -129,6 +130,7 @@ const EMPTY_EDIT: EditForm = {
 };
 
 export function Orders() {
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
@@ -251,7 +253,7 @@ export function Orders() {
   // 而不是假装删了或静默失败。
   const remove = (o: Order) => {
     if (!window.confirm(`要删除订单「${o.companyOrderNo || o.orderNo}」吗？`)) return;
-    alert("删不了：后端暂无删除订单接口（DELETE /api/orders/:id 未提供）。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
+    toast.error("删不了：后端暂无删除订单接口。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
   };
 
   return (

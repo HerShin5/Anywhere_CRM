@@ -324,3 +324,60 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 .login-card p { color: var(--muted); font-size: var(--fs-meta); margin: 0 0 24px; }
 .page-plugin-embed { height: 100%; min-height: calc(100vh - 120px); display: flex; flex-direction: column; }
 .plugin-embed-frame { flex: 1; width: 100%; min-height: calc(100vh - 120px); border: 0; background: var(--surface); }
+
+/* ---- Toast 提示（2026-12-08，参考 bencho Toast stack，CRM 自己的风格） ---- */
+.toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 280px;
+  max-width: 380px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  box-shadow: var(--shadow-modal);
+  font-size: 14px;
+  cursor: pointer;
+  animation: toast-in 0.2s ease-out;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.toast-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.toast-success .toast-icon { background: var(--green-tint); color: var(--green); }
+.toast-error .toast-icon { background: var(--rose-tint); color: var(--rose); }
+.toast-info .toast-icon { background: var(--surface-muted); color: var(--muted); }
+.toast-message { flex: 1; line-height: 1.4; }
+.toast-close {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.toast-close:hover { color: var(--text, #111827); }
