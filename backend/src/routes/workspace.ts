@@ -533,6 +533,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const schema = z.object({
       title: z.string().min(1),
       type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).default("other"),
+      followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
       priority: z.enum(["high", "medium", "normal"]).default("normal"),
       dueAt: z.string().default(""),
       related: z.string().default(""),
@@ -829,6 +830,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const schema = z.object({
       title: z.string().min(1).optional(),
       type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).optional(),
+      followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
       priority: z.enum(["high", "medium", "normal"]).optional(),
       dueAt: z.string().optional(),
       related: z.string().optional(),
@@ -879,6 +881,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     if (body.title) todo.title = body.title;
     if (body.type) todo.type = body.type;
+    if (body.followUpType) todo.followUpType = body.followUpType;
     if (body.priority) todo.priority = body.priority;
     if (body.dueAt !== undefined) {
       if (todo.reminderRuleId && body.dueAt !== todo.dueAt) {

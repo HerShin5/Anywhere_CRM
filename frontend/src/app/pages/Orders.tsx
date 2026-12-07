@@ -32,6 +32,8 @@ export interface Order {
   amount: number;
   currency: string;
   status: OrderStatus;
+  /** 交付里程碑进度 0-7：0 未开始，7 全部完成。 */
+  milestoneIndex?: number;
   incoterm?: string;
   paymentTerm?: string;
   portLoading?: string;
@@ -78,6 +80,21 @@ const STATUS_TONE: Record<OrderStatus, "muted" | "green" | "amber" | "brand"> = 
   completed: "green",
   cancelled: "muted",
 };
+
+/** 交付里程碑：7 步固定流程。milestoneIndex 表示“已完成几步”，0 未开始，7 全部完成。 */
+export const ORDER_MILESTONES = ["合同签订", "30% 订金到账", "生产开始", "生产完成", "质检通过", "发货", "尾款到账"] as const;
+
+function MilestoneBar({ index }: { index: number }) {
+  const done = Math.min(7, Math.max(0, index || 0));
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      <span className="num" style={{ fontWeight: 600 }}>{done}/7</span>
+      <span style={{ width: 64, height: 6, borderRadius: 3, background: "var(--surface-muted)", overflow: "hidden", display: "inline-block" }}>
+        <span style={{ display: "block", width: `${(done / 7) * 100}%`, height: "100%", background: "var(--brand)" }} />
+      </span>
+    </span>
+  );
+}
 
 function formatDate(value: string): string {
   return value ? value.slice(0, 10) : "—";
@@ -139,6 +156,26 @@ export function Orders() {
   const [editForm, setEditForm] = useState<EditForm>(EMPTY_EDIT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [advancing, setAdvancing] = useState(false);
+
+  /** 推进到下一步里程碑：milestoneIndex +1，上限 7。 */
+  const advanceMilestone = async (o: Order) => {
+    const current = Math.min(7, Math.max(0, o.milestoneIndex || 0));
+    if (current >= 7) return;
+    setAdvancing(true);
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(o.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ milestoneIndex: current + 1 }),
+      });
+      await refresh();
+      toast.success(`「${o.companyOrderNo || o.orderNo}」已推进到「${ORDER_MILESTONES[current]}」。`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "推进失败");
+    } finally {
+      setAdvancing(false);
+    }
+  };
   const q = useQuery(`orders-${status}`, () =>
     apiClient<{ orders: Order[]; total: number }>(`/api/orders?status=${encodeURIComponent(status)}&pageSize=100`),
   );
@@ -310,6 +347,11 @@ export function Orders() {
                 label: "状态",
                 render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>,
               },
+              {
+                key: "milestone",
+                label: "交付进度",
+                render: (r) => <MilestoneBar index={r.milestoneIndex || 0} />,
+              },
               { key: "createdAt", label: "下单时间", render: (r) => formatDate(r.createdAt) },
               {
                 key: "actions",
@@ -436,6 +478,52 @@ export function Orders() {
               备注
               <Input value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} />
             </label>
+            <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>
+                  交付里程碑：{Math.min(7, Math.max(0, editing.milestoneIndex || 0))} / 7
+                </div>
+                <Button
+                  variant="subtle"
+                  disabled={advancing || (editing.milestoneIndex || 0) >= 7}
+                  onClick={() => void advanceMilestone(editing)}
+                >
+                  {advancing ? "推进中…" : (editing.milestoneIndex || 0) >= 7 ? "已全部完成" : `推进到下一步：${ORDER_MILESTONES[Math.min(7, Math.max(0, editing.milestoneIndex || 0))]}`}
+                </Button>
+              </div>
+              <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+                {ORDER_MILESTONES.map((name, i) => {
+                  const done = Math.min(7, Math.max(0, editing.milestoneIndex || 0));
+                  const isDone = i < done;
+                  const isCurrent = i === done && done < 7;
+                  return (
+                    <div key={name} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                      <span
+                        style={{
+                          width: 18,
+                          height: 18,
+                          borderRadius: "50%",
+                          flex: "none",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          background: isDone ? "var(--green-tint)" : isCurrent ? "var(--brand-tint)" : "var(--surface-muted)",
+                          color: isDone ? "var(--green)" : isCurrent ? "var(--brand-strong)" : "var(--muted)",
+                        }}
+                      >
+                        {isDone ? "✓" : i + 1}
+                      </span>
+                      <span style={{ color: isDone ? "var(--ink)" : isCurrent ? "var(--brand-strong)" : "var(--muted)", fontWeight: isCurrent ? 600 : 400 }}>
+                        {name}
+                        {isCurrent ? "（当前）" : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>

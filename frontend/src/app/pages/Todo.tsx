@@ -13,12 +13,33 @@ interface Todo {
   id: string;
   title: string;
   type: "customer" | "knowledge" | "exam" | "ocr" | "other";
+  /** 跟进方式：电话 / 会议 / 邮件 / 微信 / WhatsApp / 拜访 / 备注。 */
+  followUpType?: "call" | "meeting" | "email" | "wechat" | "whatsapp" | "visit" | "note";
   priority: "high" | "medium" | "normal";
   dueAt: string;
   related: string;
   done: boolean;
   reminderRuleId?: string;
   createdAt?: string;
+}
+
+const FOLLOW_UP_TYPE_LABELS: Record<NonNullable<Todo["followUpType"]>, string> = {
+  call: "电话",
+  meeting: "会议",
+  email: "邮件",
+  wechat: "微信",
+  whatsapp: "WhatsApp",
+  visit: "拜访",
+  note: "备注",
+};
+
+/** 是否逾期：有截止日期、还没完成、截止日已过（按日期算，不过当天）。 */
+function isOverdue(t: Todo, now: Date): boolean {
+  if (t.done || !t.dueAt) return false;
+  const d = new Date(t.dueAt);
+  if (Number.isNaN(d.getTime())) return false;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return d < today;
 }
 
 const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
@@ -34,16 +55,18 @@ const TYPE_LABELS: Record<Todo["type"], string> = {
 interface FormState {
   title: string;
   type: Todo["type"];
+  followUpType: NonNullable<Todo["followUpType"]>;
   priority: Todo["priority"];
   dueAt: string;
   related: string;
 }
 
-const EMPTY_FORM: FormState = { title: "", type: "other", priority: "normal", dueAt: "", related: "" };
+const EMPTY_FORM: FormState = { title: "", type: "other", followUpType: "call", priority: "normal", dueAt: "", related: "" };
 
 export function Todo() {
   const [keyword, setKeyword] = useState("");
   const [showDone, setShowDone] = useState(false);
+  const [followUpFilter, setFollowUpFilter] = useState<"all" | NonNullable<Todo["followUpType"]>>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Todo | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -51,12 +74,19 @@ export function Todo() {
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
+  const now = useMemo(() => new Date(), []);
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
     const kw = keyword.trim().toLowerCase();
-    return list.filter((t) => (showDone || !t.done) && (!kw || [t.title, t.related].some((v) => (v || "").toLowerCase().includes(kw))));
-  }, [q.data, keyword, showDone]);
+    return list.filter(
+      (t) =>
+        (showDone || !t.done) &&
+        (followUpFilter === "all" || t.followUpType === followUpFilter) &&
+        (!kw || [t.title, t.related].some((v) => (v || "").toLowerCase().includes(kw))),
+    );
+  }, [q.data, keyword, showDone, followUpFilter]);
   const pendingCount = (q.data?.todos ?? []).filter((t) => !t.done).length;
+  const overdueCount = (q.data?.todos ?? []).filter((t) => isOverdue(t, now)).length;
 
   async function refresh() {
     invalidateQueries("todos");
@@ -73,6 +103,7 @@ export function Todo() {
     setForm({
       title: t.title,
       type: t.type,
+      followUpType: t.followUpType || "call",
       priority: t.priority,
       dueAt: t.dueAt || "",
       related: t.related || "",
@@ -99,6 +130,7 @@ export function Todo() {
       const payload = {
         title,
         type: form.type,
+        followUpType: form.followUpType,
         priority: form.priority,
         dueAt: form.dueAt,
         related: form.related.trim(),
@@ -156,7 +188,10 @@ export function Todo() {
       <div className="page-head">
         <div>
           <h1>待办</h1>
-          <p>{q.data ? `${pendingCount} 项待处理` : "加载中"} · 提醒规则命中的跟进任务也会出现在这里</p>
+          <p>
+            {q.data ? `${pendingCount} 项待处理` : "加载中"} · 提醒规则命中的跟进任务也会出现在这里
+            {overdueCount > 0 && <span style={{ color: "var(--rose)", fontWeight: 600 }}> · {overdueCount} 项已逾期</span>}
+          </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>
@@ -168,6 +203,12 @@ export function Todo() {
 
       <div className="toolbar">
         <Input placeholder="搜索标题、关联内容…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
+        <Select value={followUpFilter} onChange={(e) => setFollowUpFilter(e.target.value as typeof followUpFilter)} style={{ width: 140 }} aria-label="按跟进方式筛选">
+          <option value="all">全部方式</option>
+          {(Object.keys(FOLLOW_UP_TYPE_LABELS) as NonNullable<Todo["followUpType"]>[]).map((t) => (
+            <option key={t} value={t}>{FOLLOW_UP_TYPE_LABELS[t]}</option>
+          ))}
+        </Select>
         <Button variant={showDone ? "primary" : "subtle"} onClick={() => setShowDone((v) => !v)}>
           {showDone ? "隐藏已完成" : "显示已完成"}
         </Button>
@@ -209,8 +250,25 @@ export function Todo() {
                 ),
               },
               { key: "type", label: "类型", render: (t) => TYPE_LABELS[t.type] || t.type },
+              {
+                key: "followUpType",
+                label: "跟进方式",
+                render: (t) => (t.followUpType ? <Badge tone="muted">{FOLLOW_UP_TYPE_LABELS[t.followUpType]}</Badge> : "—"),
+              },
               { key: "related", label: "关联内容", render: (t) => t.related || "—" },
-              { key: "dueAt", label: "截止时间", render: (t) => t.dueAt || "—" },
+              {
+                key: "dueAt",
+                label: "截止时间",
+                render: (t) =>
+                  isOverdue(t, now) ? (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ color: "var(--rose)" }}>{t.dueAt}</span>
+                      <Badge tone="rose">逾期</Badge>
+                    </span>
+                  ) : (
+                    t.dueAt || "—"
+                  ),
+              },
               {
                 key: "priority",
                 label: "优先级",
@@ -249,6 +307,16 @@ export function Todo() {
                 {(Object.keys(TYPE_LABELS) as Todo["type"][]).map((t) => (
                   <option key={t} value={t}>
                     {TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              跟进方式
+              <Select value={form.followUpType} onChange={(e) => setForm({ ...form, followUpType: e.target.value as FormState["followUpType"] })}>
+                {(Object.keys(FOLLOW_UP_TYPE_LABELS) as FormState["followUpType"][]).map((t) => (
+                  <option key={t} value={t}>
+                    {FOLLOW_UP_TYPE_LABELS[t]}
                   </option>
                 ))}
               </Select>

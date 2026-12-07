@@ -9,7 +9,8 @@ import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
-const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = { A: "green", B: "brand", C: "muted", D: "rose" };
+const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = { S: "brand", A: "green", B: "amber", C: "muted", D: "rose" };
+const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
 
 export function Customers() {
   const route = useRoute();
@@ -32,6 +33,9 @@ export function Customers() {
     source: "",
     sourceCustom: "",
     customerNumber: "",
+    grade: "C" as "S" | "A" | "B" | "C" | "D",
+    tags: [] as string[],
+    tagInput: "",
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export function Customers() {
   }, [q.data, keyword]);
   const selected = rows.find((c) => c.id === selectedId) || null;
 
-  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "" });
+  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
 
   const openCreate = () => {
     resetForm();
@@ -76,6 +80,9 @@ export function Customers() {
       source: c.source || "",
       sourceCustom: "",
       customerNumber: c.customerNumber || "",
+      grade: (c.grade || "C") as "S" | "A" | "B" | "C" | "D",
+      tags: [...(c.tags || [])],
+      tagInput: "",
     });
     setSaveError(null);
     setEditing(c);
@@ -104,6 +111,8 @@ export function Customers() {
         contactMethod: form.contactMethod,
         source,
         customerNumber: form.customerNumber.trim(),
+        grade: form.grade,
+        tags: form.tags,
         ...contactFields,
       };
       if (editing) {
@@ -178,6 +187,20 @@ export function Customers() {
               { key: "contact", label: "联系人" },
               { key: "stage", label: "阶段", render: (r) => <Badge tone="muted">{r.stage}</Badge> },
               { key: "grade", label: "分级", render: (r) => <Badge tone={GRADE_TONE[r.grade] || "muted"}>{r.grade} 级</Badge> },
+              {
+                key: "tags",
+                label: "标签",
+                render: (r) =>
+                  (r.tags || []).length === 0 ? (
+                    "—"
+                  ) : (
+                    <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
+                      {(r.tags || []).map((t) => (
+                        <Badge key={t} tone="muted">{t}</Badge>
+                      ))}
+                    </span>
+                  ),
+              },
               { key: "amount", label: "金额", render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
               { key: "source", label: "来源" },
               {
@@ -249,6 +272,18 @@ export function Customers() {
               <dd>{selected.stage}</dd>
               <dt>分级</dt>
               <dd>{selected.grade} 级</dd>
+              <dt>标签</dt>
+              <dd>
+                {(selected.tags || []).length === 0 ? (
+                  "—"
+                ) : (
+                  <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
+                    {(selected.tags || []).map((t) => (
+                      <Badge key={t} tone="muted">{t}</Badge>
+                    ))}
+                  </span>
+                )}
+              </dd>
               <dt>健康度</dt>
               <dd className="num">{selected.health} / 100</dd>
               <dt>金额</dt>
@@ -346,6 +381,44 @@ export function Customers() {
           <div className="field">
             <label>客户号码（可留空）</label>
             <Input value={form.customerNumber} onChange={(e) => setForm({ ...form, customerNumber: e.target.value })} placeholder="客户编号" />
+          </div>
+          <div className="field">
+            <label>分级</label>
+            <Select value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value as "S" | "A" | "B" | "C" | "D" })}>
+              {GRADE_OPTIONS.map((g) => (
+                <option key={g} value={g}>{g} 级{g === "S" ? "（最高）" : ""}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="field">
+            <label>标签（回车添加，点 × 删除）</label>
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
+              {form.tags.map((t) => (
+                <Badge key={t} tone="muted">
+                  {t}{" "}
+                  <button
+                    type="button"
+                    aria-label={`删除标签 ${t}`}
+                    onClick={() => setForm({ ...form, tags: form.tags.filter((x) => x !== t) })}
+                    style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", padding: 0, fontSize: 12 }}
+                  >
+                    ×
+                  </button>
+                </Badge>
+              ))}
+            </div>
+            <Input
+              value={form.tagInput}
+              onChange={(e) => setForm({ ...form, tagInput: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const v = form.tagInput.trim();
+                if (!v || form.tags.includes(v) || form.tags.length >= 20) return;
+                setForm({ ...form, tags: [...form.tags, v], tagInput: "" });
+              }}
+              placeholder="输入标签后按回车，例如：VIP 客户"
+            />
           </div>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 12 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

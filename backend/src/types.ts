@@ -781,7 +781,7 @@ export interface TeamDailySummary {
   }>;
 }
 
-export type CustomerGrade = "A" | "B" | "C" | "D";
+export type CustomerGrade = "S" | "A" | "B" | "C" | "D";
 export type CustomerLifecycleStatus = "open" | "won";
 
 /** 客户首选联系方式：WhatsApp / Telegram / 企业微信 / 电话 / 邮箱 */
@@ -810,6 +810,8 @@ export interface Customer {
   health: number;
   source?: string;
   grade?: CustomerGrade;
+  /** 多标签：如 VIP 客户、TÜV 认证、DDP 需求。MySQL 里以 JSON 字符串存在 tags 列。 */
+  tags?: string[];
   lifecycleStatus?: CustomerLifecycleStatus;
   wonAt?: string;
   wonByDealId?: string;
@@ -1149,10 +1151,17 @@ export interface WhatsAppBinding {
   lastConnectedAt?: string;  // 最后连接时间
 }
 
+/** 跟进方式：电话 / 会议 / 邮件 / 微信 / WhatsApp / 拜访 / 备注 */
+export type FollowUpType = "call" | "meeting" | "email" | "wechat" | "whatsapp" | "visit" | "note";
+
 export interface Todo {
   id: string;
   title: string;
   type: "customer" | "knowledge" | "exam" | "ocr" | "other";
+  /** 跟进方式：电话 / 会议 / 邮件 / 微信 / WhatsApp / 拜访 / 备注。
+   * 跟 Todo.type（待办类别：客户跟进/知识学习/考试/单据识别/其他）是两回事，
+   * 这个字段只表示“这次跟进用什么方式联系客户”。 */
+  followUpType?: FollowUpType;
   priority: "high" | "medium" | "normal";
   status?: "pending" | "in_progress";
   pinState?: "top" | "bottom" | "";
@@ -4586,6 +4595,10 @@ export interface Order {
   status: OrderStatus;
   currency: string;
   amount: number;
+  /** 交付里程碑进度：0-7，0 表示未开始，7 表示全部完成。
+   * 7 个里程碑：合同签订 → 30% 订金到账 → 生产开始 → 生产完成 → 质检通过 → 发货 → 尾款到账。
+   * 可选：老订单和新建订单没填时按 0 处理（loadOrders 默认 0）。 */
+  milestoneIndex?: number;
   incoterm: string;
   paymentTerm: string;
   portLoading: string;

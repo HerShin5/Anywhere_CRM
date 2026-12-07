@@ -453,7 +453,9 @@ export function registerOrdersRoutes(app: Express) {
       currency: z.string().trim().max(12).optional(),
       remark: z.string().trim().max(2000).optional(),
       items: z.array(orderItemInputSchema).min(1).max(100).optional(),
-      expectedUpdatedAt: z.string().trim().max(40).optional()
+      expectedUpdatedAt: z.string().trim().max(40).optional(),
+      /** 交付里程碑进度 0-7：0 未开始，7 全部完成。推进不走“发货后锁定”那套条款校验。 */
+      milestoneIndex: z.number().int().min(0).max(7).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -498,6 +500,7 @@ export function registerOrdersRoutes(app: Express) {
     if (body.expectedShipAt !== undefined) order.expectedShipAt = body.expectedShipAt;
     if (body.currency !== undefined && order.status === "pending") order.currency = body.currency;
     if (body.remark !== undefined) order.remark = body.remark;
+    if (body.milestoneIndex !== undefined) order.milestoneIndex = body.milestoneIndex;
 
     if (body.items) {
       const existing = store.orderItems.filter((item) => item.orderId === order.id);

@@ -2,8 +2,9 @@
  * Service CRM 新前端设计系统
  * ---------------------------------------------------------------
  * 方法（按 huashu-design 3.4 的品牌资产协议 + 设计体检）：
- *  1. 先读已有资产：品牌色 #be123c、纸面 token 全部取自旧 index.html，
- *     不是凭空编的；缺失的 token（hover、focus ring、tabular 数字）才补。
+ *  1. 品牌色 2026-12-08 改为深海蓝 #2563eb（大哥定：不要红，要久看不腻、
+ *     不累、重要突出；红只留给危险操作）。旧品牌红 #be123c 已废弃。
+ *     其余纸面 token 全部取自旧 index.html，不是凭空编的。
  *  2. 骨架取自 Apple HIG + Linear/Vercel：浅色、留白、发丝线、
  *     单一强调色、克制阴影。拒绝 AI slop：无渐变、无玻璃拟态、
  *     无 24px 大圆角卡片、无 emoji 图标、无装饰性渐变文字。
@@ -14,14 +15,15 @@
 
 /* ============ Tokens ============ */
 :root {
-  /* 品牌（取自旧 index.html :root，一字不改） */
-  --brand: #be123c;
-  --brand-strong: #9f1239;
-  --brand-tint: #fdecee;
-  --brand-ring: rgba(190, 18, 60, 0.18);
+  /* 品牌（2026-12-08 大哥定：不要红，换深海蓝，久看不腻、不累，重要突出。
+     红只留给危险操作。深海蓝 #2563EB 取自 ui-ux-pro-max 的 CRM 配色 #101） */
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-tint: #eff6ff;
+  --brand-ring: rgba(37, 99, 235, 0.18);
 
-  /* 表面（取自旧 token，背景略提亮到 Linear 式的冷灰） */
-  --bg: #f6f7f8;
+  /* 表面（背景改冷灰 #f8fafc，配蓝更协调） */
+  --bg: #f8fafc;
   --surface: #ffffff;
   --surface-2: #fafafa;
   --surface-muted: #f3f4f6;
@@ -53,13 +55,14 @@
 
   /* 语义色：只在状态处出现，克制使用
      green/amber 的文字档取深一档：徽章是深字 + 淡底，旧值在淡底上
-     只有 4.49:1 / 4.48:1，刚好卡在 WCAG AA 线下 */
+     只有 4.49:1 / 4.48:1，刚好卡在 WCAG AA 线下
+     rose 是危险红，和品牌蓝彻底分开（2026-12-08 大哥定：红只留给危险） */
   --green: #166534;
   --green-tint: #e7f6ee;
   --amber: #92400e;
   --amber-tint: #fbf1dc;
-  --rose: #be123c;
-  --rose-tint: #fdeceb;
+  --rose: #dc2626;
+  --rose-tint: #fef2f2;
 
   /* 字阶：五档，按角色（Apple HIG 式） */
   --fs-display: 20px;   /* 页标题 */

@@ -135,7 +135,9 @@ export interface Customer {
   amount: number;
   health: number;
   source: string;
-  grade: "A" | "B" | "C" | "D";
+  grade: "S" | "A" | "B" | "C" | "D";
+  /** 多标签：如 VIP 客户、TÜV 认证、DDP 需求。 */
+  tags?: string[];
   lifecycleStatus: "open" | "won";
   ownerId: string;
   teamId: string;
@@ -150,6 +152,14 @@ export interface Lead {
   email?: string;
   phone?: string;
   source: string;
+  /** 来源渠道：如 scrapling、website、表单线索等（智能评分用）。 */
+  sourceChannel?: string;
+  /** 意向：高 / 中 / 低（智能评分用）。 */
+  intent?: string;
+  /** 预估金额（智能评分用）。 */
+  estimatedAmount?: number;
+  /** 最近活动时间：ISO 日期，或“刚刚”这种相对时间（智能评分用）。 */
+  lastActivityAt?: string;
   status?: string;
   ownerId: string;
   teamId: string;

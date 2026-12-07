@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import type { Lead } from "../api";
+import { calcLeadScore } from "../../modules/lead-score";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
@@ -198,6 +199,22 @@ export function Leads() {
               { key: "contact", label: "联系人" },
               { key: "email", label: "邮箱" },
               { key: "source", label: "来源", render: (r) => <Badge tone="muted">{r.source}</Badge> },
+              {
+                key: "score",
+                label: "智能评分",
+                render: (r) => {
+                  const s = calcLeadScore(r);
+                  const tone = s.total >= 80 ? "var(--green)" : s.total >= 60 ? "var(--amber)" : "var(--muted)";
+                  return (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      <span className="num" style={{ fontWeight: 600, color: tone }}>{s.total}</span>
+                      <span style={{ width: 56, height: 6, borderRadius: 3, background: "var(--surface-muted)", overflow: "hidden", display: "inline-block" }}>
+                        <span style={{ display: "block", width: `${s.total}%`, height: "100%", background: tone }} />
+                      </span>
+                    </span>
+                  );
+                },
+              },
               { key: "status", label: "状态", render: (r) => <span>{STATUS_LABEL[r.status || ""] || r.status || "待跟进"}</span> },
               {
                 key: "actions",
@@ -265,6 +282,23 @@ export function Leads() {
                 </Select>
               </label>
             </div>
+            {editing && (
+              <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                  智能评分：{calcLeadScore(editing).total} / 100（只做展示，不改意向分级）
+                </div>
+                {calcLeadScore(editing).details.map((d) => (
+                  <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                    <span style={{ width: 72, flex: "none" }}>{d.label}</span>
+                    <span className="num" style={{ width: 28, textAlign: "right", color: "var(--ink)", fontWeight: 600 }}>{d.score}</span>
+                    <span style={{ width: 80, height: 6, borderRadius: 3, background: "var(--surface-muted)", overflow: "hidden", display: "inline-block" }}>
+                      <span style={{ display: "block", width: `${(d.score / d.max) * 100}%`, height: "100%", background: "var(--brand)" }} />
+                    </span>
+                    <span>{d.reason}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {editing && (
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 状态
