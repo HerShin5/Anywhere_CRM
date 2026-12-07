@@ -206,12 +206,12 @@ try:
     html_text = page.html_content or ""
 except Exception:
     html_text = ""
-emails, _ = contacts(body_text + "\n" + html_text)
+emails, _ = contacts(body_text + " " + html_text)
 # 电话：可见文本 + JSON-LD 的 telephone 字段。HTML 全扫误报太多（日期/版本号/ID
 # 都会被电话正则命中），所以电话不直接扫 HTML。
 _, phones = contacts(body_text)
 try:
-    for m in re.finditer(r'"telephone"\s*:\s*"([^"]+)"', html_text):
+    for m in re.finditer(r'"telephone"\\s*:\\s*"([^"]+)"', html_text):
         phones.append(m.group(1).strip())
 except Exception:
     pass
