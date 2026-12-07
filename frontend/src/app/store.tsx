@@ -107,16 +107,31 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
       await entry.promise.catch(() => undefined);
       return;
     }
-    entry.promise = fetcher();
-    try {
-      entry.data = await entry.promise;
-      entry.error = null;
-      entry.updatedAt = Date.now();
-    } catch (err) {
-      entry.error = err instanceof Error ? err : new Error(String(err));
-    } finally {
-      entry.promise = null;
-      if (mounted.current) bump((n) => n + 1);
+    // 请求被中途取消（比如登录跳转、路由切换、网络抖动）是暂时的，
+    // 自动重取一次，别把 "signal is aborted without reason" 这种原始报错直接甩给用户。
+    // 只有取消/超时才重试，其他错（比如 500、权限）不重试。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      entry.promise = fetcher();
+      try {
+        entry.data = await entry.promise;
+        entry.error = null;
+        entry.updatedAt = Date.now();
+        break;
+      } catch (err) {
+        const isAbort =
+          !!err && typeof err === "object" && "name" in err && (err as { name?: unknown }).name === "AbortError";
+        const isTimeout =
+          !!err && typeof err === "object" && "status" in err && (err as { status?: unknown }).status === 408;
+        if ((isAbort || isTimeout) && attempt === 0) {
+          entry.promise = null;
+          continue;
+        }
+        entry.error = err instanceof Error ? err : new Error(String(err));
+        break;
+      } finally {
+        entry.promise = null;
+        if (mounted.current) bump((n) => n + 1);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

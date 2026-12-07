@@ -42,7 +42,13 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
       },
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
+    // 中止可能是 30 秒超时，也可能是浏览器/路由切换时取消了请求。
+    // 只认 instanceof DOMException 会漏掉跨 realm 的 AbortError，
+    // 原样透出就是用户看到的 "signal is aborted without reason"，所以按名字认。
+    if (
+      err instanceof DOMException ? err.name === "AbortError"
+      : !!err && typeof err === "object" && "name" in err && (err as { name?: unknown }).name === "AbortError"
+    ) {
       throw new ApiError(408, "请求超时（30 秒），请检查网络后重试");
     }
     throw err;
