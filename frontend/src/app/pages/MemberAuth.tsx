@@ -73,6 +73,8 @@ export function MemberAuth() {
       });
       invalidateQueries("member-auth");
       invalidateQueries("members");
+      invalidateQueries("org-accounts");
+      invalidateQueries("profile-members");
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "修改角色失败");
     } finally {

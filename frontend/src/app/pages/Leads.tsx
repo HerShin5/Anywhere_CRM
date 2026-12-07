@@ -145,6 +145,8 @@ export function Leads() {
         body: JSON.stringify({ customerMode: "create", createDeal: false }),
       });
       invalidateQueries("leads");
+      // 转线索会新建一条客户记录，客户页的缓存也要清掉，否则去客户页看不到新客户。
+      invalidateQueries("customers-");
       await q.refetch();
       alert(`「${l.company}」已转成客户，可在「客户」页查看。`);
     } catch (err) {

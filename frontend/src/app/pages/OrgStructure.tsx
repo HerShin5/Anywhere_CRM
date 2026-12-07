@@ -168,6 +168,8 @@ export function OrgStructure() {
       }
       invalidateQueries("org-accounts");
       invalidateQueries("members");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
       setShowCreate(false);
       setEditing(null);
       setForm(EMPTY_FORM);
@@ -188,6 +190,8 @@ export function OrgStructure() {
       await api.members.remove(m.id);
       invalidateQueries("org-accounts");
       invalidateQueries("members");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
     } catch (e) {
       alert(e instanceof Error ? e.message : "删除失败");
     }

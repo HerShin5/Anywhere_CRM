@@ -149,6 +149,10 @@ export function Members() {
         if (form.password) await api.members.setPassword(editing.id, form.password);
       }
       invalidateQueries("members");
+      // 组织架构、成员授权、个人主页用的也是成员列表（org-accounts / member-auth / profile-members），一起清掉。
+      invalidateQueries("org-accounts");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
       setShowCreate(false);
       setEditing(null);
       setForm(EMPTY_FORM);
@@ -163,6 +167,10 @@ export function Members() {
     try {
       await api.members.update(m.id, { status: m.status === "active" ? "disabled" : "active" });
       invalidateQueries("members");
+      // 组织架构、成员授权、个人主页用的也是成员列表（org-accounts / member-auth / profile-members），一起清掉。
+      invalidateQueries("org-accounts");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
     } catch (e) {
       alert(e instanceof Error ? e.message : "操作失败");
     }
@@ -177,6 +185,10 @@ export function Members() {
     try {
       await api.members.remove(m.id);
       invalidateQueries("members");
+      // 组织架构、成员授权、个人主页用的也是成员列表（org-accounts / member-auth / profile-members），一起清掉。
+      invalidateQueries("org-accounts");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
     } catch (e) {
       alert(e instanceof Error ? e.message : "删除失败");
     }

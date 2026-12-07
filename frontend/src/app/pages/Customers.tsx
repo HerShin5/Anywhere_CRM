@@ -127,6 +127,8 @@ export function Customers() {
       });
       invalidateQueries("customers-");
       invalidateQueries("dashboard-");
+      // 删客户会连同它的商机一起删掉，商机页的缓存也要清掉。
+      invalidateQueries("deals");
       if (selectedId === c.id) navigate("/customers");
     } catch (err) {
       alert(err instanceof Error ? err.message : "删除失败");
