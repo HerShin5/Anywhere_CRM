@@ -2619,7 +2619,7 @@ async function ensureSchema(pool: mysql.Pool) {
   await ensureColumn(pool, "customers", "claimed_at", "DATETIME(3) NULL");
   await ensureColumn(pool, "customers", "ownership_version", "INT NOT NULL DEFAULT 0");
   // 2026-12-08：客户多标签（VIP、TÜV 认证等），JSON 字符串存 TEXT 列。
-  await ensureColumn(pool, "customers", "tags", "TEXT DEFAULT ''");
+  await ensureColumn(pool, "customers", "tags", "TEXT"); // TEXT 列 MySQL 不允许设 DEFAULT，空值用 NULL，读时 parseTags 兜底返回 []
   await ensureColumn(pool, "customers", "phone", "VARCHAR(40) DEFAULT ''");
   await ensureColumn(pool, "customers", "email", "VARCHAR(160) DEFAULT ''");
   await ensureColumn(pool, "customers", "website", "VARCHAR(255) DEFAULT ''");
