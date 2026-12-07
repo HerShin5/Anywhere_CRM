@@ -217,6 +217,11 @@ export function WhatsApp() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
+            onClick={() => window.open("/whatsapp-plugin/", "_blank", "noopener,noreferrer")}
+          >
+            打开 WhatsApp 插件（扫码登录）
+          </Button>
+          <Button
             variant="subtle"
             onClick={() => {
               invalidateQueries("whatsapp-threads");
@@ -244,7 +249,7 @@ export function WhatsApp() {
           ) : q.error ? (
             <ErrorState error={q.error} onRetry={() => q.refetch()} />
           ) : threads.length === 0 ? (
-            <EmptyState title="没有会话" hint="有 WhatsApp 绑定或消息的客户会出现在这里。" />
+            <EmptyState title="没有会话" hint="有 WhatsApp 绑定或消息的客户会出现在这里。还没接账号？点右上角「打开 WhatsApp 插件（扫码登录）」，用手机扫码登录后会话才会进来。" />
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
               {threads.map((t) => (
