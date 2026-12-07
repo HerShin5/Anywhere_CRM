@@ -1,7 +1,8 @@
 /**
  * 线索：表格视图 + 新建 / 编辑 / 删除 + 分配。去重后的线索都在这里。
- * 后端：GET /api/leads、POST /api/leads、PATCH /api/leads/:id、DELETE /api/leads/:id
- * （backend/src/routes/leads.ts）。删除是软删除：进垃圾箱，30 天后自动清除。
+ * 后端：GET /api/leads、POST /api/leads、PATCH /api/leads/:id、DELETE /api/leads/:id、
+ * POST /api/leads/:id/convert（转成客户，见 backend/src/routes/leads.ts）。
+ * 删除是软删除：进垃圾箱，30 天后自动清除。
  * 注意：同一公司 + 国家重复新建会 409（后端去重），表单会原样显示后端提示。
  */
 import { useMemo, useState } from "react";
@@ -48,6 +49,7 @@ export function Leads() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState("");
   const q = useQuery("leads", () => apiClient<{ leads: Lead[] }>("/api/leads"));
   const rows = useMemo(() => {
     const list = q.data?.leads ?? [];
@@ -131,6 +133,27 @@ export function Leads() {
     }
   };
 
+  // 线索转客户（2026-12-07）：后端已有 POST /api/leads/:id/convert，之前前端没接按钮，
+  // 只能去「客户」页手动新建再回头处理线索。现一键转换：按线索信息建客户（阶段 询盘、
+  // C 级），线索状态变「已转化」并关联新建的客户。
+  const convert = async (l: Lead) => {
+    if (!window.confirm(`把线索「${l.company}」转成客户吗？将在「客户」页新建一条客户记录，线索状态变为「已转化」。`)) return;
+    setConvertingId(l.id);
+    try {
+      await apiClient(`/api/leads/${encodeURIComponent(l.id)}/convert`, {
+        method: "POST",
+        body: JSON.stringify({ customerMode: "create", createDeal: false }),
+      });
+      invalidateQueries("leads");
+      await q.refetch();
+      alert(`「${l.company}」已转成客户，可在「客户」页查看。`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "转化失败");
+    } finally {
+      setConvertingId("");
+    }
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -177,6 +200,15 @@ export function Leads() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
+                    {r.status !== "converted" && (
+                      <button
+                        className="btn btn-ghost"
+                        disabled={convertingId === r.id}
+                        onClick={() => convert(r)}
+                      >
+                        {convertingId === r.id ? "转化中…" : "转成客户"}
+                      </button>
+                    )}
                     <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
                     <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
                   </span>
