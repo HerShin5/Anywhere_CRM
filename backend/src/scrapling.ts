@@ -157,7 +157,10 @@ limit = int(cfg.get("limit", 20))
 try:
     if use_stealth:
         from scrapling.fetchers import StealthyFetcher
-        page = StealthyFetcher.get(url, timeout=60000)
+        # StealthyFetcher 0.5.x 没有类方法 .get()，要先实例化再 .fetch()
+        # （旧写法 StealthyFetcher.get(...) 直接报 AttributeError，隐身模式全挂）
+        stealth_fetcher = StealthyFetcher(headless=True)
+        page = stealth_fetcher.fetch(url, timeout=60000)
     else:
         from scrapling.fetchers import Fetcher
         page = Fetcher.get(url, timeout=30000)
