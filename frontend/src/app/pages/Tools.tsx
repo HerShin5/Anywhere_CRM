@@ -1,16 +1,14 @@
 /**
- * 小工具：在线翻译（含历史）+ 今日参考汇率 + 世界时间。
+ * 小工具：在线翻译（含历史）+ 今日参考汇率。
  * 翻译走 POST /api/translation/translate，历史 GET /api/translation/history，
  * 语种列表 GET /api/translation/meta（routes/translation.ts）；
  * 汇率走 GET /api/exchange-rates/today（routes/system.ts，Frankfurter / ECB 参考价）。
- * 世界时间是前端-only：Intl.DateTimeFormat + timeZone，不走后端。
  * 说明：运单 OCR 批次没有列表接口，本页不虚构 OCR 记录。
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
-import { WorldClock } from "../components/WorldClock";
 
 interface TranslationRecord {
   id: string;
@@ -47,7 +45,6 @@ function fmtTime(iso?: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
 }
 
-/** 世界时间：6 个主要时区，每秒刷新。时差按“当地时间 − 上海时间”算。 */
 export function Tools() {
   const [text, setText] = useState("");
   const [targetLang, setTargetLang] = useState("en");
@@ -220,13 +217,6 @@ export function Tools() {
       <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
       </p>
-
-      <Card title="世界时间" extra={<Badge tone="muted">每秒刷新</Badge>}>
-        <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 0 }}>
-          海外客户在不同时区，约电话、发邮件前先对一下当地时间。
-        </p>
-        <WorldClock />
-      </Card>
 
       <Card title="今日参考汇率" extra={ratesQ.data ? <Badge tone="muted">{ratesQ.data.source}</Badge> : undefined}>
         {ratesQ.loading ? (
