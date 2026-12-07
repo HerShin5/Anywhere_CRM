@@ -39,6 +39,29 @@ import { api, type ConversationIntelligenceSnapshot, type CrmCustomerSnapshot, t
 import { queryKeys, useAccounts, useCapabilities } from "../data";
 import { EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink } from "../components/ui";
 
+/**
+ * 生成客户端消息 ID。
+ * newClientMessageId() 只在安全上下文（HTTPS / localhost）可用；本站走明文 HTTP
+ * 时它不存在，直接调会报 "crypto.randomUUID is not a function" 导致发不出消息。
+ * 先用 randomUUID，没有就用 getRandomValues（明文下也可用）拼一个 v4 UUID。
+ */
+function newClientMessageId(): string {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    cryptoObj.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 interface Props {
   selectedAccountId?: string;
   requestedConversationId?: string;
@@ -570,12 +593,12 @@ function Composer({ account, conversation, providerEnabled, onSent }: { account:
     mutationFn: () => file
       ? api.sendMedia(conversation.id, {
           accountId: account.id,
-          clientMessageId: crypto.randomUUID(),
+          clientMessageId: newClientMessageId(),
           kind: file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : "file",
           file,
           caption: body.trim()
         })
-      : api.sendMessage(conversation.id, { accountId: account.id, clientMessageId: crypto.randomUUID(), body: body.trim() }),
+      : api.sendMessage(conversation.id, { accountId: account.id, clientMessageId: newClientMessageId(), body: body.trim() }),
     onSuccess: () => { setBody(""); setFile(null); setFileError(null); if (fileInputRef.current) fileInputRef.current.value = ""; onSent(); }
   });
   const canSend = providerEnabled && account.status === "connected";
@@ -642,7 +665,7 @@ function TemplateMessageModal({
       conversationId: conversation.id,
       input: {
         accountId: account.id,
-        clientMessageId: crypto.randomUUID(),
+        clientMessageId: newClientMessageId(),
         templateName: String(form.get("templateName") ?? "").trim(),
         languageCode: String(form.get("languageCode") ?? "").trim(),
         bodyParameters
