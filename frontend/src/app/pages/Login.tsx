@@ -5,6 +5,8 @@
  * - Google 登录整段删除；Firebase 换成本站 /api/auth/login（apiClient + Cookie 会话）
  * - Next.js 的 Link/Image/useRouter 换成 <a> / 徽章 / hash navigate
  * - 注册入口删除；Privacy / Terms / 忘记密码改为站内 #/login 链接
+ * - 2026-12-08（大哥亲口让改）：文案全改中文；“Forgot password?” 链接整个删除；
+ *   输入框焦点态由紫色改成品牌蓝（三个技能共识：焦点环要用品牌色，不要用默认紫色）。
  */
 import "../login-tailwind.css";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,7 +30,7 @@ const loginSchema = z.object({
   email: z.string().trim().min(1, { message: "请输入用户名。" }),
   password: z
     .string()
-    .min(6, { message: "Password must be at least 6 characters." }),
+    .min(6, { message: "密码至少 6 个字符。" }),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -62,7 +64,7 @@ export function Login() {
       navigate("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Invalid email or password. Please try again.",
+        err instanceof Error ? err.message : "用户名或密码不正确，请重试。",
       );
     } finally {
       setIsLoading(false);
@@ -101,10 +103,10 @@ export function Login() {
           {/* Header */}
           <div className="text-center mb-10">
             <h1 className="text-3xl font-bold tracking-tight mb-2">
-              Welcome back!
+              欢迎回来！
             </h1>
             <p className="text-muted-foreground text-sm">
-              Please enter your details
+              请输入您的登录信息
             </p>
           </div>
 
@@ -134,7 +136,7 @@ export function Login() {
 
             <div className="space-y-2">
               <Label htmlFor="password" className="text-sm font-medium">
-                Password
+                密码
               </Label>
               <div className="relative">
                 <Input
@@ -170,15 +172,9 @@ export function Login() {
                   htmlFor="remember"
                   className="text-sm font-normal cursor-pointer"
                 >
-                  Remember for 30 days
+                  记住我 30 天
                 </Label>
               </div>
-              <a
-                href="#/login"
-                className="text-sm text-primary hover:underline font-medium"
-              >
-                Forgot password?
-              </a>
             </div>
 
             {error && (
@@ -189,7 +185,7 @@ export function Login() {
 
             <InteractiveHoverButton
               type="submit"
-              text={isLoading ? "Signing in..." : "Log in"}
+              text={isLoading ? "登录中…" : "登录"}
               className="w-full h-12 text-base font-medium"
               disabled={isLoading}
             />
