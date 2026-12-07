@@ -194,11 +194,31 @@ except Exception:
 
 body_text = ""
 try:
-    body_text = page.css("body::text").getall()
-    body_text = " ".join(t for t in body_text if t and t.strip())
+    # 用 "body ::text"（带空格）取全部后代文本节点。旧写法 "body::text" 只取
+    # body 的直接子文本，基本是空串，邮箱电话永远抽不到。
+    body_text = " ".join(t for t in page.css("body ::text").getall() if t and t.strip())
 except Exception:
     body_text = ""
-emails, phones = contacts(body_text)
+# 原始 HTML 也要扫邮箱：很多站把邮箱放在 JSON-LD / mailto 链接里，可见文本里没有
+# （比如 ARB 的邮箱只在 JSON-LD 的 ContactPoint 里）。
+html_text = ""
+try:
+    html_text = page.html_content or ""
+except Exception:
+    html_text = ""
+emails, _ = contacts(body_text + "\n" + html_text)
+# 电话：可见文本 + JSON-LD 的 telephone 字段。HTML 全扫误报太多（日期/版本号/ID
+# 都会被电话正则命中），所以电话不直接扫 HTML。
+_, phones = contacts(body_text)
+try:
+    for m in re.finditer(r'"telephone"\s*:\s*"([^"]+)"', html_text):
+        phones.append(m.group(1).strip())
+except Exception:
+    pass
+phones = sorted(set(
+    p for p in phones
+    if p and not (p.isdigit() and len(p) > 11)  # 纯数字超长串是时间戳/ID，不是电话
+))[:20]
 
 links = []
 try:
