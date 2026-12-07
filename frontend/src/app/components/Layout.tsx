@@ -157,8 +157,8 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">S</span>
-          <span className="brand-name">Service CRM</span>
+          <img className="brand-mark" src="/assets/anywhere-logo.webp" alt="Anywhere" />
+          <span className="brand-name">Anywhere</span>
         </div>
         <nav className="nav" ref={navRef}>
           {groups.map((g) => {

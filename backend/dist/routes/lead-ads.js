@@ -6,9 +6,10 @@ import { asyncRoute, createLeadFromSource, enforceIamTenantPermission } from "..
 import { hasLeadAdsContent, normalizeLeadAdsPayload } from "../lead-ads-ingress.js";
 import { generateLeadAdsIngressToken, leadAdsTokenMatches, readLeadAdsIngressSettings, writeLeadAdsIngressSettings } from "../lead-ads-ingress-settings.js";
 export const LEAD_ADS_SOURCE_CHANNEL = "facebook_lead_ads";
-/** 中转平台要填的公网地址；部署域名固定，环境变量只用来覆盖调试。 */
+/** 中转平台要填的公网地址；部署域名固定，环境变量只用来覆盖调试。
+    优先用部署的 PUBLIC_ORIGIN（服务器自己的地址），没有才回退到上游默认域名。 */
 function leadAdsPublicBaseUrl() {
-    const configured = String(process.env.LEAD_ADS_PUBLIC_BASE_URL || process.env.SERVICE_CRM_PUBLIC_BASE_URL || "").trim();
+    const configured = String(process.env.LEAD_ADS_PUBLIC_BASE_URL || process.env.SERVICE_CRM_PUBLIC_BASE_URL || process.env.PUBLIC_ORIGIN || "").trim();
     return (configured || "https://www.goodjobcrm.com").replace(/\/+$/u, "");
 }
 const leadAdsLimiter = rateLimit({

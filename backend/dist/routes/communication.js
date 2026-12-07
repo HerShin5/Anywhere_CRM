@@ -315,6 +315,147 @@ function logWhatsappExchange(input) {
         return;
     repository.insertMessage(input).catch((error) => console.error("exchange log failed:", error));
 }
+/**
+ * 插件内网地址。注意：不要直接用 WHATSAPP_PLUGIN_BASE_URL || 127.0.0.1:3100 那套
+ * 旧写法——部署里 WHATSAPP_PLUGIN_BASE_URL 根本没配，127.0.0.1:3100 在后端容器
+ * 内是 ECONNREFUSED（后端与插件是两个容器）。compose 给后端配的是
+ * WHATSAPP_PLUGIN_INTERNAL_URL=http://communication:3100，与 server-core.ts 的
+ * communicationRequest 同口径：先读 INTERNAL_URL，再读 BASE_URL，最后才回落
+ * 到本机端口（本地开发用）。
+ */
+function pluginBaseUrl() {
+    const port = Number(process.env.WHATSAPP_PLUGIN_PORT || 3100);
+    const configured = String(process.env.WHATSAPP_PLUGIN_INTERNAL_URL || "").trim();
+    const base = configured || process.env.WHATSAPP_PLUGIN_BASE_URL || `http://127.0.0.1:${port}`;
+    return base.replace(/\/+$/u, "");
+}
+function pluginAuthHeaders(user) {
+    return { authorization: `Bearer ${signToken(user)}` };
+}
+/** 手机号归一化：只留数字，用于 CRM 客户与插件联系人比对。 */
+function normalizePhoneDigits(value) {
+    return String(value || "").replace(/\D/gu, "");
+}
+/** 插件账号状态 → CRM 连接状态（前端徽章只认 connected/connecting/disconnected）。 */
+function pluginStatusToConnectionStatus(status) {
+    if (status === "connected")
+        return "connected";
+    if (status === "connecting" || status === "reconnecting")
+        return "connecting";
+    return "disconnected";
+}
+/**
+ * 一次性拉插件会话 + 账号状态。任一失败都只记空，调用方按 CRM 原有数据降级，
+ * 不让插件不可达拖垮 CRM 自己的会话列表。
+ */
+async function fetchPluginSnapshot(user) {
+    const snapshot = { conversations: [], accountsById: new Map() };
+    const base = pluginBaseUrl();
+    const headers = pluginAuthHeaders(user);
+    try {
+        const [convRes, accRes] = await Promise.all([
+            fetch(`${base}/api/v1/conversations`, { headers, signal: AbortSignal.timeout(8_000) }),
+            fetch(`${base}/api/v1/accounts`, { headers, signal: AbortSignal.timeout(8_000) })
+        ]);
+        if (convRes.ok) {
+            const data = await convRes.json().catch(() => null);
+            if (Array.isArray(data))
+                snapshot.conversations = data;
+        }
+        if (accRes.ok) {
+            const data = await accRes.json().catch(() => null);
+            if (Array.isArray(data)) {
+                for (const account of data) {
+                    if (account?.id)
+                        snapshot.accountsById.set(account.id, account);
+                }
+            }
+        }
+    }
+    catch {
+        // 插件不可达：返回空快照，调用方只展示 CRM 原有线程。
+    }
+    return snapshot;
+}
+/** 按手机号找插件会话（CRM 客户的 whatsapp/phone 字段与插件联系人电话数字比对）。 */
+function findPluginConversationForCustomer(customer, conversations) {
+    const phones = [customer.whatsapp, customer.phone].map(normalizePhoneDigits).filter(Boolean);
+    if (!phones.length)
+        return null;
+    for (const conv of conversations) {
+        const convDigits = normalizePhoneDigits(conv.contactPhone);
+        if (convDigits && phones.includes(convDigits))
+            return conv;
+    }
+    return null;
+}
+/** 合成线程 customerId（plugin:<手机号>）反查插件会话：同号多个会话取最近有消息的那个。 */
+function findPluginConversationByDigits(digits, conversations) {
+    if (!digits)
+        return null;
+    let best = null;
+    for (const conv of conversations) {
+        if (normalizePhoneDigits(conv.contactPhone) !== digits)
+            continue;
+        if (!best || String(conv.lastMessageAt || "") > String(best.lastMessageAt || ""))
+            best = conv;
+    }
+    return best;
+}
+/** 插件消息 → CRM WhatsAppMessage 格式（只做展示映射，不写库）。 */
+function pluginMessageToCrmMessage(message, customerId) {
+    return {
+        id: `plugin-msg:${message.id}`,
+        customerId,
+        direction: message.direction,
+        content: message.body,
+        contentTranslated: "",
+        mediaUrl: "",
+        status: message.status || "read",
+        waMessageId: "",
+        createdAt: message.occurredAt || message.createdAt
+    };
+}
+/** 拉一个插件会话的消息列表；插件挂了/会话不存在返回 null（调用方降级）。 */
+async function fetchPluginMessages(user, conversationId) {
+    try {
+        const res = await fetch(`${pluginBaseUrl()}/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+            headers: pluginAuthHeaders(user),
+            signal: AbortSignal.timeout(8_000)
+        });
+        if (!res.ok)
+            return null;
+        const data = await res.json().catch(() => null);
+        return Array.isArray(data) ? data : null;
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * 经插件真发一条消息。注意：这里是“回复已有会话”，不是冷外联，不走
+ * assertCrmOutreachEligible 那道资格检查（它按 CRM 存档号码比对收件人，
+ * 客户只填了 phone 没填 whatsapp 时会误拦）；失败时返回插件的错误原文。
+ */
+async function sendPluginMessage(user, conversation, body) {
+    try {
+        const res = await fetch(`${pluginBaseUrl()}/api/v1/conversations/${encodeURIComponent(conversation.id)}/messages`, {
+            method: "POST",
+            headers: { ...pluginAuthHeaders(user), "content-type": "application/json" },
+            body: JSON.stringify({ accountId: conversation.accountId, clientMessageId: randomUUID(), body }),
+            signal: AbortSignal.timeout(8_000)
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            const record = data;
+            return { ok: false, error: record?.message || record?.error || `插件发送失败（${res.status}）`, status: res.status };
+        }
+        return { ok: true, message: data };
+    }
+    catch (error) {
+        return { ok: false, error: `WhatsApp 插件服务不可达（${error instanceof Error ? error.message : "未知错误"}）`, status: 502 };
+    }
+}
 export function registerCommunicationRoutes(app) {
     app.get("/api/wecom-command/endpoints", requireAuth, asyncRoute(async (req, res) => {
         if (!canManageWeComCommand(req.user)) {
@@ -573,41 +714,108 @@ export function registerCommunicationRoutes(app) {
             res.status(status >= 500 ? 503 : 400).type("text/plain").send("企业微信回调校验失败");
         }
     });
-    // 聊天中心:所有有绑定/消息的客户会话概览
-    app.get("/api/whatsapp/threads", requireAuth, (req, res) => {
+    // 聊天中心:所有有绑定/消息的客户会话概览（CRM 线程 + 插件会话合并，原文不落库）
+    app.get("/api/whatsapp/threads", requireAuth, asyncRoute(async (req, res) => {
         const store = getStore();
         const scopedCustomerIds = new Set(getStore().customers.filter((c) => !isPublicCustomer(c) && c.ownerId === req.user.id).map((c) => c.id));
+        // 插件会话只读拉取：挂了/超时返回空快照，只展示 CRM 原有线程。
+        const snapshot = await fetchPluginSnapshot(req.user);
+        const matchedPluginIds = new Set();
         const threads = store.customers
             .filter((c) => scopedCustomerIds.has(c.id))
             .map((customer) => {
             const binding = store.whatsappBindings.find((b) => b.customerId === customer.id);
             const messages = store.whatsappMessages.filter((m) => m.customerId === customer.id);
             const last = messages[messages.length - 1];
-            if (!binding && messages.length === 0)
+            const pluginConv = findPluginConversationForCustomer(customer, snapshot.conversations);
+            if (pluginConv)
+                matchedPluginIds.add(pluginConv.id);
+            const pluginAccount = pluginConv ? snapshot.accountsById.get(pluginConv.accountId) : undefined;
+            const pluginLastAt = pluginConv?.lastMessageAt || "";
+            const crmLastAt = last ? last.createdAt : (binding?.lastMessageAt || "");
+            const usePluginLast = Boolean(pluginLastAt) && (!crmLastAt || pluginLastAt >= crmLastAt);
+            if (!binding && messages.length === 0 && !pluginConv)
                 return null;
             return {
                 customerId: customer.id,
                 company: customer.company,
                 country: customer.country,
                 contact: customer.contact,
-                phoneNumber: binding?.phoneNumber || "",
-                waProfileName: binding?.waProfileName || "",
-                unreadCount: binding?.unreadCount || 0,
-                lastMessage: last ? (last.content || "") : "",
-                lastMessageAt: last ? last.createdAt : (binding?.lastMessageAt || ""),
+                phoneNumber: binding?.phoneNumber || pluginConv?.contactPhone || customer.whatsapp || "",
+                waProfileName: binding?.waProfileName || pluginConv?.contactName || "",
+                unreadCount: (binding?.unreadCount || 0) + (pluginConv?.unreadCount || 0),
+                lastMessage: usePluginLast ? (pluginConv?.lastMessage || "") : (last ? (last.content || "") : ""),
+                lastMessageAt: usePluginLast ? pluginLastAt : crmLastAt,
                 messageCount: messages.length,
-                bindingMode: binding?.bindingMode || "manual",
-                connectionStatus: binding?.connectionStatus || "disconnected",
+                bindingMode: pluginConv ? "plugin" : (binding?.bindingMode || "manual"),
+                connectionStatus: pluginConv
+                    ? pluginStatusToConnectionStatus(pluginAccount?.status || "")
+                    : (binding?.connectionStatus || "disconnected"),
                 canManage: canManageWhatsAppBinding(req.user, customer)
             };
         })
-            .filter(Boolean)
-            .sort((a, b) => (String(b.lastMessageAt) < String(a.lastMessageAt) ? -1 : 1));
+            .filter(Boolean);
+        // 没匹配到 CRM 客户的插件会话：合成一条线程（customerId 用 plugin:<手机号>）。
+        for (const conv of snapshot.conversations) {
+            if (matchedPluginIds.has(conv.id))
+                continue;
+            const account = snapshot.accountsById.get(conv.accountId);
+            const digits = normalizePhoneDigits(conv.contactPhone);
+            threads.push({
+                customerId: `plugin:${digits || conv.id}`,
+                company: conv.contactName || conv.contactPhone || "WhatsApp 联系人",
+                country: "",
+                contact: conv.contactName || "",
+                phoneNumber: conv.contactPhone || "",
+                waProfileName: conv.contactName || "",
+                unreadCount: conv.unreadCount || 0,
+                lastMessage: conv.lastMessage || "",
+                lastMessageAt: conv.lastMessageAt || "",
+                messageCount: conv.lastMessage ? 1 : 0,
+                bindingMode: "plugin",
+                connectionStatus: pluginStatusToConnectionStatus(account?.status || ""),
+                canManage: true
+            });
+        }
+        threads.sort((a, b) => (String(b.lastMessageAt) < String(a.lastMessageAt) ? -1 : 1));
         res.json({ threads });
-    });
-    // 某客户的对话记录 + 绑定信息
-    app.get("/api/whatsapp/customers/:customerId/messages", requireAuth, (req, res) => {
-        const customer = findWhatsAppCustomer(req.user, req.params.customerId);
+    }));
+    // 某客户的对话记录 + 绑定信息（CRM 记录 + 匹配到的插件会话消息合并；原文不落库）
+    app.get("/api/whatsapp/customers/:customerId/messages", requireAuth, asyncRoute(async (req, res) => {
+        const rawId = String(req.params.customerId || "");
+        // 合成线程（plugin:<手机号>）：直接去插件按会话取消息。
+        if (rawId.startsWith("plugin:")) {
+            const digits = normalizePhoneDigits(rawId.slice("plugin:".length));
+            const snapshot = await fetchPluginSnapshot(req.user);
+            const conv = findPluginConversationByDigits(digits, snapshot.conversations);
+            if (!conv) {
+                res.status(404).json({ message: "插件会话不存在或已删除" });
+                return;
+            }
+            const account = snapshot.accountsById.get(conv.accountId);
+            const pluginMessages = await fetchPluginMessages(req.user, conv.id);
+            if (pluginMessages === null) {
+                res.status(502).json({ message: "WhatsApp 插件服务不可达" });
+                return;
+            }
+            res.json({
+                binding: {
+                    phoneNumber: conv.contactPhone || "",
+                    waProfileName: conv.contactName || "",
+                    bindingMode: "plugin",
+                    connectionStatus: pluginStatusToConnectionStatus(account?.status || ""),
+                    unreadCount: conv.unreadCount || 0,
+                    lastMessageAt: conv.lastMessageAt || ""
+                },
+                messages: pluginMessages
+                    .map((m) => pluginMessageToCrmMessage(m, rawId))
+                    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
+                canManage: true,
+                customer: { id: rawId, company: conv.contactName || conv.contactPhone || "WhatsApp 联系人", country: "", contact: conv.contactName || "" }
+            });
+            return;
+        }
+        const customer = findWhatsAppCustomer(req.user, rawId);
         if (!customer) {
             res.status(404).json({ message: "客户不存在或无权访问" });
             return;
@@ -617,13 +825,41 @@ export function registerCommunicationRoutes(app) {
         const messages = store.whatsappMessages
             .filter((m) => m.customerId === customer.id)
             .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+        // 该客户匹配到了插件会话：把插件那边的消息也并进来（按内容+时间去重，不落库）。
+        const snapshot = await fetchPluginSnapshot(req.user);
+        const pluginConv = findPluginConversationForCustomer(customer, snapshot.conversations);
+        let displayBinding = publicWhatsAppBinding(binding);
+        if (pluginConv) {
+            const pluginAccount = snapshot.accountsById.get(pluginConv.accountId);
+            displayBinding = {
+                phoneNumber: pluginConv.contactPhone || "",
+                waProfileName: pluginConv.contactName || "",
+                bindingMode: "plugin",
+                connectionStatus: pluginStatusToConnectionStatus(pluginAccount?.status || ""),
+                unreadCount: pluginConv.unreadCount || 0,
+                lastMessageAt: pluginConv.lastMessageAt || ""
+            };
+            const pluginMessages = await fetchPluginMessages(req.user, pluginConv.id);
+            if (pluginMessages) {
+                const seen = new Set(messages.map((m) => `${m.direction}|${m.content}|${m.createdAt}`));
+                for (const pm of pluginMessages) {
+                    const mapped = pluginMessageToCrmMessage(pm, customer.id);
+                    const key = `${mapped.direction}|${mapped.content}|${mapped.createdAt}`;
+                    if (seen.has(key))
+                        continue;
+                    seen.add(key);
+                    messages.push(mapped);
+                }
+                messages.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+            }
+        }
         res.json({
-            binding: publicWhatsAppBinding(binding),
+            binding: displayBinding,
             messages,
             canManage: canManageWhatsAppBinding(req.user, customer),
             customer: { id: customer.id, company: customer.company, country: customer.country, contact: customer.contact }
         });
-    });
+    }));
     // 绑定/更新 WhatsApp 手机号
     app.post("/api/whatsapp/customers/:customerId/binding", requireAuth, asyncRoute(async (req, res) => {
         const customer = findWhatsAppCustomer(req.user, req.params.customerId);
@@ -667,9 +903,41 @@ export function registerCommunicationRoutes(app) {
         await store.persist();
         res.json({ binding: publicWhatsAppBinding(binding) });
     }));
-    // 手动录入一条对话(收/发),非中文自动翻译
+    // 手动录入一条对话(收/发),非中文自动翻译；插件会话则转发到插件真发。
     app.post("/api/whatsapp/customers/:customerId/messages", requireAuth, asyncRoute(async (req, res) => {
-        const customer = findWhatsAppCustomer(req.user, req.params.customerId);
+        const schema = z.object({
+            direction: z.enum(["inbound", "outbound"]),
+            content: z.string().min(1).max(4000),
+            mediaUrl: z.string().optional().default("")
+        });
+        const body = schema.parse(req.body);
+        const rawId = String(req.params.customerId || "");
+        const now = new Date().toISOString();
+        // 合成线程（plugin:<手机号>）：经插件真发，原文不落 CRM 库。
+        if (rawId.startsWith("plugin:")) {
+            if (body.direction !== "outbound") {
+                res.status(400).json({ message: "插件会话只支持发送消息" });
+                return;
+            }
+            const digits = normalizePhoneDigits(rawId.slice("plugin:".length));
+            const snapshot = await fetchPluginSnapshot(req.user);
+            const conv = findPluginConversationByDigits(digits, snapshot.conversations);
+            if (!conv) {
+                res.status(404).json({ message: "插件会话不存在或已删除" });
+                return;
+            }
+            const result = await sendPluginMessage(req.user, conv, body.content);
+            if (!result.ok) {
+                res.status(result.status || 502).json({ message: result.error || "插件发送失败" });
+                return;
+            }
+            res.json({
+                message: pluginMessageToCrmMessage(result.message, rawId),
+                delivery: { mode: "plugin", delivered: true }
+            });
+            return;
+        }
+        const customer = findWhatsAppCustomer(req.user, rawId);
         if (!customer) {
             res.status(404).json({ message: "客户不存在或无权访问" });
             return;
@@ -678,15 +946,25 @@ export function registerCommunicationRoutes(app) {
             res.status(403).json({ message: "只有客户负责人可以发起 WhatsApp 绑定" });
             return;
         }
-        const schema = z.object({
-            direction: z.enum(["inbound", "outbound"]),
-            content: z.string().min(1).max(4000),
-            mediaUrl: z.string().optional().default("")
-        });
-        const body = schema.parse(req.body);
         const store = getStore();
-        const now = new Date().toISOString();
         const binding = store.whatsappBindings.find((b) => b.customerId === customer.id);
+        // 该客户匹配到了插件会话：经插件真发（与合成线程同一路），不记账、不落库。
+        if (body.direction === "outbound") {
+            const snapshot = await fetchPluginSnapshot(req.user);
+            const pluginConv = findPluginConversationForCustomer(customer, snapshot.conversations);
+            if (pluginConv) {
+                const result = await sendPluginMessage(req.user, pluginConv, body.content);
+                if (!result.ok) {
+                    res.status(result.status || 502).json({ message: result.error || "插件发送失败" });
+                    return;
+                }
+                res.json({
+                    message: pluginMessageToCrmMessage(result.message, customer.id),
+                    delivery: { mode: "plugin", delivered: true }
+                });
+                return;
+            }
+        }
         let status = body.direction === "outbound" ? "recorded" : "read";
         let deliveryMode = binding?.bindingMode || "manual";
         let delivered = deliveryMode === "manual";
@@ -786,6 +1064,11 @@ export function registerCommunicationRoutes(app) {
     }));
     // 删除一条对话记录
     app.delete("/api/whatsapp/messages/:id", requireAuth, asyncRoute(async (req, res) => {
+        // 插件消息只在插件侧有原文（id 带 plugin-msg: 前缀），CRM 侧删不了。
+        if (String(req.params.id || "").startsWith("plugin-msg:")) {
+            res.status(400).json({ message: "插件里的消息请在插件页面删除" });
+            return;
+        }
         const store = getStore();
         const message = store.whatsappMessages.find((m) => m.id === req.params.id);
         if (!message) {

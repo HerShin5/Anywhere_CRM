@@ -322,6 +322,16 @@ export class Repository {
     constructor(database) {
         this.database = database;
     }
+    /**
+     * 读 CRM 共享库 users 表的 role（插件与 CRM 共用同一个 MySQL 库，用户的 id
+     * 就是 CRM 登录用户的 id）。独立部署/测试环境没有 users 表时会抛错，
+     * 由调用方兜底成 sales。只读，不写库。
+     */
+    async getCrmUserRole(userId) {
+        const result = await this.database.query("SELECT role FROM users WHERE id = $1 LIMIT 1", [userId]);
+        const role = result.rows[0]?.role;
+        return typeof role === "string" && role.trim() ? role.trim() : null;
+    }
     async listAccounts(ownerUserId) {
         const result = await this.database.query("SELECT * FROM channel_accounts WHERE ($1::text IS NULL OR owner_user_id=$1) ORDER BY priority, created_at", [ownerUserId ?? null]);
         return result.rows.map(mapAccount);

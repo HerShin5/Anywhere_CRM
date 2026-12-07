@@ -17,6 +17,11 @@ function collaborationUser(userId) {
     };
 }
 function canViewDailyReport(user, report) {
+    // 2026-12-08 修：与 auth.ts canSeeOwner 同口径。owner super_admin 的 IAM 表里没有业务权限码，
+    // resolve 出来的 iamDataScope 是空的（tenantWide=false、ownerIds=[]），不先放行的话
+    // 他自己写的日报也会被下面那支过滤掉，列表永远是 0 篇。只放行本团队，不跨团队。
+    if (user.role === "super_admin" && user.teamId)
+        return report.teamId === user.teamId;
     if (user.iamDataScope) {
         return report.teamId === user.teamId
             && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(report.ownerId));
@@ -495,6 +500,7 @@ export function registerWorkspaceRoutes(app) {
         const schema = z.object({
             title: z.string().min(1),
             type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).default("other"),
+            followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
             priority: z.enum(["high", "medium", "normal"]).default("normal"),
             dueAt: z.string().default(""),
             related: z.string().default(""),
@@ -778,6 +784,7 @@ export function registerWorkspaceRoutes(app) {
         const schema = z.object({
             title: z.string().min(1).optional(),
             type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).optional(),
+            followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
             priority: z.enum(["high", "medium", "normal"]).optional(),
             dueAt: z.string().optional(),
             related: z.string().optional(),
@@ -830,6 +837,8 @@ export function registerWorkspaceRoutes(app) {
             todo.title = body.title;
         if (body.type)
             todo.type = body.type;
+        if (body.followUpType)
+            todo.followUpType = body.followUpType;
         if (body.priority)
             todo.priority = body.priority;
         if (body.dueAt !== undefined) {

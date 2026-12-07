@@ -112,9 +112,36 @@ const managerExtraPermissions = new Set([
     "product.manage", "approval.task.act", "approval.workflow.manage",
     // 二开改动 2026-12-07：销售主管可以内部添加成员（super_admin / admin / manager 可加人，销售不行）。
     // member.manage 不在 sales 权限集里，所以销售仍会被 legacyPermissionScope 拒绝。
-    "member.manage"
+    "member.manage",
+    // 二开改动 2026-12-07：member.read 补进主管权限 —— GET /api/accounts 的闸
+    // 要求 member.read（server-core.ts），但主管只有 member.manage、没有 member.read，
+    // 导致主管打不开自己的个人主页（主页要拿成员列表查上级姓名和账号状态）。
+    // 销售不给 member.read（它在主管专属集里），所以销售仍看不到成员列表。
+    "member.read"
+]);
+// 财务角色（2026-12-07 大哥定）：只管钱，不管客户。
+// 能看全公司的财务数据（订单/单据/提成/报表），Excel 导出走 report.export；
+// 不碰线索/商机/公池/获客/竞争情报/AI/组织管理。财务看的是全公司范围（tenant），
+// 不是只看自己的单子。
+const financePermissions = new Set([
+    "workspace.dashboard.read",
+    "customer.read", "supplier.read", "product.read", "shipment.read",
+    "order.read", "order.manage",
+    "document.read", "document.manage",
+    "commission.read", "commission.manage",
+    "report.read", "report.export",
 ]);
 export function legacyPermissionScope(role, permissionCode) {
+    if (role === "finance") {
+        if (!financePermissions.has(permissionCode))
+            return null;
+        const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
+        if (!definition)
+            return null;
+        if (definition.scopeModes.includes("tenant"))
+            return "tenant";
+        return definition.scopeModes[0] || null;
+    }
     if (role === "admin") {
         const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
         if (!definition)
@@ -546,9 +573,10 @@ async function seedLegacyCompatibility(pool) {
       SELECT 'legacy_admin' code, '公司管理员' name, '迁移期公司管理角色' description
       UNION ALL SELECT 'legacy_manager', '销售主管', '迁移期团队经营角色'
       UNION ALL SELECT 'legacy_sales', '业务员', '迁移期本人业务角色'
+      UNION ALL SELECT 'legacy_finance', '财务', '迁移期财务角色'
     ) templates ON TRUE
     ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description), updated_at=NOW(3)`);
-    for (const role of ["sales", "manager", "admin"]) {
+    for (const role of ["sales", "manager", "admin", "finance"]) {
         for (const permission of IAM_PERMISSION_CATALOG) {
             const scope = legacyPermissionScope(role, permission.code);
             if (!scope)

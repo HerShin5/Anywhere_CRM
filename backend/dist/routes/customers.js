@@ -19,7 +19,7 @@ import { notifyCustomerClaimed } from "../team-notifications.js";
 import { notifyFeishuEvent } from "../feishu.js";
 import { asyncRoute, currentMinuteText, customerGradeFromHealth, customerWithPipeline, entityDuplicateKey, findWritableCustomer, getAiConfig, ownedCustomersFor, uploadsDir } from "../server-core.js";
 function publicPoolCustomersFor(user) {
-    if (isPlatformIdentity(user))
+    if (isPlatformIdentity(user) && !user.teamId)
         return [];
     return getStore().customers.filter((customer) => customer.teamId === user.teamId && isPublicCustomer(customer));
 }
@@ -427,7 +427,9 @@ export function registerCustomersRoutes(app) {
             /** 客户来源，可留空（不填就留空，不再默认填“手动新增”） */
             source: z.string().trim().max(120).optional().default(""),
             companyFullName: z.string().trim().max(200).optional().default(""),
-            grade: z.enum(["A", "B", "C", "D"]).optional().default("C"),
+            grade: z.enum(["S", "A", "B", "C", "D"]).optional().default("C"),
+            /** 多标签：最多 20 个，每个最多 20 字，前端传字符串数组。 */
+            tags: z.array(z.string().trim().min(1).max(20)).max(20).optional().default([]),
             lifecycleStatus: z.enum(["open", "won"]).optional().default("open"),
             billingName: z.string().optional().default(""),
             billingAddress: z.string().optional().default(""),
@@ -748,7 +750,8 @@ export function registerCustomersRoutes(app) {
             health: z.number().int().min(0).max(100).optional(),
             source: z.string().trim().max(120).optional(),
             companyFullName: z.string().trim().max(200).optional(),
-            grade: z.enum(["A", "B", "C", "D"]).optional(),
+            grade: z.enum(["S", "A", "B", "C", "D"]).optional(),
+            tags: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
             lifecycleStatus: z.enum(["open", "won"]).optional(),
             nextReminder: z.string().min(1).optional(),
             wecomBound: z.boolean().optional(),
@@ -789,7 +792,7 @@ export function registerCustomersRoutes(app) {
     // 改等级记一条跟进记录，方便以后看是谁/什么时候改的。
     app.post("/api/customers/:id/classify", requireAuth, asyncRoute(async (req, res) => {
         const body = z.object({
-            grade: z.enum(["A", "B", "C", "D"]),
+            grade: z.enum(["S", "A", "B", "C", "D"]),
             reason: z.string().trim().max(500).default("")
         }).parse(req.body);
         const store = getStore();
@@ -1274,7 +1277,8 @@ export function registerCustomersRoutes(app) {
             health: z.number().int().min(0).max(100).optional().default(70),
             source: z.string().trim().max(120).optional().default("批量导入"),
             companyFullName: z.string().trim().max(200).optional().default(""),
-            grade: z.enum(["A", "B", "C", "D"]).optional(),
+            grade: z.enum(["S", "A", "B", "C", "D"]).optional(),
+            tags: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
             lifecycleStatus: z.enum(["open", "won"]).optional(),
             nextReminder: z.string().trim().optional().default("待跟进"),
             wecomBound: z.boolean().optional().default(false),

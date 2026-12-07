@@ -1881,6 +1881,8 @@ async function ensureSchema(pool) {
     await ensureColumn(pool, "customers", "release_reason", "VARCHAR(500) DEFAULT ''");
     await ensureColumn(pool, "customers", "claimed_at", "DATETIME(3) NULL");
     await ensureColumn(pool, "customers", "ownership_version", "INT NOT NULL DEFAULT 0");
+    // 2026-12-08：客户多标签（VIP、TÜV 认证等），JSON 字符串存 TEXT 列。
+    await ensureColumn(pool, "customers", "tags", "TEXT"); // TEXT 列 MySQL 不允许设 DEFAULT，空值用 NULL，读时 parseTags 兜底返回 []
     await ensureColumn(pool, "customers", "phone", "VARCHAR(40) DEFAULT ''");
     await ensureColumn(pool, "customers", "email", "VARCHAR(160) DEFAULT ''");
     await ensureColumn(pool, "customers", "website", "VARCHAR(255) DEFAULT ''");
@@ -2180,6 +2182,8 @@ async function ensureSchema(pool) {
 	    INDEX idx_todos_owner_history(owner_id, history_at)
 	  )`);
     await ensureColumn(pool, "todos", "status", "VARCHAR(24) DEFAULT 'pending'");
+    // 2026-12-08：跟进方式（电话/会议/邮件/微信/WhatsApp/拜访/备注），空表示未指定。
+    await ensureColumn(pool, "todos", "follow_up_type", "VARCHAR(40) DEFAULT ''");
     await widenColumn(pool, "todos", "id", "VARCHAR(128) NOT NULL");
     await ensureColumn(pool, "todos", "pin_state", "VARCHAR(20) DEFAULT ''");
     await ensureColumn(pool, "todos", "sort_order", "INT DEFAULT 0");
@@ -2894,6 +2898,8 @@ async function ensureSchema(pool) {
     await pool.query("UPDATE orders SET deal_id = NULL WHERE deal_id = ''");
     // 公司自己的订单号（order_no 只是 CRM 系统流水号）：老库补列，空串表示「还没录入」。
     await ensureColumn(pool, "orders", "company_order_no", "VARCHAR(80) NOT NULL DEFAULT ''");
+    // 2026-12-08：订单交付里程碑进度 0-7，0 未开始，7 全部完成。
+    await ensureColumn(pool, "orders", "milestone_index", "INT NOT NULL DEFAULT 0");
     await ensureIndex(pool, "orders", "idx_orders_company_no", "(team_id, company_order_no)");
     await pool.query(`CREATE TABLE IF NOT EXISTS order_items (
     id VARCHAR(64) PRIMARY KEY,
@@ -5719,6 +5725,20 @@ async function loadLeadSourceEvents(pool) {
 async function loadCustomers(pool) {
     return (await rows(pool, "SELECT * FROM customers ORDER BY created_at DESC")).map(customerFromRow);
 }
+/** 客户标签：MySQL tags 列存 JSON 字符串，读出来转成字符串数组；脏数据返回空数组。 */
+function parseTags(value) {
+    if (Array.isArray(value))
+        return value.filter((v) => typeof v === "string");
+    if (typeof value !== "string" || !value.trim())
+        return [];
+    try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
+    }
+    catch {
+        return [];
+    }
+}
 function customerFromRow(row) {
     return {
         id: row.id,
@@ -5739,7 +5759,8 @@ function customerFromRow(row) {
         amount: Number(row.amount),
         health: Number(row.health),
         source: row.customer_source || "",
-        grade: ["A", "B", "C", "D"].includes(row.customer_grade) ? row.customer_grade : "C",
+        grade: ["S", "A", "B", "C", "D"].includes(row.customer_grade) ? row.customer_grade : "C",
+        tags: parseTags(row.tags),
         lifecycleStatus: row.lifecycle_status === "won" ? "won" : "open",
         wonAt: row.won_at instanceof Date ? row.won_at.toISOString() : row.won_at || "",
         wonByDealId: row.won_by_deal_id || "",
@@ -5865,7 +5886,7 @@ async function loadCustomerIntelligenceSuggestions(pool) {
 }
 async function loadTodos(pool) {
     return (await rows(pool, "SELECT * FROM todos ORDER BY done ASC, created_at DESC")).map((row) => ({
-        id: row.id, title: row.title, type: row.type, priority: row.priority, status: row.status || "pending", pinState: row.pin_state || "", sortOrder: Number(row.sort_order || 0), dueAt: row.due_at, ownerId: row.owner_id, teamId: row.team_id, related: row.related, done: Boolean(row.done), impactAmount: row.impact_amount == null ? undefined : Number(row.impact_amount), createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at, historyAt: row.history_at instanceof Date ? row.history_at.toISOString() : row.history_at || undefined,
+        id: row.id, title: row.title, type: row.type, followUpType: (["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"].includes(row.follow_up_type) ? row.follow_up_type : undefined), priority: row.priority, status: row.status || "pending", pinState: row.pin_state || "", sortOrder: Number(row.sort_order || 0), dueAt: row.due_at, ownerId: row.owner_id, teamId: row.team_id, related: row.related, done: Boolean(row.done), impactAmount: row.impact_amount == null ? undefined : Number(row.impact_amount), createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at, historyAt: row.history_at instanceof Date ? row.history_at.toISOString() : row.history_at || undefined,
         customerId: row.customer_id || undefined, dealId: row.deal_id || undefined, reminderRuleId: row.reminder_rule_id || undefined, triggerKey: row.trigger_key || undefined, snoozedFrom: row.snoozed_from || undefined, snoozeReason: row.snooze_reason || undefined, snoozeCount: Number(row.snooze_count || 0), snoozedBy: row.snoozed_by || undefined, completedAt: row.completed_at instanceof Date ? row.completed_at.toISOString() : row.completed_at || undefined, completedBy: row.completed_by || undefined, completionResult: row.completion_result || undefined,
         leadId: row.lead_id || undefined, prospectCandidateId: row.prospect_candidate_id || undefined, tenantProspectId: row.tenant_prospect_id || undefined, outreachChannel: row.outreach_channel || undefined, touchpointId: row.touchpoint_id || undefined, cancelledAt: row.cancelled_at instanceof Date ? row.cancelled_at.toISOString() : row.cancelled_at || undefined, cancellationReason: row.cancellation_reason || undefined
     }));
@@ -6793,6 +6814,7 @@ async function loadOrders(pool) {
         customerId: row.customer_id || "",
         customerName: row.customer_name || "",
         status: (row.order_status || "pending"),
+        milestoneIndex: Number(row.milestone_index || 0),
         currency: row.currency || "USD",
         amount: Number(row.amount || 0),
         incoterm: row.incoterm || "",
@@ -10883,7 +10905,7 @@ async function persistAll(pool, store) {
         await replaceRows(connection, "daily_reports", store.dailyReports, (item) => [item.id, item.reportDate, item.completedWork, item.customerProgress, item.results, item.risks, item.nextPlan, item.supportNeeded, item.status, item.ownerId, item.teamId, mysqlDate(item.submittedAt), mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_date,completed_work,customer_progress,results_text,risks_text,next_plan,support_needed,report_status,owner_id,team_id,submitted_at,created_at,updated_at)");
         await replaceRows(connection, "daily_report_comments", store.dailyReportComments, (item) => [item.id, item.reportId, item.parentId || "", item.content, item.authorId, item.teamId, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_id,parent_id,content,author_id,team_id,created_at,updated_at)");
         await replaceRows(connection, "internal_messages", store.internalMessages, (item) => [item.id, item.threadId, item.senderId, item.recipientId, item.teamId, item.type, item.subject, item.content, item.relatedType, item.relatedId, item.idempotencyKey || null, item.readAt ? mysqlDate(item.readAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,thread_id,sender_id,recipient_id,team_id,message_type,subject,content,related_type,related_id,idempotency_key,read_at,created_at,updated_at)");
-        await replaceRows(connection, "customers", store.customers, (item) => [item.id, item.company, item.country, item.contact, item.whatsapp || "", item.wechat || "", item.otherNotes || "", item.ownerId, item.teamId, item.stage, item.amount, item.health, item.source || "", item.grade || "C", item.lifecycleStatus || "open", item.wonAt ? mysqlDate(item.wonAt) : null, item.wonByDealId || "", item.nextReminder, item.wecomBound, item.billingName || item.companyFullName || item.company || "", item.companyFullName || item.billingName || item.company || "", item.billingAddress || "", item.documentContact || "", item.contactRemark || "", item.phone || "", item.email || "", item.website || "", item.defaultPortDischarge || "", item.defaultIncoterm || "", item.defaultPaymentTerm || "", item.poolStatus || "owned", item.previousOwnerId || "", item.releasedBy || "", item.releasedAt ? mysqlDate(item.releasedAt) : null, item.releaseReason || "", item.claimedAt ? mysqlDate(item.claimedAt) : null, item.ownershipVersion || 0, item.contactMethod || "whatsapp", item.customerNumber || "", item.telegram || "", item.wecomExternalUserId || "", item.telegramChatId || ""], "(id,company,country,contact,whatsapp,wechat,other_notes,owner_id,team_id,stage,amount,health,customer_source,customer_grade,lifecycle_status,won_at,won_by_deal_id,next_reminder,wecom_bound,billing_name,company_full_name,billing_address,document_contact,contact_remark,phone,email,website,default_port_discharge,default_incoterm,default_payment_term,pool_status,previous_owner_id,released_by,released_at,release_reason,claimed_at,ownership_version,contact_method,customer_number,telegram,wecom_external_userid,telegram_chat_id)");
+        await replaceRows(connection, "customers", store.customers, (item) => [item.id, item.company, item.country, item.contact, item.whatsapp || "", item.wechat || "", item.otherNotes || "", item.ownerId, item.teamId, item.stage, item.amount, item.health, item.source || "", item.grade || "C", JSON.stringify(item.tags || []), item.lifecycleStatus || "open", item.wonAt ? mysqlDate(item.wonAt) : null, item.wonByDealId || "", item.nextReminder, item.wecomBound, item.billingName || item.companyFullName || item.company || "", item.companyFullName || item.billingName || item.company || "", item.billingAddress || "", item.documentContact || "", item.contactRemark || "", item.phone || "", item.email || "", item.website || "", item.defaultPortDischarge || "", item.defaultIncoterm || "", item.defaultPaymentTerm || "", item.poolStatus || "owned", item.previousOwnerId || "", item.releasedBy || "", item.releasedAt ? mysqlDate(item.releasedAt) : null, item.releaseReason || "", item.claimedAt ? mysqlDate(item.claimedAt) : null, item.ownershipVersion || 0, item.contactMethod || "whatsapp", item.customerNumber || "", item.telegram || "", item.wecomExternalUserId || "", item.telegramChatId || ""], "(id,company,country,contact,whatsapp,wechat,other_notes,owner_id,team_id,stage,amount,health,customer_source,customer_grade,tags,lifecycle_status,won_at,won_by_deal_id,next_reminder,wecom_bound,billing_name,company_full_name,billing_address,document_contact,contact_remark,phone,email,website,default_port_discharge,default_incoterm,default_payment_term,pool_status,previous_owner_id,released_by,released_at,release_reason,claimed_at,ownership_version,contact_method,customer_number,telegram,wecom_external_userid,telegram_chat_id)");
         // ⚠️ 这里**不能**直接写 `mysqlDate(item.updatedAt)`：`mysqlDate(undefined)` 返回的是
         // `new Date()`（见 :15197 的实现），会让所有从未编辑过的记录都落成「刚刚编辑过」——
         // 不报错、不崩溃，只是数据全错。必须显式判空传 null。
@@ -10895,7 +10917,7 @@ async function persistAll(pool, store) {
         await replaceRows(connection, "deals", store.deals, (item) => [item.id, item.customerId, item.title, item.stage, item.product || "", item.quantity || 0, item.unitPrice || 0, JSON.stringify(item.items || []), item.amount, item.currency || "USD", item.amountType || "estimate", item.ownerId, item.teamId, item.nextAction, item.nextActionAt || "", item.expectedCloseAt || "", mysqlDate(item.stageChangedAt), item.closedAt ? mysqlDate(item.closedAt) : null, item.wonReason || "", item.lostReason || "", item.lostReasonCategory || "", item.revisitAt || "", item.archivedAt ? mysqlDate(item.archivedAt) : null, item.orderId || ""], "(id,customer_id,title,stage,product,quantity,unit_price,items_json,amount,currency,amount_type,owner_id,team_id,next_action,next_action_at,expected_close_at,stage_changed_at,closed_at,won_reason,lost_reason,lost_reason_category,revisit_at,archived_at,order_id)");
         await replaceRows(connection, "deal_events", store.dealEvents, (item) => [item.id, item.dealId, item.type, item.content || "", item.operatorId, item.fromStage || "", item.toStage || "", item.nextAction || "", item.nextActionAt || "", item.relatedDocumentId || "", mysqlDate(item.createdAt)], "(id,deal_id,event_type,content,operator_id,from_stage,to_stage,next_action,next_action_at,related_document_id,created_at)");
         await replaceRows(connection, "quote_history", store.quoteHistory, (item) => [item.id, item.dealId, item.customerId, item.documentId, item.documentType, item.documentNumber, item.documentRevision, item.issueDate || "", item.customerName, item.dealTitle, item.dealStage, item.currency, item.totalAmount, JSON.stringify(item.items), JSON.stringify(item.changes), item.fingerprint, item.operatorId, item.operatorName, item.ownerId, item.teamId, mysqlDate(item.quotedAt), item.exportedAt ? mysqlDate(item.exportedAt) : null], "(id,deal_id,customer_id,document_id,document_type,document_number,document_revision,issue_date,customer_name,deal_title,deal_stage,currency,total_amount,items_json,changes_json,fingerprint,operator_id,operator_name,owner_id,team_id,quoted_at,exported_at)");
-        await replaceRows(connection, "todos", store.todos, (item) => [item.id, item.title, item.type, item.priority, item.dueAt, item.ownerId, item.teamId, item.related, item.done, item.status || "pending", item.pinState || "", item.sortOrder || 0, item.impactAmount ?? null, mysqlDate(item.createdAt), item.historyAt ? mysqlDate(item.historyAt) : null, item.customerId || "", item.dealId || "", item.reminderRuleId || "", item.triggerKey || "", item.snoozedFrom || "", item.snoozeReason || "", item.snoozeCount || 0, item.snoozedBy || "", item.completedAt ? mysqlDate(item.completedAt) : null, item.completedBy || "", item.completionResult || "", item.leadId || "", item.prospectCandidateId || "", item.tenantProspectId || "", item.outreachChannel || "", item.touchpointId || "", item.cancelledAt ? mysqlDate(item.cancelledAt) : null, item.cancellationReason || ""], "(id,title,type,priority,due_at,owner_id,team_id,related,done,status,pin_state,sort_order,impact_amount,created_at,history_at,customer_id,deal_id,reminder_rule_id,trigger_key,snoozed_from,snooze_reason,snooze_count,snoozed_by,completed_at,completed_by,completion_result,lead_id,prospect_candidate_id,tenant_prospect_id,outreach_channel,touchpoint_id,cancelled_at,cancellation_reason)");
+        await replaceRows(connection, "todos", store.todos, (item) => [item.id, item.title, item.type, item.followUpType || "", item.priority, item.dueAt, item.ownerId, item.teamId, item.related, item.done, item.status || "pending", item.pinState || "", item.sortOrder || 0, item.impactAmount ?? null, mysqlDate(item.createdAt), item.historyAt ? mysqlDate(item.historyAt) : null, item.customerId || "", item.dealId || "", item.reminderRuleId || "", item.triggerKey || "", item.snoozedFrom || "", item.snoozeReason || "", item.snoozeCount || 0, item.snoozedBy || "", item.completedAt ? mysqlDate(item.completedAt) : null, item.completedBy || "", item.completionResult || "", item.leadId || "", item.prospectCandidateId || "", item.tenantProspectId || "", item.outreachChannel || "", item.touchpointId || "", item.cancelledAt ? mysqlDate(item.cancelledAt) : null, item.cancellationReason || ""], "(id,title,type,follow_up_type,priority,due_at,owner_id,team_id,related,done,status,pin_state,sort_order,impact_amount,created_at,history_at,customer_id,deal_id,reminder_rule_id,trigger_key,snoozed_from,snooze_reason,snooze_count,snoozed_by,completed_at,completed_by,completion_result,lead_id,prospect_candidate_id,tenant_prospect_id,outreach_channel,touchpoint_id,cancelled_at,cancellation_reason)");
         await replaceRows(connection, "plan_tasks", store.planTasks, (item) => [item.id, item.title, item.phase, item.category, item.priority, item.status, item.dueAt, item.target, item.description, item.customerId || "", item.leadId || "", item.dealId || "", item.completionResult || "", item.completedAt ? mysqlDate(item.completedAt) : null, item.cancellationReason || "", item.cancelledAt ? mysqlDate(item.cancelledAt) : null, item.rescheduledFrom || "", item.rescheduledAt ? mysqlDate(item.rescheduledAt) : null, item.rescheduleReason || "", item.ownerId, item.teamId, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,title,phase,category,priority,status,due_at,target,description,customer_id,lead_id,deal_id,completion_result,completed_at,cancellation_reason,cancelled_at,rescheduled_from,rescheduled_at,reschedule_reason,owner_id,team_id,created_at,updated_at)");
         await replaceRows(connection, "plan_templates", store.planTemplates, (item) => [item.id, item.section, item.title, item.summary, item.output, item.badge, item.badgeTone, item.phase, item.category, item.priority, item.target, item.description, item.sortOrder, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,section_name,title,summary,output_text,badge,badge_tone,phase,category,priority,target,description,sort_order,owner_id,team_id,updated_at)");
         await replaceRows(connection, "reminders", store.reminders, (item) => [item.id, item.title, item.rule, item.dueAt, item.ownerId, item.teamId, "站内", item.enabled === false ? "disabled" : "enabled", item.ruleType || null, item.targetStage || null, item.days ?? 3, item.timeUnit || "day", JSON.stringify(item.targetCustomerIds || []), item.generateTodo === false ? 0 : 1, item.priority || "normal", item.enabled ?? true, item.generatedCount || 0, item.targetOwnerId || item.ownerId, item.lastRunBy || "", item.lastRunAt ? mysqlDate(item.lastRunAt) : null, item.lastMatchedCount || 0, item.lastCreatedCount || 0, item.lastSkippedCount || 0, item.lastFailedCount || 0, item.lastError || "", JSON.stringify(item.lastSkipReasons || [])], "(id,title,rule_text,due_at,owner_id,team_id,channel,status,rule_type,target_stage,days_count,time_unit,target_customer_ids_json,generate_todo,priority,enabled,generated_count,target_owner_id,last_run_by,last_run_at,last_matched_count,last_created_count,last_skipped_count,last_failed_count,last_error,last_skip_reasons)");
@@ -10937,8 +10959,8 @@ async function persistAll(pool, store) {
             item.cancelledAt ? mysqlDate(item.cancelledAt) : null,
             item.cancelReason || "", item.erpOrderNo || "", item.erpSyncStatus || "none",
             item.source || "manual", item.ownerId, item.teamId, item.remark || "", item.createdBy || "",
-            mysqlDate(item.createdAt), mysqlDate(item.updatedAt)
-        ], "(id,order_no,company_order_no,deal_id,split_seq,customer_id,customer_name,order_status,currency,amount,incoterm,payment_term,port_loading,port_discharge,buyer_po_no,production_required,expected_ship_at,confirmed_at,shipped_at,delivered_at,completed_at,cancelled_at,cancel_reason,erp_order_no,erp_sync_status,order_source,owner_id,team_id,remark,created_by,created_at,updated_at)");
+            mysqlDate(item.createdAt), mysqlDate(item.updatedAt), item.milestoneIndex || 0
+        ], "(id,order_no,company_order_no,deal_id,split_seq,customer_id,customer_name,order_status,currency,amount,incoterm,payment_term,port_loading,port_discharge,buyer_po_no,production_required,expected_ship_at,confirmed_at,shipped_at,delivered_at,completed_at,cancelled_at,cancel_reason,erp_order_no,erp_sync_status,order_source,owner_id,team_id,remark,created_by,created_at,updated_at,milestone_index)");
         await replaceRows(connection, "order_items", store.orderItems, (item) => [
             item.id, item.orderId, item.lineNo || 10, item.product || "", item.spec || "",
             item.qty || 0, item.unit || "", item.unitPrice || 0, item.amount || 0,
