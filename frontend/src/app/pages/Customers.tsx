@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
@@ -14,6 +14,7 @@ const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand">
 export function Customers() {
   const route = useRoute();
   const toast = useToast();
+  const { user } = useAuth();
   const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -256,30 +257,36 @@ export function Customers() {
               <dd>{selected.lifecycleStatus === "won" ? "已成交" : "跟进中"}</dd>
             </dl>
             <div style={{ marginTop: 24, display: "flex", gap: 8 }}>
-              <Button
-                variant="subtle"
-                onClick={async () => {
-                  try {
-                    await api.customers.claim(selected.id);
-                    invalidateQueries("customers-");
-                    invalidateQueries("pool");
-                    toast.success(`「${selected.company}」已认领到你名下。`);
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "认领失败");
-                  }
-                }}
-              >
-                认领
-              </Button>
-              <Button
-                variant="subtle"
-                onClick={() => {
-                  setReleaseReason("释放回公池");
-                  setShowRelease(true);
-                }}
-              >
-                放入公池
-              </Button>
+              {/* 只有公池里的客户（没人认领）才显示“认领”；已经有主的客户不显示，点了也是白点，后端会报“已被其他同事领取”。 */}
+              {!selected.ownerId && (
+                <Button
+                  variant="subtle"
+                  onClick={async () => {
+                    try {
+                      await api.customers.claim(selected.id);
+                      invalidateQueries("customers-");
+                      invalidateQueries("pool");
+                      toast.success(`「${selected.company}」已认领到你名下。`);
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "认领失败");
+                    }
+                  }}
+                >
+                  认领
+                </Button>
+              )}
+              {/* 只有自己名下的客户（或 super_admin）才能放回公池；别人的客户不显示。 */}
+              {selected.ownerId && (selected.ownerId === user?.id || user?.role === "super_admin") && (
+                <Button
+                  variant="subtle"
+                  onClick={() => {
+                    setReleaseReason("释放回公池");
+                    setShowRelease(true);
+                  }}
+                >
+                  放入公池
+                </Button>
+              )}
               <Button variant="subtle" onClick={() => openEdit(selected)}>
                 编辑
               </Button>
