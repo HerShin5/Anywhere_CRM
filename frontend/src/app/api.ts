@@ -95,6 +95,7 @@ export const MEMBER_ROLES: { value: string; label: string }[] = [
   { value: "sales", label: "业务员" },
   { value: "manager", label: "销售主管" },
   { value: "admin", label: "公司管理员" },
+  { value: "finance", label: "财务" },
 ];
 
 /** 客户首选联系方式 */

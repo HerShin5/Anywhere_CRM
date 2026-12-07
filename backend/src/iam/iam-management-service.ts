@@ -107,7 +107,12 @@ function assertProtectedRoleBaseline(roleCode: string, entries: Array<{ permissi
 
 function selectedTenant(actor: SessionUser, requested: string | undefined) {
   const platform = isPlatformIdentity(actor);
-  const tenantId = platform ? String(requested || "").trim() : actor.teamId;
+  // 单租户自用（2026-12-07）：带 teamId 的 owner super_admin 就是本公司的人，
+  // 没点选公司时默认进自己的公司，不用走平台选公司的流程；只有无 teamId 的
+  // 纯平台运维才必须点选公司，否则报“公司上下文不存在或不可访问”。
+  const tenantId = platform
+    ? (String(requested || "").trim() || actor.teamId)
+    : actor.teamId;
   if (!tenantId || (!platform && requested && requested !== actor.teamId)) {
     throw Object.assign(new Error("公司上下文不存在或不可访问"), { status: 404 });
   }
@@ -115,7 +120,10 @@ function selectedTenant(actor: SessionUser, requested: string | undefined) {
 }
 
 async function assertTenantOperator(pool: Queryable, actor: SessionUser, tenantId: string, permission: string) {
-  if (isPlatformIdentity(actor)) {
+  // 纯平台运维（无 teamId）才走平台权限表；带 teamId 的 owner super_admin
+  // 是本公司的人，走下面的公司成员路径（与 hasIamPermission 对 super_admin
+  // 直接放行保持一致），否则他会被平台权限表拦住（他根本不在 platform_operators 里）。
+  if (isPlatformIdentity(actor) && !actor.teamId) {
     const found = one<{ id: string; status: string }>((await pool.query(
       `SELECT po.id, po.status FROM platform_operators po
        JOIN platform_operator_role_assignments pora ON pora.operator_id = po.id AND pora.status = 'active'
@@ -131,7 +139,9 @@ async function assertTenantOperator(pool: Queryable, actor: SessionUser, tenantI
     pool.query(`SELECT id FROM tenant_memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active' LIMIT 1`, [tenantId, actor.id])
   ]);
   if (!one(membershipResult[0])) throw Object.assign(new Error("当前账号不属于该公司"), { status: 403 });
-  if (!snapshot.permissions[permission]?.length) throw Object.assign(new Error("当前账号没有执行该操作的权限"), { status: 403 });
+  // super_admin 与 hasIamPermission 保持一致：直接放行，不查快照权限
+  // （快照里可能没有给他配权限，但他是最高所有者）。
+  if (actor.role !== "super_admin" && !snapshot.permissions[permission]?.length) throw Object.assign(new Error("当前账号没有执行该操作的权限"), { status: 403 });
 }
 
 /**
@@ -292,13 +302,13 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
       if (actor.role !== "admin" && actor.role !== "super_admin") {
         throw Object.assign(new Error("权限管理仅管理员和超级管理员可访问"), { status: 403 });
       }
-      if (isPlatformIdentity(actor) && !requestedTenantId) {
+      if (isPlatformIdentity(actor) && !actor.teamId && !requestedTenantId) {
         await assertTenantOperator(pool, actor, "", "platform.tenant.metadata.read");
         const [tenantRows] = await pool.query(`SELECT t.id, t.name, COUNT(tm.id) AS member_count FROM tenants t LEFT JOIN tenant_memberships tm ON tm.tenant_id = t.id GROUP BY t.id, t.name ORDER BY t.name`);
         return { foundation: { schemaVersion: IAM_FOUNDATION_SCHEMA_VERSION, mode: "iam", permissionCount: IAM_PERMISSION_CATALOG.length }, companies: rows<any>(tenantRows).map((row) => ({ id: row.id, name: row.name, memberCount: Number(row.member_count) })), company: null, metrics: null, organizationUnits: [], roles: [], permissions: [], members: [] };
       }
       const tenantId = selectedTenant(actor, requestedTenantId);
-      await assertTenantOperator(pool, actor, tenantId, isPlatformIdentity(actor) ? "platform.tenant.metadata.read" : "member.read");
+      await assertTenantOperator(pool, actor, tenantId, isPlatformIdentity(actor) && !actor.teamId ? "platform.tenant.metadata.read" : "member.read");
       return queryOverview(pool, tenantId);
     },
     async listAudit(actor, query) {
@@ -306,7 +316,7 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
         throw Object.assign(new Error("权限审计仅管理员和超级管理员可访问"), { status: 403 });
       }
       const tenantId = selectedTenant(actor, query.tenantId);
-      await assertTenantOperator(pool, actor, tenantId, isPlatformIdentity(actor) ? "platform.audit.read" : "audit.read");
+      await assertTenantOperator(pool, actor, tenantId, isPlatformIdentity(actor) && !actor.teamId ? "platform.audit.read" : "audit.read");
       const limit = Math.max(1, Math.min(200, Number(query.limit || 50)));
       const [auditRows] = await pool.query(`SELECT id, actor_identity_id, target_type, target_id, action_code, impact_summary, reason, ticket_no, result_status, created_at FROM authorization_audit_events WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ${limit}`, [tenantId]);
       return { tenantId, events: rows<any>(auditRows).map((row) => ({ id: row.id, actorIdentityId: row.actor_identity_id, targetType: row.target_type, targetId: row.target_id, actionCode: row.action_code, impactSummary: row.impact_summary, reason: row.reason, ticketNo: row.ticket_no, resultStatus: row.result_status, createdAt: new Date(row.created_at).toISOString() })) };

@@ -16,6 +16,7 @@ const ROLE_LABEL: Record<string, string> = {
   admin: "公司管理员",
   manager: "销售主管",
   sales: "业务员",
+  finance: "财务",
 };
 
 const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = {
@@ -23,6 +24,7 @@ const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> 
   admin: "brand",
   manager: "amber",
   sales: "muted",
+  finance: "green",
 };
 
 interface FormState {

@@ -132,10 +132,30 @@ const managerExtraPermissions = new Set([
   "member.manage"
 ]);
 
+// 财务角色（2026-12-07 大哥定）：只管钱，不管客户。
+// 能看全公司的财务数据（订单/单据/提成/报表），Excel 导出走 report.export；
+// 不碰线索/商机/公池/获客/竞争情报/AI/组织管理。财务看的是全公司范围（tenant），
+// 不是只看自己的单子。
+const financePermissions = new Set([
+  "workspace.dashboard.read",
+  "customer.read", "supplier.read", "product.read", "shipment.read",
+  "order.read", "order.manage",
+  "document.read", "document.manage",
+  "commission.read", "commission.manage",
+  "report.read", "report.export",
+]);
+
 export function legacyPermissionScope(
-  role: "sales" | "manager" | "admin",
+  role: "sales" | "manager" | "admin" | "finance",
   permissionCode: string
 ): IamScopeMode | null {
+  if (role === "finance") {
+    if (!financePermissions.has(permissionCode)) return null;
+    const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
+    if (!definition) return null;
+    if (definition.scopeModes.includes("tenant")) return "tenant";
+    return definition.scopeModes[0] || null;
+  }
   if (role === "admin") {
     const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
     if (!definition) return null;
@@ -558,9 +578,10 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
       SELECT 'legacy_admin' code, '公司管理员' name, '迁移期公司管理角色' description
       UNION ALL SELECT 'legacy_manager', '销售主管', '迁移期团队经营角色'
       UNION ALL SELECT 'legacy_sales', '业务员', '迁移期本人业务角色'
+      UNION ALL SELECT 'legacy_finance', '财务', '迁移期财务角色'
     ) templates ON TRUE
     ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description), updated_at=NOW(3)`);
-  for (const role of ["sales", "manager", "admin"] as const) {
+  for (const role of ["sales", "manager", "admin", "finance"] as const) {
     for (const permission of IAM_PERMISSION_CATALOG) {
       const scope = legacyPermissionScope(role, permission.code);
       if (!scope) continue;
