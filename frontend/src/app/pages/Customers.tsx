@@ -254,6 +254,7 @@ export function Customers() {
                   try {
                     await api.customers.claim(selected.id);
                     invalidateQueries("customers-");
+                    invalidateQueries("pool");
                     alert(`「${selected.company}」已认领到你名下。`);
                   } catch (err) {
                     alert(err instanceof Error ? err.message : "认领失败");
@@ -271,6 +272,7 @@ export function Customers() {
                   try {
                     await api.customers.release(selected.id, text);
                     invalidateQueries("customers-");
+                    invalidateQueries("pool");
                     navigate("/customers");
                     alert(`「${selected.company}」已放入公池，其他人可以认领。`);
                   } catch (err) {
