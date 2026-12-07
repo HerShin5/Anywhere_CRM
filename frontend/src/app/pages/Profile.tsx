@@ -15,6 +15,7 @@ const ROLE_LABEL: Record<string, string> = {
   sales: "业务员",
   manager: "销售主管",
   admin: "公司管理员",
+  finance: "财务",
   super_admin: "所有者",
 };
 
@@ -33,8 +34,10 @@ export function Profile() {
     [accounts, user],
   );
 
-  const loading = me.loading || members.loading;
-  const error = me.error || members.error;
+  // 个人主页只依赖自己的档案（/api/auth/me）；成员列表只用来查上级姓名和
+  // 账号状态，拿不到也不该整页报错（销售/财务本来就看不到成员列表）。
+  const loading = me.loading;
+  const error = me.error;
 
   // —— 编辑姓名（用户名仅在未设置时可首次设置）——
   const [showEdit, setShowEdit] = useState(false);
@@ -89,7 +92,8 @@ export function Profile() {
         ["上级经理", manager ? `${manager.name}${manager.username ? `（${manager.username}）` : ""}` : user.managerId ? "—" : "无上级"],
         ["团队", user.teamId === "all" ? "全局团队" : `${user.teamId} 组`],
         ["账号编号", user.id],
-        ["账号状态", self ? (self.status === "active" ? "正常" : "已停用") : "—"],
+        // 能登录进来就说明账号是正常的；成员列表拿不到时也按正常显示。
+        ["账号状态", self ? (self.status === "active" ? "正常" : "已停用") : "正常"],
       ]
     : [];
 

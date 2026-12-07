@@ -129,7 +129,12 @@ const managerExtraPermissions = new Set([
   "product.manage", "approval.task.act", "approval.workflow.manage",
   // 二开改动 2026-12-07：销售主管可以内部添加成员（super_admin / admin / manager 可加人，销售不行）。
   // member.manage 不在 sales 权限集里，所以销售仍会被 legacyPermissionScope 拒绝。
-  "member.manage"
+  "member.manage",
+  // 二开改动 2026-12-07：member.read 补进主管权限 —— GET /api/accounts 的闸
+  // 要求 member.read（server-core.ts），但主管只有 member.manage、没有 member.read，
+  // 导致主管打不开自己的个人主页（主页要拿成员列表查上级姓名和账号状态）。
+  // 销售不给 member.read（它在主管专属集里），所以销售仍看不到成员列表。
+  "member.read"
 ]);
 
 // 财务角色（2026-12-07 大哥定）：只管钱，不管客户。
