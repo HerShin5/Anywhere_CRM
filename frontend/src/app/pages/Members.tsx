@@ -99,14 +99,10 @@ export function Members() {
     setEditing(m);
   };
 
-  // 密码规则必须与后端 passwordStrengthError 一致（12 位 + 小写 + 大写 + 数字 + 特殊字符），
-  // 否则前端放行、后端拒绝，用户只看到笼统的「参数格式错误」。
+  // 密码规则必须与后端 passwordStrengthError 一致（2026-12-07 晚放宽：只要求至少 8 位，
+  // 大小写/数字/特殊字符不强制），否则前端放行、后端拒绝，用户只看到笼统的「参数格式错误」。
   const passwordError = (pw: string): string | null => {
-    if (pw.length < 12) return "密码至少 12 位";
-    if (!/[a-z]/.test(pw)) return "密码必须包含小写字母";
-    if (!/[A-Z]/.test(pw)) return "密码必须包含大写字母";
-    if (!/[0-9]/.test(pw)) return "密码必须包含数字";
-    if (!/[^A-Za-z0-9]/.test(pw)) return "密码必须包含特殊字符";
+    if (pw.length < 8) return "密码至少 8 位";
     return null;
   };
 
@@ -283,8 +279,8 @@ export function Members() {
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
-              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 12 位，含大小写字母、数字和特殊字符" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 12 位，含小写字母、大写字母、数字和特殊字符。</span>}
+              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 8 位" : "留空则保持原密码"} autoComplete="new-password" />
+              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *

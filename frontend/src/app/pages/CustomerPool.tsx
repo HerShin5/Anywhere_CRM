@@ -66,6 +66,7 @@ export function CustomerPool() {
         body: JSON.stringify({}),
       });
       invalidateQueries("pool");
+      invalidateQueries("customers-");
       await q.refetch();
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : "领取失败");

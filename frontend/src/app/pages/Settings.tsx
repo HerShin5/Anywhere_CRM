@@ -189,7 +189,7 @@ export function Settings() {
             type="password"
             value={pwd.newPassword}
             onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
-            placeholder="至少 12 位，含大小写字母、数字和特殊字符"
+            placeholder="至少 8 位"
             autoComplete="new-password"
           />
         </div>

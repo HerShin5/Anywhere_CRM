@@ -42,14 +42,15 @@ const views: Array<{ id: View; label: string; icon: typeof Smartphone }> = [
 ];
 
 /**
- * 按 CRM 角色可见的标签（大哥 2026-12-07 定）：
+ * 按 CRM 角色可见的标签（大哥 2026-12-07 定，2026-12-07 晚补充）：
  * - sales 只看会话/联系人/AI 翻译；
- * - manager 再加线索路由/训练与自动回复/自动化节奏；
+ * - manager 再加线索路由/训练与自动回复/自动化节奏/账号与扫码
+ *   （主管要能给自己接 WhatsApp 账号，不能只看不能加）；
  * - admin、super_admin 看全部。
  * role 拿不到或不在四种角色里时按 sales 处理（fail safe，只给最少权限）。
  */
 const SALES_VIEWS: View[] = ["workspace", "contacts", "ai"];
-const MANAGER_VIEWS: View[] = [...SALES_VIEWS, "routing", "training", "automation"];
+const MANAGER_VIEWS: View[] = [...SALES_VIEWS, "routing", "training", "automation", "accounts"];
 
 function viewsForRole(role: string | undefined): View[] {
   if (role === "admin" || role === "super_admin") return views.map((item) => item.id);

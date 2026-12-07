@@ -560,16 +560,11 @@ export async function dummyPasswordCheck(password: string): Promise<{ valid: fal
   return { valid: false, needsUpgrade: false };
 }
 
-// P3-2 FIX (2026-12-06): Shared password policy — single source of truth.
-// Old rule was "min 8 chars" only. New rule: at least 12 chars, must contain
-// lowercase, uppercase, digit and special character. All password-setting
-// routes (auth + iam) and the initial-admin env check use this.
+// P3-2 FIX (2026-12-06)；2026-12-07 晚大哥放宽：密码只要求至少 8 位，
+// 大小写/数字/特殊字符不强制（可以有，但不是必须）。所有设密码的
+// 路由（auth + iam）和初始管理员 env 检查都用这一个函数。
 export function passwordStrengthError(password: string): string | null {
-  if (password.length < 12) return "密码至少 12 位";
-  if (!/[a-z]/.test(password)) return "密码必须包含小写字母";
-  if (!/[A-Z]/.test(password)) return "密码必须包含大写字母";
-  if (!/[0-9]/.test(password)) return "密码必须包含数字";
-  if (!/[^A-Za-z0-9]/.test(password)) return "密码必须包含特殊字符";
+  if (password.length < 8) return "密码至少 8 位";
   return null;
 }
 
