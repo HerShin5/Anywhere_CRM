@@ -38,7 +38,7 @@ import {
 } from "../server-core.js";
 
 function publicPoolCustomersFor(user: SessionUser) {
-  if (isPlatformIdentity(user)) return [];
+  if (isPlatformIdentity(user) && !user.teamId) return [];
   return getStore().customers.filter((customer) =>
     customer.teamId === user.teamId && isPublicCustomer(customer)
   );
