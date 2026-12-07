@@ -116,10 +116,10 @@ const ROLE_LABEL: Record<string, string> = {
 
 const ACTIVE_STATUSES: TrainingStatus[] = ["queued", "collecting", "cleaning", "labeling", "training", "evaluating"];
 
-function statusTone(status: TrainingStatus): "muted" | "green" | "amber" | "rose" | "brand" {
+function statusTone(status: TrainingStatus): "muted" | "green" | "amber" | "rose" | "info" {
   if (status === "published") return "green";
   if (status === "failed") return "rose";
-  if (ACTIVE_STATUSES.includes(status)) return "brand";
+  if (ACTIVE_STATUSES.includes(status)) return "info";
   if (status === "awaiting_review") return "amber";
   return "muted";
 }
@@ -338,7 +338,7 @@ export function SalesDistillation() {
               <option value="365">近 365 天</option>
             </Select>
           </label>
-          <Button onClick={createRun}>开始训练</Button>
+          <Button magnetic onClick={createRun}>开始训练</Button>
         </div>
       </Card>
 
@@ -361,7 +361,7 @@ export function SalesDistillation() {
                   </span>
                 ),
               },
-              { key: "status", label: "状态", render: (r) => <Badge tone={statusTone(r.status)}>{STATUS_LABEL[r.status] || r.status}</Badge> },
+              { key: "status", label: "状态", render: (r) => <Badge tone={statusTone(r.status)} dot>{STATUS_LABEL[r.status] || r.status}</Badge> },
               { key: "progress", label: "进度", render: (r) => `${r.progress}%${r.currentAction ? ` · ${r.currentAction}` : ""}` },
               { key: "periodDays", label: "回看", render: (r) => `近 ${r.periodDays} 天` },
               { key: "createdAt", label: "创建时间", render: (r) => fmt(r.createdAt) },
@@ -427,7 +427,7 @@ export function SalesDistillation() {
                 const round = selectedRun.rounds.find((x) => x.index === i + 1);
                 const st = round?.status || "pending";
                 return (
-                  <Badge key={name} tone={st === "completed" ? "green" : st === "running" ? "brand" : st === "failed" ? "rose" : "muted"}>
+                  <Badge key={name} tone={st === "completed" ? "green" : st === "running" ? "info" : st === "failed" ? "rose" : "muted"} dot>
                     {name} · {st === "completed" ? "完成" : st === "running" ? "进行中" : st === "failed" ? "失败" : "待开始"}
                   </Badge>
                 );
@@ -454,7 +454,7 @@ export function SalesDistillation() {
 
             {selectedRun.status === "awaiting_review" && selectedRun.evaluation.passed && (
               <div>
-                <Button disabled={busyId === selectedRun.id} onClick={() => controlRun(selectedRun, "publish")}>
+                <Button magnetic disabled={busyId === selectedRun.id} onClick={() => controlRun(selectedRun, "publish")}>
                   审核并发布能力
                 </Button>
               </div>
@@ -593,7 +593,7 @@ export function SalesDistillation() {
                           停用当前打法
                         </Button>
                       ) : (
-                        <Button disabled={busyId === d.id} onClick={() => activateDistillation(d.id)}>
+                        <Button magnetic disabled={busyId === d.id} onClick={() => activateDistillation(d.id)}>
                           应用到我的 Agent
                         </Button>
                       )}
@@ -617,7 +617,7 @@ export function SalesDistillation() {
                 key: "action",
                 label: "操作",
                 render: (d) => (
-                  <Button disabled={busyId === d.id} onClick={() => publishDistillation(d.id)}>
+                  <Button magnetic disabled={busyId === d.id} onClick={() => publishDistillation(d.id)}>
                     发布团队打法
                   </Button>
                 ),

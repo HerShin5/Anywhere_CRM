@@ -9,10 +9,10 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
         type={type}
         className={cn(
           // 输入框视觉（2026-12-08 大哥让改）：三个技能共识——
-          // ① 焦点环用品牌蓝 #2563eb（Tailwind blue-600），不要用默认紫 violet-500；
+          // ① 焦点环用琥珀 amber-700（= 站内 --brand #b45309），不要用默认紫 violet-500，也不用蓝；
           // ② 悬停时边框加深，给用户“可点”的反馈（impeccable：hover 是必备状态）；
           // ③ 边框/阴影变化加过渡，不要生硬跳变；④ 占位文字保持 gray-400，够淡但可读。
-          "flex h-10 w-full rounded-md border border-solid border-gray-300 bg-white px-4 py-2 text-base transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-gray-400 hover:border-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:border-blue-600 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+          "flex h-10 w-full rounded-md border border-solid border-gray-300 bg-white px-4 py-2 text-base transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-gray-400 hover:border-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 focus-visible:border-amber-700 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           className
         )}
         ref={ref}

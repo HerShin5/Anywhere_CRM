@@ -21,9 +21,9 @@ const ROLE_LABEL: Record<string, string> = {
   finance: "财务",
 };
 
-const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = {
+const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "info"> = {
   super_admin: "rose",
-  admin: "brand",
+  admin: "info",
   manager: "amber",
   sales: "muted",
   finance: "green",
@@ -220,7 +220,7 @@ export function Members() {
           <h1>成员管理</h1>
           <p>{q.data ? `${rows.length} 名成员` : "加载中"} · 姓名是真实姓名，用户名是登录账号</p>
         </div>
-        <Button onClick={openCreate}>新增成员</Button>
+        <Button magnetic onClick={openCreate}>新增成员</Button>
       </div>
 
       <div className="toolbar">
@@ -255,7 +255,7 @@ export function Members() {
                 key: "status",
                 label: "状态",
                 render: (m) => (
-                  <Badge tone={m.status === "active" ? "green" : "muted"}>{m.status === "active" ? "在用" : "已停用"}</Badge>
+                  <Badge tone={m.status === "active" ? "green" : "muted"} dot>{m.status === "active" ? "在用" : "已停用"}</Badge>
                 ),
               },
               {
@@ -340,7 +340,7 @@ export function Members() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

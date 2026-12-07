@@ -195,7 +195,7 @@ export function LeadAds() {
       {settings && (
         <Card title="表单接入">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <Badge tone={settings.settings.enabled ? "green" : "rose"}>
+            <Badge tone={settings.settings.enabled ? "green" : "rose"} dot>
               {settings.settings.enabled ? "接入已启用" : "接入已停用"}
             </Badge>
             <span style={{ color: "var(--muted)" }}>
@@ -311,7 +311,7 @@ export function LeadAds() {
                 key: "status",
                 label: "状态",
                 render: (l) => (
-                  <Badge tone={l.status === "converted" ? "green" : l.status === "invalid" ? "rose" : "muted"}>
+                  <Badge tone={l.status === "converted" ? "green" : l.status === "invalid" ? "rose" : "muted"} dot>
                     {STATUS_LABEL[l.status || ""] || l.status || l.stage || "新线索"}
                   </Badge>
                 ),
@@ -322,7 +322,7 @@ export function LeadAds() {
                 label: "操作",
                 render: (l) => (
                   <span style={{ display: "flex", gap: 6 }}>
-                    <Button
+                    <Button magnetic
                       disabled={busyId === l.id || l.status === "converted"}
                       onClick={() => convert(l.id)}
                     >

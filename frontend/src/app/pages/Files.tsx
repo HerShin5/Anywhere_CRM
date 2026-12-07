@@ -182,7 +182,7 @@ export function Files() {
           <Button variant="subtle" onClick={() => void refreshList()}>
             刷新
           </Button>
-          <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+          <Button magnetic onClick={() => fileInputRef.current?.click()} disabled={uploading}>
             {uploading ? "上传中…" : "上传文件"}
           </Button>
           {uploading && (
@@ -270,7 +270,7 @@ export function Files() {
                 key: "status",
                 label: "状态",
                 render: (f) => (
-                  <Badge tone={f.status === "recycled" ? "amber" : "green"}>
+                  <Badge tone={f.status === "recycled" ? "amber" : "green"} dot>
                     {f.status === "recycled" ? "回收站" : "正常"}
                     {f.legalHold ? " · 合规保留" : ""}
                   </Badge>

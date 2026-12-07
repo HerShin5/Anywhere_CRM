@@ -263,7 +263,7 @@ export function AiConfig() {
           >
             刷新
           </Button>
-          <Button onClick={openModelCreate}>新建模型配置</Button>
+          <Button magnetic onClick={openModelCreate}>新建模型配置</Button>
         </div>
       </div>
 
@@ -285,7 +285,7 @@ export function AiConfig() {
         </Card>
       )}
 
-      <Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"}>{q.data.cliReady ? "CLI 可用" : "CLI 未就绪"}</Badge> : undefined}>
+      <Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"} dot>{q.data.cliReady ? "CLI 可用" : "CLI 未就绪"}</Badge> : undefined}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -363,7 +363,7 @@ export function AiConfig() {
               </label>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <Button onClick={save} disabled={saving || !q.data?.canManage}>
+              <Button magnetic onClick={save} disabled={saving || !q.data?.canManage}>
                 保存设置
               </Button>
               <Button variant="subtle" onClick={fillFromLoaded}>
@@ -379,7 +379,7 @@ export function AiConfig() {
                   {q.data!.runners.map((r) => (
                     <li key={r.id}>
                       {r.name || r.id} ·{" "}
-                      <Badge tone={r.online ? "green" : "muted"}>{r.online ? "在线" : "离线"}</Badge>{" "}
+                      <Badge tone={r.online ? "green" : "muted"} dot>{r.online ? "在线" : "离线"}</Badge>{" "}
                       {(r.capabilities || []).join("、") || "无能力标签"}
                     </li>
                   ))}
@@ -408,7 +408,7 @@ export function AiConfig() {
               {
                 key: "enabled",
                 label: "启用",
-                render: (c) => <Badge tone={c.enabled ? "green" : "muted"}>{c.enabled ? "已启用" : "未启用"}</Badge>,
+                render: (c) => <Badge tone={c.enabled ? "green" : "muted"} dot>{c.enabled ? "已启用" : "未启用"}</Badge>,
               },
               {
                 key: "lastTestStatus",
@@ -417,13 +417,13 @@ export function AiConfig() {
                   !c.lastTestStatus || c.lastTestStatus === "untested"
                     ? "未测试"
                     : c.lastTestStatus === "passed"
-                      ? <Badge tone="green">通过</Badge>
-                      : <Badge tone="rose">失败</Badge>,
+                      ? <Badge tone="green" dot>通过</Badge>
+                      : <Badge tone="rose" dot>失败</Badge>,
               },
               {
                 key: "isDefault",
                 label: "默认",
-                render: (c) => (c.isDefault ? <Badge tone="brand">默认</Badge> : "—"),
+                render: (c) => (c.isDefault ? <Badge tone="muted">默认</Badge> : "—"),
               },
               {
                 key: "actions",
@@ -491,7 +491,7 @@ export function AiConfig() {
             {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModelForm}>取消</Button>
-              <Button onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

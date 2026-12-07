@@ -26,9 +26,9 @@ interface Competitor {
 const THREAT_LABEL: Record<string, string> = { high: "高", medium: "中", low: "低" };
 
 function threatBadge(level: string) {
-  if (level === "high") return <Badge tone="rose">高威胁</Badge>;
-  if (level === "low") return <Badge tone="green">低威胁</Badge>;
-  return <Badge tone="amber">中威胁</Badge>;
+  if (level === "high") return <Badge tone="rose" dot>高威胁</Badge>;
+  if (level === "low") return <Badge tone="green" dot>低威胁</Badge>;
+  return <Badge tone="amber" dot>中威胁</Badge>;
 }
 
 const emptyForm = { company: "", country: "", segment: "", threatLevel: "medium", website: "", strengths: "", weaknesses: "", competingProducts: "", ourStrategy: "" };
@@ -147,7 +147,7 @@ export function Competitors() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建竞争公司</Button>
+          <Button magnetic onClick={openCreate}>新建竞争公司</Button>
         </div>
       </div>
 
@@ -186,7 +186,7 @@ export function Competitors() {
                 onKeyDown={(e) => { if (e.key === "Enter") searchSocial(); }}
               />
             </label>
-            <Button onClick={searchSocial} disabled={arBusy}>{arBusy ? "搜索中…" : "搜索"}</Button>
+            <Button magnetic onClick={searchSocial} disabled={arBusy}>{arBusy ? "搜索中…" : "搜索"}</Button>
           </div>
           {arError && <ErrorState error={new Error(arError)} />}
           {arResult && (
@@ -306,7 +306,7 @@ export function Competitors() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={create} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={create} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

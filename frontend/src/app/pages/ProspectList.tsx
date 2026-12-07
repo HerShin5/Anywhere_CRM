@@ -38,9 +38,9 @@ const STATUS_LABEL: Record<string, string> = {
   excluded: "已排除",
 };
 
-const STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose" | "brand"> = {
+const STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose"> = {
   preview: "muted",
-  contactable: "brand",
+  contactable: "green",
   contacted: "amber",
   synced: "green",
   excluded: "rose",
@@ -253,7 +253,7 @@ export function ProspectList() {
               {
                 key: "status",
                 label: "状态",
-                render: (o) => <Badge tone={STATUS_TONE[o.status] || "muted"}>{STATUS_LABEL[o.status] || o.status}</Badge>,
+                render: (o) => <Badge tone={STATUS_TONE[o.status] || "muted"} dot>{STATUS_LABEL[o.status] || o.status}</Badge>,
               },
               { key: "createdAt", label: "发现时间", render: (o) => fmt(o.createdAt) },
               {
@@ -267,7 +267,7 @@ export function ProspectList() {
                       </Button>
                     ) : (
                       <>
-                        <Button
+                        <Button magnetic
                           disabled={busyId === o.id || o.status === "synced"}
                           onClick={() => convertToLead(o.id)}
                         >
@@ -331,7 +331,7 @@ export function ProspectList() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setEditing(null)}>取消</Button>
-              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

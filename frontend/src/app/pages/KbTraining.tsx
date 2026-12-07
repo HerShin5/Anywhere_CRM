@@ -48,8 +48,8 @@ interface KnowledgeAsset {
   status?: string;
 }
 
-const RUN_STATUS_TONE: Record<KbRunStatus, "brand" | "green" | "amber" | "rose" | "muted"> = {
-  running: "brand",
+const RUN_STATUS_TONE: Record<KbRunStatus, "info" | "green" | "amber" | "rose" | "muted"> = {
+  running: "info",
   succeeded: "green",
   partial: "amber",
   failed: "rose",
@@ -241,7 +241,7 @@ export function KbTraining() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建训练"}</Button>
+          <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建训练"}</Button>
         </div>
       </div>
 
@@ -282,7 +282,7 @@ export function KbTraining() {
               )}
             </div>
             <div>
-              <Button onClick={createRun} disabled={busyId === "new" || selectedAssets.length === 0}>
+              <Button magnetic onClick={createRun} disabled={busyId === "new" || selectedAssets.length === 0}>
                 开始训练（{selectedAssets.length} 份语料）
               </Button>
             </div>
@@ -304,7 +304,7 @@ export function KbTraining() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={RUN_STATUS_TONE[r.status] || "muted"}>{RUN_STATUS_LABEL[r.status] || r.status}</Badge>,
+                render: (r) => <Badge tone={RUN_STATUS_TONE[r.status] || "muted"} dot>{RUN_STATUS_LABEL[r.status] || r.status}</Badge>,
               },
               { key: "model", label: "模型", render: (r) => `${r.engine || ""} ${r.model || ""}`.trim() || "—" },
               {
@@ -356,7 +356,7 @@ export function KbTraining() {
                 label: "出稿启用",
                 render: (b) => {
                   const on = enabledIds.includes(b.id) || b.enabled === true;
-                  return <Badge tone={on ? "green" : "muted"}>{on ? "已启用" : "未启用"}</Badge>;
+                  return <Badge tone={on ? "green" : "muted"} dot>{on ? "已启用" : "未启用"}</Badge>;
                 },
               },
               {
@@ -398,7 +398,7 @@ export function KbTraining() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditingKb(null)}>取消</Button>
-              <Button onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

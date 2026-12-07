@@ -260,7 +260,7 @@ export function Exchange() {
           <Button variant="subtle" onClick={() => void refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate}>新建对接方</Button>
+          <Button magnetic onClick={openCreate}>新建对接方</Button>
         </div>
       </div>
 
@@ -293,7 +293,7 @@ export function Exchange() {
               {
                 key: "enabled",
                 label: "状态",
-                render: (e) => <Badge tone={e.enabled ? "green" : "muted"}>{e.enabled ? "启用" : "停用"}</Badge>,
+                render: (e) => <Badge tone={e.enabled ? "green" : "muted"} dot>{e.enabled ? "启用" : "停用"}</Badge>,
               },
               {
                 key: "action",
@@ -349,7 +349,7 @@ export function Exchange() {
                 key: "status",
                 label: "结果",
                 render: (m) => (
-                  <Badge tone={STATUS_TONE[m.status] || "muted"}>
+                  <Badge tone={STATUS_TONE[m.status] || "muted"} dot>
                     {STATUS_LABEL[m.status] || m.status}
                     {m.httpStatus ? `（${m.httpStatus}）` : ""}
                   </Badge>
@@ -455,7 +455,7 @@ export function Exchange() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeForm}>取消</Button>
-              <Button onClick={() => void save()} disabled={!form.name.trim()}>保存</Button>
+              <Button magnetic onClick={() => void save()} disabled={!form.name.trim()}>保存</Button>
             </div>
           </div>
         </Modal>

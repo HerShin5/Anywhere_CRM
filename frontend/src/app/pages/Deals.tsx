@@ -164,7 +164,7 @@ export function Deals() {
           <h1>商机</h1>
           <p>{q.data ? `${deals.length} 个商机` : "加载中"} · 按阶段看板，金额为在途合计</p>
         </div>
-        <Button onClick={openCreate}>新建商机</Button>
+        <Button magnetic onClick={openCreate}>新建商机</Button>
       </div>
 
       {q.loading ? (
@@ -277,7 +277,7 @@ export function Deals() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

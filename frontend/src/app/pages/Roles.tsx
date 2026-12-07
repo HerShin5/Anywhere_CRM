@@ -63,6 +63,10 @@ export function Roles() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
+  // 权限嵌套折叠（改版 V2 第 5 批）：21 个模块默认收起，点模块头展开/收起；
+  // 打开编辑弹窗时含已选权限的模块自动展开，新建时全收起。
+  const [openModules, setOpenModules] = useState<Set<string>>(new Set());
+  const [permSearch, setPermSearch] = useState("");
   const q = useQuery("roles", () =>
     apiClient<{ roles: RoleOverview[]; permissions: OverviewPermission[] }>("/api/access-control/overview?page=roles"),
   );
@@ -88,6 +92,8 @@ export function Roles() {
   const openCreate = () => {
     setForm(EMPTY_FORM);
     setSaveError(null);
+    setOpenModules(new Set());
+    setPermSearch("");
     setShowCreate(true);
   };
 
@@ -100,8 +106,52 @@ export function Roles() {
       permissions: granted,
     });
     setSaveError(null);
+    // 含已选权限的模块自动展开，否则已选了什么都看不见
+    setOpenModules(new Set(permissions.filter((p) => granted.includes(p.code)).map((p) => p.module)));
+    setPermSearch("");
     setEditing(r);
   };
+
+  const toggleModule = (moduleName: string) => {
+    setOpenModules((prev) => {
+      const next = new Set(prev);
+      if (next.has(moduleName)) next.delete(moduleName);
+      else next.add(moduleName);
+      return next;
+    });
+  };
+
+  // 模块头全选框：全选了就全不选，否则把该模块缺的权限全补上
+  const toggleModuleAll = (perms: OverviewPermission[]) => {
+    const codes = perms.map((p) => p.code);
+    const allSelected = codes.length > 0 && codes.every((c) => form.permissions.includes(c));
+    setForm((prev) => ({
+      ...prev,
+      permissions: allSelected
+        ? prev.permissions.filter((c) => !codes.includes(c))
+        : [...prev.permissions, ...codes.filter((c) => !prev.permissions.includes(c))],
+    }));
+  };
+
+  const expandAllModules = () => setOpenModules(new Set(groupedPermissions.map(([m]) => m)));
+  const collapseAllModules = () => setOpenModules(new Set());
+
+  // 权限搜索：按权限名（兼顾权限代码）过滤；有搜索词时含匹配项的模块自动展开
+  const permKw = permSearch.trim().toLowerCase();
+  const visiblePermissions = useMemo(() => {
+    if (!permKw) return groupedPermissions;
+    return groupedPermissions
+      .map(
+        ([moduleName, perms]) =>
+          [
+            moduleName,
+            perms.filter(
+              (p) => (p.name || "").toLowerCase().includes(permKw) || p.code.toLowerCase().includes(permKw),
+            ),
+          ] as [string, OverviewPermission[]],
+      )
+      .filter(([, perms]) => perms.length > 0);
+  }, [groupedPermissions, permKw]);
 
   const togglePermission = (code: string) => {
     setForm((prev) => ({
@@ -320,23 +370,78 @@ export function Roles() {
               {groupedPermissions.length === 0 ? (
                 <span style={{ color: "var(--muted)" }}>权限目录尚未加载，角色可先建好，权限稍后到「界面开通」页配置。</span>
               ) : (
-                groupedPermissions.map(([moduleName, perms]) => (
-                  <div key={moduleName} style={{ display: "grid", gap: 4 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{moduleName}</span>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px" }}>
-                      {perms.map((p) => (
-                        <label key={p.code} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
-                          <input
-                            type="checkbox"
-                            checked={form.permissions.includes(p.code)}
-                            onChange={() => togglePermission(p.code)}
-                          />
-                          {p.name || p.code}
-                        </label>
-                      ))}
-                    </div>
+                <>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <Input
+                      placeholder="搜索权限名…"
+                      value={permSearch}
+                      onChange={(e) => setPermSearch(e.target.value)}
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={expandAllModules}>
+                      全部展开
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={collapseAllModules}>
+                      全部收起
+                    </button>
                   </div>
-                ))
+                  {visiblePermissions.length === 0 ? (
+                    <span style={{ color: "var(--muted)" }}>无匹配权限</span>
+                  ) : (
+                    visiblePermissions.map(([moduleName, perms]) => {
+                      const allPerms = groupedPermissions.find(([m]) => m === moduleName)?.[1] ?? perms;
+                      const selectedCount = allPerms.filter((p) => form.permissions.includes(p.code)).length;
+                      const allSelected = allPerms.length > 0 && selectedCount === allPerms.length;
+                      const someSelected = selectedCount > 0 && !allSelected;
+                      // 有搜索词时含匹配项的模块自动展开；无搜索词时按模块头的展开状态
+                      const open = permKw ? true : openModules.has(moduleName);
+                      return (
+                        <div key={moduleName} className={`perm-module${open ? " open" : ""}`}>
+                          <div className="perm-module-head">
+                            <input
+                              type="checkbox"
+                              checked={allSelected}
+                              // React 没有 indeterminate prop，用 ref 回调设置半选态
+                              ref={(el) => {
+                                if (el) el.indeterminate = someSelected;
+                              }}
+                              onChange={() => toggleModuleAll(allPerms)}
+                              aria-label={`全选${moduleName}权限`}
+                            />
+                            <button
+                              type="button"
+                              className="perm-module-toggle"
+                              aria-expanded={open}
+                              onClick={() => toggleModule(moduleName)}
+                            >
+                              <span className="perm-module-name">{moduleName}</span>
+                              <span className="perm-module-count">
+                                已选 {selectedCount}/{allPerms.length}
+                              </span>
+                              <span className="perm-chevron" aria-hidden="true">
+                                ▾
+                              </span>
+                            </button>
+                          </div>
+                          <div className="perm-module-body">
+                            <div className="perm-module-items">
+                              {perms.map((p) => (
+                                <label key={p.code} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={form.permissions.includes(p.code)}
+                                    onChange={() => togglePermission(p.code)}
+                                  />
+                                  {p.name || p.code}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </>
               )}
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

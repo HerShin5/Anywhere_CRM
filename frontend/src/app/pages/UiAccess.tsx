@@ -165,7 +165,7 @@ export function UiAccess() {
             <Card
               key={moduleName}
               title={moduleName}
-              extra={<Badge tone={STATUS_TONE[st]}>{STATUS_LABEL[st]}</Badge>}
+              extra={<Badge tone={STATUS_TONE[st]} dot>{STATUS_LABEL[st]}</Badge>}
             >
               <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>
                 {granted} / {perms.length} 项权限已授权

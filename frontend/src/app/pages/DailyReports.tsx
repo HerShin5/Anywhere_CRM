@@ -155,7 +155,7 @@ export function DailyReports() {
           >
             刷新
           </Button>
-          <Button onClick={openCreate}>写日报</Button>
+          <Button magnetic onClick={openCreate}>写日报</Button>
         </div>
       </div>
 
@@ -282,7 +282,7 @@ export function DailyReports() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
+              <Button magnetic onClick={submit} disabled={saving || !form.completedWork.trim()}>
                 {saving ? "提交中…" : "提交日报"}
               </Button>
             </div>

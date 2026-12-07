@@ -30,9 +30,9 @@ interface KnowledgeAsset {
 const FILE_TYPES = ["pdf", "word", "excel", "image", "video", "archive", "link", "other"] as const;
 
 function statusBadge(status: string) {
-  if (status === "published") return <Badge tone="green">已发布</Badge>;
-  if (status === "review") return <Badge tone="amber">待审核</Badge>;
-  return <Badge tone="muted">草稿</Badge>;
+  if (status === "published") return <Badge tone="green" dot>已发布</Badge>;
+  if (status === "review") return <Badge tone="amber" dot>待审核</Badge>;
+  return <Badge tone="muted" dot>草稿</Badge>;
 }
 
 function fmt(iso?: string): string {
@@ -162,7 +162,7 @@ export function Knowledge() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建资料</Button>
+          <Button magnetic onClick={openCreate}>新建资料</Button>
         </div>
       </div>
 
@@ -250,7 +250,7 @@ export function Knowledge() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim() || !form.sourceUrl.trim()}>
+              <Button magnetic onClick={save} disabled={saving || !form.title.trim() || !form.sourceUrl.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

@@ -190,6 +190,10 @@ export interface Deal {
   nextAction?: string;
   nextActionAt?: string;
   expectedCloseAt?: string;
+  /** 最后一次阶段变更时间（后端原样返回；仪表盘“本月进入该阶段”统计用）。 */
+  stageChangedAt?: string;
+  /** 成交时间（进入“成交”阶段时写入；仪表盘“本月成交”统计用）。 */
+  closedAt?: string;
 }
 
 export interface MailTemplate {

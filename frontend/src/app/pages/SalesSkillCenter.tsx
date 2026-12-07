@@ -34,8 +34,8 @@ interface TrainingRun {
   [key: string]: unknown;
 }
 
-const RUN_STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose" | "brand"> = {
-  running: "brand",
+const RUN_STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose" | "info"> = {
+  running: "info",
   completed: "green",
   published: "green",
   paused: "amber",
@@ -142,7 +142,7 @@ export function SalesSkillCenter() {
           >
             刷新
           </Button>
-          <Button onClick={() => { setFormError(""); setFormMsg(""); setShowCreate(true); }}>新建训练</Button>
+          <Button magnetic onClick={() => { setFormError(""); setFormMsg(""); setShowCreate(true); }}>新建训练</Button>
         </div>
       </div>
 
@@ -192,7 +192,7 @@ export function SalesSkillCenter() {
                     key: "status",
                     label: "状态",
                     render: (s) => (
-                      <Badge tone={s.status === "active" ? "green" : "muted"}>
+                      <Badge tone={s.status === "active" ? "green" : "muted"} dot>
                         {s.status === "active" ? "启用" : s.status || "—"}
                       </Badge>
                     ),
@@ -222,7 +222,7 @@ export function SalesSkillCenter() {
                   key: "status",
                   label: "状态",
                   render: (r) => (
-                    <Badge tone={RUN_STATUS_TONE[r.status || ""] || "muted"}>{r.status || "—"}</Badge>
+                    <Badge tone={RUN_STATUS_TONE[r.status || ""] || "muted"} dot>{r.status || "—"}</Badge>
                   ),
                 },
                 { key: "sourceUserName", label: "来源成员", render: (r) => r.sourceUserName || r.sourceUserId || "—" },
@@ -253,7 +253,7 @@ export function SalesSkillCenter() {
                       <Button variant="subtle" disabled={busyId === r.id} onClick={() => runAction(r.id, "retrain")}>
                         重新训练
                       </Button>
-                      <Button disabled={busyId === r.id} onClick={() => runAction(r.id, "publish")}>
+                      <Button magnetic disabled={busyId === r.id} onClick={() => runAction(r.id, "publish")}>
                         发布
                       </Button>
                       {(r.status === "running" || r.status === "paused") && (
@@ -296,7 +296,7 @@ export function SalesSkillCenter() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
-              <Button onClick={createTraining} disabled={creating || !sourceUserId}>
+              <Button magnetic onClick={createTraining} disabled={creating || !sourceUserId}>
                 {creating ? "创建中…" : "开始训练"}
               </Button>
             </div>

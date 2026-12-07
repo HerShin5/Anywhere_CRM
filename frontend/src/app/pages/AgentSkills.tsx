@@ -253,7 +253,7 @@ export function AgentSkills() {
             刷新
           </Button>
           {canManage && (
-            <Button onClick={openCreate}>上架 Skill</Button>
+            <Button magnetic onClick={openCreate}>上架 Skill</Button>
           )}
         </div>
       </div>
@@ -287,7 +287,7 @@ export function AgentSkills() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={statusTone(r.status)}>{SKILL_STATUS_LABEL[r.status] || r.status}</Badge>,
+                render: (r) => <Badge tone={statusTone(r.status)} dot>{SKILL_STATUS_LABEL[r.status] || r.status}</Badge>,
               },
               { key: "accessCount", label: "取用次数", render: (r) => String(r.accessCount ?? 0) },
               { key: "createdAt", label: "上架时间", render: (r) => fmt(r.createdAt) },
@@ -340,7 +340,7 @@ export function AgentSkills() {
               {
                 key: "status",
                 label: "状态",
-                render: (s) => <Badge tone={statusTone(s.status)}>{SKILL_STATUS_LABEL[s.status] || s.status}</Badge>,
+                render: (s) => <Badge tone={statusTone(s.status)} dot>{SKILL_STATUS_LABEL[s.status] || s.status}</Badge>,
               },
             ]}
             rows={builtin}
@@ -401,7 +401,7 @@ export function AgentSkills() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeForm}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>
             </div>
           </div>
         </Modal>

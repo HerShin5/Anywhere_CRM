@@ -120,7 +120,7 @@ export function Peers() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建同行</Button>
+          <Button magnetic onClick={openCreate}>新建同行</Button>
         </div>
       </div>
 
@@ -140,7 +140,7 @@ export function Peers() {
             columns={[
               { key: "company", label: "公司", render: (p) => <span className="cell-primary">{p.company}</span> },
               { key: "country", label: "国家", render: (p) => p.country || "—" },
-              { key: "relations", label: "关系", render: (p) => (p.relations || []).map((r) => <Badge key={r} tone="muted">{r}</Badge>).length ? <span style={{ display: "flex", gap: 4 }}>{(p.relations || []).map((r) => <Badge key={r} tone="muted">{r}</Badge>)}</span> : "—" },
+              { key: "relations", label: "关系", render: (p) => (p.relations || []).map((r) => <span key={r} className="chip">{r}</span>).length ? <span style={{ display: "flex", gap: 4 }}>{(p.relations || []).map((r) => <span key={r} className="chip">{r}</span>)}</span> : "—" },
               { key: "contact", label: "联系人", render: (p) => p.contact || "—" },
               { key: "phone", label: "电话", render: (p) => p.phone || "—" },
               { key: "email", label: "邮箱", render: (p) => p.email || "—" },
@@ -219,7 +219,7 @@ export function Peers() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

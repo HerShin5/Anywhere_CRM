@@ -33,16 +33,16 @@ const STATUS_LABEL: Record<string, string> = { planned: "已计划", active: "�
 const PRIORITY_LABEL: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
 
 function statusBadge(s: string) {
-  if (s === "done") return <Badge tone="green">已完成</Badge>;
-  if (s === "cancelled") return <Badge tone="muted">已取消</Badge>;
-  if (s === "active") return <Badge tone="brand">进行中</Badge>;
-  return <Badge tone="amber">已计划</Badge>;
+  if (s === "done") return <Badge tone="green" dot>已完成</Badge>;
+  if (s === "cancelled") return <Badge tone="muted" dot>已取消</Badge>;
+  if (s === "active") return <Badge tone="info" dot>进行中</Badge>;
+  return <Badge tone="amber" dot>已计划</Badge>;
 }
 
 function priorityBadge(p: string) {
-  if (p === "high") return <Badge tone="rose">高</Badge>;
-  if (p === "medium") return <Badge tone="amber">中</Badge>;
-  return <Badge tone="muted">普通</Badge>;
+  if (p === "high") return <Badge tone="rose" dot>高</Badge>;
+  if (p === "medium") return <Badge tone="amber" dot>中</Badge>;
+  return <Badge tone="muted" dot>普通</Badge>;
 }
 
 function fmtDue(iso: string): string {
@@ -208,7 +208,7 @@ export function PlanTasks() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建计划任务</Button>
+          <Button magnetic onClick={openCreate}>新建计划任务</Button>
         </div>
       </div>
 
@@ -232,7 +232,7 @@ export function PlanTasks() {
             </label>
             {formError && <ErrorState error={new Error(formError)} />}
             <div style={{ display: "flex", gap: 8 }}>
-              <Button disabled={busyId === activeTask.id} onClick={runAction}>确认</Button>
+              <Button magnetic disabled={busyId === activeTask.id} onClick={runAction}>确认</Button>
               <Button variant="subtle" onClick={() => { setActionId(""); setActionKind(""); }}>取消</Button>
             </div>
           </div>
@@ -334,7 +334,7 @@ export function PlanTasks() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

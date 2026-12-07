@@ -247,7 +247,7 @@ export function MaintenanceCenter() {
           <Button variant="subtle" onClick={() => refreshAll()}>
             刷新
           </Button>
-          <Button onClick={() => { setFormError(""); setShowForm(true); }}>新建守护策略</Button>
+          <Button magnetic onClick={() => { setFormError(""); setShowForm(true); }}>新建守护策略</Button>
         </div>
       </div>
 
@@ -328,7 +328,7 @@ export function MaintenanceCenter() {
             ) : (
               <Table<MaintJob>
                 columns={[
-                  { key: "type", label: "类型", render: (j) => <Badge tone={j.type === "backup" ? "brand" : "muted"}>{j.type === "backup" ? "备份" : "迁移"}</Badge> },
+                  { key: "type", label: "类型", render: (j) => <Badge tone="muted">{j.type === "backup" ? "备份" : "迁移"}</Badge> },
                   { key: "status", label: "状态", render: (j) => j.status || "—" },
                   { key: "fileName", label: "文件", render: (j) => j.fileName || j.id },
                   { key: "createdAt", label: "创建时间", render: (j) => fmt(j.createdAt) },
@@ -374,7 +374,7 @@ export function MaintenanceCenter() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowForm(false)}>取消</Button>
-              <Button onClick={createWatch} disabled={!newName.trim()}>
+              <Button magnetic onClick={createWatch} disabled={!newName.trim()}>
                 创建守护策略
               </Button>
             </div>
@@ -409,7 +409,7 @@ export function MaintenanceCenter() {
                 render: (w) =>
                   `每 ${w.rules.intervalHours} 小时 · ${w.rules.inactivityDays} 天未跟进 · 健康度 < ${w.rules.healthBelow} · ${(w.rules.grades || []).join("/") || "全部等级"}`,
               },
-              { key: "status", label: "状态", render: (w) => <Badge tone={watchTone(w.status)}>{WATCH_STATUS_LABEL[w.status] || w.status}</Badge> },
+              { key: "status", label: "状态", render: (w) => <Badge tone={watchTone(w.status)} dot>{WATCH_STATUS_LABEL[w.status] || w.status}</Badge> },
               { key: "lastMatchedCount", label: "上次命中", render: (w) => String(w.lastMatchedCount ?? 0) },
               { key: "lastCreatedCount", label: "建待办", render: (w) => String(w.lastCreatedCount ?? 0) },
               { key: "lastRunAt", label: "上次巡检", render: (w) => fmt(w.lastRunAt) },

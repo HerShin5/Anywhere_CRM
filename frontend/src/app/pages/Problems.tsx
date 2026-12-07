@@ -29,15 +29,15 @@ const SEVERITY_LABEL: Record<string, string> = { high: "高", medium: "中", low
 const STATUS_LABEL: Record<string, string> = { open: "待处理", solving: "处理中", resolved: "已解决" };
 
 function severityBadge(s: string) {
-  if (s === "high") return <Badge tone="rose">高</Badge>;
-  if (s === "low") return <Badge tone="green">低</Badge>;
-  return <Badge tone="amber">中</Badge>;
+  if (s === "high") return <Badge tone="rose" dot>高</Badge>;
+  if (s === "low") return <Badge tone="green" dot>低</Badge>;
+  return <Badge tone="amber" dot>中</Badge>;
 }
 
 function statusBadge(s: string) {
-  if (s === "resolved") return <Badge tone="green">已解决</Badge>;
-  if (s === "solving") return <Badge tone="amber">处理中</Badge>;
-  return <Badge tone="muted">待处理</Badge>;
+  if (s === "resolved") return <Badge tone="green" dot>已解决</Badge>;
+  if (s === "solving") return <Badge tone="amber" dot>处理中</Badge>;
+  return <Badge tone="muted" dot>待处理</Badge>;
 }
 
 const emptyForm = { title: "", category: "其它", severity: "medium", relatedCustomer: "", rootCause: "", solution: "", nextAction: "", dueAt: "" };
@@ -158,7 +158,7 @@ export function Problems() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建问题</Button>
+          <Button magnetic onClick={openCreate}>新建问题</Button>
         </div>
       </div>
 
@@ -261,7 +261,7 @@ export function Problems() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

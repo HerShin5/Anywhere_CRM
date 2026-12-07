@@ -10,8 +10,41 @@ import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
-const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = { S: "brand", A: "green", B: "amber", C: "muted", D: "rose" };
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
+
+/** 签页过滤口径（只按真实值，不硬编 stage 值）。
+ * 后端 Customer.stage 是自由字符串（z.string，创建/导入默认 "询盘"，见 backend/src/routes/customers.ts；
+ * 种子数据里出现的真实值还有 "已报价" / "样品" / "谈判" / "成交"）；lifecycleStatus 只有 "open" | "won"。
+ * - 全部：不过滤。
+ * - 已成交：lifecycleStatus === "won"（抽屉里「已成交 / 跟进中」同一口径）。
+ * - 待联系：未成交且 stage === "询盘"——新建客户的默认值，即还没联系过；这是最接近「待联系」的真实口径，
+ *   「待联系」本身没有对应的 stage 值。
+ * - 跟进中：未成交且 stage 既不是 "询盘" 也不是 "丢单"——"已联系" / "已报价" / "样品" / "谈判"
+ *   及以后新增的自由 stage 值都落在这里。
+ * - "丢单" 只在「全部」里出现：丢了的单既不属于跟进中，也不属于待联系。 */
+type CustomerTab = "all" | "following" | "won" | "pending";
+const CUSTOMER_TABS: { key: CustomerTab; label: string }[] = [
+  { key: "all", label: "全部" },
+  { key: "following", label: "跟进中" },
+  { key: "won", label: "已成交" },
+  { key: "pending", label: "待联系" },
+];
+function tabMatches(tab: CustomerTab, c: Customer): boolean {
+  if (tab === "all") return true;
+  if (tab === "won") return c.lifecycleStatus === "won";
+  if (c.lifecycleStatus === "won") return false;
+  if (tab === "pending") return c.stage === "询盘";
+  return c.stage !== "询盘" && c.stage !== "丢单";
+}
+
+/** 阶段列归一化成 4 种状态（方向 3 的淡底徽章 + 圆点）：已成交 / 报价中 / 待联系 / 跟进中。
+ * 原始 stage 文本仍在抽屉里原样显示，这里只归一化表格列。 */
+function stageBadge(c: Customer): { tone: "green" | "amber" | "muted" | "info"; label: string } {
+  if (c.lifecycleStatus === "won") return { tone: "green", label: "已成交" };
+  if (c.stage === "已报价") return { tone: "amber", label: "报价中" };
+  if (c.stage === "询盘") return { tone: "muted", label: "待联系" };
+  return { tone: "info", label: "跟进中" };
+}
 
 export function Customers() {
   const route = useRoute();
@@ -19,6 +52,7 @@ export function Customers() {
   const { user } = useAuth();
   const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
   const [keyword, setKeyword] = useState("");
+  const [tab, setTab] = useState<CustomerTab>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   // 放回公池：用页面里的对话框输原因，不再用浏览器 prompt。
@@ -52,6 +86,8 @@ export function Customers() {
     );
   }, [q.data, keyword]);
   const selected = rows.find((c) => c.id === selectedId) || null;
+  // 签页过滤叠在范围 + 关键词之上；页头计数、count-pill、分页脚都跟着这份过滤后的列表变。
+  const filtered = useMemo(() => rows.filter((c) => tabMatches(tab, c)), [rows, tab]);
 
   const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
 
@@ -159,9 +195,9 @@ export function Customers() {
       <div className="page-head">
         <div>
           <h1>客户</h1>
-          <p>{q.data ? `${rows.length} 个客户` : "加载中"} · 范围决定你能看到谁的客户</p>
+          <p>{q.data ? `${filtered.length} 个客户` : "加载中"} · 范围决定你能看到谁的客户</p>
         </div>
-        <Button onClick={openCreate}>新建客户</Button>
+        <Button magnetic onClick={openCreate}>新建客户</Button>
       </div>
 
       <div className="toolbar">
@@ -173,21 +209,50 @@ export function Customers() {
         <Input placeholder="搜索公司、联系人、国家…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      <Card title={<>客户 <span className="count-pill">{rows.length}</span></>}>
+      <Card spotlight title={<>客户 <span className="count-pill">{filtered.length}</span></>}>
         {q.loading ? (
           <TableSkeleton rows={8} />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        ) : rows.length === 0 ? (
-          <EmptyState title="没有客户" hint="换个范围或关键词试试，也可以新建一个客户。" />
         ) : (
+          <>
+            <div className="seg-row">
+              <div className="seg" role="tablist" aria-label="按状态筛选客户">
+                {CUSTOMER_TABS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.key}
+                    className={tab === t.key ? "on" : undefined}
+                    onClick={() => setTab(t.key)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {filtered.length === 0 ? (
+              <EmptyState title="没有符合的客户" hint="换个签页、范围或关键词试试，也可以新建一个客户。" />
+            ) : (
           <Table<Customer>
             columns={[
               { key: "company", label: "公司", render: (r) => <span className="cell-primary">{r.company}</span> },
               { key: "country", label: "国家" },
               { key: "contact", label: "联系人" },
-              { key: "stage", label: "阶段", render: (r) => <Badge tone="muted">{r.stage}</Badge> },
-              { key: "grade", label: "分级", render: (r) => <Badge tone={GRADE_TONE[r.grade] || "muted"}>{r.grade} 级</Badge> },
+              {
+                key: "stage",
+                label: "阶段",
+                render: (r) => {
+                  const s = stageBadge(r);
+                  return (
+                    <Badge tone={s.tone} dot>
+                      {s.label}
+                    </Badge>
+                  );
+                },
+              },
+              { key: "grade", label: "分级", render: (r) => <span className={`grade grade-${r.grade.toLowerCase()}`}>{r.grade}</span> },
               {
                 key: "tags",
                 label: "标签",
@@ -197,7 +262,7 @@ export function Customers() {
                   ) : (
                     <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
                       {(r.tags || []).map((t) => (
-                        <Badge key={t} tone="muted">{t}</Badge>
+                        <span key={t} className="tag">{t}</span>
                       ))}
                     </span>
                   ),
@@ -225,11 +290,15 @@ export function Customers() {
                 ),
               },
             ]}
-            rows={rows}
+            rows={filtered}
             pageSize={20}
             stagger
+            selectedRowId={selectedId || undefined}
+            tintedHead
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}
           />
+            )}
+          </>
         )}
       </Card>
 
@@ -440,7 +509,7 @@ export function Customers() {
             <Button variant="subtle" onClick={() => { setShowCreate(false); setEditing(null); }}>
               取消
             </Button>
-            <Button onClick={create} disabled={saving}>
+            <Button magnetic onClick={create} disabled={saving}>
               {saving ? "保存中…" : "保存"}
             </Button>
           </div>
@@ -462,6 +531,7 @@ export function Customers() {
               取消
             </Button>
             <Button
+              magnetic
               disabled={releasing}
               onClick={async () => {
                 const text = releaseReason.trim() || "释放回公池";

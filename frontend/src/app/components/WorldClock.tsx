@@ -38,12 +38,51 @@ function cityOffsetHours(tz: string, now: Date): number {
   return Math.round((msA - msB) / 3600000);
 }
 
+function formatClockDate(tz: string, now: Date): string {
+  // 方向 2 样张写法：“12 月 8 日 周二”
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: tz,
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  }).formatToParts(now);
+  const p: Record<string, string> = {};
+  for (const part of parts) p[part.type] = part.value;
+  return `${p.month} 月 ${p.day} 日 ${p.weekday}`;
+}
+
 export function WorldClock({ dark = false }: { dark?: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+  // 深色卡（方向 2 样张）：行布局——城市名 + 时差 + 右侧时间/日期，行间 #3F3F3F 细线
+  if (dark) {
+    return (
+      <div className="clock-rows">
+        {WORLD_CITIES.map((city) => {
+          const time = new Intl.DateTimeFormat("zh-CN", {
+            timeZone: city.tz,
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).format(now);
+          const diff = cityOffsetHours(city.tz, now);
+          return (
+            <div key={city.tz} className="clock-row">
+              <span className="clock-city">{city.name}</span>
+              <span className="clock-diff">{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : "+0"}</span>
+              <span className="clock-time-wrap">
+                <span className="clock-time num">{time}</span>
+                <span className="clock-date">{formatClockDate(city.tz, now)}</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
       {WORLD_CITIES.map((city) => {

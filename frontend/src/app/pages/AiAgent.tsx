@@ -65,10 +65,10 @@ const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
   cancelled: "已取消",
 };
 
-function runTone(status: AgentRunStatus): "muted" | "green" | "amber" | "rose" | "brand" {
+function runTone(status: AgentRunStatus): "muted" | "green" | "amber" | "rose" | "info" {
   if (status === "completed") return "green";
   if (status === "failed") return "rose";
-  if (status === "running" || status === "planning") return "brand";
+  if (status === "running" || status === "planning") return "info";
   if (status === "awaiting_confirmation" || status === "waiting_user") return "amber";
   return "muted";
 }
@@ -148,7 +148,7 @@ export function AiAgent() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "下发任务"}</Button>
+          <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "下发任务"}</Button>
         </div>
       </div>
 
@@ -172,7 +172,7 @@ export function AiAgent() {
             {formError && <ErrorState error={new Error(formError)} />}
             {formOk && <p style={{ margin: 0, color: "green" }}>{formOk}</p>}
             <div>
-              <Button onClick={runTask} disabled={goal.trim().length < 2}>
+              <Button magnetic onClick={runTask} disabled={goal.trim().length < 2}>
                 开始执行
               </Button>
             </div>
@@ -199,7 +199,7 @@ export function AiAgent() {
                   </span>
                 ),
               },
-              { key: "status", label: "状态", render: (r) => <Badge tone={runTone(r.status)}>{RUN_STATUS_LABEL[r.status] || r.status}</Badge> },
+              { key: "status", label: "状态", render: (r) => <Badge tone={runTone(r.status)} dot>{RUN_STATUS_LABEL[r.status] || r.status}</Badge> },
               {
                 key: "progress",
                 label: "进度",
@@ -232,7 +232,7 @@ export function AiAgent() {
           <Table<{ id: string; tool: string; risk: AgentRisk; description: string }>
             columns={[
               { key: "tool", label: "工具", render: (t) => <span className="cell-primary">{t.tool}</span> },
-              { key: "risk", label: "风险等级", render: (t) => <Badge tone={riskTone(t.risk)}>{RISK_LABEL[t.risk] || t.risk}</Badge> },
+              { key: "risk", label: "风险等级", render: (t) => <Badge tone={riskTone(t.risk)} dot>{RISK_LABEL[t.risk] || t.risk}</Badge> },
               { key: "description", label: "说明", render: (t) => t.description || "—" },
             ]}
             rows={tools.map((t) => ({ id: t.tool, ...t }))}

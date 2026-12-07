@@ -152,7 +152,7 @@ export function Tools() {
                 )}
               </Select>
             </label>
-            <Button onClick={() => void translate()} disabled={translating || !text.trim()} style={{ marginTop: 20 }}>
+            <Button magnetic onClick={() => void translate()} disabled={translating || !text.trim()} style={{ marginTop: 20 }}>
               翻译
             </Button>
           </div>

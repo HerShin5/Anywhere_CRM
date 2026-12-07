@@ -48,10 +48,10 @@ const STATUS_LABEL: Record<CalculationStatus, string> = {
   locked: "已锁定",
 };
 
-const STATUS_TONE: Record<CalculationStatus, "muted" | "amber" | "green" | "brand"> = {
+const STATUS_TONE: Record<CalculationStatus, "muted" | "amber" | "green"> = {
   pending: "muted",
   calculated: "amber",
-  reviewed: "brand",
+  reviewed: "green",
   locked: "green",
 };
 
@@ -192,7 +192,7 @@ export function Commission() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={recalculate} disabled={recalculating}>
+          <Button magnetic onClick={recalculate} disabled={recalculating}>
             {recalculating ? "计算中…" : "重新计算"}
           </Button>
         </div>
@@ -237,7 +237,7 @@ export function Commission() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>,
+                render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
               },
               {
                 key: "actions",
@@ -308,7 +308,7 @@ export function Commission() {
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setAdjusting(null)}>取消</Button>
-              <Button onClick={saveAdjust} disabled={adjustSaving}>
+              <Button magnetic onClick={saveAdjust} disabled={adjustSaving}>
                 {adjustSaving ? "保存中…" : "保存调整"}
               </Button>
             </div>

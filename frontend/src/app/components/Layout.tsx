@@ -113,6 +113,9 @@ export function Layout({ children }: { children: ReactNode }) {
     return new Set(g ? [g.key] : []);
   });
 
+  // 视频动效 Blur-to-clear：侧边栏 logo 图加载时 700ms 从 blur(14px) 到清晰
+  const [logoLoaded, setLogoLoaded] = useState(false);
+
   // 手机版：侧边栏收起为抽屉，点汉堡按钮滑进来
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -199,7 +202,15 @@ export function Layout({ children }: { children: ReactNode }) {
       {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <aside className={`sidebar${sidebarOpen ? " open" : ""}${collapsed ? " collapsed" : ""}`}>
         <div className="brand">
-          <img className="brand-mark" src="/assets/anywhere-logo.webp" alt="Anywhere" />
+          <img
+            className={`brand-mark${logoLoaded ? " logo-clear" : " logo-blur"}`}
+            src="/assets/anywhere-logo.webp"
+            alt="Anywhere"
+            onLoad={() => setLogoLoaded(true)}
+            ref={(el) => {
+              if (el && el.complete) setLogoLoaded(true);
+            }}
+          />
           <div className="brand-text">
             <div className="brand-name">Anywhere</div>
             <div className="brand-sub">外贸获客 CRM</div>

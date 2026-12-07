@@ -71,12 +71,12 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "已取消",
 };
 
-const STATUS_TONE: Record<OrderStatus, "muted" | "green" | "amber" | "brand"> = {
-  pending: "amber",
-  confirmed: "brand",
-  in_production: "brand",
+const STATUS_TONE: Record<OrderStatus, "muted" | "green" | "amber" | "info"> = {
+  pending: "muted",
+  confirmed: "amber",
+  in_production: "info",
   ready_to_ship: "amber",
-  shipped: "brand",
+  shipped: "info",
   delivered: "green",
   completed: "green",
   cancelled: "muted",
@@ -311,7 +311,7 @@ export function Orders() {
           >
             刷新
           </Button>
-          <Button onClick={openCreate}>新建订单</Button>
+          <Button magnetic onClick={openCreate}>新建订单</Button>
         </div>
       </div>
 
@@ -346,7 +346,7 @@ export function Orders() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>,
+                render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"} dot>{STATUS_LABEL[r.status] || r.status}</Badge>,
               },
               {
                 key: "milestone",
@@ -427,7 +427,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
-              <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
@@ -530,7 +530,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>
-              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

@@ -396,7 +396,7 @@ export function Exams() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate} disabled={!canManage}>
+          <Button magnetic onClick={openCreate} disabled={!canManage}>
             新建考试
           </Button>
         </div>
@@ -428,7 +428,7 @@ export function Exams() {
               {
                 key: "status",
                 label: "状态",
-                render: (e) => <Badge tone={STATUS_TONE[e.status]}>{STATUS_LABEL[e.status] || e.status}</Badge>,
+                render: (e) => <Badge tone={STATUS_TONE[e.status]} dot>{STATUS_LABEL[e.status] || e.status}</Badge>,
               },
               { key: "questionCount", label: "题目", render: (e) => `${e.questionCount} 道` },
               { key: "durationMinutes", label: "时长", render: (e) => (e.durationMinutes ? `${e.durationMinutes} 分钟` : "—") },
@@ -448,7 +448,7 @@ export function Exams() {
                       </Button>
                     )}
                     {canManage && e.status === "draft" && (
-                      <Button disabled={busyId === e.id} onClick={() => examAction(e, "publish")}>
+                      <Button magnetic disabled={busyId === e.id} onClick={() => examAction(e, "publish")}>
                         发布
                       </Button>
                     )}
@@ -475,7 +475,7 @@ export function Exams() {
         title={`题库（${questions.length} 道）`}
         extra={
           canManage ? (
-            <Button onClick={openQuestionCreate}>新建题目</Button>
+            <Button magnetic onClick={openQuestionCreate}>新建题目</Button>
           ) : undefined
         }
       >
@@ -637,7 +637,7 @@ export function Exams() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeExamForm}>取消</Button>
-              <Button onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0}>
+              <Button magnetic onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0}>
                 {examSaving ? "保存中…" : showCreate ? "创建考试" : "保存"}
               </Button>
             </div>
@@ -709,7 +709,7 @@ export function Exams() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeQuestionForm}>取消</Button>
-              <Button onClick={saveQuestion} disabled={questionSaving}>{questionSaving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveQuestion} disabled={questionSaving}>{questionSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

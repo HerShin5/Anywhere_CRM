@@ -386,7 +386,7 @@ export function LeadFinder() {
           {searchError && <ErrorState error={new Error(searchError)} />}
           {notice && <p style={{ margin: 0 }}>{notice}</p>}
           <div>
-            <Button onClick={search} disabled={searching}>
+            <Button magnetic onClick={search} disabled={searching}>
               {searching ? "搜索中…" : "开始搜索"}
             </Button>
           </div>
@@ -397,7 +397,7 @@ export function LeadFinder() {
         <Card title="各搜索源结果">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {results.sourceStats.map((s) => (
-              <Badge key={s.id} tone={s.error ? "rose" : s.count > 0 ? "green" : "muted"}>
+              <Badge key={s.id} tone={s.error ? "rose" : s.count > 0 ? "green" : "muted"} dot>
                 {s.name}：{s.count} 条{s.error ? `（${s.error}）` : ""}
               </Badge>
             ))}
@@ -444,7 +444,7 @@ export function LeadFinder() {
                 key: "status",
                 label: "状态",
                 render: (o) => (
-                  <Badge tone={o.status === "synced" ? "green" : o.status === "excluded" ? "rose" : "muted"}>
+                  <Badge tone={o.status === "synced" ? "green" : o.status === "excluded" ? "rose" : "muted"} dot>
                     {STATUS_LABEL[o.status] || o.status || "—"}
                   </Badge>
                 ),
@@ -515,7 +515,7 @@ export function LeadFinder() {
             </p>
           )}
           <div style={{ display: "flex", gap: 8 }}>
-            <Button onClick={() => scrapePage(false)} disabled={scrapeBusy}>
+            <Button magnetic onClick={() => scrapePage(false)} disabled={scrapeBusy}>
               {scrapeBusy ? "抓取中…" : "只抓取预览"}
             </Button>
             <Button variant="subtle" onClick={() => scrapePage(true)} disabled={scrapeBusy}>
@@ -559,7 +559,7 @@ export function LeadFinder() {
                 style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}
               >
                 <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <Badge tone={p.ready && p.enabled ? "green" : p.requiresKey ? "amber" : "muted"}>
+                  <Badge tone={p.ready && p.enabled ? "green" : p.requiresKey ? "amber" : "muted"} dot>
                     {p.name}
                     {p.requiresKey ? (p.ready ? " · 已配置" : " · 未配密钥") : ""}
                   </Badge>
@@ -616,7 +616,7 @@ export function LeadFinder() {
             {configError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{configError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setConfigProvider(null)}>取消</Button>
-              <Button onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

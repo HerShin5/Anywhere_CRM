@@ -107,7 +107,7 @@ export function Logs() {
         ) : (
           <Table<LogEntry>
             columns={[
-              { key: "level", label: "级别", render: (l) => <Badge tone={LEVEL_TONE[l.level]}>{LEVEL_LABEL[l.level] || l.level}</Badge> },
+              { key: "level", label: "级别", render: (l) => <Badge tone={LEVEL_TONE[l.level]} dot>{LEVEL_LABEL[l.level] || l.level}</Badge> },
               { key: "category", label: "分类", render: (l) => CATEGORY_LABEL[l.category] || l.category },
               { key: "action", label: "动作", render: (l) => l.action || "—" },
               {

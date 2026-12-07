@@ -77,7 +77,7 @@ export function AiSteward() {
           {pendingConfirm && (
             <div style={{ display: "flex", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-soft)" }}>
               <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>这个操作需要你确认才会执行。</span>
-              <Button onClick={() => confirm(true)}>确认执行</Button>
+              <Button magnetic onClick={() => confirm(true)}>确认执行</Button>
               <Button variant="subtle" onClick={() => confirm(false)}>
                 取消
               </Button>
@@ -93,7 +93,7 @@ export function AiSteward() {
               }}
               disabled={busy}
             />
-            <Button onClick={send} disabled={busy || !text.trim()}>
+            <Button magnetic onClick={send} disabled={busy || !text.trim()}>
               发送
             </Button>
           </div>

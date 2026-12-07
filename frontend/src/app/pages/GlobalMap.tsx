@@ -114,7 +114,7 @@ export function GlobalMap() {
           <ErrorState error={statusQ.error} onRetry={() => statusQ.refetch()} />
         ) : (
           <p style={{ margin: 0, fontSize: 13 }}>
-            <Badge tone={statusQ.data?.dockerAvailable ? "green" : "amber"}>
+            <Badge tone={statusQ.data?.dockerAvailable ? "green" : "amber"} dot>
               {statusQ.data?.dockerAvailable ? "Docker 可用" : "Docker 不可用"}
             </Badge>{" "}
             <span style={{ color: "var(--muted)" }}>{statusQ.data?.message || ""}</span>
@@ -128,7 +128,7 @@ export function GlobalMap() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Input placeholder="关键词，如：auto parts distributor" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
           <Input placeholder="地区，如：Los Angeles, CA" value={region} onChange={(e) => setRegion(e.target.value)} style={{ width: 240 }} />
-          <Button onClick={search} disabled={searching || !keyword.trim() || !region.trim()}>
+          <Button magnetic onClick={search} disabled={searching || !keyword.trim() || !region.trim()}>
             {searching ? "搜索中…" : "搜索"}
           </Button>
         </div>

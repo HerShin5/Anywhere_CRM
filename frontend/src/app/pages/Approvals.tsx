@@ -52,7 +52,7 @@ const STATUS_LABEL: Record<string, string> = {
   failed: "异常",
 };
 
-const STATUS_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = {
+const STATUS_TONE: Record<string, "green" | "amber" | "muted" | "rose"> = {
   running: "amber",
   approved: "green",
   rejected: "rose",
@@ -195,7 +195,7 @@ export function Approvals() {
                 key: "status",
                 label: "状态",
                 render: (r) => (
-                  <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>
+                  <Badge tone={STATUS_TONE[r.status] || "muted"} dot>{STATUS_LABEL[r.status] || r.status}</Badge>
                 ),
               },
               { key: "submittedAt", label: "申请时间", render: (r) => formatTime(r.submittedAt) },

@@ -36,17 +36,107 @@ function useCountUp(target: number | undefined): number | null {
 
 export function Button({
   variant = "primary",
+  magnetic,
+  onMouseMove,
+  onMouseLeave,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "subtle" }) {
-  return <button {...props} className={`btn btn-${variant} ${props.className || ""}`} />;
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "ghost" | "danger" | "subtle";
+  /** 第 3 批 Magnetic Button：朝鼠标方向微移（压在 4px 以内），减动效时不吸；只在客户页主按钮上用。 */
+  magnetic?: boolean;
+}) {
+  return (
+    <button
+      {...props}
+      onMouseMove={magnetic ? (e) => { handleMagneticMouseMove(e); onMouseMove?.(e); } : onMouseMove}
+      onMouseLeave={magnetic ? (e) => { clearMagnetic(e); onMouseLeave?.(e); } : onMouseLeave}
+      className={`btn btn-${variant}${magnetic ? " btn-magnetic" : ""} ${props.className || ""}`}
+    />
+  );
 }
 
-export function Card({ title, extra, children, className }: { title?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string }) {
+/** 第 3 批 Magnetic Button：按钮朝鼠标方向微移，位移压在 4px 以内（系数 0.15，边缘处才顶满 4px）；减动效时不吸。 */
+function handleMagneticMouseMove(e: React.MouseEvent<HTMLButtonElement>) {
+  if (prefersReducedMotion()) return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const dx = Math.max(-4, Math.min(4, (e.clientX - (r.left + r.width / 2)) * 0.15));
+  const dy = Math.max(-4, Math.min(4, (e.clientY - (r.top + r.height / 2)) * 0.15));
+  el.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+}
+function clearMagnetic(e: React.MouseEvent<HTMLButtonElement>) {
+  e.currentTarget.style.transform = "";
+}
+
+/** 视频动效 Text Scramble：数字加载/更新时先用 300ms 随机数字过渡，再显示真实数字；减动效时直接显示最终数字。 */
+function useScramble(display: string, target: number | undefined): string | null {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (target === undefined || prefersReducedMotion()) {
+      setTick(0);
+      return;
+    }
+    setTick(1);
+    const id = window.setInterval(() => {
+      setTick((t) => {
+        if (t >= 6) {
+          window.clearInterval(id);
+          return 0;
+        }
+        return t + 1;
+      });
+    }, 50);
+    return () => window.clearInterval(id);
+  }, [target]);
+  if (tick === 0 || target === undefined) return null;
+  // 把 display 里的每个数字换成伪随机数字（由 tick 和位置决定，渲染结果确定）
+  let i = 0;
+  return display.replace(/[0-9]/g, (d) => {
+    const r = (tick * 7 + i * 13 + Number(d)) % 10;
+    i += 1;
+    return String(r);
+  });
+}
+
+/** 视频动效 Spotlight：鼠标跟随的柔和聚光高亮，hover 才有（--mx/--my 由 mousemove 写；CSS 的 .spotlight::before 负责画）。
+ * 第 2 批只在 StatCard（KPI 瓦片）上用；第 3 批抽成通用做法，Card 传 spotlight 也能用。减动效时不动。 */
+function handleSpotlightMouseMove(e: React.MouseEvent<HTMLElement>) {
+  if (prefersReducedMotion()) return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  el.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(1)}px`);
+  el.style.setProperty("--my", `${(e.clientY - r.top).toFixed(1)}px`);
+}
+
+/** 视频动效 Spotlight + 3D Tilt：KPI 瓦片鼠标跟随聚光 + 轻微倾斜（最大 3.5°）；减动效时不动。 */
+function handleKpiMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+  handleSpotlightMouseMove(e);
+  if (prefersReducedMotion()) return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const px = r.width > 0 ? (e.clientX - r.left) / r.width - 0.5 : 0;
+  const py = r.height > 0 ? (e.clientY - r.top) / r.height - 0.5 : 0;
+  el.style.setProperty("--ry", `${(px * 7).toFixed(2)}deg`);
+  el.style.setProperty("--rx", `${(-py * 7).toFixed(2)}deg`);
+}
+function clearKpiTilt(e: React.MouseEvent<HTMLDivElement>) {
+  const el = e.currentTarget;
+  el.style.setProperty("--rx", "0deg");
+  el.style.setProperty("--ry", "0deg");
+}
+
+export function Card({ title, sub, extra, children, className, spotlight }: { title?: ReactNode; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; /** 第 3 批：传了就在卡片上加通用 Spotlight（hover 才有的柔和聚光，复用第 2 批的机制） */ spotlight?: boolean }) {
   return (
-    <section className={`card${className ? ` ${className}` : ""}`}>
+    <section
+      className={`card${spotlight ? " spotlight" : ""}${className ? ` ${className}` : ""}`}
+      onMouseMove={spotlight ? handleSpotlightMouseMove : undefined}
+    >
       {(title || extra) && (
         <header className="card-head">
-          <h3>{title}</h3>
+          <div className="card-head-titles">
+            <h3>{title}</h3>
+            {sub && <div className="card-sub">{sub}</div>}
+          </div>
           {extra}
         </header>
       )}
@@ -62,6 +152,9 @@ export function StatCard({
   icon,
   countTo,
   format,
+  delta,
+  progress,
+  target,
 }: {
   label: string;
   value: string;
@@ -70,23 +163,55 @@ export function StatCard({
   /** 传了就用 Count Up 从 0 递增到这个数（视频1），format 控制显示格式 */
   countTo?: number;
   format?: (n: number) => string;
+  /** 方向 2 KPI 瓦片：delta 行（12px）。传了 delta/progress/target 任一，即按 KPI 瓦片样式渲染 */
+  delta?: ReactNode;
+  /** 方向 2 KPI 瓦片：底部进度条 0–100（不传不渲染） */
+  progress?: number;
+  /** 方向 2 KPI 瓦片：进度条下的目标行（11px） */
+  target?: string;
 }) {
   const animated = useCountUp(countTo);
   const display = animated !== null ? (format ?? ((n: number) => String(Math.round(n))))(animated) : value;
+  const scrambled = useScramble(display, countTo);
+  const isKpi = delta !== undefined || progress !== undefined || target !== undefined;
+  const pct = progress === undefined ? undefined : Math.max(0, Math.min(100, Math.round(progress)));
   return (
-    <div className="stat-card">
+    <div
+      className={`stat-card${isKpi ? " stat-card-kpi spotlight" : ""}`}
+      onMouseMove={isKpi ? handleKpiMouseMove : undefined}
+      onMouseLeave={isKpi ? clearKpiTilt : undefined}
+    >
       <div className="kpi-top">
         <div className="stat-label">{label}</div>
         {icon && <span className="kpi-ico" aria-hidden="true">{icon}</span>}
       </div>
-      <div className="stat-value">{display}</div>
-      {sub && <div className="stat-sub">{sub}</div>}
+      <div className="stat-value">{scrambled ?? display}</div>
+      {isKpi ? (
+        <>
+          {delta !== undefined && <div className="kpi-delta">{delta}</div>}
+          {pct !== undefined && (
+            <>
+              <div className="kpi-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                <div className="kpi-fill" style={{ width: `${pct}%` }} />
+              </div>
+              {target && <div className="kpi-target">{target}</div>}
+            </>
+          )}
+        </>
+      ) : (
+        sub && <div className="stat-sub">{sub}</div>
+      )}
     </div>
   );
 }
 
-export function Badge({ tone = "muted", children }: { tone?: "muted" | "green" | "amber" | "rose" | "brand"; children: ReactNode }) {
-  return <span className={`badge badge-${tone}`}>{children}</span>;
+export function Badge({ tone = "muted", dot, children }: { tone?: "muted" | "green" | "amber" | "rose" | "brand" | "info"; /** 第 3 批：传了在文字前加一个圆点（方向 3 的 .badge + .dot，颜色跟文字走 currentColor） */ dot?: boolean; children: ReactNode }) {
+  return (
+    <span className={`badge badge-${tone}`}>
+      {dot && <span className="dot" aria-hidden="true" />}
+      {children}
+    </span>
+  );
 }
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -221,6 +346,8 @@ export function Table<T extends { id: string }>({
   onRowClick,
   pageSize,
   stagger,
+  selectedRowId,
+  tintedHead,
 }: {
   columns: TableColumn<T>[];
   rows: T[];
@@ -229,6 +356,10 @@ export function Table<T extends { id: string }>({
   pageSize?: number;
   /** 视频3 细节3：错开入场——行依次淡入上浮，间隔 100ms */
   stagger?: boolean;
+  /** 第 3 批：当前选中行的 id（客户页是打开抽屉的那一行），那一行加淡底；不传不影响任何页面 */
+  selectedRowId?: string;
+  /** 第 3 批：表头行淡底（方向 3 做法，info-tint 底 + info 字）；不传时表头保持原样，老页面不受影响 */
+  tintedHead?: boolean;
 }) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<1 | -1>(1);
@@ -252,6 +383,9 @@ export function Table<T extends { id: string }>({
   const pageCount = pageSize ? Math.max(1, Math.ceil(sorted.length / pageSize)) : 1;
   const safePage = Math.min(page, pageCount);
   const pageRows = pageSize ? sorted.slice((safePage - 1) * pageSize, safePage * pageSize) : sorted;
+  // 第 3 批：分页脚按方向 3 写「第 A–B 条，共 N 条」（0 条时只写「共 0 条」）
+  const pageStart = sorted.length === 0 || !pageSize ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEnd = pageSize ? Math.min(safePage * pageSize, sorted.length) : sorted.length;
 
   function toggleSort(key: string) {
     if (sortKey === key) setSortDir((d) => (d === 1 ? -1 : 1));
@@ -276,7 +410,7 @@ export function Table<T extends { id: string }>({
 
   return (
     <div>
-      <table className="table">
+      <table className={`table${tintedHead ? " table-tint-head" : ""}`}>
         <thead>
           <tr>
             {columns.map((c) => (
@@ -298,7 +432,7 @@ export function Table<T extends { id: string }>({
             <tr
               key={row.id}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={`${onRowClick ? "clickable" : ""}${stagger ? " row-enter" : ""}`}
+              className={`${onRowClick ? "clickable" : ""}${stagger ? " row-enter" : ""}${row.id === selectedRowId ? " selected" : ""}`}
               style={stagger ? ({ "--i": i } as React.CSSProperties) : undefined}
             >
               {columns.map((c) => (
@@ -312,7 +446,7 @@ export function Table<T extends { id: string }>({
       </table>
       {pageSize && (
         <div className="pager">
-          <span>共 {sorted.length} 条{sorted.length > pageSize ? `，第 ${safePage}/${pageCount} 页` : ""}</span>
+          <span>{sorted.length === 0 ? "共 0 条" : `第 ${pageStart}–${pageEnd} 条，共 ${sorted.length} 条`}</span>
           {pageCount > 1 && (
             <span className="pager-btns">
               <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>

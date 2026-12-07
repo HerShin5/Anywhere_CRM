@@ -1,22 +1,26 @@
 /**
- * Service CRM 新前端设计系统
+ * Service CRM 新前端设计系统 —— V2（方向 2：石墨侧边栏 + 暖琥珀强调）
  * ---------------------------------------------------------------
- * 方法（按 huashu-design 3.4 的品牌资产协议 + 设计体检）：
- *  1. 品牌色：深海蓝 #2563eb（2026-12-08 大哥从红换成蓝）。
- *     颜色纠正（2026-12-08 大哥亲口）：颜色没有定死深海蓝，从来没有定任何
- *     颜色标准。真正的标准只有四条：颜色协调、整个网站看起来舒服、久看
- *     不累眼睛不累、重点有突出。深海蓝是现在用的颜色，不是锁死的标准。
- *     红只留给危险操作。旧品牌红 #be123c 已废弃。
- *  2. 改版 A 方向（2026-12-08 大哥选定）：深海军蓝侧边栏 + 白字，内容区
- *     浅色；次要文字 #64748b（对比度 4.8:1）；主按钮 44px；导航 0.15s 过渡；
- *     KPI 图标角标；表头计数 pill；可排序列；数字分页；世界时间深色卡。
- *  2. 骨架取自 Apple HIG + Linear/Vercel：浅色、留白、发丝线、
+ * 底本：redesign-directions/redesign-v2-direction-2-graphite.html（第 1 批唯一设计依据）。
+ * 大哥的颜色标准（四条，2026-12-08 前已定、V2 仍有效）：颜色协调、
+ * 整个网站看起来舒服、久看不累眼睛不累、重点有突出。颜色没有定死，
+ * 琥珀是现在用的强调色，不是锁死的标准。
+ *  1. 强调色：暖琥珀 #B45309（主按钮、进度条、链接），悬停/按下 #92400E，
+ *     淡底 #FFFBEB。红只留给危险操作（#DC2626）。蓝色只留作信息语义色
+ *     #1D4ED8（等级 S、跟进中徽章），别处不用蓝。
+ *     海军蓝已禁：四个深蓝侧边栏 token 已删，全站 0 残留。旧品牌蓝、旧品牌红
+ *     已废弃。
+ *  2. 侧边栏：中性石墨 #262626（不带蓝），悬停 #333333，选中是更亮的
+ *     灰面 #404040 + 白字 600（不用品牌色、不用蓝）；内容区浅灰 #F5F5F4；
+ *     卡片白底 + 细线 + 柔和双层阴影；世界时间是深色卡（页面里唯一的
+ *     深色面，锚点）。顶栏 60px 白底 sticky；按钮/输入框 44px 触控目标不动。
+ *  3. 骨架取自 Apple HIG + Linear/Vercel：浅色、留白、发丝线、
  *     单一强调色、克制阴影。拒绝 AI slop：无渐变、无玻璃拟态、
  *     无 24px 大圆角卡片、无 emoji 图标、无装饰性渐变文字。
- *  3. Tokens only：组件里不写裸色值/裸字号，一律用 var(--*)。
- *  4. 五档字阶按角色取，不按观感；间距 4px 基数、8px 网格。
- *  5. 一屏最多一个品牌色填充按钮；其余全部中性。
- *  6. 费纸张第 6 集（去 AI 味儿）：间距只用 4、8、12、16、24、32 px，
+ *  4. Tokens only：组件里不写裸色值/裸字号，一律用 var(--*)。
+ *  5. 五档字阶按角色取，不按观感；间距 4px 基数、8px 网格。
+ *  6. 一屏最多一个品牌色填充按钮；其余全部中性。
+ *  7. 费纸张第 6 集（去 AI 味儿）：间距只用 4、8、12、16、24、32 px，
  *     圆角只用 6、10、16 px，嵌套圆角满足“外圆角 = 内圆角 + 内边距”；
  *     同一列元素左边缘对齐；配色中性色为主、强调色最多一种，禁用渐变、
  *     发光、彩色阴影；删掉多余装饰，全站只用一套线性图标（icons.tsx）。
@@ -32,38 +36,44 @@
 
 /* ============ Tokens ============ */
 :root {
-  /* 品牌（2026-12-08 大哥定：不要红，换深海蓝，久看不腻、不累，重要突出。
-     红只留给危险操作。深海蓝 #2563EB 取自 ui-ux-pro-max 的 CRM 配色 #101） */
-  --brand: #2563eb;
-  --brand-strong: #1d4ed8;
-  --brand-tint: #eff6ff;
-  --brand-ring: rgba(37, 99, 235, 0.18);
+  /* 品牌（V2 方向 2：暖琥珀强调。悬停/按下比主色深一档；淡底是琥珀淡底。
+     红只留给危险操作。蓝色只留作信息语义色 --info，别处不用蓝。） */
+  --brand: #b45309;
+  --brand-strong: #92400e;
+  --brand-tint: #fffbeb;
+  --brand-ring: rgba(180, 83, 9, 0.18);
 
-  /* 深色侧边栏（改版 A 方向）：深海军蓝底 + 白字 */
-  --navy: #0a1e3c;
-  --navy-2: #10294d;
-  --navy-text: #c7d6e8;
-  --navy-dim: #7e93ad;
+  /* 深色侧边栏（V2 方向 2）：中性石墨底 + 浅灰字，不带蓝。
+     海军蓝已禁：四个深蓝侧边栏 token 已删。
+     --side-active 是选中态更亮的灰面；--side-count-active 是选中态计数 pill 底；
+     --side-line 是石墨面上的分隔线。 */
+  --side: #262626;
+  --side-2: #333333;
+  --side-text: #d6d3d1;
+  --side-dim: #a8a29e;
+  --side-active: #404040;
+  --side-count-active: #525252;
+  --side-line: #3f3f3f;
 
-  /* 表面（背景改冷灰 #f8fafc，配蓝更协调） */
-  --bg: #f8fafc;
+  /* 表面（背景改暖灰 #f5f5f4，配琥珀更协调） */
+  --bg: #f5f5f4;
   --surface: #ffffff;
   --surface-2: #fafafa;
   --surface-muted: #f3f4f6;
   --surface-hover: #f3f4f6;
 
   /* 文字：三档，按 Apple HIG 的层级
-     改版 A 方向：次要文字统一 #64748b，白底对比度 4.8:1（impeccable +
-     ui-ux-pro-max 无障碍要求）；faint 也用 #64748b，不再用更浅的灰。 */
-  --ink: #111827;
-  --text: #374151;
-  --muted: #64748b;
-  --faint: #64748b;
+     V2 方向 2：暖灰字阶（石墨系），faint 与 side-dim 同值。 */
+  --ink: #1c1917;
+  --text: #44403c;
+  --muted: #78716c;
+  --faint: #a8a29e;
 
   /* 线：发丝线为主，阴影只在浮层用一次 */
-  --line: #e5e7eb;
+  --line: #e7e5e4;
   --line-soft: #f0f1f2;
   --line-strong: #d1d5db;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.06);
   --shadow-modal: 0 12px 40px rgba(17, 24, 39, 0.14), 0 2px 8px rgba(17, 24, 39, 0.08);
   --shadow-sm: 0 1px 4px rgba(17, 24, 39, 0.06);
   --shadow-drawer: -8px 0 32px rgba(17, 24, 39, 0.08);
@@ -77,18 +87,23 @@
   --scrollbar-hover: #9ca3af;
 
   /* 语义色：只在状态处出现，克制使用
-     green/amber 的文字档取深一档：徽章是深字 + 淡底，旧值在淡底上
-     只有 4.49:1 / 4.48:1，刚好卡在 WCAG AA 线下
-     rose 是危险红，和品牌蓝彻底分开（2026-12-08 大哥定：红只留给危险） */
-  --green: #166534;
-  --green-tint: #e7f6ee;
-  --amber: #92400e;
-  --amber-tint: #fbf1dc;
+     green/amber 的文字档取深一档：徽章是深字 + 淡底。
+     rose 是危险红，和琥珀强调色彻底分开；--danger 是 rose 的同值别名。
+     --info 是唯一保留的蓝色，只作信息语义色（等级 S、跟进中徽章）。 */
+  --green: #15803d;
+  --green-tint: #f0fdf4;
+  --amber: #b45309;
+  --amber-tint: #fffbeb;
   --rose: #dc2626;
   --rose-tint: #fef2f2;
   --rose-active: #fee2e2;
-  /* 改版 A 方向：主按钮按下态比悬停再深一档 */
-  --brand-active: #1e40af;
+  --danger: #dc2626;
+  --info: #1d4ed8;
+  --info-tint: #eff6ff;
+  /* 第 3 批：方向 3 的等级 C 灰 #64748B，全站只在等级色块上用（--muted 是暖灰 #78716C，不是这个色） */
+  --slate: #64748b;
+  /* V2 方向 2：主按钮按下态是琥珀深档，和悬停同值 */
+  --brand-active: #92400e;
 
   /* 字阶：五档，按角色（Apple HIG 式） */
   --fs-display: 20px;   /* 页标题 */
@@ -115,17 +130,18 @@
   --s5: 24px;
   --s6: 32px;
 
-  /* 圆角：费纸张第 6 集只用 6、10、16 px；按钮 6px，卡片 10px，浮层 16px（Linear 式克制） */
+  /* 圆角：费纸张第 6 集只用 6、10、16 px；按钮 6px，浮层 16px（Linear 式克制）。
+     V2 方向 2：卡片圆角 12px（样张 --r-card）。 */
   --r-btn: 6px;
-  --r-card: 10px;
+  --r-card: 12px;
   --r-modal: 16px;
   /* 同心圆角（视频3 细节2）：嵌套圆角按“外半径 = 内半径 + 间距”。
      弹窗 16px、内层面板 6px（弹窗内边距 20px 远大于半径，内层取小值才同心）；
-     KPI 卡 10px、图标角标 10px——按公式外层应是 24px，但密集 CRM 里 24px 太圆，
-     这里刻意取 10px/10px 的紧凑变体（两条弧线半径只差 0，视觉上平行）。 */
+     KPI 卡 12px、图标角标 10px——按公式外层应是 24px，但密集 CRM 里 24px 太圆，
+     这里刻意取 12px/10px 的紧凑变体（两条弧线半径只差 2px，视觉上平行）。 */
 
-  --sidebar-w: 232px;
-  --topbar-h: 56px;
+  --sidebar-w: 248px;
+  --topbar-h: 60px;
 
   /* 侧边栏（费纸张第 4 集）：左右留白对称统一，做成 token；组间距 > 组内间距 */
   --sidebar-pad-x: 12px;
@@ -158,9 +174,9 @@ h1, h2, h3 { color: var(--ink); margin: 0; font-weight: 600; }
 a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button { font-family: inherit; }
-/* 改版 A 方向：选区用品牌蓝 18% 透明度；键盘焦点用品牌蓝 2px 描边，
+/* V2 方向 2：选区用品牌琥珀 18% 透明度；键盘焦点用品牌琥珀 2px 描边，
    按钮自带 box-shadow 焦点环的不再叠加。 */
-::selection { background: rgba(37, 99, 235, 0.18); }
+::selection { background: var(--brand-ring); }
 :focus-visible:not(.btn) { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 
 /* 浏览器表面：滚动条与光标也走同一套 token。没画的部分也要带设计，
@@ -180,23 +196,26 @@ html { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 .sidebar {
   width: var(--sidebar-w);
   flex: 0 0 var(--sidebar-w);
-  background: var(--navy);
-  color: var(--navy-text);
+  background: var(--side);
+  color: var(--side-text);
   display: flex;
   flex-direction: column;
   padding: var(--s4) var(--sidebar-pad-x);
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 18px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 18px; border-bottom: 1px solid var(--side-line); }
 .brand-mark {
-  width: 28px; height: 28px; border-radius: var(--r-btn);
+  width: 30px; height: 30px; border-radius: 8px;
   background: var(--brand); color: var(--on-brand);
   display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 700; letter-spacing: -0.02em;
 }
-img.brand-mark { background: transparent; object-fit: contain; }
-/* 深色侧边栏上 logo 图是白底 webp，显示为白色圆角方块 + 蓝色轨道标志，和深蓝底配。 */
+img.brand-mark { background: transparent; object-fit: contain; transition: filter 700ms var(--ease-standard); }
+/* 视频动效 Blur-to-clear：侧边栏 logo 图加载时 700ms 从 blur(14px) 到清晰（Layout.tsx 用 logoLoaded 切换这两个 class） */
+img.brand-mark.logo-blur { filter: blur(14px); }
+img.brand-mark.logo-clear { filter: blur(0); }
+/* 深色侧边栏上 logo 图是白底 webp，显示为白色圆角方块 + 蓝色轨道标志，和石墨底配（logo 图本身不动）。 */
 .brand-name { font-size: var(--fs-section); font-weight: 600; color: #ffffff; letter-spacing: -0.01em; }
-.brand-sub { font-size: var(--fs-caption); color: var(--navy-dim); margin-top: 1px; }
+.brand-sub { font-size: var(--fs-caption); color: var(--side-dim); margin-top: 1px; }
 .nav {
   display: flex; flex-direction: column; gap: var(--nav-gap-group); flex: 1;
   /* 侧边栏独立滚动：56 个页面再多也不会把整页顶出滚动条；
@@ -208,32 +227,35 @@ img.brand-mark { background: transparent; object-fit: contain; }
 .nav::-webkit-scrollbar { width: 8px; }
 .nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
 .nav::-webkit-scrollbar-track { background: transparent; }
-/* 费纸张第 4 集：行高 44px（点击目标），每行上下留白 12px 有呼吸感；
+/* 费纸张第 4 集：行高 40px（桌面端，样张值；手机端 44px 触控目标见下方
+   ≤768px 媒体查询里的显式规则），每行上下留白 12px 有呼吸感；
    图标 13px 略小于 14px 正文，不抢层级；图文间距统一 10px。 */
 .nav-item {
   display: flex; align-items: center; gap: 10px;
-  height: 44px; padding: 0 10px;
+  height: 40px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--navy-text);
+  background: transparent; color: var(--side-text);
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
-.nav-item.active { background: var(--brand); color: #ffffff; font-weight: 600; }
+.nav-item:hover { background: var(--side-2); color: #ffffff; }
+/* V2 方向 2：选中态是更亮的灰面 #404040 + 白字 600，不用品牌色、不用蓝 */
+.nav-item.active { background: var(--side-active); color: #ffffff; font-weight: 600; }
 /* 二级分组导航：分组头与页面项同高同圆角，二级项缩进 26px，
    图标正好对齐分组头的文字（10px 内边距 + 16px 图标框 + 10px 间距）。 */
 .nav-group { display: flex; flex-direction: column; gap: var(--nav-gap-item); }
 .nav-group-header {
   display: flex; align-items: center; gap: 10px;
-  height: 44px; padding: 0 10px;
+  height: 40px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--navy-text);
+  background: transparent; color: var(--side-text);
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-group-header:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.nav-group-header:hover { background: var(--side-2); color: #ffffff; }
 .nav-group-header.active-group { color: #ffffff; font-weight: 600; }
-.nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* V2 方向 2：分组小字 11px、#78716C、letter-spacing .08em */
+.nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.08em; }
 .nav-chevron {
   width: 7px; height: 7px; flex: 0 0 7px; margin-right: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
@@ -242,10 +264,24 @@ img.brand-mark { background: transparent; object-fit: contain; }
 }
 .nav-chevron.open { transform: rotate(45deg); }
 .nav-sub { display: flex; flex-direction: column; gap: var(--nav-gap-item); padding-left: 26px; }
+/* V2 方向 2（样张）：二级项 36px 高、13px 字 */
+.nav-sub .nav-item { height: 36px; font-size: 13px; }
+/* V2 方向 2（样张）：导航计数 pill，#333333 底 + side-dim 字；
+   选中态 #525252 底 + 白字。当前 Layout.tsx 没有渲染计数 pill 的地方，
+   样式先按样张备好，后续页面要用直接挂 class 就行。 */
+.nav-count { margin-left: auto; font-size: 11px; color: var(--side-dim); background: var(--side-2); border-radius: 999px; padding: 1px 7px; }
+.nav-item.active .nav-count { background: var(--side-count-active); color: #fafaf9; }
 /* 图标 13px 略小于 14px 正文；图标框保持 16px，二级缩进 26px 的对齐算法不变，图标在框内居中。 */
 .nav-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; }
 .nav-icon svg { width: 13px; height: 13px; }
-.sidebar-foot { padding: var(--s3) 0 0; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06); }
+.sidebar-foot { padding: var(--s3) 0 0; border-top: 1px solid var(--side-line); }
+/* V2 方向 2（样张）：底部用户卡——分隔线 + 琥珀头像方块 + 白字名 + dim 角色。
+   当前 Layout.tsx 的侧边栏底栏只有收起按钮、没有用户卡（用户信息在顶栏），
+   样式先按样张备好，不改结构。 */
+.user-card { border-top: 1px solid var(--side-line); padding: 14px 10px 0; display: flex; align-items: center; gap: 10px; }
+.user-card .avatar { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
+.user-card .user-name { font-size: 13px; font-weight: 600; color: #fafaf9; }
+.user-card .user-role { font-size: 11px; color: var(--side-dim); }
 .legacy-link { font-size: var(--fs-meta); color: var(--muted); }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
@@ -253,8 +289,10 @@ img.brand-mark { background: transparent; object-fit: contain; }
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--s5);
   background: var(--surface); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 10;
 }
-.topbar-title { font-size: var(--fs-section); font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+/* V2 方向 2：顶栏标题 17px 700 */
+.topbar-title { font-size: 17px; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
 .topbar-user { font-size: var(--fs-meta); color: var(--muted); }
 .content { flex: 1; overflow: auto; padding: var(--s5); overscroll-behavior: contain; }
 .page-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); margin-bottom: var(--s4); }
@@ -292,35 +330,34 @@ img.brand-mark { background: transparent; object-fit: contain; }
 .btn-danger:focus-visible { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18); }
 .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
 
-/* ============ Cards（Linear 式：发丝线边框，无阴影） ============ */
-/* 视频3 细节5：卡片少用生硬 1px 边框，改用柔和多层阴影
-   （第一层 0 0 0 1px rgb(0 0 0 / .06) 是描边环，第二层是投影）；品牌蓝只用在焦点/选中态。 */
-.card { background: var(--surface); border: 0; border-radius: var(--r-card); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(15 23 42 / 0.05); }
+/* ============ Cards（V2 方向 2：白底 + 1px var(--line) + 圆角 12px + 柔和双层阴影；
+   卡片内边距 18px 20px 走 card-head（上 18、左右 20）+ card-body（左右 20、下 18）） ============ */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); }
 .card-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 16px 0;
+  padding: 18px 20px 0;
 }
 .card-head h3 { font-size: var(--fs-section); line-height: var(--lh-section); letter-spacing: -0.01em; text-wrap: balance; }
-.card-body { padding: 14px 16px 16px; }
-.stat-card { background: var(--surface); border: 0; border-radius: var(--r-card); padding: 16px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(15 23 42 / 0.05); transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
+.card-body { padding: 14px 20px 18px; }
+.stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 18px 20px; box-shadow: var(--shadow); transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
 /* 视频1 Hover Lift：只给 KPI 这种重点卡片，悬停轻抬 2px，其余卡片不动 */
-.stat-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 12px rgb(15 23 42 / 0.10); }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.08); }
 .stat-label { font-size: var(--fs-caption); font-weight: 500; color: var(--muted); letter-spacing: 0.02em; }
 .stat-value { margin-top: 6px; font-size: 26px; line-height: 32px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stat-sub { margin-top: 2px; font-size: var(--fs-meta); color: var(--muted); }
 /* 改版 A 方向：KPI 图标角标（dashboard-design 标准 KPI 卡） */
 .kpi-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .kpi-ico {
-  width: 36px; height: 36px; border-radius: 10px;
+  width: 34px; height: 34px; border-radius: 10px;
   background: var(--brand-tint); color: var(--brand-strong);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .kpi-ico svg { width: 18px; height: 18px; }
-/* 改版 A 方向：世界时间深色卡，呼应深色侧边栏；一整圈 1px 半透明描边，不用单边线 */
-.clock-card { background: var(--navy); border: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 2px rgb(0 0 0 / 0.20); }
+/* V2 方向 2：世界时间深色卡（石墨底），呼应石墨侧边栏；页面里唯一的深色面 */
+.clock-card { background: var(--side); border: 0; box-shadow: var(--shadow); }
 .clock-card .card-head { box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06); }
 .clock-card .card-head h3 { color: #ffffff; }
-.clock-hint { font-size: 13px; color: var(--navy-dim); margin: 0 0 12px; }
+.clock-hint { font-size: 13px; color: var(--side-dim); margin: 0 0 12px; }
 
 /* ============ Table（行高 44px，发丝线分隔，等宽数字） ============ */
 .table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
@@ -372,16 +409,20 @@ th.num-r { text-align: right; }
 
 /* ============ Badges（克制：淡底 + 深字，无描边） ============ */
 .badge {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px;
   border-radius: 999px; font-size: var(--fs-caption); font-weight: 500; line-height: 1;
 }
+/* 第 3 批：徽章里的圆点（方向 3 的 .badge + .dot），颜色跟徽章文字走 currentColor，各 tone 通用 */
+.badge .dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
 .badge-muted { background: var(--surface-muted); color: var(--text); }
 .badge-green { background: var(--green-tint); color: var(--green); }
 .badge-amber { background: var(--amber-tint); color: var(--amber); }
 .badge-rose { background: var(--rose-tint); color: var(--rose); }
 .badge-brand { background: var(--brand-tint); color: var(--brand-strong); }
+/* V2 方向 2 新增：信息蓝徽章，供第 3 批等级 S 和跟进中使用 */
+.badge-info { background: var(--info-tint); color: var(--info); }
 
-/* ============ Forms（改版 A 方向：输入框 44px，和按钮同高对齐；复选框品牌蓝） ============ */
+/* ============ Forms（改版 A 方向：输入框 44px，和按钮同高对齐；复选框品牌琥珀） ============ */
 .input {
   width: 100%; height: 44px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--r-btn);
@@ -570,9 +611,14 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* 手机（≤768px）：侧边栏收起为抽屉、卡片单列堆叠、表格横向滚动、弹窗抽屉近乎全屏、触控目标 44px */
-@media (max-width: 768px) {
-  /* 侧边栏：平时滑出屏幕外，点汉堡按钮滑进来，带遮罩，点遮罩或切页面收起 */
+/* 手机（≤768px）：侧边栏收起为抽屉、卡片单列堆叠、表格横向滚动、弹窗抽屉近乎全屏、触控目标 44px。
+   抽屉规则（第 5 批）不在这里——见下面 @media (max-width: 768px), (pointer: coarse)：
+   手机用 PC 端浏览器时视口按桌面算（>768px），只看宽度抽屉不触发，改成按触屏走抽屉。
+   内容排版规则（卡片单列、表格横滚、弹窗近乎全屏）仍只看宽度：桌面模式下内容按桌面
+   排版缩放是大哥自己选的桌面模式，不干预。 */
+@media (max-width: 768px), (pointer: coarse) {
+  /* 侧边栏：平时滑出屏幕外，点汉堡按钮滑进来，带遮罩，点遮罩或切页面收起；
+     抽屉滑出不推内容（fixed 定位）。触屏设备无论视口多宽都走这一套。 */
   .sidebar {
     position: fixed; left: 0; top: 0; bottom: 0; z-index: 60;
     width: 280px; flex-basis: 280px;
@@ -596,7 +642,12 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   .menu-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
   /* 收起按钮只在桌面端出现：手机上侧边栏是抽屉，不用图标栏收起 */
   .sidebar-collapse-btn { display: none; }
-  /* 导航触控目标 44px 已是桌面端默认值，手机端不用再写一遍 */
+}
+
+@media (max-width: 768px) {
+  /* V2 方向 2：桌面端导航行高是 40px，手机端触控目标仍是 44px，
+     这里显式写回（原来靠桌面端默认值 44px，桌面改 40px 后不能再靠它）。 */
+  .nav-item, .nav-group-header { height: 44px; }
   .topbar { padding: 0 16px; }
   .topbar-user-name { display: none; }
   .content { padding: 16px; }
@@ -642,22 +693,24 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
    常态下不同的 transition-delay 实现；文字只做透明度淡出（.nav-group-label
    本来就有 nowrap + overflow hidden + 省略号，不换行）。
    数字角标收起变小圆点：侧边栏导航本来就没有数字角标，无物可改。
-   分组标题走了但位置还在：分组头保持 44px 高（占位），名字放进原生 title
+   分组标题走了但位置还在：分组头保持 40px 高（占位），名字放进原生 title
    悬停提示；点收起态的分组头会先把侧边栏展开（再点一次才折叠分组），因为
    收起态下二级项是藏起来的，不展开就点不到。开关在侧边栏底部，收起态下只剩图标。
-   只在桌面端生效（min-width: 769px）：手机上侧边栏是抽屉（第 5 批），不受影响；
-   收起按钮在手机上隐藏。 */
+   只在桌面端生效（min-width: 769px 且 pointer: fine，第 5 批）：手机上侧边栏是抽屉（第 5 批），不受影响；
+   收起按钮在手机上隐藏。触屏宽视口（手机 PC 端浏览器）只命中抽屉规则，不命中这里，
+   两套规则不再同时命中打架；收起态的 64px 宽、藏二级菜单规则也只在这里，
+   所以 localStorage 里即使记着收起（=1），触屏上打开仍是完整 280px 抽屉，不出 64px 窄条怪态。 */
 .sidebar-collapse-btn {
   display: flex; align-items: center; gap: 10px;
   width: 100%; height: 44px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--navy-text);
+  background: transparent; color: var(--side-text);
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.sidebar-collapse-btn:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.sidebar-collapse-btn:hover { background: var(--side-2); color: #ffffff; }
 .sidebar-collapse-btn .collapse-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 769px) {
+@media (min-width: 769px) and (pointer: fine) {
   .sidebar { transition: width var(--motion-nav) var(--ease-standard), flex-basis var(--motion-nav) var(--ease-standard); }
   /* 展开时文字延迟 150ms 淡入（先变宽再出字） */
   .nav-group-label, .brand-name, .brand-sub, .collapse-label {
@@ -688,6 +741,26 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   }
 }
 
+/* ============ 改版 V2 第 5 批：角色权限嵌套折叠（2026-12-08，Roles.tsx） ============ */
+/* 21 个模块默认收起，点模块头展开/收起；展开用 grid 0fr→1fr 过渡（150ms 标准曲线），
+   不用 max-height 猜高度。模块头：全选框（半选时 indeterminate 由 ref 回调设置）、
+   模块名、已选计数、箭头（收起时朝右、展开时朝下，150ms 旋转）。 */
+.perm-module { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.perm-module-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.perm-module-toggle {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  border: 0; background: transparent; padding: 0;
+  font: inherit; color: inherit; cursor: pointer; text-align: left;
+}
+.perm-module-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-module-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.perm-chevron { margin-left: auto; color: var(--muted); font-size: 12px; line-height: 1; transform: rotate(-90deg); transition: transform 150ms var(--ease-standard); }
+.perm-module.open .perm-chevron { transform: rotate(0deg); }
+.perm-module-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 150ms var(--ease-standard); }
+.perm-module-body > * { overflow: hidden; min-height: 0; }
+.perm-module.open .perm-module-body { grid-template-rows: 1fr; }
+.perm-module-items { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px; }
+
 /* ============ 费纸张第 7 集：侧边栏选中高亮——组内滑动、跨组淡入淡出（View Transitions） ============ */
 /* 只改一个 CSS 值（view-transition-name）区分分组：同名＝滑动，不同名＝淡入淡出。
    名字按 CRM 实际分组取：pill-crm-overview / pill-crm-customers / pill-crm-sales /
@@ -708,7 +781,144 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 ::view-transition-new(root) {
   animation: none;
 }
-/* 对比度说明：高亮 pill 是品牌蓝底 + 白字，侧边栏是深海军蓝底。跨组淡入淡出时，
-   白字是跟着 pill 快照一起淡的，底下始终是深色底（蓝→海军蓝），白字在任何透明度下
+/* 对比度说明：高亮 pill 是灰面 #404040 底 + 白字，侧边栏是石墨 #262626 底。跨组淡入淡出时，
+   白字是跟着 pill 快照一起淡的，底下始终是深色底（灰面→石墨），白字在任何透明度下
    对深色底的对比度都够，不会出现淡出瞬间看不清的情况；同组滑动时文字随 pill 一起
    滑、内容本身是交叉淡入淡出，不经过浅色底。 */
+
+/* ============ 改版 V2 第 2 批：仪表盘指挥台式重排 + 视频动效（2026-12-08） ============ */
+/* 底本：方向 2（KPI 瓦片、趋势柱、深色时间卡）+ 方向 3（漏斗 .funnel-step）+ 方向 1（动态 .feed-item）。
+   颜色只用方向 2 token：琥珀 --brand、浅橙 #FDBA74（趋势非最高柱）、轨道 #F5F5F4；
+   漏斗轨道不用方向 3 的蓝底 #EFF6FF，改用 #F5F5F4（蓝只留作信息色 --info）。 */
+
+/* 卡片副标题（趋势、漏斗卡片标题下 12px muted 一行） */
+.card-head-titles { min-width: 0; }
+.card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* 仪表盘分栏：趋势（2fr）+ 世界时间（1fr）；漏斗 + 动态各 1fr */
+.dash-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.dash-split-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+
+/* ---- KPI 瓦片（方向 2）：标签 13px、数字 30px 700、delta 12px、底部 6px 进度条 + 11px 目标行 ---- */
+.stat-card-kpi { position: relative; overflow: hidden; }
+.stat-card-kpi .stat-label { font-size: 13px; }
+.stat-card-kpi .stat-value { font-size: 30px; line-height: 36px; font-weight: 700; }
+.kpi-delta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kpi-delta b { color: var(--green); font-weight: 600; }
+.kpi-bar { height: 6px; background: #f5f5f4; border-radius: 3px; margin-top: 12px; overflow: hidden; }
+.kpi-fill { height: 100%; background: var(--brand); border-radius: 3px; transition: width 600ms var(--ease-standard); }
+.kpi-target { font-size: 11px; color: var(--muted); margin-top: 6px; }
+/* 视频动效 3D Tilt：hover 时轻微倾斜，最大 3.5°（--rx/--ry 由 StatCard 的 mousemove 写）；保留轻抬 2px。
+   Spotlight 的聚光层已抽成通用 .spotlight（见下方第 3 批一节），KPI 瓦片和客户卡片共用同一套。 */
+.stat-card-kpi:hover {
+  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+
+/* ---- 新增线索趋势（方向 2）：纯 CSS 柱子，柱顶写数字，最高柱琥珀、其余浅橙 #FDBA74 ---- */
+.bars { display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.bar-val { font-size: 12px; font-weight: 700; }
+.bar { width: 100%; max-width: 44px; background: var(--brand); border-radius: 6px 6px 0 0; }
+.bar.dim { background: #fdba74; }
+.bar-label { font-size: 12px; color: var(--muted); padding-top: 8px; }
+
+/* ---- 世界时间深色卡行布局（方向 2）：城市名 + 时差 + 右侧时间/日期，行间 #3F3F3F 细线 ---- */
+.clock-rows { display: flex; flex-direction: column; }
+.clock-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--side-line); }
+.clock-row:last-child { border-bottom: 0; }
+.clock-city { font-size: 13px; font-weight: 600; color: #fafaf9; width: 52px; }
+.clock-diff { font-size: 11px; color: var(--side-dim); }
+.clock-time-wrap { margin-left: auto; text-align: right; display: flex; flex-direction: column; }
+.clock-time { font-size: 15px; font-weight: 700; color: #fafaf9; }
+.clock-date { font-size: 11px; color: var(--side-dim); }
+
+/* ---- 本月获客漏斗（方向 3 .funnel-step 排版）：圆点 + 64px 名称 + 10px 轨道条 + 右对齐数字，条宽按首步比例 ---- */
+.funnel-step { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.funnel-step:last-child { border-bottom: 0; }
+.funnel-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brand); flex: 0 0 9px; }
+.funnel-name { font-size: 13px; color: var(--text); width: 64px; }
+.funnel-track { flex: 1; height: 10px; background: #f5f5f4; border-radius: 5px; overflow: hidden; }
+.funnel-fill { height: 100%; background: var(--brand); border-radius: 5px; transition: width 600ms var(--ease-standard); }
+.funnel-num { width: 32px; text-align: right; font-size: 13px; font-weight: 700; }
+
+/* ---- 最新动态（方向 1 .feed-item）：时间 11px muted、固定 62px 宽、文本 13px、行间细线 ---- */
+.feed-item { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; line-height: 1.5; }
+.feed-item:last-child { border-bottom: 0; }
+.feed-time { font-size: 11px; color: var(--muted); flex: 0 0 62px; padding-top: 2px; }
+/* 视频动效 动态轮换：新进入的一条淡入（300ms）；减动效时由全局 prefers-reduced-motion 规则关掉 */
+.feed-enter { animation: feed-in 300ms ease-out both; }
+@keyframes feed-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 仪表盘分栏在平板及以下单列堆叠 */
+@media (max-width: 1024px) {
+  .dash-split, .dash-split-2 { grid-template-columns: 1fr; }
+}
+
+/* ============ 改版 V2 第 3 批：客户区签页过滤 + 方向 1/3 表格做法 + Spotlight/磁吸（2026-12-08） ============ */
+/* 底本：方向 3（.seg 签页、淡底表头、tr.selected、.grade 色块、.badge + .dot、.tag、分页脚「第 A–B 条，共 N 条」）
+   + 方向 1（.seg 签页做法对照：结构相同，选中态方向 1 是墨色底、方向 3 是强调色底，这里按方向 3 用琥珀 --brand）。
+   只在客户页用（.table-tint-head 是 Table 的可选变体，不传时老表头原样；.selected 只在传了 selectedRowId 的行上出现；
+   分页脚文案是 Table 共用改动，但分页脚只在传了 pageSize 的三页渲染：客户/线索/订单）。 */
+
+/* ---- 签页（方向 3 .seg）：边框 + 8px 圆角，按钮 6px 12px 12px 字；选中态琥珀底 + 白字 ---- */
+.seg-row { margin-bottom: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button {
+  border: 0; background: var(--surface); padding: 6px 12px;
+  font-size: 12px; color: var(--text); cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+.seg button:hover:not(.on) { background: var(--surface-hover); }
+.seg button.on { background: var(--brand); color: #fff; font-weight: 600; }
+.seg button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--brand-ring); }
+
+/* ---- 等级色块（方向 3 .grade）：22px 方块字母，白字 700；S 蓝、A 绿、B 琥珀、C 灰、D 玫瑰红 ---- */
+.grade {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 6px;
+  font-size: 12px; font-weight: 700; color: #fff;
+}
+.grade-s { background: var(--info); }
+.grade-a { background: var(--green); }
+.grade-b { background: var(--brand); }
+.grade-c { background: var(--slate); }
+.grade-d { background: var(--rose); }
+
+/* ---- 标签小药丸（方向 3 .tag）：info-tint 底 + info 字，12px，6px 圆角 ---- */
+.tag { display: inline-block; font-size: 12px; color: var(--info); background: var(--info-tint); border-radius: 6px; padding: 2px 8px; }
+
+/* ---- 标签小药丸（方向 2 .chip，第 4 批）：#F5F5F4 底 + ink-2 字，12px，6px 圆角；客户页标签仍用方向 3 蓝底 .tag，不动 ---- */
+.chip { display: inline-block; font-size: 12px; color: var(--text); background: #f5f5f4; border-radius: 6px; padding: 2px 8px; }
+
+/* ---- 淡底表头行（方向 3 做法，限传了 tintedHead 的表用）：info-tint 底 + info 字，首尾圆角 8px ---- */
+.table-tint-head thead th { background: var(--info-tint); color: var(--info); }
+.table-tint-head thead th:first-child { border-radius: 8px 0 0 8px; }
+.table-tint-head thead th:last-child { border-radius: 0 8px 8px 0; }
+
+/* ---- 选中行淡底（方向 3 的 tr.selected）：当前打开抽屉的那一行；hover 不盖掉它 ---- */
+.table tbody tr.selected { background: var(--info-tint); }
+.table tbody tr.selected:hover { background: var(--info-tint); }
+
+/* ---- 通用 Spotlight（第 2 批从 StatCard 抽出来，KPI 瓦片和 Card 共用同一套，不另起一套）：
+   鼠标跟随的柔和聚光高亮，hover 才有（--mx/--my 由 ui.tsx 的 handleSpotlightMouseMove 写）；
+   子元素抬到聚光层之上；减动效时由全局 prefers-reduced-motion 规则清零过渡时长。 ---- */
+.spotlight { position: relative; overflow: hidden; }
+.spotlight > * { position: relative; z-index: 1; }
+.spotlight::before {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(180, 83, 9, 0.08), transparent 70%);
+  border-radius: var(--r-card); opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.spotlight:hover::before { opacity: 1; }
+
+/* ---- Magnetic Button（第 3 批）：磁吸按钮的位移要 150ms 缓动跟随、离手平滑回位；
+   transform 的过渡只补在 .btn-magnetic 上（.btn 原有过渡里没有 transform），其余过渡原样保留 ---- */
+.btn-magnetic {
+  transition: transform 150ms var(--ease-standard), background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+}

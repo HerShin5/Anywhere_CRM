@@ -107,7 +107,7 @@ export function Profile() {
           <Button variant="subtle" onClick={() => { void me.refetch(); void members.refetch(); }}>
             刷新
           </Button>
-          <Button onClick={openEdit} disabled={!user}>编辑姓名</Button>
+          <Button magnetic onClick={openEdit} disabled={!user}>编辑姓名</Button>
           <a href="#/settings" style={{ textDecoration: "none" }}>
             <Button variant="subtle">去设置页改密码</Button>
           </a>
@@ -130,7 +130,7 @@ export function Profile() {
                   height: 56,
                   borderRadius: "50%",
                   background: "var(--brand)",
-                  color: "#fff",
+                  color: "var(--on-brand)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -146,7 +146,7 @@ export function Profile() {
                   {user.teamId ? ` · ${user.teamId === "all" ? "全局团队" : `${user.teamId} 组`}` : ""}
                 </div>
               </div>
-              <Badge tone={self?.status === "disabled" ? "rose" : "green"}>
+              <Badge tone={self?.status === "disabled" ? "rose" : "green"} dot>
                 {self?.status === "disabled" ? "已停用" : "账号正常"}
               </Badge>
             </div>
@@ -186,7 +186,7 @@ export function Profile() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowEdit(false)}>取消</Button>
-              <Button onClick={saveProfile} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={saveProfile} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

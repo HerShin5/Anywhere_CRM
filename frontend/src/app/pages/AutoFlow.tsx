@@ -228,7 +228,7 @@ export function AutoFlow() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate}>新建规则</Button>
+          <Button magnetic onClick={openCreate}>新建规则</Button>
         </div>
       </div>
 
@@ -273,9 +273,9 @@ export function AutoFlow() {
                 render: (c) => (
                   <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                     {c.sources.map((s) => (
-                      <Badge key={s} tone="muted">
+                      <span key={s} className="chip">
                         {SOURCE_LABEL[s] || s}
-                      </Badge>
+                      </span>
                     ))}
                   </span>
                 ),
@@ -283,12 +283,12 @@ export function AutoFlow() {
               {
                 key: "autoSyncToCrm",
                 label: "同步目标",
-                render: (c) => <Badge tone={c.autoSyncToCrm ? "green" : "muted"}>{c.autoSyncToCrm ? "自动同步为线索" : "仅留候选"}</Badge>,
+                render: (c) => <Badge tone={c.autoSyncToCrm ? "green" : "muted"} dot>{c.autoSyncToCrm ? "自动同步为线索" : "仅留候选"}</Badge>,
               },
               {
                 key: "status",
                 label: "状态",
-                render: (c) => <Badge tone={c.status === "active" ? "green" : "muted"}>{c.status === "active" ? "启用中" : c.status}</Badge>,
+                render: (c) => <Badge tone={c.status === "active" ? "green" : "muted"} dot>{c.status === "active" ? "启用中" : c.status}</Badge>,
               },
               { key: "createdAt", label: "创建时间", render: (c) => fmt(c.createdAt) },
               {
@@ -404,7 +404,7 @@ export function AutoFlow() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

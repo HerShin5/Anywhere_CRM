@@ -28,9 +28,9 @@ const ROLE_LABEL: Record<string, string> = {
   sales: "业务员",
 };
 
-const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = {
+const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "info"> = {
   super_admin: "rose",
-  admin: "brand",
+  admin: "info",
   manager: "amber",
   sales: "muted",
 };

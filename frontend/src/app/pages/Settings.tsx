@@ -142,7 +142,7 @@ export function Settings() {
               <Button variant="ghost" onClick={() => { setEditing(false); setProfileMsg(null); }}>
                 取消
               </Button>
-              <Button onClick={saveProfile} disabled={saving}>
+              <Button magnetic onClick={saveProfile} disabled={saving}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>
@@ -165,7 +165,7 @@ export function Settings() {
             <div className="setting-row">
               <span className="setting-row-label">角色</span>
               <span>
-                <Badge tone="brand">{user.role}</Badge>
+                <Badge tone="muted">{user.role}</Badge>
               </span>
             </div>
             <div className="setting-row">
@@ -219,7 +219,7 @@ export function Settings() {
           </p>
         )}
         <div style={{ marginTop: 12 }}>
-          <Button onClick={changePassword} disabled={pwdSaving}>
+          <Button magnetic onClick={changePassword} disabled={pwdSaving}>
             {pwdSaving ? "修改中…" : "修改密码"}
           </Button>
         </div>

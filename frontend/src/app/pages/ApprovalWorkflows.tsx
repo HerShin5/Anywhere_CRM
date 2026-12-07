@@ -236,7 +236,7 @@ export function ApprovalWorkflows() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate}>新建流程</Button>
+          <Button magnetic onClick={openCreate}>新建流程</Button>
         </div>
       </div>
 
@@ -272,7 +272,7 @@ export function ApprovalWorkflows() {
                 key: "status",
                 label: "状态",
                 render: (w) => (
-                  <Badge tone={w.status === "published" ? "green" : "muted"}>{w.status || "草稿"}</Badge>
+                  <Badge tone={w.status === "published" ? "green" : "muted"} dot>{w.status || "草稿"}</Badge>
                 ),
               },
               {
@@ -292,7 +292,7 @@ export function ApprovalWorkflows() {
                     <Button variant="subtle" disabled={busyId === w.id} onClick={() => validate(w.id)}>
                       校验
                     </Button>
-                    <Button disabled={busyId === w.id} onClick={() => publish(w.id)}>
+                    <Button magnetic disabled={busyId === w.id} onClick={() => publish(w.id)}>
                       发布
                     </Button>
                   </span>
@@ -346,7 +346,7 @@ export function ApprovalWorkflows() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.name.trim() || !form.code.trim()}>
+              <Button magnetic onClick={save} disabled={saving || !form.name.trim() || !form.code.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

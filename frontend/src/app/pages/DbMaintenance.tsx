@@ -141,7 +141,7 @@ export function DbMaintenance() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={createBackup} disabled={busy || !status?.backup.enabled}>
+          <Button magnetic onClick={createBackup} disabled={busy || !status?.backup.enabled}>
             新建备份
           </Button>
         </div>
@@ -161,7 +161,7 @@ export function DbMaintenance() {
           ) : (
             <>
               <p>
-                <Badge tone={status?.backup.enabled ? "green" : "muted"}>
+                <Badge tone={status?.backup.enabled ? "green" : "muted"} dot>
                   {status?.backup.enabled ? "已启用" : "未启用"}
                 </Badge>
               </p>
@@ -179,7 +179,7 @@ export function DbMaintenance() {
           ) : (
             <>
               <p>
-                <Badge tone={status?.migration.enabled ? "green" : "muted"}>
+                <Badge tone={status?.migration.enabled ? "green" : "muted"} dot>
                   {status?.migration.enabled ? "已启用" : "未启用"}
                 </Badge>
               </p>
@@ -196,7 +196,7 @@ export function DbMaintenance() {
           ) : status?.latest ? (
             <>
               <p>
-                <Badge tone="brand">{JOB_TYPE_LABEL[status.latest.type] || status.latest.type}</Badge>{" "}
+                <Badge tone="muted">{JOB_TYPE_LABEL[status.latest.type] || status.latest.type}</Badge>{" "}
                 {status.latest.status || "—"}
               </p>
               <p style={{ color: "var(--muted)", fontSize: 13 }}>{fmt(status.latest.createdAt)}</p>

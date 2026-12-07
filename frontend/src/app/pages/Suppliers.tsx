@@ -173,7 +173,7 @@ export function Suppliers() {
           >
             刷新
           </Button>
-          <Button onClick={openCreate}>新建供应商</Button>
+          <Button magnetic onClick={openCreate}>新建供应商</Button>
         </div>
       </div>
 
@@ -199,7 +199,7 @@ export function Suppliers() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"}>{STATUS_LABEL[r.status] || r.status}</Badge>,
+                render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"} dot>{STATUS_LABEL[r.status] || r.status}</Badge>,
               },
               { key: "createdAt", label: "合作时间", render: (r) => formatDate(r.createdAt) },
               {
@@ -260,7 +260,7 @@ export function Suppliers() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

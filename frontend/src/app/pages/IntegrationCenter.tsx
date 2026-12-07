@@ -212,7 +212,7 @@ export function IntegrationCenter() {
           <Button variant="subtle" onClick={() => void healthQ.refetch()}>
             刷新
           </Button>
-          <Button onClick={() => { setFormError(""); setShowForm(true); }}>新建 API 密钥</Button>
+          <Button magnetic onClick={() => { setFormError(""); setShowForm(true); }}>新建 API 密钥</Button>
         </div>
       </div>
 
@@ -259,7 +259,7 @@ export function IntegrationCenter() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); }}>取消</Button>
-              <Button onClick={() => void createKey()} disabled={!keyName.trim()}>
+              <Button magnetic onClick={() => void createKey()} disabled={!keyName.trim()}>
                 创建密钥
               </Button>
             </div>
@@ -287,7 +287,7 @@ export function IntegrationCenter() {
               key: "status",
               label: "状态",
               render: (r) => (
-                <Badge tone={r.status === "connected" ? "green" : r.status === "partial" ? "amber" : "muted"}>
+                <Badge tone={r.status === "connected" ? "green" : r.status === "partial" ? "amber" : "muted"} dot>
                   {r.statusText}
                 </Badge>
               ),
@@ -327,9 +327,9 @@ export function IntegrationCenter() {
                 render: (k) => (
                   <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                     {k.scopes.map((s) => (
-                      <Badge key={s} tone="muted">
+                      <span key={s} className="chip">
                         {SCOPE_LABEL[s] || s}
-                      </Badge>
+                      </span>
                     ))}
                   </span>
                 ),

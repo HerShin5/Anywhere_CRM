@@ -217,7 +217,7 @@ export function WhatsApp() {
           <p>{q.data ? `${threads.length} 个会话` : "加载中"} · 客户 WhatsApp 对话，手动记录与发送</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
+          <Button magnetic
             onClick={() => window.open("/whatsapp-plugin/", "_blank", "noopener,noreferrer")}
           >
             打开 WhatsApp 插件（扫码登录）
@@ -279,7 +279,7 @@ export function WhatsApp() {
                     {t.lastMessage ? (t.lastMessage.length > 40 ? `${t.lastMessage.slice(0, 40)}…` : t.lastMessage) : "暂无消息"}
                   </div>
                   <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <Badge tone={STATUS_TONE[t.connectionStatus] || "muted"}>
+                    <Badge tone={STATUS_TONE[t.connectionStatus] || "muted"} dot>
                       {t.connectionStatus === "connected" ? "已连接" : t.connectionStatus === "connecting" ? "连接中" : "未连接"}
                     </Badge>
                     <Badge tone="muted">{MODE_LABEL[t.bindingMode] || t.bindingMode || "未绑定"}</Badge>
@@ -301,7 +301,7 @@ export function WhatsApp() {
           ) : (
             <div style={{ display: "grid", gap: 12 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <Badge tone={STATUS_TONE[binding?.connectionStatus || ""] || "muted"}>
+                <Badge tone={STATUS_TONE[binding?.connectionStatus || ""] || "muted"} dot>
                   {binding?.connectionStatus === "connected"
                     ? "已连接"
                     : binding?.connectionStatus === "connecting"
@@ -374,7 +374,7 @@ export function WhatsApp() {
                   }}
                   style={{ flex: 1 }}
                 />
-                <Button onClick={() => void send()} disabled={sending || !draft.trim() || !canManage}>
+                <Button magnetic onClick={() => void send()} disabled={sending || !draft.trim() || !canManage}>
                   发送
                 </Button>
               </div>
@@ -411,7 +411,7 @@ export function WhatsApp() {
             {bindError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{bindError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setShowBind(false)}>取消</Button>
-              <Button onClick={saveBind} disabled={bindSaving}>{bindSaving ? "保存中…" : "保存绑定"}</Button>
+              <Button magnetic onClick={saveBind} disabled={bindSaving}>{bindSaving ? "保存中…" : "保存绑定"}</Button>
             </div>
           </div>
         </Modal>

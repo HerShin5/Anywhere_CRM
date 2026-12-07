@@ -198,7 +198,7 @@ export function Todo() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate}>新建待办</Button>
+          <Button magnetic onClick={openCreate}>新建待办</Button>
         </div>
       </div>
 
@@ -264,7 +264,7 @@ export function Todo() {
                   isOverdue(t, now) ? (
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <span style={{ color: "var(--rose)" }}>{t.dueAt}</span>
-                      <Badge tone="rose">逾期</Badge>
+                      <Badge tone="rose" dot>逾期</Badge>
                     </span>
                   ) : (
                     t.dueAt || "—"
@@ -273,7 +273,7 @@ export function Todo() {
               {
                 key: "priority",
                 label: "优先级",
-                render: (t) => <Badge tone={PRIORITY_TONES[t.priority]}>{PRIORITY_LABELS[t.priority]}</Badge>,
+                render: (t) => <Badge tone={PRIORITY_TONES[t.priority]} dot>{PRIORITY_LABELS[t.priority]}</Badge>,
               },
               {
                 key: "actions",
@@ -343,7 +343,7 @@ export function Todo() {
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim()}>
+              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

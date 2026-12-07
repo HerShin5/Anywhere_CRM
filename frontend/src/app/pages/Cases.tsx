@@ -101,7 +101,7 @@ export function Cases() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button onClick={openCreate}>新建案例</Button>
+          <Button magnetic onClick={openCreate}>新建案例</Button>
         </div>
       </div>
 
@@ -124,7 +124,7 @@ export function Cases() {
               { key: "country", label: "国家", render: (c) => c.country || "—" },
               { key: "product", label: "产品", render: (c) => c.product || "—" },
               { key: "result", label: "成果", render: (c) => (c.result || "").slice(0, 40) || "—" },
-              { key: "status", label: "状态", render: (c) => (c.status === "published" ? <Badge tone="green">已发布</Badge> : <Badge tone="muted">草稿</Badge>) },
+              { key: "status", label: "状态", render: (c) => (c.status === "published" ? <Badge tone="green" dot>已发布</Badge> : <Badge tone="muted" dot>草稿</Badge>) },
               {
                 key: "action",
                 label: "操作",
@@ -185,7 +185,7 @@ export function Cases() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={create} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={create} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

@@ -140,7 +140,7 @@ export function Memos() {
           <Button variant="subtle" onClick={() => refresh()}>
             刷新
           </Button>
-          <Button onClick={openCreate}>新建备忘</Button>
+          <Button magnetic onClick={openCreate}>新建备忘</Button>
         </div>
       </div>
 
@@ -169,7 +169,7 @@ export function Memos() {
                     {m.pinned ? (
                       <>
                         {" "}
-                        <Badge tone="brand">置顶</Badge>
+                        <Badge tone="amber">置顶</Badge>
                       </>
                     ) : null}
                   </span>
@@ -249,7 +249,7 @@ export function Memos() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim()}>
+              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

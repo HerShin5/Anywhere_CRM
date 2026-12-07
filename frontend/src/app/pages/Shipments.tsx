@@ -39,9 +39,9 @@ const STATUS_LABEL: Record<ShipmentStatus, string> = {
   exception: "异常",
 };
 
-const STATUS_TONE: Record<ShipmentStatus, "muted" | "brand" | "amber" | "green" | "rose"> = {
+const STATUS_TONE: Record<ShipmentStatus, "muted" | "info" | "amber" | "green" | "rose"> = {
   draft: "muted",
-  shipped: "brand",
+  shipped: "info",
   in_transit: "amber",
   delivered: "green",
   exception: "rose",
@@ -187,10 +187,10 @@ export function Shipments() {
           <Button variant="subtle" onClick={() => { invalidateQueries("shipments"); q.refetch(); }}>
             刷新
           </Button>
-          <Button onClick={syncAll} disabled={syncing}>
+          <Button magnetic onClick={syncAll} disabled={syncing}>
             {syncing ? "同步中…" : "同步全部物流"}
           </Button>
-          <Button onClick={openCreate}>新建发货单</Button>
+          <Button magnetic onClick={openCreate}>新建发货单</Button>
         </div>
       </div>
 
@@ -223,7 +223,7 @@ export function Shipments() {
               {
                 key: "status",
                 label: "物流状态",
-                render: (r) => <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>,
+                render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
               },
               { key: "shippedAt", label: "发货时间", render: (r) => (r.shippedAt || "").slice(0, 10) || "—" },
               {
@@ -286,7 +286,7 @@ export function Shipments() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

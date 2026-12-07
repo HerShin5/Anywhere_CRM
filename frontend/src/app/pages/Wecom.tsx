@@ -158,10 +158,10 @@ export function Wecom() {
           >
             刷新
           </Button>
-          <Button onClick={archiveAll} disabled={pending === 0}>
+          <Button magnetic onClick={archiveAll} disabled={pending === 0}>
             全部归档
           </Button>
-          <Button onClick={openCreate}>新建回调端点</Button>
+          <Button magnetic onClick={openCreate}>新建回调端点</Button>
         </div>
       </div>
 
@@ -204,7 +204,7 @@ export function Wecom() {
                 key: "status",
                 label: "状态",
                 render: (m) => (
-                  <Badge tone={m.status === "archived" ? "green" : "amber"}>
+                  <Badge tone={m.status === "archived" ? "green" : "amber"} dot>
                     {m.status === "archived" ? "已归档" : "待归档"}
                   </Badge>
                 ),
@@ -247,7 +247,7 @@ export function Wecom() {
                 label: "状态",
                 render: (e) => {
                   const off = e.disabled === true || e.enabled === false;
-                  return <Badge tone={off ? "muted" : "green"}>{off ? "已停用" : "启用中"}</Badge>;
+                  return <Badge tone={off ? "muted" : "green"} dot>{off ? "已停用" : "启用中"}</Badge>;
                 },
               },
               {
@@ -295,7 +295,7 @@ export function Wecom() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
-              <Button onClick={createEndpoint} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button magnetic onClick={createEndpoint} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
