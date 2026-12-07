@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { api } from "../api";
 import type { StewardMessage } from "../api";
-import { Button, Card, Input } from "../components/ui";
+import { Button, Card, Input, Typewriter } from "../components/ui";
 
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
@@ -68,7 +68,8 @@ export function AiSteward() {
           <div className="chat-log" ref={logRef}>
             {messages.map((m, i) => (
               <div key={i} className={`chat-msg ${m.role}`}>
-                {m.text}
+                {/* 视频1 Typewriter：仅 AI 助手的最新一条回复逐字打出，旧消息直接显示全文 */}
+                {i === messages.length - 1 && m.role === "assistant" ? <Typewriter text={m.text} /> : m.text}
               </div>
             ))}
             {busy && <div className="chat-msg assistant">想了一下…</div>}

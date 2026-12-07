@@ -13,6 +13,7 @@ import { useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface McpKey {
   id: string;
@@ -182,7 +183,7 @@ export function IntegrationCenter() {
   }
 
   async function revoke(id: string) {
-    if (!window.confirm("吊销这枚密钥？正在用它的集成会立即断开。")) return;
+    if (!await confirmDialog("吊销这枚密钥？正在用它的集成会立即断开。")) return;
     setBusyId(id);
     setFormError("");
     try {

@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type TrainingStatus =
   | "queued"
@@ -200,7 +201,7 @@ export function SalesDistillation() {
   }
 
   async function controlRun(run: TrainingRun, action: "pause" | "resume" | "cancel" | "retrain" | "publish") {
-    if (action === "cancel" && !window.confirm(`确定取消「${run.sourceUserName}」第 ${run.version} 版训练任务吗？取消后不可恢复。`)) return;
+    if (action === "cancel" && !await confirmDialog(`确定取消「${run.sourceUserName}」第 ${run.version} 版训练任务吗？取消后不可恢复。`)) return;
     setBusyId(run.id);
     setFormError("");
     try {

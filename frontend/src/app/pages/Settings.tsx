@@ -9,8 +9,8 @@ import { useAuth } from "../store";
 import { apiClient } from "../api";
 import { Badge, Button, Card, EmptyState, Input, Spinner } from "../components/ui";
 
-const inputRow: React.CSSProperties = { display: "grid", gridTemplateColumns: "96px 1fr", alignItems: "center", gap: 12, marginBottom: 12 };
-const labelStyle: React.CSSProperties = { fontSize: 13, color: "var(--muted)" };
+// 第 5 集：设置行样式走 app.css 的 .setting-row（名称左、控件右，行间细线），
+// 不再用内联 inputRow/labelStyle；校验提示是整行通栏 <p>，不在半列里。
 const hintStyle: React.CSSProperties = { fontSize: 12, color: "var(--muted)", marginTop: 4, lineHeight: "18px" };
 
 export function Settings() {
@@ -87,7 +87,7 @@ export function Settings() {
   }
 
   return (
-    <div className="page-grid">
+    <div className="page-grid settings-page">
       <div className="page-head">
         <div>
           <h1>设置</h1>
@@ -111,16 +111,16 @@ export function Settings() {
           <EmptyState title="未登录" hint="请先在旧版界面登录，再回到这里。" />
         ) : editing ? (
           <div>
-            <div style={inputRow}>
-              <span style={labelStyle}>姓名</span>
+            <div className="setting-row">
+              <span className="setting-row-label">姓名</span>
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="真实姓名，例如：张三"
               />
             </div>
-            <div style={inputRow}>
-              <span style={labelStyle}>用户名</span>
+            <div className="setting-row">
+              <span className="setting-row-label">用户名</span>
               <Input
                 value={form.username}
                 disabled={!!user.username}
@@ -149,20 +149,29 @@ export function Settings() {
           </div>
         ) : (
           <div>
-            <dl className="kv">
-              <dt>姓名</dt>
-              <dd>{user.name}</dd>
-              <dt>用户名</dt>
-              <dd>{user.username || "未设置（点右上角编辑设置）"}</dd>
-              <dt>邮箱</dt>
-              <dd>{user.email}</dd>
-              <dt>角色</dt>
-              <dd>
+            {/* 第 5 集：只读视图和编辑态用同一套行（96px 标签列 + 细线分隔），左右对齐 */}
+            <div className="setting-row">
+              <span className="setting-row-label">姓名</span>
+              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.name}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row-label">用户名</span>
+              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.username || "未设置（点右上角编辑设置）"}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row-label">邮箱</span>
+              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.email}</span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row-label">角色</span>
+              <span>
                 <Badge tone="brand">{user.role}</Badge>
-              </dd>
-              <dt>团队</dt>
-              <dd>{user.teamId}</dd>
-            </dl>
+              </span>
+            </div>
+            <div className="setting-row">
+              <span className="setting-row-label">团队</span>
+              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.teamId}</span>
+            </div>
             {profileMsg && (
               <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--green)" : "var(--rose)", margin: "8px 0 0" }}>
                 {profileMsg.text}
@@ -173,8 +182,8 @@ export function Settings() {
       </Card>
 
       <Card title="修改密码">
-        <div style={inputRow}>
-          <span style={labelStyle}>当前密码</span>
+        <div className="setting-row">
+          <span className="setting-row-label">当前密码</span>
           <Input
             type="password"
             value={pwd.currentPassword}
@@ -183,8 +192,8 @@ export function Settings() {
             autoComplete="current-password"
           />
         </div>
-        <div style={inputRow}>
-          <span style={labelStyle}>新密码</span>
+        <div className="setting-row">
+          <span className="setting-row-label">新密码</span>
           <Input
             type="password"
             value={pwd.newPassword}
@@ -193,8 +202,8 @@ export function Settings() {
             autoComplete="new-password"
           />
         </div>
-        <div style={inputRow}>
-          <span style={labelStyle}>确认新密码</span>
+        <div className="setting-row">
+          <span className="setting-row-label">确认新密码</span>
           <Input
             type="password"
             value={pwd.confirmPassword}

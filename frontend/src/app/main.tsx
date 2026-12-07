@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import "./app.css";
 import { AuthProvider, useAuth } from "./store";
 import { ToastProvider } from "./components/Toast";
+import { ConfirmProvider } from "./components/Confirm";
 import { useRoute } from "./router";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
@@ -139,7 +140,9 @@ function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <AppInner />
+        <ConfirmProvider>
+          <AppInner />
+        </ConfirmProvider>
       </ToastProvider>
     </AuthProvider>
   );

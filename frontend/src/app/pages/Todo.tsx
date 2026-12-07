@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Todo {
   id: string;
@@ -153,7 +154,7 @@ export function Todo() {
   }
 
   async function remove(t: Todo) {
-    if (!window.confirm(`确定删除待办「${t.title}」吗？`)) return;
+    if (!await confirmDialog(`确定删除待办「${t.title}」吗？`, { danger: true })) return;
     setBusyId(t.id);
     setActionError("");
     try {

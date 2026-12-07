@@ -2,15 +2,32 @@
  * Service CRM 新前端设计系统
  * ---------------------------------------------------------------
  * 方法（按 huashu-design 3.4 的品牌资产协议 + 设计体检）：
- *  1. 品牌色 2026-12-08 改为深海蓝 #2563eb（大哥定：不要红，要久看不腻、
- *     不累、重要突出；红只留给危险操作）。旧品牌红 #be123c 已废弃。
- *     其余纸面 token 全部取自旧 index.html，不是凭空编的。
+ *  1. 品牌色：深海蓝 #2563eb（2026-12-08 大哥从红换成蓝）。
+ *     颜色纠正（2026-12-08 大哥亲口）：颜色没有定死深海蓝，从来没有定任何
+ *     颜色标准。真正的标准只有四条：颜色协调、整个网站看起来舒服、久看
+ *     不累眼睛不累、重点有突出。深海蓝是现在用的颜色，不是锁死的标准。
+ *     红只留给危险操作。旧品牌红 #be123c 已废弃。
+ *  2. 改版 A 方向（2026-12-08 大哥选定）：深海军蓝侧边栏 + 白字，内容区
+ *     浅色；次要文字 #64748b（对比度 4.8:1）；主按钮 44px；导航 0.15s 过渡；
+ *     KPI 图标角标；表头计数 pill；可排序列；数字分页；世界时间深色卡。
  *  2. 骨架取自 Apple HIG + Linear/Vercel：浅色、留白、发丝线、
  *     单一强调色、克制阴影。拒绝 AI slop：无渐变、无玻璃拟态、
  *     无 24px 大圆角卡片、无 emoji 图标、无装饰性渐变文字。
  *  3. Tokens only：组件里不写裸色值/裸字号，一律用 var(--*)。
  *  4. 五档字阶按角色取，不按观感；间距 4px 基数、8px 网格。
  *  5. 一屏最多一个品牌色填充按钮；其余全部中性。
+ *  6. 费纸张第 6 集（去 AI 味儿）：间距只用 4、8、12、16、24、32 px，
+ *     圆角只用 6、10、16 px，嵌套圆角满足“外圆角 = 内圆角 + 内边距”；
+ *     同一列元素左边缘对齐；配色中性色为主、强调色最多一种，禁用渐变、
+ *     发光、彩色阴影；删掉多余装饰，全站只用一套线性图标（icons.tsx）。
+ *     这两组数值写进下面的 token，超出范围的已收敛（--s7 48px 未被使用，
+ *     直接删掉；弹窗圆角 12px → 16px；看板卡 8px → 10px；KPI 角标 9px → 10px；
+ *     分页按钮 7px → 6px；排序按钮 4px → 6px；聊天气泡 12px → 16px）。
+ *     例外（刻意保留，不属于设计变量）：胶囊/徽章的 999px/20px 是整圆形状，
+ *     进度条 4px 在 8px 高的条上就是整圆，气泡尾巴 4px 是尖角细节，
+ *     滚动条 4px/8px 是浏览器表面；骨架屏的 linear-gradient 是白色扫光
+ *     （功能性加载效果，不是装饰性彩色渐变），登录页的灰渐变是 CareerCompass
+ *     移植原样（登录页不在本次改版范围）。
  */
 
 /* ============ Tokens ============ */
@@ -22,6 +39,12 @@
   --brand-tint: #eff6ff;
   --brand-ring: rgba(37, 99, 235, 0.18);
 
+  /* 深色侧边栏（改版 A 方向）：深海军蓝底 + 白字 */
+  --navy: #0a1e3c;
+  --navy-2: #10294d;
+  --navy-text: #c7d6e8;
+  --navy-dim: #7e93ad;
+
   /* 表面（背景改冷灰 #f8fafc，配蓝更协调） */
   --bg: #f8fafc;
   --surface: #ffffff;
@@ -30,12 +53,12 @@
   --surface-hover: #f3f4f6;
 
   /* 文字：三档，按 Apple HIG 的层级
-     faint 只用于占位符与计数，且必须 ≥4.5:1（#9ca3af 只有 2.5:1，
-     placeholder 在白底上几乎看不见，impeccable craft floor 明确要求） */
+     改版 A 方向：次要文字统一 #64748b，白底对比度 4.8:1（impeccable +
+     ui-ux-pro-max 无障碍要求）；faint 也用 #64748b，不再用更浅的灰。 */
   --ink: #111827;
   --text: #374151;
-  --muted: #6b7280;
-  --faint: #737373;
+  --muted: #64748b;
+  --faint: #64748b;
 
   /* 线：发丝线为主，阴影只在浮层用一次 */
   --line: #e5e7eb;
@@ -63,6 +86,9 @@
   --amber-tint: #fbf1dc;
   --rose: #dc2626;
   --rose-tint: #fef2f2;
+  --rose-active: #fee2e2;
+  /* 改版 A 方向：主按钮按下态比悬停再深一档 */
+  --brand-active: #1e40af;
 
   /* 字阶：五档，按角色（Apple HIG 式） */
   --fs-display: 20px;   /* 页标题 */
@@ -81,22 +107,37 @@
     "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
 
-  /* 间距：4px 基数 */
+  /* 间距：4px 基数，费纸张第 6 集只用 4、8、12、16、24、32 px（--s7 48px 未被使用，已删） */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
-  --s7: 48px;
 
-  /* 圆角：按钮 6px，卡片 10px，浮层 12px（Linear 式克制） */
+  /* 圆角：费纸张第 6 集只用 6、10、16 px；按钮 6px，卡片 10px，浮层 16px（Linear 式克制） */
   --r-btn: 6px;
   --r-card: 10px;
-  --r-modal: 12px;
+  --r-modal: 16px;
+  /* 同心圆角（视频3 细节2）：嵌套圆角按“外半径 = 内半径 + 间距”。
+     弹窗 16px、内层面板 6px（弹窗内边距 20px 远大于半径，内层取小值才同心）；
+     KPI 卡 10px、图标角标 10px——按公式外层应是 24px，但密集 CRM 里 24px 太圆，
+     这里刻意取 10px/10px 的紧凑变体（两条弧线半径只差 0，视觉上平行）。 */
 
   --sidebar-w: 232px;
   --topbar-h: 56px;
+
+  /* 侧边栏（费纸张第 4 集）：左右留白对称统一，做成 token；组间距 > 组内间距 */
+  --sidebar-pad-x: 12px;
+  --nav-gap-group: 12px;
+  --nav-gap-item: 2px;
+
+  /* 动效（费纸张第 7 集）：导航高亮 150–250ms 区间内取 200ms；缓动全站统一用标准曲线
+     cubic-bezier(0.4, 0, 0.2, 1)（状态切换：悬停/按下/导航/抽屉）；弹窗/Toast 的弹簧入场是
+     另一类动效（出现动画），仍用弹簧曲线，不并入标准曲线。 */
+  --motion-fast: 150ms;
+  --motion-nav: 200ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ============ Base ============ */
@@ -109,6 +150,7 @@ body {
   line-height: var(--lh-body);
   color: var(--text);
   background: var(--bg);
+  font-variant-numeric: tabular-nums; /* 视频3 细节1：金额/数量/倒计时等宽数字，变化时不抖动 */
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -116,7 +158,10 @@ h1, h2, h3 { color: var(--ink); margin: 0; font-weight: 600; }
 a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button { font-family: inherit; }
-::selection { background: var(--brand-tint); }
+/* 改版 A 方向：选区用品牌蓝 18% 透明度；键盘焦点用品牌蓝 2px 描边，
+   按钮自带 box-shadow 焦点环的不再叠加。 */
+::selection { background: rgba(37, 99, 235, 0.18); }
+:focus-visible:not(.btn) { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 
 /* 浏览器表面：滚动条与光标也走同一套 token。没画的部分也要带设计，
    这是最便宜的“做出来而不是拼出来”的信号（craft floor）。
@@ -135,62 +180,72 @@ html { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 .sidebar {
   width: var(--sidebar-w);
   flex: 0 0 var(--sidebar-w);
-  background: var(--surface);
-  border-right: 1px solid var(--line);
+  background: var(--navy);
+  color: var(--navy-text);
   display: flex;
   flex-direction: column;
-  padding: var(--s4) var(--s3);
+  padding: var(--s4) var(--sidebar-pad-x);
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 18px; }
 .brand-mark {
-  width: 28px; height: 28px; border-radius: 7px;
+  width: 28px; height: 28px; border-radius: var(--r-btn);
   background: var(--brand); color: var(--on-brand);
   display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 700; letter-spacing: -0.02em;
 }
 img.brand-mark { background: transparent; object-fit: contain; }
-.brand-name { font-size: var(--fs-section); font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+/* 深色侧边栏上 logo 图是白底 webp，显示为白色圆角方块 + 蓝色轨道标志，和深蓝底配。 */
+.brand-name { font-size: var(--fs-section); font-weight: 600; color: #ffffff; letter-spacing: -0.01em; }
+.brand-sub { font-size: var(--fs-caption); color: var(--navy-dim); margin-top: 1px; }
 .nav {
-  display: flex; flex-direction: column; gap: 2px; flex: 1;
+  display: flex; flex-direction: column; gap: var(--nav-gap-group); flex: 1;
   /* 侧边栏独立滚动：56 个页面再多也不会把整页顶出滚动条；
      min-height: 0 允许 flex 子项缩到比内容矮，否则 overflow 不生效。 */
   min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
+/* 深色侧边栏滚动条：半透明白，不抢眼 */
+.nav::-webkit-scrollbar { width: 8px; }
+.nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
+.nav::-webkit-scrollbar-track { background: transparent; }
+/* 费纸张第 4 集：行高 44px（点击目标），每行上下留白 12px 有呼吸感；
+   图标 13px 略小于 14px 正文，不抢层级；图文间距统一 10px。 */
 .nav-item {
   display: flex; align-items: center; gap: 10px;
-  height: 34px; padding: 0 10px;
+  height: 44px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--text);
+  background: transparent; color: var(--navy-text);
   font-size: var(--fs-body); text-align: left; cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-item:hover { background: var(--surface-hover); color: var(--ink); }
-.nav-item.active { background: var(--brand-tint); color: var(--brand-strong); font-weight: 500; }
+.nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.nav-item.active { background: var(--brand); color: #ffffff; font-weight: 600; }
 /* 二级分组导航：分组头与页面项同高同圆角，二级项缩进 26px，
-   图标正好对齐分组头的文字（10px 内边距 + 16px 图标 + 10px 间距）。 */
-.nav-group { display: flex; flex-direction: column; gap: 2px; }
+   图标正好对齐分组头的文字（10px 内边距 + 16px 图标框 + 10px 间距）。 */
+.nav-group { display: flex; flex-direction: column; gap: var(--nav-gap-item); }
 .nav-group-header {
   display: flex; align-items: center; gap: 10px;
-  height: 34px; padding: 0 10px;
+  height: 44px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--text);
+  background: transparent; color: var(--navy-text);
   font-size: var(--fs-body); text-align: left; cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-group-header:hover { background: var(--surface-hover); color: var(--ink); }
-.nav-group-header.active-group { color: var(--ink); font-weight: 600; }
+.nav-group-header:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.nav-group-header.active-group { color: #ffffff; font-weight: 600; }
 .nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-chevron {
   width: 7px; height: 7px; flex: 0 0 7px; margin-right: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 150ms ease;
+  transition: transform var(--motion-fast) var(--ease-standard);
 }
 .nav-chevron.open { transform: rotate(45deg); }
-.nav-sub { display: flex; flex-direction: column; gap: 2px; padding-left: 26px; }
-.nav-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; }
-.nav-icon svg { width: 16px; height: 16px; }
-.sidebar-foot { padding: var(--s3) 8px 0; border-top: 1px solid var(--line-soft); }
+.nav-sub { display: flex; flex-direction: column; gap: var(--nav-gap-item); padding-left: 26px; }
+/* 图标 13px 略小于 14px 正文；图标框保持 16px，二级缩进 26px 的对齐算法不变，图标在框内居中。 */
+.nav-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; }
+.nav-icon svg { width: 13px; height: 13px; }
+.sidebar-foot { padding: var(--s3) 0 0; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06); }
 .legacy-link { font-size: var(--fs-meta); color: var(--muted); }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
@@ -209,39 +264,63 @@ img.brand-mark { background: transparent; object-fit: contain; }
 .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s4); }
 .toolbar { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
 
-/* ============ Buttons（Apple HIG 式：一种主按钮，其余中性） ============ */
+/* ============ Buttons（改版 A 方向：四种按钮 × 默认/悬停/按下/焦点/禁用，
+   全部 44px 高、0.15s 过渡、焦点环；表格行内操作按钮用 .table .btn 压回 32px
+   保密度，见下方表格一节） ============ */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 32px; padding: 0 14px;
+  height: 44px; padding: 0 20px;
   border-radius: var(--r-btn); border: 1px solid transparent;
   font-size: var(--fs-body); font-weight: 500; line-height: 1;
   cursor: pointer; white-space: nowrap;
-  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: var(--brand); color: var(--on-brand); }
 .btn-primary:hover:not(:disabled) { background: var(--brand-strong); }
+.btn-primary:active:not(:disabled) { background: var(--brand-active); }
 .btn-subtle { background: var(--surface); border-color: var(--line); color: var(--text); }
 .btn-subtle:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--line-strong); }
-.btn-ghost { background: transparent; color: var(--text); padding: 0 8px; }
+.btn-subtle:active:not(:disabled) { background: var(--surface-muted); }
+.btn-ghost { background: transparent; color: var(--text); padding: 0 12px; }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); }
+.btn-ghost:active:not(:disabled) { background: var(--surface-muted); }
 .btn-danger { background: transparent; color: var(--rose); }
 .btn-danger:hover:not(:disabled) { background: var(--rose-tint); }
+.btn-danger:active:not(:disabled) { background: var(--rose-active); }
+.btn-danger:focus-visible { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18); }
 .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
 
 /* ============ Cards（Linear 式：发丝线边框，无阴影） ============ */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
+/* 视频3 细节5：卡片少用生硬 1px 边框，改用柔和多层阴影
+   （第一层 0 0 0 1px rgb(0 0 0 / .06) 是描边环，第二层是投影）；品牌蓝只用在焦点/选中态。 */
+.card { background: var(--surface); border: 0; border-radius: var(--r-card); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(15 23 42 / 0.05); }
 .card-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 16px 0;
 }
-.card-head h3 { font-size: var(--fs-section); line-height: var(--lh-section); letter-spacing: -0.01em; }
+.card-head h3 { font-size: var(--fs-section); line-height: var(--lh-section); letter-spacing: -0.01em; text-wrap: balance; }
 .card-body { padding: 14px 16px 16px; }
-.stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; }
+.stat-card { background: var(--surface); border: 0; border-radius: var(--r-card); padding: 16px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(15 23 42 / 0.05); transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
+/* 视频1 Hover Lift：只给 KPI 这种重点卡片，悬停轻抬 2px，其余卡片不动 */
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 12px rgb(15 23 42 / 0.10); }
 .stat-label { font-size: var(--fs-caption); font-weight: 500; color: var(--muted); letter-spacing: 0.02em; }
 .stat-value { margin-top: 6px; font-size: 26px; line-height: 32px; font-weight: 600; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stat-sub { margin-top: 2px; font-size: var(--fs-meta); color: var(--muted); }
+/* 改版 A 方向：KPI 图标角标（dashboard-design 标准 KPI 卡） */
+.kpi-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.kpi-ico {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: var(--brand-tint); color: var(--brand-strong);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.kpi-ico svg { width: 18px; height: 18px; }
+/* 改版 A 方向：世界时间深色卡，呼应深色侧边栏；一整圈 1px 半透明描边，不用单边线 */
+.clock-card { background: var(--navy); border: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 2px rgb(0 0 0 / 0.20); }
+.clock-card .card-head { box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06); }
+.clock-card .card-head h3 { color: #ffffff; }
+.clock-hint { font-size: 13px; color: var(--navy-dim); margin: 0 0 12px; }
 
 /* ============ Table（行高 44px，发丝线分隔，等宽数字） ============ */
 .table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
@@ -255,6 +334,41 @@ img.brand-mark { background: transparent; object-fit: contain; }
 .table tbody tr:hover { background: var(--surface-2); }
 .table tr.clickable { cursor: pointer; }
 .table .cell-primary { color: var(--ink); font-weight: 500; }
+/* 表格行内操作按钮压回 32px 保密度：44px 会把行高从 42px 撑到 66px，
+   数据页一张表 20 行要多滚两屏，得不偿失；页头/工具栏/弹窗里的按钮仍是 44px。 */
+.table .btn { height: 32px; padding: 0 10px; font-size: var(--fs-meta); }
+.kanban-card .btn { height: 32px; padding: 0 10px; font-size: var(--fs-meta); }
+/* 改版 A 方向：数字列右对齐 + 等宽数字 */
+.num-r { text-align: right; font-variant-numeric: tabular-nums; }
+th.num-r { text-align: right; }
+/* 改版 A 方向：表头计数 pill、列头排序按钮、数字分页 */
+.count-pill {
+  display: inline-block; font-size: 11.5px; font-weight: 700;
+  color: var(--brand-strong); background: var(--brand-tint);
+  border-radius: 20px; padding: 2px 9px; vertical-align: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.th-sort {
+  background: none; border: 0; padding: 0;
+  font: inherit; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 6px;
+}
+.th-sort:hover { color: var(--ink); }
+.pager {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 13px 12px 4px; font-size: 13px; color: var(--muted);
+}
+.pager-btns { display: inline-flex; align-items: center; gap: 6px; }
+.pager-btns button {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 6px;
+  padding: 6px 12px; font-size: 13px; color: var(--ink); cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+.pager-btns button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-hover); }
+.pager-btns button:disabled { opacity: 0.45; cursor: default; }
+.pg-num { min-width: 32px; padding: 6px 10px; }
+.pg-num[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 
 /* ============ Badges（克制：淡底 + 深字，无描边） ============ */
 .badge {
@@ -267,18 +381,20 @@ img.brand-mark { background: transparent; object-fit: contain; }
 .badge-rose { background: var(--rose-tint); color: var(--rose); }
 .badge-brand { background: var(--brand-tint); color: var(--brand-strong); }
 
-/* ============ Forms ============ */
+/* ============ Forms（改版 A 方向：输入框 44px，和按钮同高对齐；复选框品牌蓝） ============ */
 .input {
-  width: 100%; height: 32px; padding: 0 10px;
+  width: 100%; height: 44px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--r-btn);
   background: var(--surface); color: var(--ink);
   font-size: var(--fs-body); font-family: inherit;
   caret-color: var(--brand);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
 .input::placeholder { color: var(--faint); }
+.input:disabled { background: var(--surface-muted); color: var(--faint); cursor: not-allowed; }
 textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); resize: vertical; }
+input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; cursor: pointer; flex: none; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label { font-size: var(--fs-meta); font-weight: 500; color: var(--text); }
 
@@ -289,7 +405,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 .kanban-col-title { font-size: var(--fs-meta); font-weight: 600; color: var(--text); }
 .kanban-col-count { font-size: var(--fs-caption); color: var(--faint); font-variant-numeric: tabular-nums; }
 .kanban-card {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
@@ -300,7 +416,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 /* ============ Chat（AI 管家） ============ */
 .chat { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h) - 130px); min-height: 420px; }
 .chat-log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; }
-.chat-msg { max-width: 76%; padding: 10px 14px; border-radius: 12px; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; }
+.chat-msg { max-width: 76%; padding: 10px 14px; border-radius: 16px; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; }
 .chat-msg.user { align-self: flex-end; background: var(--brand); color: var(--on-brand); border-bottom-right-radius: 4px; }
 .chat-msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); color: var(--text); border-bottom-left-radius: 4px; }
 .chat-input { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
@@ -314,9 +430,15 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 }
 /* 弹窗：整框最高 85vh，头部固定、内容区内部滚动，底部按钮随内容滚到底可见。
    2026-12-08 修角色管理新建弹窗：权限列表太长时整框超出屏幕、保存点不到。 */
-.modal { width: 560px; max-width: 100%; max-height: 85vh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-modal); box-shadow: var(--shadow-modal); }
+.modal { width: 560px; max-width: 100%; max-height: 85vh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-modal); box-shadow: var(--shadow-modal); animation: modal-in 200ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 弹窗里的内层卡片：同心圆角，内层取 6px（见上方 token 注释） */
+.modal .card { border-radius: 6px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; flex: none; }
-.modal-head h3 { font-size: var(--fs-section); }
+.modal-head h3 { font-size: var(--fs-section); text-wrap: balance; }
 .modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
 .spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 0.8s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -367,12 +489,14 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
   box-shadow: var(--shadow-modal);
   font-size: 14px;
   cursor: pointer;
-  animation: toast-in 0.2s ease-out;
+  animation: toast-in 0.15s ease-out;
 }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
+/* 视频1 Spring：Toast 出现带一点弹簧感（cubic-bezier 末段回弹），0.2s 内收住 */
+.toast { animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); animation-duration: 0.2s; }
 .toast-icon {
   flex: none;
   width: 20px;
@@ -398,3 +522,193 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
   padding: 2px 4px;
 }
 .toast-close:hover { color: var(--ink); }
+
+/* ============ 视频2/视频3 落地：骨架屏、进度条、错开入场（2026-12-08） ============ */
+/* 视频2 细节1：扫光骨架屏——形状与真实布局对应（行/卡片），一道光从左往右匀速扫过，1500ms 循环。
+   替代“中间一个转圈、加载完啪一下全弹出来”。 */
+.skeleton {
+  position: relative; overflow: hidden;
+  background: var(--surface-muted); border-radius: 6px;
+}
+.skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  transform: translateX(-100%);
+  animation: shimmer 1500ms linear infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton-row { display: flex; gap: 12px; align-items: center; padding: 11px 0; }
+.skeleton-row + .skeleton-row { border-top: 1px solid var(--line-soft); }
+
+/* 视频2 细节2：平滑进度条——真实进度，每段 600ms Ease 缓动，禁止跳变 */
+.progress { height: 8px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
+.progress-bar { height: 100%; border-radius: 4px; background: var(--brand); transition: width 600ms var(--ease-standard); }
+
+/* 视频3 细节3：错开入场——列表行/看板卡依次淡入上浮，间隔 100ms（--i 是行号） */
+.row-enter, .kanban-card-enter { animation: fade-up 300ms ease-out both; animation-delay: calc(var(--i, 0) * 100ms); }
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 视频1 原则：尊重 prefers-reduced-motion——用户系统开了减动效，所有动画/过渡全部关掉 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============ 手机版适配（改版 A 方向第 5 批，2026-12-08） ============ */
+/* 汉堡按钮与侧边栏遮罩：桌面端隐藏，只在手机上出现 */
+.menu-btn { display: none; }
+.sidebar-backdrop { display: none; }
+
+/* 平板：KPI 卡 4 列 → 2 列 */
+@media (max-width: 1024px) {
+  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 手机（≤768px）：侧边栏收起为抽屉、卡片单列堆叠、表格横向滚动、弹窗抽屉近乎全屏、触控目标 44px */
+@media (max-width: 768px) {
+  /* 侧边栏：平时滑出屏幕外，点汉堡按钮滑进来，带遮罩，点遮罩或切页面收起 */
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 60;
+    width: 280px; flex-basis: 280px;
+    transform: translateX(-100%);
+    transition: transform var(--motion-nav) var(--ease-standard);
+    box-shadow: var(--shadow-drawer);
+  }
+  .sidebar.open { transform: translateX(0); }
+  .sidebar-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 55;
+    background: var(--overlay);
+  }
+  .menu-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; flex: 0 0 44px;
+    border: 0; border-radius: var(--r-btn); background: transparent;
+    color: var(--text); cursor: pointer;
+    margin-right: 8px;
+  }
+  .menu-btn:hover { background: var(--surface-hover); }
+  .menu-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+  /* 收起按钮只在桌面端出现：手机上侧边栏是抽屉，不用图标栏收起 */
+  .sidebar-collapse-btn { display: none; }
+  /* 导航触控目标 44px 已是桌面端默认值，手机端不用再写一遍 */
+  .topbar { padding: 0 16px; }
+  .topbar-user-name { display: none; }
+  .content { padding: 16px; }
+  .stats-row { grid-template-columns: 1fr; }
+  .page-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .toolbar { flex-wrap: wrap; }
+  /* 表格横向滚动，不挤压列；行内操作按钮恢复 44px 触控目标 */
+  .card-body { overflow-x: auto; }
+  .table { min-width: 640px; }
+  .table .btn { height: 44px; padding: 0 14px; font-size: var(--fs-body); }
+  .kanban-card .btn { height: 44px; }
+  /* 分页按钮 44px 触控目标 */
+  .pager-btns button { min-height: 44px; padding: 6px 14px; }
+  .pg-num { min-width: 44px; }
+  /* 弹窗、抽屉近乎全屏 */
+  .modal-backdrop { padding: 16px; align-items: center; }
+  .modal { max-height: calc(100dvh - 32px); }
+  .drawer { width: 100vw; max-width: 100vw; }
+}
+
+/* ============ 费纸张第 5 集：设置页排版（2026-12-08 第 7 批） ============ */
+/* 一项设置占一行（名称左、控件右），行间只留细线；组间 24px > 组内 12px。
+   带长输入和校验提示的表单（邮箱、地址类）不用左右排——改用名称在上、
+   输入区全宽（.field 本来就是这个样式）：成员新建表单（Members.tsx 的 label
+   上置）和客户抽屉编辑表单（.field）本来就走这条，不用改；设置页的改密码
+   三项是短字段、错误提示是整行通栏的 <p>（没被挤进半列），左右排符合视频
+   “名称短、控件小”的适用条件，保留左右排。
+   设置页本身没有外层框（page-grid 是裸网格），“去掉最外面那层框”已满足。 */
+.settings-page { gap: var(--s5); }
+.setting-row {
+  display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px;
+  margin-bottom: 12px;
+}
+.setting-row + .setting-row { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.setting-row-label { font-size: 13px; color: var(--muted); }
+
+/* ============ 费纸张第 9 集：侧边栏收成图标栏（2026-12-08 第 7 批，桌面端） ============ */
+/* 只做方法 1（主导航收成图标栏）。反例是收起时文字换行、图标到处乱跑——这里
+   图标原地不动：收起后图标的 x 坐标和展开时完全一致（侧边栏内边距 12px→8px，
+   导航项内边距 10px→14px，8+14 = 12+10 = 22px；品牌区同理）。
+   动画顺序：收起先藏文字（150ms 淡出）再收窄（宽 200ms，延迟 150ms）；
+   展开先变宽再出字（宽 200ms 立即开始，文字延迟 150ms 淡入）——靠收起态和
+   常态下不同的 transition-delay 实现；文字只做透明度淡出（.nav-group-label
+   本来就有 nowrap + overflow hidden + 省略号，不换行）。
+   数字角标收起变小圆点：侧边栏导航本来就没有数字角标，无物可改。
+   分组标题走了但位置还在：分组头保持 44px 高（占位），名字放进原生 title
+   悬停提示；点收起态的分组头会先把侧边栏展开（再点一次才折叠分组），因为
+   收起态下二级项是藏起来的，不展开就点不到。开关在侧边栏底部，收起态下只剩图标。
+   只在桌面端生效（min-width: 769px）：手机上侧边栏是抽屉（第 5 批），不受影响；
+   收起按钮在手机上隐藏。 */
+.sidebar-collapse-btn {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; height: 44px; padding: 0 10px;
+  border: 0; border-radius: var(--r-btn);
+  background: transparent; color: var(--navy-text);
+  font-size: var(--fs-body); text-align: left; cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+.sidebar-collapse-btn:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.sidebar-collapse-btn .collapse-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 769px) {
+  .sidebar { transition: width var(--motion-nav) var(--ease-standard), flex-basis var(--motion-nav) var(--ease-standard); }
+  /* 展开时文字延迟 150ms 淡入（先变宽再出字） */
+  .nav-group-label, .brand-name, .brand-sub, .collapse-label {
+    transition: opacity var(--motion-fast) var(--ease-standard) 150ms;
+  }
+  .nav-chevron {
+    transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard) 150ms;
+  }
+  .sidebar.collapsed {
+    width: 64px; flex-basis: 64px;
+    padding-left: 8px; padding-right: 8px;
+    /* 收起时宽延迟 150ms 再收（先藏文字再收窄） */
+    transition: width var(--motion-nav) var(--ease-standard) 150ms, flex-basis var(--motion-nav) var(--ease-standard) 150ms;
+  }
+  .sidebar.collapsed .nav-sub { display: none; }
+  .sidebar.collapsed .brand { padding-left: 14px; padding-right: 14px; overflow: hidden; }
+  .sidebar.collapsed .nav-item,
+  .sidebar.collapsed .nav-group-header,
+  .sidebar.collapsed .sidebar-collapse-btn { padding-left: 14px; padding-right: 14px; }
+  /* 收起时文字立即淡出（0ms 延迟） */
+  .sidebar.collapsed .nav-group-label,
+  .sidebar.collapsed .brand-name,
+  .sidebar.collapsed .brand-sub,
+  .sidebar.collapsed .collapse-label { opacity: 0; transition: opacity var(--motion-fast) var(--ease-standard) 0ms; }
+  .sidebar.collapsed .nav-chevron {
+    opacity: 0;
+    transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard) 0ms;
+  }
+}
+
+/* ============ 费纸张第 7 集：侧边栏选中高亮——组内滑动、跨组淡入淡出（View Transitions） ============ */
+/* 只改一个 CSS 值（view-transition-name）区分分组：同名＝滑动，不同名＝淡入淡出。
+   名字按 CRM 实际分组取：pill-crm-overview / pill-crm-customers / pill-crm-sales /
+   pill-crm-org / pill-crm-office / pill-crm-acquisition / pill-crm-intel / pill-crm-ai /
+   pill-crm-integrations / pill-crm-system / pill-crm-other（见 Layout.tsx）。
+   整页不做淡入淡出：root 的新旧快照动画关掉，页面内容瞬间切换，只有 pill 动。
+   时长 200ms（视频给的 150–250ms 区间内取值），缓动用全站标准曲线。 */
+::view-transition-group(*) {
+  animation-duration: var(--motion-nav);
+  animation-timing-function: var(--ease-standard);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-nav);
+  animation-timing-function: var(--ease-standard);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+/* 对比度说明：高亮 pill 是品牌蓝底 + 白字，侧边栏是深海军蓝底。跨组淡入淡出时，
+   白字是跟着 pill 快照一起淡的，底下始终是深色底（蓝→海军蓝），白字在任何透明度下
+   对深色底的对比度都够，不会出现淡出瞬间看不清的情况；同组滑动时文字随 pill 一起
+   滑、内容本身是交叉淡入淡出，不经过浅色底。 */

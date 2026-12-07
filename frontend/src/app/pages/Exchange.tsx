@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Endpoint {
   id: string;
@@ -207,7 +208,7 @@ export function Exchange() {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("删除这个对接方？报文台账不受影响。")) return;
+    if (!await confirmDialog("删除这个对接方？报文台账不受影响。", { danger: true })) return;
     setBusyId(id);
     setFormError("");
     try {

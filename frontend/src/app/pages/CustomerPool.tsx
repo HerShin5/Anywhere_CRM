@@ -12,6 +12,7 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
   company: string;
@@ -130,7 +131,7 @@ export function CustomerPool() {
   };
 
   const remove = async (c: Customer) => {
-    if (!window.confirm(`确定删除公池客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`)) return;
+    if (!await confirmDialog(`确定删除公池客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`, { danger: true })) return;
     setClaimError("");
     try {
       await apiClient("/api/customers/bulk-delete", {

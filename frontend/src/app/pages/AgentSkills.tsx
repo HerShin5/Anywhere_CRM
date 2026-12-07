@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type SkillStatus = "active" | "published" | "draft" | "archived";
 
@@ -218,7 +219,7 @@ export function AgentSkills() {
   }
 
   async function remove(r: SkillResource) {
-    if (!window.confirm(`确定下架 Skill「${r.name}」吗？下架后团队成员将无法取用。`)) return;
+    if (!await confirmDialog(`确定下架 Skill「${r.name}」吗？下架后团队成员将无法取用。`)) return;
     setBusyId(r.id);
     setFormError("");
     try {

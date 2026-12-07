@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 import { apiClient, ApiError } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Health {
   ok: boolean;
@@ -166,7 +167,7 @@ export function MaintenanceCenter() {
   }
 
   async function watchAction(watch: MaintenanceWatch, action: "run" | "pause" | "resume" | "cancel") {
-    if (action === "cancel" && !window.confirm(`确定取消守护策略「${watch.name}」吗？取消后它不再巡检客户。`)) return;
+    if (action === "cancel" && !await confirmDialog(`确定取消守护策略「${watch.name}」吗？取消后它不再巡检客户。`)) return;
     setBusyId(watch.id);
     setFormError("");
     try {

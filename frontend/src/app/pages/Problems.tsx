@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Problem {
   id: string;
@@ -136,7 +137,7 @@ export function Problems() {
   }
 
   async function remove(p: Problem) {
-    if (!window.confirm(`确定删除问题「${p.title}」吗？删除后无法恢复。`)) return;
+    if (!await confirmDialog(`确定删除问题「${p.title}」吗？删除后无法恢复。`, { danger: true })) return;
     setBusyId(p.id);
     try {
       await apiClient(`/api/problems/${encodeURIComponent(p.id)}`, { method: "DELETE" });

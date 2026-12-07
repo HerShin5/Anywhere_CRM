@@ -8,6 +8,7 @@ import { useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface AiEngineSettings {
   researchSource?: "crm" | "ai" | "cli";
@@ -209,7 +210,7 @@ export function AiConfig() {
   }
 
   async function removeModel(c: AiModelConfig) {
-    if (!window.confirm(`确定删除模型配置「${c.name || c.model || c.id}」吗？删除后使用该配置的功能将回退到默认配置。`)) return;
+    if (!await confirmDialog(`确定删除模型配置「${c.name || c.model || c.id}」吗？删除后使用该配置的功能将回退到默认配置。`, { danger: true })) return;
     setBusyModelId(c.id);
     setModelError("");
     setModelMsg("");

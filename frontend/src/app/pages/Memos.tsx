@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Memo {
   id: string;
@@ -115,7 +116,7 @@ export function Memos() {
   }
 
   async function remove(m: Memo) {
-    if (!window.confirm(`确定删除备忘「${m.title}」吗？删除后会移入回收站。`)) return;
+    if (!await confirmDialog(`确定删除备忘「${m.title}」吗？删除后会移入回收站。`, { danger: true })) return;
     setBusyId(m.id);
     setFormError("");
     try {

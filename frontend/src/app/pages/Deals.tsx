@@ -13,6 +13,7 @@ import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
   customerId: string;
@@ -147,7 +148,7 @@ export function Deals() {
   };
 
   const remove = async (d: Deal) => {
-    if (!window.confirm(`确定删除商机「${d.title}」吗？它的跟进事件和待办会一起删掉；有关联单据时删不了。`)) return;
+    if (!await confirmDialog(`确定删除商机「${d.title}」吗？它的跟进事件和待办会一起删掉；有关联单据时删不了。`, { danger: true })) return;
     try {
       await apiClient(`/api/deals/${encodeURIComponent(d.id)}`, { method: "DELETE" });
       await refresh();
@@ -187,8 +188,8 @@ export function Deals() {
                     {list.length} · ¥{total.toLocaleString()}
                   </span>
                 </div>
-                {list.map((d: Deal) => (
-                  <div key={d.id} className="kanban-card">
+                {list.map((d: Deal, i: number) => (
+                  <div key={d.id} className="kanban-card kanban-card-enter" style={{ "--i": i } as React.CSSProperties}>
                     <div className="kanban-card-title">{d.title}</div>
                     <div className="kanban-card-meta">
                       {d.product || "—"} · {d.quantity} × ¥{d.unitPrice.toLocaleString()}

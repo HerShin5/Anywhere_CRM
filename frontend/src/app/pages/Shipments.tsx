@@ -12,6 +12,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
 
@@ -162,7 +163,7 @@ export function Shipments() {
   };
 
   const remove = async (s: Shipment) => {
-    if (!window.confirm(`确定删除发货单「${s.trackingCode || s.shipmentNo || s.id}」吗？`)) return;
+    if (!await confirmDialog(`确定删除发货单「${s.trackingCode || s.shipmentNo || s.id}」吗？`, { danger: true })) return;
     try {
       await apiClient(`/api/tools/shipments/${encodeURIComponent(s.id)}`, { method: "DELETE" });
       invalidateQueries("shipments");

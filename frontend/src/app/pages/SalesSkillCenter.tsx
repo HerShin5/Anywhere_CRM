@@ -10,6 +10,7 @@ import { api } from "../api";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface AgentSkill {
   id: string;
@@ -104,7 +105,7 @@ export function SalesSkillCenter() {
   async function runAction(id: string, action: "pause" | "resume" | "cancel" | "retrain" | "publish") {
     if (action === "cancel") {
       const run = runs.find((r) => r.id === id);
-      if (!window.confirm(`确定取消训练批次「${run?.sourceUserName || id}」吗？取消后该批次不再继续归拢。`)) return;
+      if (!await confirmDialog(`确定取消训练批次「${run?.sourceUserName || id}」吗？取消后该批次不再继续归拢。`)) return;
     }
     setBusyId(id);
     setFormError("");

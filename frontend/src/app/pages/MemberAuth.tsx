@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { MEMBER_ROLES, apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface OverviewMember {
   id: string;
@@ -63,7 +64,7 @@ export function MemberAuth() {
 
   const changeRole = async (m: OverviewMember, role: string) => {
     if (role === m.roleCode) return;
-    if (!window.confirm(`把「${m.name}」的角色改为「${ROLE_LABEL[role] || role}」吗？`)) return;
+    if (!await confirmDialog(`把「${m.name}」的角色改为「${ROLE_LABEL[role] || role}」吗？`)) return;
     setSavingId(m.id);
     setSaveError(null);
     try {

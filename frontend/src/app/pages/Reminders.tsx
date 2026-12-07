@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Reminder {
   id: string;
@@ -176,7 +177,7 @@ export function Reminders() {
   // 而不是静默失败或假装删掉了。
   const remove = async (r: Reminder) => {
     if (
-      !window.confirm(
+      !await confirmDialog(
         `后端暂无删除提醒规则的接口，确定改为停用规则「${r.title}」吗？停用后不再生成新的跟进提醒，已生成的待办不受影响。`,
       )
     )

@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface ApprovalInstance {
   id: string;
@@ -109,7 +110,7 @@ export function Approvals() {
   };
 
   const decide = async (task: ApprovalTask, decision: "approve" | "reject") => {
-    if (decision === "reject" && !window.confirm("确定驳回这条审批吗？")) return;
+    if (decision === "reject" && !await confirmDialog("确定驳回这条审批吗？", { danger: true })) return;
     setActingId(task.id);
     setActionError(null);
     try {
@@ -131,7 +132,7 @@ export function Approvals() {
   // 撤回自己发起的进行中审批（POST /api/v1/approval-instances/:id/withdraw，
   // 后端 routes/iam.ts；非申请人调用会被后端拒绝）。
   const withdraw = async (instance: ApprovalInstance) => {
-    if (!window.confirm(`确定撤回审批「${instance.title}」吗？撤回后需要重新发起。`)) return;
+    if (!await confirmDialog(`确定撤回审批「${instance.title}」吗？撤回后需要重新发起。`, { danger: true })) return;
     setActingId(instance.id);
     setActionError(null);
     try {

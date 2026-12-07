@@ -10,6 +10,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 export interface Product {
   id: string;
@@ -115,7 +116,7 @@ export function Products() {
   }
 
   const remove = async (p: Product) => {
-    if (!window.confirm(`确定删除产品「${p.nameZh}」吗？删除后报价、商机里引用它的地方将只剩名称。`)) return;
+    if (!await confirmDialog(`确定删除产品「${p.nameZh}」吗？删除后报价、商机里引用它的地方将只剩名称。`, { danger: true })) return;
     try {
       await apiClient(`/api/tools/products/${encodeURIComponent(p.id)}`, { method: "DELETE" });
       invalidateQueries("products");

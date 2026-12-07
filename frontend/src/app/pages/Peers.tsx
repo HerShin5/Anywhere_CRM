@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type PeerRelation = "互补" | "竞争" | "互相推荐";
 const RELATIONS: PeerRelation[] = ["互补", "竞争", "互相推荐"];
@@ -98,7 +99,7 @@ export function Peers() {
   }
 
   async function remove(p: Peer) {
-    if (!window.confirm(`确定删除同行「${p.company}」吗？删除后无法恢复。`)) return;
+    if (!await confirmDialog(`确定删除同行「${p.company}」吗？删除后无法恢复。`, { danger: true })) return;
     setBusyId(p.id);
     try {
       await apiClient(`/api/peers/${encodeURIComponent(p.id)}`, { method: "DELETE" });

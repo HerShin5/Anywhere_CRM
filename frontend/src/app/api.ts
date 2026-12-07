@@ -11,6 +11,11 @@ function cookieValue(name: string): string {
   return match ? decodeURIComponent(match[1]) : "";
 }
 
+/** 写操作要带的 CSRF token（gj_csrf Cookie）。上传走 XHR（要拿真实进度）时也用它。 */
+export function getCsrfToken(): string {
+  return cookieValue("gj_csrf");
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {

@@ -10,6 +10,7 @@ import type { MailTemplate } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 const CATEGORY_LABEL: Record<string, string> = {
   development: "开发信",
@@ -115,7 +116,7 @@ export function Mail() {
   };
 
   const remove = async (t: MailTemplate) => {
-    if (!window.confirm(`确定删除模板「${t.name}」吗？删除后不可恢复。`)) return;
+    if (!await confirmDialog(`确定删除模板「${t.name}」吗？删除后不可恢复。`, { danger: true })) return;
     try {
       await apiClient(`/api/mail-templates/${encodeURIComponent(t.id)}`, { method: "DELETE" });
       invalidateQueries("mail-templates");

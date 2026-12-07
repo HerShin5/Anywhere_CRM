@@ -2,7 +2,7 @@
  * 极简 hash 路由：零依赖，仿 React Router 的 useLocation / navigate 体验。
  * 路由形如 #/customers、#/deals、#/customers?id=xxx（详情用查询串开抽屉）。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type RouteName =
   | "dashboard"
@@ -140,10 +140,44 @@ function parseHash(): Route {
   return { name: (found?.name ?? "dashboard") as RouteName, query: new URLSearchParams(queryString || "") };
 }
 
+type DocumentWithViewTransition = Document & {
+  startViewTransition?: (update: () => void) => void;
+};
+
+/**
+ * 费纸张第 7 集：侧边栏选中高亮“组内滑动、跨组淡入淡出”，用 View Transitions 实现。
+ * 路由切换时把状态更新包在 document.startViewTransition 里，浏览器拍新旧两帧：
+ * 同名 pill（同组）做位置插值＝滑动，不同名（跨组）各自淡入淡出。
+ * 降级：浏览器不支持 startViewTransition、或用户开了减动效，直接普通切换；
+ * 只在页面名变化时用过渡，开抽屉这种只改查询串的切换不用（避免整页闪一下）。
+ */
+function supportsViewTransition(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    typeof (document as DocumentWithViewTransition).startViewTransition === "function" &&
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(parseHash);
+  const nameRef = useRef<RouteName>(route.name);
   useEffect(() => {
-    const onChange = () => setRoute(parseHash());
+    const onChange = () => {
+      const next = parseHash();
+      const nameChanged = next.name !== nameRef.current;
+      nameRef.current = next.name;
+      if (!nameChanged) {
+        setRoute(next);
+        return;
+      }
+      if (supportsViewTransition()) {
+        (document as DocumentWithViewTransition).startViewTransition!(() => setRoute(next));
+      } else {
+        setRoute(next);
+      }
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

@@ -12,6 +12,7 @@ import { calcLeadScore } from "../../modules/lead-score";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 const STATUS_LABEL: Record<string, string> = {
   new: "新线索",
@@ -123,7 +124,7 @@ export function Leads() {
   };
 
   const remove = async (l: Lead) => {
-    if (!window.confirm(`确定删除线索「${l.company}」吗？删除后会移入垃圾箱，30 天后自动清除。`)) return;
+    if (!await confirmDialog(`确定删除线索「${l.company}」吗？删除后会移入垃圾箱，30 天后自动清除。`, { danger: true })) return;
     try {
       await apiClient(`/api/leads/${encodeURIComponent(l.id)}`, {
         method: "DELETE",
@@ -140,7 +141,7 @@ export function Leads() {
   // 只能去「客户」页手动新建再回头处理线索。现一键转换：按线索信息建客户（阶段 询盘、
   // C 级），线索状态变「已转化」并关联新建的客户。
   const convert = async (l: Lead) => {
-    if (!window.confirm(`把线索「${l.company}」转成客户吗？将在「客户」页新建一条客户记录，线索状态变为「已转化」。`)) return;
+    if (!await confirmDialog(`把线索「${l.company}」转成客户吗？将在「客户」页新建一条客户记录，线索状态变为「已转化」。`)) return;
     setConvertingId(l.id);
     try {
       await apiClient(`/api/leads/${encodeURIComponent(l.id)}/convert`, {
@@ -184,7 +185,7 @@ export function Leads() {
         <Input placeholder="搜索公司、联系人、邮箱…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      <Card>
+      <Card title={<>线索 <span className="count-pill">{rows.length}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -202,6 +203,9 @@ export function Leads() {
               {
                 key: "score",
                 label: "智能评分",
+                sortable: true,
+                numeric: true,
+                sortValue: (r) => calcLeadScore(r).total,
                 render: (r) => {
                   const s = calcLeadScore(r);
                   const tone = s.total >= 80 ? "var(--green)" : s.total >= 60 ? "var(--amber)" : "var(--muted)";
@@ -237,6 +241,8 @@ export function Leads() {
               },
             ]}
             rows={rows}
+            pageSize={20}
+            stagger
           />
         )}
       </Card>

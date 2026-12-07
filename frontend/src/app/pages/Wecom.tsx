@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface WecomMessage {
   id: string;
@@ -121,7 +122,7 @@ export function Wecom() {
   }
 
   async function disableEndpoint(e: WecomEndpoint) {
-    if (!window.confirm(`确定停用指令回调端点「${e.name || e.id}」吗？停用后企业微信的指令回调将不再响应；重新启用请用同一连接 ID 重新提交配置。`)) return;
+    if (!await confirmDialog(`确定停用指令回调端点「${e.name || e.id}」吗？停用后企业微信的指令回调将不再响应；重新启用请用同一连接 ID 重新提交配置。`)) return;
     setBusyId(e.id);
     setFormError("");
     setFormMsg("");

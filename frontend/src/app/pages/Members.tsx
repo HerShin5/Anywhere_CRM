@@ -11,6 +11,7 @@ import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "最高所有者",
@@ -183,7 +184,7 @@ export function Members() {
       toast.error("不能删除当前登录账号。");
       return;
     }
-    if (!window.confirm(`确定删除成员「${m.name}」吗？删除后该账号无法登录。`)) return;
+    if (!await confirmDialog(`确定删除成员「${m.name}」吗？删除后该账号无法登录。`, { danger: true })) return;
     try {
       await api.members.remove(m.id);
       invalidateQueries("members");

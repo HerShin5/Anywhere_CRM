@@ -9,9 +9,10 @@
  * 本页暂只接直接上传（8MB 以内），更大的文件会提示原因而不是静默失败。
  */
 import { useMemo, useRef, useState } from "react";
-import { api, apiClient } from "../api";
+import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface FileItem {
   id: string;
@@ -48,6 +49,7 @@ export function Files() {
   const [status, setStatus] = useState<"active" | "recycled">("active");
   const [keyword, setKeyword] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -77,6 +79,31 @@ export function Files() {
     await Promise.all([listQ.refetch(), q.refetch()]);
   }
 
+  /* 视频2 细节2：上传用真实进度——fetch 拿不到上传进度，改走 XHR（upload.onprogress），
+     同源 Cookie + x-csrf-token 认证和 apiClient 一致；进度条 600ms Ease 平滑（CSS），不跳变。 */
+  function uploadWithProgress(file: File, onProgress: (p: number) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/files?kind=other");
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("content-type", "application/octet-stream");
+      xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("x-file-type", file.type || "application/octet-stream");
+      xhr.setRequestHeader("x-client-token", safeRandomUUID());
+      const csrf = getCsrfToken();
+      if (csrf) xhr.setRequestHeader("x-csrf-token", csrf);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`上传失败（${xhr.status}）`));
+      };
+      xhr.onerror = () => reject(new Error("上传失败，请检查网络后重试"));
+      xhr.send(file);
+    });
+  }
+
   async function upload(file: File) {
     if (file.size > DIRECT_UPLOAD_MAX) {
       setActionError(`「${file.name}」超过 8MB，本页暂不支持分片上传，请先压缩到 8MB 以内再上传。`);
@@ -87,18 +114,10 @@ export function Files() {
       return;
     }
     setUploading(true);
+    setUploadProgress(0);
     setActionError("");
     try {
-      await apiClient<{ file: FileItem }>("/api/files?kind=other", {
-        method: "POST",
-        headers: {
-          "content-type": "application/octet-stream",
-          "x-file-name": encodeURIComponent(file.name),
-          "x-file-type": file.type || "application/octet-stream",
-          "x-client-token": safeRandomUUID(),
-        },
-        body: file,
-      });
+      await uploadWithProgress(file, (p) => setUploadProgress(p));
       await refreshList();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "上传失败");
@@ -112,7 +131,7 @@ export function Files() {
       setActionError(`「${f.name}」处于合规保留期，不能删除。`);
       return;
     }
-    if (!window.confirm(`把文件「${f.name}」移入回收站吗？之后可在回收站恢复或彻底删除。`)) return;
+    if (!await confirmDialog(`把文件「${f.name}」移入回收站吗？之后可在回收站恢复或彻底删除。`, { danger: true })) return;
     setBusyId(f.id);
     setActionError("");
     try {
@@ -139,7 +158,7 @@ export function Files() {
   }
 
   async function purge(f: FileItem) {
-    if (!window.confirm(`彻底删除文件「${f.name}」吗？删除后无法恢复。`)) return;
+    if (!await confirmDialog(`彻底删除文件「${f.name}」吗？删除后无法恢复。`, { danger: true })) return;
     setBusyId(f.id);
     setActionError("");
     try {
@@ -166,6 +185,11 @@ export function Files() {
           <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
             {uploading ? "上传中…" : "上传文件"}
           </Button>
+          {uploading && (
+            <div style={{ minWidth: 200, alignSelf: "center" }}>
+              <ProgressBar value={uploadProgress} label={`上传中 ${uploadProgress}%`} />
+            </div>
+          )}
           <input
             ref={fileInputRef}
             type="file"

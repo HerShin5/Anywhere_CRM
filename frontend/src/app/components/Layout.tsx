@@ -113,6 +113,29 @@ export function Layout({ children }: { children: ReactNode }) {
     return new Set(g ? [g.key] : []);
   });
 
+  // 手机版：侧边栏收起为抽屉，点汉堡按钮滑进来
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // 桌面版：侧边栏收成图标栏（费纸张第 9 集方法 1），状态记 localStorage，刷新后还在
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("anywhere-sidebar-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  function toggleCollapsed() {
+    setCollapsed((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem("anywhere-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // 记不住也不影响使用
+      }
+      return next;
+    });
+  }
+
   const navRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLElement | null>(null);
 
@@ -121,9 +144,11 @@ export function Layout({ children }: { children: ReactNode }) {
   //    再加 window.scrollTo 兜底，防整页滚动条残留。
   // 2) 当前页所在分组自动展开。
   // 3) 等一帧（分组展开渲染完）再把当前项滚到侧边栏可见位置。
+  // 4) 手机版：切页面后把侧边栏抽屉收起来。
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
     window.scrollTo(0, 0);
+    setSidebarOpen(false);
     const g = groupOfRoute(route.name);
     if (g) {
       setOpenGroups((prev) => (prev.has(g.key) ? prev : new Set(prev).add(g.key)));
@@ -143,6 +168,22 @@ export function Layout({ children }: { children: ReactNode }) {
     });
   }
 
+  // 费纸张第 9 集：收起态下二级项是藏起来的，点分组头先把侧边栏展开
+  // （再点一次才折叠分组），不展开就点不到二级项。
+  function handleGroupClick(key: string) {
+    if (collapsed) {
+      setCollapsed(false);
+      try {
+        window.localStorage.setItem("anywhere-sidebar-collapsed", "0");
+      } catch {
+        // 记不住也不影响使用
+      }
+      setOpenGroups((prev) => new Set(prev).add(key));
+    } else {
+      toggleGroup(key);
+    }
+  }
+
   async function logout() {
     try {
       await apiClient("/api/auth/logout", { method: "POST" });
@@ -155,10 +196,14 @@ export function Layout({ children }: { children: ReactNode }) {
   }
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
+      <aside className={`sidebar${sidebarOpen ? " open" : ""}${collapsed ? " collapsed" : ""}`}>
         <div className="brand">
           <img className="brand-mark" src="/assets/anywhere-logo.webp" alt="Anywhere" />
-          <span className="brand-name">Anywhere</span>
+          <div className="brand-text">
+            <div className="brand-name">Anywhere</div>
+            <div className="brand-sub">外贸获客 CRM</div>
+          </div>
         </div>
         <nav className="nav" ref={navRef}>
           {groups.map((g) => {
@@ -171,7 +216,8 @@ export function Layout({ children }: { children: ReactNode }) {
                   type="button"
                   className={`nav-group-header ${active ? "active-group" : ""}`}
                   aria-expanded={open}
-                  onClick={() => toggleGroup(g.key)}
+                  title={g.label}
+                  onClick={() => handleGroupClick(g.key)}
                 >
                   <span className="nav-icon">{Icon ? <Icon /> : null}</span>
                   <span className="nav-group-label">{g.label}</span>
@@ -185,6 +231,9 @@ export function Layout({ children }: { children: ReactNode }) {
                         <button
                           key={r.name}
                           className={`nav-item ${route.name === r.name ? "active" : ""}`}
+                          /* 费纸张第 7 集：选中高亮的 view-transition-name 按分组取，
+                             同组同名＝滑动，跨组不同名＝淡入淡出 */
+                          style={route.name === r.name ? { viewTransitionName: `pill-crm-${g.key}` } : undefined}
                           onClick={() => navigate(r.path)}
                         >
                           <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>
@@ -210,6 +259,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     <button
                       key={r.name}
                       className={`nav-item ${route.name === r.name ? "active" : ""}`}
+                      style={route.name === r.name ? { viewTransitionName: "pill-crm-other" } : undefined}
                       onClick={() => navigate(r.path)}
                     >
                       <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>
@@ -223,15 +273,39 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
         <div className="sidebar-foot">
           {/* 旧版已全部移植到新版，入口已去掉（2026-12-07，大哥确认只用新版） */}
+          {/* 费纸张第 9 集：侧边栏收起开关在底部，收起态下只剩图标；
+              图标收起时双箭头向左，展开时水平翻转（CSS scaleX），手机上隐藏。 */}
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            onClick={toggleCollapsed}
+          >
+            <span className="nav-icon" style={collapsed ? { transform: "scaleX(-1)" } : undefined}>
+              {ICONS.collapse ? <ICONS.collapse /> : null}
+            </span>
+            <span className="collapse-label">{collapsed ? "展开侧边栏" : "收起侧边栏"}</span>
+          </button>
         </div>
       </aside>
       <div className="main">
         <header className="topbar">
+          <button
+            type="button"
+            className="menu-btn"
+            aria-label="打开菜单"
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen((v) => !v)}
+          >
+            {ICONS.menu ? <ICONS.menu /> : null}
+          </button>
           <div className="topbar-title">
             {ROUTES.find((r) => r.name === route.name)?.label ?? "仪表盘"}
           </div>
           <div className="topbar-user">
-            {loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}
+            <span className="topbar-user-name">{loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}</span>
             {user && (
               <button type="button" onClick={logout} className="btn btn-subtle btn-sm" style={{ marginLeft: 12 }}>
                 退出

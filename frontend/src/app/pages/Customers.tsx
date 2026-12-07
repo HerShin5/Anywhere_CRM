@@ -7,7 +7,8 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 const GRADE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "brand"> = { S: "brand", A: "green", B: "amber", C: "muted", D: "rose" };
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
@@ -135,7 +136,7 @@ export function Customers() {
   // 后端没有 DELETE /api/customers/:id，删除走 POST /api/customers/bulk-delete。
   // 注意：公池客户 bulk-delete 会跳过（404），想删公池客户须先领取到自己名下。
   const remove = async (c: Customer) => {
-    if (!window.confirm(`确定删除客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`)) return;
+    if (!await confirmDialog(`确定删除客户「${c.company}」吗？删除后会连同它的商机、跟进一起删掉。`, { danger: true })) return;
     try {
       await apiClient("/api/customers/bulk-delete", {
         method: "POST",
@@ -172,9 +173,9 @@ export function Customers() {
         <Input placeholder="搜索公司、联系人、国家…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      <Card>
+      <Card title={<>客户 <span className="count-pill">{rows.length}</span></>}>
         {q.loading ? (
-          <Spinner />
+          <TableSkeleton rows={8} />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
@@ -201,7 +202,7 @@ export function Customers() {
                     </span>
                   ),
               },
-              { key: "amount", label: "金额", render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
+              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
               { key: "source", label: "来源" },
               {
                 key: "actions",
@@ -225,6 +226,8 @@ export function Customers() {
               },
             ]}
             rows={rows}
+            pageSize={20}
+            stagger
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}
           />
         )}
@@ -237,6 +240,18 @@ export function Customers() {
               <h2 style={{ fontSize: 18, margin: 0 }}>{selected.company}</h2>
               <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
                 {selected.companyFullName || selected.country} · {selected.source}
+              </p>
+              {/* 费纸张第 9 集方法 3：右侧详情面板不压成图标栏，整块收走；
+                  状态和负责人留在标题下方，开关（✕）在右上角——开关和整块
+                  关闭本来就是这样，只补标题下方的状态行。负责人按 ownerId
+                  认：没主是公池，是本人显示“我”，是别人只显示“同事”
+                  （本页没拉成员列表，解析不出同事姓名，不硬编）。 */}
+              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <Badge tone={selected.lifecycleStatus === "won" ? "green" : "muted"}>
+                  {selected.lifecycleStatus === "won" ? "已成交" : "跟进中"}
+                </Badge>
+                <span>{selected.stage}</span>
+                <span>负责人：{!selected.ownerId ? "公池" : selected.ownerId === user?.id ? "我" : "同事"}</span>
               </p>
             </div>
             <Button variant="ghost" onClick={() => navigate("/customers")}>

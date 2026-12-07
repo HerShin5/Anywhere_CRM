@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface ProviderStatus {
   id: string;
@@ -190,7 +191,7 @@ export function LeadFinder() {
   }
 
   async function removeConfig(p: ProviderStatus) {
-    if (!window.confirm(`确定删除「${p.name}」的密钥配置吗？删除后该搜索源将不可用。`)) return;
+    if (!await confirmDialog(`确定删除「${p.name}」的密钥配置吗？删除后该搜索源将不可用。`, { danger: true })) return;
     setBusyId(p.id);
     try {
       await apiClient(`/api/lead-finder/source-config/${encodeURIComponent(p.id)}`, { method: "DELETE" });

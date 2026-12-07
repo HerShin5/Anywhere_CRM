@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type KbRunStatus = "running" | "succeeded" | "partial" | "failed" | "cancelled";
 
@@ -161,7 +162,7 @@ export function KbTraining() {
   }
 
   async function removeKb(b: KbKnowledgeBase) {
-    if (!window.confirm(`确定删除知识库「${b.name}」吗？库内已发布的问答将一并下线，删除后无法恢复。`)) return;
+    if (!await confirmDialog(`确定删除知识库「${b.name}」吗？库内已发布的问答将一并下线，删除后无法恢复。`, { danger: true })) return;
     setBusyId(b.id);
     setFormError("");
     setFormMsg("");

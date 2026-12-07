@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface KnowledgeAsset {
   id: string;
@@ -140,7 +141,7 @@ export function Knowledge() {
   }
 
   async function remove(a: KnowledgeAsset) {
-    if (!window.confirm(`确定删除资料「${a.title}」吗？删除后无法恢复。`)) return;
+    if (!await confirmDialog(`确定删除资料「${a.title}」吗？删除后无法恢复。`, { danger: true })) return;
     setBusyId(a.id);
     try {
       await apiClient(`/api/knowledge/assets/${encodeURIComponent(a.id)}`, { method: "DELETE", body: "{}" });

@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Thread {
   customerId: string;
@@ -168,7 +169,7 @@ export function WhatsApp() {
   }
 
   async function deleteMessage(m: WhatsAppMessage) {
-    if (!window.confirm("确定删除这条消息吗？删除后无法恢复。")) return;
+    if (!await confirmDialog("确定删除这条消息吗？删除后无法恢复。", { danger: true })) return;
     setDeletingId(m.id);
     setFormError("");
     try {

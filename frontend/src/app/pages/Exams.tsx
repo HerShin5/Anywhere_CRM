@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface Exam {
   id: string;
@@ -342,7 +343,7 @@ export function Exams() {
   }
 
   async function removeQuestion(t: ExamQuestion) {
-    if (!window.confirm(`确定删除题目「${questionText(t).slice(0, 40)}」吗？已组进考试的题目会同步从试卷中移除。`)) return;
+    if (!await confirmDialog(`确定删除题目「${questionText(t).slice(0, 40)}」吗？已组进考试的题目会同步从试卷中移除。`, { danger: true })) return;
     setBusyId(t.id);
     setFormError("");
     setFormMsg("");
@@ -360,7 +361,7 @@ export function Exams() {
 
   async function examAction(e: Exam, action: "publish" | "close" | "delete") {
     const id = e.id;
-    if (action === "delete" && !window.confirm(`确定删除考试「${e.title}」吗？已有作答记录的考试无法删除（后端会拒绝），删除后无法恢复。`)) return;
+    if (action === "delete" && !await confirmDialog(`确定删除考试「${e.title}」吗？已有作答记录的考试无法删除（后端会拒绝），删除后无法恢复。`, { danger: true })) return;
     setBusyId(id);
     setFormError("");
     setFormMsg("");

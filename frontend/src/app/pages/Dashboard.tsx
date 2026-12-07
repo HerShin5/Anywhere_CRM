@@ -5,8 +5,9 @@
 import { useMemo } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
-import { Badge, Card, EmptyState, ErrorState, Spinner, StatCard } from "../components/ui";
+import { Badge, Card, EmptyState, ErrorState, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { WorldClock } from "../components/WorldClock";
+import { ICONS } from "../components/icons";
 
 const STAGE_ORDER = ["询盘", "已联系", "已报价", "样品", "谈判", "成交", "丢单"];
 
@@ -34,7 +35,33 @@ export function Dashboard() {
     return { customers: cs.length, leads: ls.length, deals: ds.length, won: won.length, pipeline, byStage, maxStage };
   }, [customers.data, leads.data, deals.data]);
 
-  if (loading) return <Spinner />;
+  /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
+  if (loading)
+    return (
+      <div className="page-grid">
+        <div className="page-head">
+          <div>
+            <h1>仪表盘</h1>
+            <p>今日业务一览 · 数据来自客户、线索与商机</p>
+          </div>
+        </div>
+        <div className="stats-row">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="stat-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Skeleton width="45%" height={13} />
+              <Skeleton width="60%" height={28} />
+              <Skeleton width="35%" height={12} />
+            </div>
+          ))}
+        </div>
+        <Card title="世界时间">
+          <Skeleton width="100%" height={64} />
+        </Card>
+        <Card title="商机阶段分布">
+          <TableSkeleton rows={5} />
+        </Card>
+      </div>
+    );
   if (error) return <ErrorState error={error} onRetry={() => { customers.refetch(); leads.refetch(); deals.refetch(); }} />;
 
   return (
@@ -47,17 +74,17 @@ export function Dashboard() {
       </div>
 
       <div className="stats-row">
-        <StatCard label="客户总数" value={String(stats.customers)} sub="团队范围" />
-        <StatCard label="线索总数" value={String(stats.leads)} sub="未删除" />
-        <StatCard label="进行中商机" value={String(stats.deals - stats.won)} sub={`${stats.won} 个已成交`} />
-        <StatCard label="在途金额" value={`¥${stats.pipeline.toLocaleString()}`} sub="未成交商机合计" />
+        <StatCard label="客户总数" value={String(stats.customers)} countTo={stats.customers} sub="团队范围" icon={ICONS.customers ? <ICONS.customers /> : undefined} />
+        <StatCard label="线索总数" value={String(stats.leads)} countTo={stats.leads} sub="未删除" icon={ICONS.leads ? <ICONS.leads /> : undefined} />
+        <StatCard label="进行中商机" value={String(stats.deals - stats.won)} countTo={stats.deals - stats.won} sub={`${stats.won} 个已成交`} icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined} />
+        <StatCard label="在途金额" value={`¥${stats.pipeline.toLocaleString()}`} countTo={stats.pipeline} format={(n) => `¥${Math.round(n).toLocaleString()}`} sub="未成交商机合计" icon={ICONS.money ? <ICONS.money /> : undefined} />
       </div>
 
-      <Card title="世界时间" extra={<Badge tone="muted">每秒刷新</Badge>}>
-        <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 0 }}>
+      <Card title="世界时间" className="clock-card">
+        <p className="clock-hint">
           海外客户在不同时区，约电话、发邮件前先对一下当地时间。
         </p>
-        <WorldClock />
+        <WorldClock dark />
       </Card>
 
       <Card title="商机阶段分布">

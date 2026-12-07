@@ -12,6 +12,7 @@ import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 export type OrderStatus =
   | "pending"
@@ -288,8 +289,8 @@ export function Orders() {
 
   // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮保留、但点开就明说缺接口，
   // 而不是假装删了或静默失败。
-  const remove = (o: Order) => {
-    if (!window.confirm(`要删除订单「${o.companyOrderNo || o.orderNo}」吗？`)) return;
+  const remove = async (o: Order) => {
+    if (!await confirmDialog(`要删除订单「${o.companyOrderNo || o.orderNo}」吗？`, { danger: true })) return;
     toast.error("删不了：后端暂无删除订单接口。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
   };
 
@@ -325,7 +326,7 @@ export function Orders() {
         </Select>
       </div>
 
-      <Card>
+      <Card title={<>订单 <span className="count-pill">{rows.length}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -341,7 +342,7 @@ export function Orders() {
                 render: (r) => <span className="cell-primary">{r.companyOrderNo || r.orderNo}</span>,
               },
               { key: "customerName", label: "客户", render: (r) => r.customerName || "—" },
-              { key: "amount", label: "金额", render: (r) => `${r.currency || "USD"} ${Number(r.amount || 0).toLocaleString()}` },
+              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => `${r.currency || "USD"} ${Number(r.amount || 0).toLocaleString()}` },
               {
                 key: "status",
                 label: "状态",
@@ -352,7 +353,7 @@ export function Orders() {
                 label: "交付进度",
                 render: (r) => <MilestoneBar index={r.milestoneIndex || 0} />,
               },
-              { key: "createdAt", label: "下单时间", render: (r) => formatDate(r.createdAt) },
+              { key: "createdAt", label: "下单时间", sortable: true, render: (r) => formatDate(r.createdAt) },
               {
                 key: "actions",
                 label: "操作",
@@ -365,6 +366,8 @@ export function Orders() {
               },
             ]}
             rows={rows}
+            pageSize={20}
+            stagger
           />
         )}
       </Card>

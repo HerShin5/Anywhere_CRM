@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface RoleOverview {
   id: string;
@@ -185,7 +186,7 @@ export function Roles() {
       toast.error(`角色「${r.name}」下还有 ${r.memberCount} 名成员，请先把成员移到其他角色再停用。`);
       return;
     }
-    if (!window.confirm(`后端暂无删除角色的接口，确定停用角色「${r.name}」吗？停用后该角色不再可分配给新成员。`)) return;
+    if (!await confirmDialog(`后端暂无删除角色的接口，确定停用角色「${r.name}」吗？停用后该角色不再可分配给新成员。`, { danger: true })) return;
     setBusyId(r.id);
     setActionError("");
     try {

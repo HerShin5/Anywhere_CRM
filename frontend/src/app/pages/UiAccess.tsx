@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface OverviewRole {
   id: string;
@@ -83,7 +84,7 @@ export function UiAccess() {
   async function setModule(moduleName: string, open: boolean) {
     if (!selected) return;
     const perms = grouped.find(([m]) => m === moduleName)?.[1] ?? [];
-    if (!open && !window.confirm(`确定关闭「${moduleName}」模块吗？角色「${selected.name}」下该模块的 ${perms.length} 项权限将全部收回。`)) return;
+    if (!open && !await confirmDialog(`确定关闭「${moduleName}」模块吗？角色「${selected.name}」下该模块的 ${perms.length} 项权限将全部收回。`)) return;
     setBusyModule(moduleName);
     setFormError("");
     setFormMsg("");

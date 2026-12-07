@@ -25,6 +25,13 @@ function Svg({ size = 16, children }: IconProps & { children: React.ReactNode })
 }
 
 export const ICONS: Record<string, (props: IconProps) => JSX.Element> = {
+  menu: (p) => (
+    <Svg {...p}>
+      <path d="M4 6h16" />
+      <path d="M4 12h16" />
+      <path d="M4 18h16" />
+    </Svg>
+  ),
   dashboard: (p) => (
     <Svg {...p}>
       <rect x="3" y="3" width="7" height="9" rx="1.5" />
@@ -97,6 +104,27 @@ export const ICONS: Record<string, (props: IconProps) => JSX.Element> = {
   wrench: (p) => (
     <Svg {...p}>
       <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+    </Svg>
+  ),
+  money: (p) => (
+    <Svg {...p}>
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6 12h.01" />
+      <path d="M18 12h.01" />
+    </Svg>
+  ),
+  briefcase: (p) => (
+    <Svg {...p}>
+      <rect x="2" y="7" width="20" height="14" rx="2" />
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    </Svg>
+  ),
+  /* 费纸张第 9 集：侧边栏收起开关——双箭头，收起态用 CSS 水平翻转当展开图标 */
+  collapse: (p) => (
+    <Svg {...p}>
+      <path d="m11 17-5-5 5-5" />
+      <path d="m18 17-5-5 5-5" />
     </Svg>
   ),
 };

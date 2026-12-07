@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type CalculationStatus = "pending" | "calculated" | "reviewed" | "locked";
 
@@ -124,7 +125,7 @@ export function Commission() {
   // 复核 / 锁定 / 解锁：后端按状态机校验（已计算→复核→锁定），非法流转会 400 报错并显示原因。
   async function transition(c: CommissionCalculation, action: "review" | "lock" | "unlock") {
     const label = action === "review" ? "复核" : action === "lock" ? "锁定" : "解锁";
-    if (action === "lock" && !window.confirm(`确定锁定 ${ownerName.get(c.ownerId) || ""} ${c.month} 的提成单吗？锁定后不能再调整。`)) return;
+    if (action === "lock" && !await confirmDialog(`确定锁定 ${ownerName.get(c.ownerId) || ""} ${c.month} 的提成单吗？锁定后不能再调整。`)) return;
     setBusyId(c.id);
     setActionError("");
     try {

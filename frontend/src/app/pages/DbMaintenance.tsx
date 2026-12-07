@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface MaintenanceStatus {
   store: string;
@@ -109,7 +110,7 @@ export function DbMaintenance() {
   }
 
   async function removeBackup(job: MaintenanceJob) {
-    if (!window.confirm(`确定删除备份「${job.fileName || job.id}」吗？备份文件将一并删除，删除后无法恢复。`)) return;
+    if (!await confirmDialog(`确定删除备份「${job.fileName || job.id}」吗？备份文件将一并删除，删除后无法恢复。`, { danger: true })) return;
     setBusyId(job.id);
     setActionError("");
     setActionMsg("");

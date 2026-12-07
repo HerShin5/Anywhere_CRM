@@ -38,7 +38,7 @@ function cityOffsetHours(tz: string, now: Date): number {
   return Math.round((msA - msB) / 3600000);
 }
 
-export function WorldClock() {
+export function WorldClock({ dark = false }: { dark?: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
@@ -62,12 +62,12 @@ export function WorldClock() {
         }).format(now);
         const diff = cityOffsetHours(city.tz, now);
         return (
-          <div key={city.tz} style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
-            <div style={{ fontSize: "var(--fs-body)", fontWeight: 600, color: "var(--ink)" }}>{city.name}</div>
-            <div className="num" style={{ fontSize: 22, fontWeight: 600, color: "var(--ink)", letterSpacing: "-0.01em", marginTop: 4 }}>
+          <div key={city.tz} style={{ border: dark ? "1px solid rgba(255,255,255,0.14)" : "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
+            <div style={{ fontSize: "var(--fs-body)", fontWeight: 600, color: dark ? "#c7d6e8" : "var(--ink)" }}>{city.name}</div>
+            <div className="num" style={{ fontSize: 22, fontWeight: 600, color: dark ? "#ffffff" : "var(--ink)", letterSpacing: "-0.01em", marginTop: 4 }}>
               {time}
             </div>
-            <div style={{ fontSize: "var(--fs-meta)", color: "var(--muted)", marginTop: 2 }}>
+            <div style={{ fontSize: "var(--fs-meta)", color: dark ? "#7e93ad" : "var(--muted)", marginTop: 2 }}>
               {date}
               {diff === 0 ? " · 与上海同时" : ` · 比上海${diff > 0 ? `快 ${diff} 小时` : `慢 ${-diff} 小时`}`}
             </div>

@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface FormLead {
   id: string;
@@ -111,7 +112,7 @@ export function LeadAds() {
   }
 
   async function rotateToken() {
-    if (!window.confirm("更换入站口令？旧口令会立即失效，需要同步更新广告表单 / Make 那边的配置，否则新提交收不到。")) return;
+    if (!await confirmDialog("更换入站口令？旧口令会立即失效，需要同步更新广告表单 / Make 那边的配置，否则新提交收不到。")) return;
     await saveSettings({ rotateToken: true });
   }
 
@@ -135,7 +136,7 @@ export function LeadAds() {
   }
 
   async function markInvalid(l: FormLead) {
-    if (!window.confirm(`把「${l.company || l.contact || l.id}」标为无效吗？之后仍可在客户/线索里找回处理。`)) return;
+    if (!await confirmDialog(`把「${l.company || l.contact || l.id}」标为无效吗？之后仍可在客户/线索里找回处理。`)) return;
     setBusyId(l.id);
     setNotice("");
     setFormError("");
@@ -155,7 +156,7 @@ export function LeadAds() {
   }
 
   async function remove(l: FormLead) {
-    if (!window.confirm(`确定删除表单线索「${l.company || l.contact || l.id}」吗？将移入垃圾箱，30 天后彻底清除。`)) return;
+    if (!await confirmDialog(`确定删除表单线索「${l.company || l.contact || l.id}」吗？将移入垃圾箱，30 天后彻底清除。`, { danger: true })) return;
     setBusyId(l.id);
     setNotice("");
     setFormError("");

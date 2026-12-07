@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -215,8 +216,8 @@ export function Documents() {
 
   // BACKEND GAP：后端没有 DELETE /api/trade-documents/:id。按钮保留、但点开就明说缺接口，
   // 而不是假装删了或静默失败。
-  const remove = (d: TradeDocument) => {
-    if (!window.confirm(`要删除单据「${d.number}」吗？`)) return;
+  const remove = async (d: TradeDocument) => {
+    if (!await confirmDialog(`要删除单据「${d.number}」吗？`, { danger: true })) return;
     toast.error("删不了：后端暂无删除单据接口。如需删除，请联系后端补齐接口。");
   };
 

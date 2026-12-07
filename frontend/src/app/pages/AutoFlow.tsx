@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 
 interface AutoSearchConfig {
   id: string;
@@ -199,7 +200,7 @@ export function AutoFlow() {
   }
 
   async function remove(c: AutoSearchConfig) {
-    if (!window.confirm(`停用并删除自动搜客规则「${c.name}」？已跑出的候选不受影响。`)) return;
+    if (!await confirmDialog(`停用并删除自动搜客规则「${c.name}」？已跑出的候选不受影响。`, { danger: true })) return;
     setBusyId(c.id);
     setFormError("");
     try {
