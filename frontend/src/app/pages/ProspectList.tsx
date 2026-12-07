@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface Opportunity {
@@ -123,7 +123,7 @@ export function ProspectList() {
           contact: editForm.contact.trim(),
           contactInfo: editForm.contactInfo.trim(),
           description: editForm.description.trim(),
-          requestId: crypto.randomUUID(),
+          requestId: safeRandomUUID(),
         }),
       });
       setNotice("候选资料已更新。");
@@ -143,7 +143,7 @@ export function ProspectList() {
     try {
       await apiClient(`/api/prospects/${encodeURIComponent(id)}/convert-to-lead`, {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": safeRandomUUID() },
         body: JSON.stringify({}),
       });
       setNotice("已认领为线索，可在「线索」页查看。");
@@ -166,7 +166,7 @@ export function ProspectList() {
           ids: [id],
           action,
           reason: "",
-          requestId: crypto.randomUUID(),
+          requestId: safeRandomUUID(),
           effectiveAt: new Date().toISOString(),
         }),
       });

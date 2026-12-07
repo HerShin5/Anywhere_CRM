@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useAuth, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
 
 interface ApprovalInstance {
@@ -117,7 +117,7 @@ export function Approvals() {
         method: "POST",
         body: JSON.stringify({
           comment: "",
-          idempotencyKey: `approval:${Date.now()}:${crypto.randomUUID()}`,
+          idempotencyKey: `approval:${Date.now()}:${safeRandomUUID()}`,
         }),
       });
       refresh();
@@ -139,7 +139,7 @@ export function Approvals() {
         method: "POST",
         body: JSON.stringify({
           comment: "",
-          idempotencyKey: `withdraw:${Date.now()}:${crypto.randomUUID()}`,
+          idempotencyKey: `withdraw:${Date.now()}:${safeRandomUUID()}`,
         }),
       });
       refresh();

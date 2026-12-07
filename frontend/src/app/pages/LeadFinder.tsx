@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { useQuery } from "../store";
+import { useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
 interface ProviderStatus {
@@ -209,7 +209,7 @@ export function LeadFinder() {
     try {
       await apiClient(`/api/prospects/${encodeURIComponent(id)}/convert-to-lead`, {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": safeRandomUUID() },
         body: JSON.stringify({}),
       });
       setNotice("已保存为线索，可在「线索」页查看。");

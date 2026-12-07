@@ -6,7 +6,7 @@
  */
 import { activateNavView, closeModal, confirmAction, openModal, state } from "../prototype-api";
 import { type Customer, type KnowledgeAsset } from "./models";
-import { cookieValue, escapeHtml, qs, qsa } from "./shared";
+import { cookieValue, escapeHtml, qs, qsa, safeRandomUUID} from "./shared";
 import { api, setButtonPending, toast } from "./ui";
 import { openArchivedDealInPipeline, refreshDealsData } from "./deals";
 import { knowledgeAssetTypeText, knowledgeStatusText } from "./wecom";
@@ -1696,7 +1696,7 @@ async function ordFilePicker(detail: OrdDetailResponse, initial?: "assets" | "up
       uploadState.set(file, { ...current, ...patch });
     };
     const tokenFor = (file: File) => {
-      if (!uploadTokens.has(file)) uploadTokens.set(file, crypto.randomUUID());
+      if (!uploadTokens.has(file)) uploadTokens.set(file, safeRandomUUID());
       return uploadTokens.get(file)!;
     };
 
@@ -1889,7 +1889,7 @@ async function ordFilePicker(detail: OrdDetailResponse, initial?: "assets" | "up
       const input = event.target as HTMLInputElement;
       uploadFiles = Array.from(input.files || []);
       uploadFiles.forEach((file) => {
-        if (!uploadTokens.has(file)) uploadTokens.set(file, crypto.randomUUID());
+        if (!uploadTokens.has(file)) uploadTokens.set(file, safeRandomUUID());
       });
       redraw();
     });

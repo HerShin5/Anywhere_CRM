@@ -378,8 +378,28 @@ export const storage = {
   workspaceView: "gj_workspace_view"
 };
 
+// crypto.randomUUID 只有 HTTPS / localhost 才有，CRM 现在走的是纯 HTTP，
+// 直接调会报 crypto.randomUUID is not a function，点上传、审批、搜客这些按钮就崩。
+// 这里先试原生，不行就用 crypto.getRandomValues 拼一个 v4 UUID，再不行用 Math.random 兜底。
+export function safeRandomUUID(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  if (c && typeof c.getRandomValues === "function") {
+    const b = new Uint8Array(16);
+    c.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export function newAgentConversationId() {
-  return `agc_${crypto.randomUUID()}`;
+  return `agc_${safeRandomUUID()}`;
 }
 
 // P3-2 FIX (2026-12-06)；2026-12-07 晚大哥放宽：只要求至少 8 位，

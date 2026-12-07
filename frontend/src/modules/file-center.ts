@@ -5,7 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { confirmAction, openModal } from "../prototype-api";
-import { cookieValue, escapeHtml, qs, qsa } from "./shared";
+import { cookieValue, escapeHtml, qs, qsa, safeRandomUUID} from "./shared";
 import { api, toast } from "./ui";
 import { loadOrders, openOrderDetail, ordDownloadFile, ordFileSize, ordPreviewFile } from "./orders";
 
@@ -421,7 +421,7 @@ export function bindFileCenterEvents() {
   const uploadOne = async (file: File, onProgress: (percent: number) => void) => {
     const csrf = cookieValue("gj_csrf");
     const base: Record<string, string> = csrf ? { "x-csrf-token": csrf } : {};
-    const token = crypto.randomUUID();
+    const token = safeRandomUUID();
     if (file.size <= 8 * 1024 * 1024) {
       onProgress(5);
       const res = await fetch("/api/files?kind=other", {

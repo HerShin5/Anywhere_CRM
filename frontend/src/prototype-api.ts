@@ -46,8 +46,7 @@ import {
 } from "./modules/exams";
 import {
   type AppState, type LeadAiParsed, activeTodos, appliedAgentUiSteps, badge, cookieValue, escapeHtml,
-  newAgentConversationId, qs, qsa, renderDashboardCurrentDate, resolvedMemoDrafts, setFieldValue, storage, viewLabels
-} from "./modules/shared";
+  newAgentConversationId, qs, qsa, renderDashboardCurrentDate, resolvedMemoDrafts, setFieldValue, storage, viewLabels, safeRandomUUID} from "./modules/shared";
 import {
   activeLeadFinderJobId, applySuperSearchMission, closeLeadFinderVerificationDrawer, collectLeadFinderRows,
   leadFinderRemovalSummary, leadFinderRemovedTotal, loadIdentityConflicts, loadProspectFeedback,
@@ -1362,7 +1361,7 @@ let databaseCancelRequested = false;
 export let databaseLogFollow = true;
 
 export function appendDatabaseLocalEvent(stage: string, message: string, level: DatabaseMaintenanceEvent["level"] = "info", table = "") {
-  databaseLocalEvents.push({ id: `dbel_${crypto.randomUUID()}`, at: new Date().toISOString(), level, stage, table, message });
+  databaseLocalEvents.push({ id: `dbel_${safeRandomUUID()}`, at: new Date().toISOString(), level, stage, table, message });
   databaseLocalEvents = databaseLocalEvents.slice(-500);
   renderDatabaseStream();
 }
@@ -2133,7 +2132,7 @@ async function launchProspectRunFromLeadFinder(
   return api<LeadFinderLaunchResult>("/api/lead-finder/launch", {
     method: "POST",
     headers: {
-      "Idempotency-Key": `lead-finder:${crypto.randomUUID()}`
+      "Idempotency-Key": `lead-finder:${safeRandomUUID()}`
     },
     body: JSON.stringify({
       mode,

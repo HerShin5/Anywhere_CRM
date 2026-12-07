@@ -10,7 +10,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { api, apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, StatCard, Table } from "../components/ui";
 
 interface FileItem {
@@ -95,7 +95,7 @@ export function Files() {
           "content-type": "application/octet-stream",
           "x-file-name": encodeURIComponent(file.name),
           "x-file-type": file.type || "application/octet-stream",
-          "x-client-token": crypto.randomUUID(),
+          "x-client-token": safeRandomUUID(),
         },
         body: file,
       });

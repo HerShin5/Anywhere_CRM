@@ -5,6 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { activateNavView, closeModal, confirmAction, openModal, state, syncWorkspaceAccess } from "../prototype-api";
+import { safeRandomUUID } from "./shared";
 import {
   type ApprovalAction, type ApprovalInstance, type ApprovalTask, type ApprovalWorkflow, type ApprovalWorkflowEdge,
   type ApprovalWorkflowNode, type ApprovalWorkflowNodeType, type IamCapabilitySnapshot, type PlatformAuditEvent,
@@ -167,7 +168,7 @@ function approvalBusinessLabel(type: string) {
 }
 
 function approvalTaskInstanceId(task: ApprovalTask) { return String(task.instance_id || task.instanceId || ""); }
-function approvalActionKey(prefix = "approval") { return `${prefix}:${Date.now()}:${crypto.randomUUID()}`; }
+function approvalActionKey(prefix = "approval") { return `${prefix}:${Date.now()}:${safeRandomUUID()}`; }
 
 function renderApprovalMetrics() {
   const root = qs<HTMLElement>("#approvalMetrics");

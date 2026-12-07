@@ -5,6 +5,7 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { activateNavView, closeModal, confirmAction, openModal, state } from "../prototype-api";
+import { safeRandomUUID } from "./shared";
 import {
   type CommissionCalculation, type CommissionItem, type CommissionOwner, type CommissionProduct, type CommissionRule,
   type Customer, type CustomsDocument, type CustomsGenerationSource, type Deal, type DealEvent, type DealItem,
@@ -1593,7 +1594,7 @@ function bindDealItemsEditor() {
   };
   qsa<HTMLElement>(".deal-item-row", list).forEach(bindRow);
   qs<HTMLButtonElement>("#addDealItemButton")?.addEventListener("click", () => {
-    list.insertAdjacentHTML("beforeend", renderDealItemEditorRow({ id: `deal_item_${crypto.randomUUID()}`, product: "", model: "", quantity: 1, unitPrice: 0 }));
+    list.insertAdjacentHTML("beforeend", renderDealItemEditorRow({ id: `deal_item_${safeRandomUUID()}`, product: "", model: "", quantity: 1, unitPrice: 0 }));
     const row = list.lastElementChild as HTMLElement | null;
     if (row) {
       bindRow(row);
@@ -1680,7 +1681,7 @@ async function saveDeal() {
   const recommendationId = qs<HTMLInputElement>("#dealRecommendationIdInput")?.value.trim() || "";
   const title = qs<HTMLInputElement>("#dealTitleInput")?.value.trim() || "";
   const items = qsa<HTMLElement>("#dealItemsList .deal-item-row").map((row) => ({
-    id: row.dataset.dealItemId || `deal_item_${crypto.randomUUID()}`,
+    id: row.dataset.dealItemId || `deal_item_${safeRandomUUID()}`,
     productId: row.dataset.productId || "",
     product: qs<HTMLInputElement>("[data-deal-item-product]", row)?.value.trim() || "",
     model: qs<HTMLInputElement>("[data-deal-item-model]", row)?.value.trim() || "",

@@ -6,7 +6,7 @@
  */
 import { activateNavView } from "../prototype-api";
 import { type AiEngineJobView, type LfindTaskResponse } from "./models";
-import { escapeHtml, qs, qsa } from "./shared";
+import { escapeHtml, qs, qsa, safeRandomUUID} from "./shared";
 import { awaitAiEngineJob, effectiveResearchSource } from "./ai-engine-settings";
 import { api, toast } from "./ui";
 
@@ -1352,7 +1352,7 @@ async function autoFlowRunSend(token: number) {
           to: draft.to,
           subject: draft.subject,
           body: draft.body,
-          requestId: `auto-flow:${crypto.randomUUID()}`
+          requestId: `auto-flow:${safeRandomUUID()}`
         })
       });
       artifacts.sent.push({ to: draft.to, subject: draft.subject, ok: true, note: "已进入发件台账" });
