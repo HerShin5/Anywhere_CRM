@@ -39,6 +39,7 @@ import { ProspectList } from "./pages/ProspectList";
 import { AutoFlow } from "./pages/AutoFlow";
 import { LeadAds } from "./pages/LeadAds";
 import { WhatsApp } from "./pages/WhatsApp";
+import { WhatsAppPlugin } from "./pages/WhatsAppPlugin";
 import { Exchange } from "./pages/Exchange";
 import { IntegrationCenter } from "./pages/IntegrationCenter";
 import { Knowledge } from "./pages/Knowledge";
@@ -104,6 +105,7 @@ function AppInner() {
       {route.name === "auto-flow" && <AutoFlow />}
       {route.name === "lead-ads" && <LeadAds />}
       {route.name === "whatsapp" && <WhatsApp />}
+      {route.name === "whatsapp-plugin" && <WhatsAppPlugin />}
       {route.name === "exchange" && <Exchange />}
       {route.name === "integration-center" && <IntegrationCenter />}
       {route.name === "knowledge" && <Knowledge />}

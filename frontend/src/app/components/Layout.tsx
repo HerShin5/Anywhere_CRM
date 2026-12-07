@@ -53,7 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "acquisition",
     label: "获客中心",
     icon: "leads",
-    items: ["lead-finder", "prospect-list", "auto-flow", "lead-ads", "whatsapp", "global-map"],
+    items: ["lead-finder", "prospect-list", "auto-flow", "lead-ads", "whatsapp", "whatsapp-plugin", "global-map"],
   },
   {
     key: "intel",

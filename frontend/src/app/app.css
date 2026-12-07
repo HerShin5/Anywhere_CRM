@@ -322,3 +322,5 @@ textarea.input { height: auto; padding: 8px 10px; line-height: var(--lh-body); r
 .login-card { width: 360px; padding: 32px; }
 .login-card h1 { font-size: var(--fs-display); letter-spacing: -0.02em; margin-bottom: 4px; }
 .login-card p { color: var(--muted); font-size: var(--fs-meta); margin: 0 0 24px; }
+.page-plugin-embed { height: 100%; min-height: calc(100vh - 120px); display: flex; flex-direction: column; }
+.plugin-embed-frame { flex: 1; width: 100%; min-height: calc(100vh - 120px); border: 0; background: var(--surface); }
