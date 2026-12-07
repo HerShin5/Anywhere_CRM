@@ -167,6 +167,11 @@ export interface WhatsAppHistoryImportResult {
   analysis: ConversationAnalysis;
 }
 
+export interface CrmMe {
+  userId: string;
+  role: string;
+}
+
 const pluginBasePath = import.meta.env.BASE_URL.replace(/\/$/u, "");
 
 class ApiClient {
@@ -188,6 +193,8 @@ class ApiClient {
 
   health = () => this.request<HealthStatus>("/health");
   capabilities = () => this.request<RuntimeCapabilities>("/v1/capabilities");
+  /** 当前登录用户的 CRM 角色（按角色藏标签用；拿不到时后端默认给 sales）。 */
+  me = () => this.request<CrmMe>("/v1/me");
   commercialReadiness = () => this.request<CommercialReadiness>("/v1/commercial-readiness");
   accounts = () => this.request<ChannelAccount[]>("/v1/accounts");
   createAccount = (input: object) =>

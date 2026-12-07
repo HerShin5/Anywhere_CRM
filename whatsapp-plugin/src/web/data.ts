@@ -8,6 +8,7 @@ const pluginBasePath = import.meta.env.BASE_URL.replace(/\/$/u, "");
 
 export const queryKeys = {
   health: ["health"] as const,
+  me: ["me"] as const,
   commercialReadiness: ["commercial-readiness"] as const,
   capabilities: ["capabilities"] as const,
   accounts: ["accounts"] as const,
@@ -42,6 +43,14 @@ export const queryKeys = {
 
 export function useAccounts() {
   return useQuery({ queryKey: queryKeys.accounts, queryFn: api.accounts, refetchInterval: 15_000 });
+}
+
+/**
+ * 当前登录用户的 CRM 角色。角色基本不变，5 分钟内不再重复问；
+ * 接口报错时调用方按 sales（最少权限）处理。
+ */
+export function useMe() {
+  return useQuery({ queryKey: queryKeys.me, queryFn: api.me, staleTime: 5 * 60_000 });
 }
 
 export function useCapabilities() {

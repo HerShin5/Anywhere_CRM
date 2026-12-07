@@ -14,7 +14,7 @@ import {
   TimerReset
 } from "lucide-react";
 import type { RealtimeEvent } from "@shared/types";
-import { useAccounts, useRealtimeInvalidation } from "./data";
+import { useAccounts, useMe, useRealtimeInvalidation } from "./data";
 import { AccountsPage } from "./pages/AccountsPage";
 import { AccessSettingsPage } from "./pages/AccessSettingsPage";
 import { AiSettingsPage } from "./pages/AiSettingsPage";
@@ -40,6 +40,22 @@ const views: Array<{ id: View; label: string; icon: typeof Smartphone }> = [
   { id: "automation", label: "自动化节奏", icon: TimerReset }
   ,{ id: "readiness", label: "商业上线", icon: ClipboardCheck }
 ];
+
+/**
+ * 按 CRM 角色可见的标签（大哥 2026-12-07 定）：
+ * - sales 只看会话/联系人/AI 翻译；
+ * - manager 再加线索路由/训练与自动回复/自动化节奏；
+ * - admin、super_admin 看全部。
+ * role 拿不到或不在四种角色里时按 sales 处理（fail safe，只给最少权限）。
+ */
+const SALES_VIEWS: View[] = ["workspace", "contacts", "ai"];
+const MANAGER_VIEWS: View[] = [...SALES_VIEWS, "routing", "training", "automation"];
+
+function viewsForRole(role: string | undefined): View[] {
+  if (role === "admin" || role === "super_admin") return views.map((item) => item.id);
+  if (role === "manager") return MANAGER_VIEWS;
+  return SALES_VIEWS;
+}
 
 class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -69,6 +85,8 @@ export function App() {
   const embedded = launchParams.get("embedded") === "1";
   const requestedView = launchParams.get("view");
   const accountsQuery = useAccounts();
+  const meQuery = useMe();
+  const visibleViews = views.filter((item) => viewsForRole(meQuery.data?.role).includes(item.id));
   const [view, setView] = useState<View>(() => views.some((item) => item.id === requestedView) ? requestedView as View : "workspace");
   const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>(launchParams.get("accountId") || undefined);
   const [requestedConversationId, setRequestedConversationId] = useState<string | undefined>(launchParams.get("conversationId") || undefined);
@@ -90,6 +108,13 @@ export function App() {
     }
   }, [accountsQuery.data, selectedAccountId]);
 
+  // 当前标签被角色藏掉了（比如销售直接打开了 view=accounts 的链接），切回会话。
+  // me 没回来之前 viewsForRole 按 sales 算，只会往少里藏，不会把管理员标签闪给销售看。
+  useEffect(() => {
+    if (!meQuery.data) return;
+    if (!viewsForRole(meQuery.data.role).includes(view)) setView("workspace");
+  }, [meQuery.data, view]);
+
   useEffect(() => {
     if (initialQrRouteHandled.current || !accountsQuery.data) return;
     initialQrRouteHandled.current = true;
@@ -108,7 +133,7 @@ export function App() {
           <span className="product-name">即刻沟通</span>
         </div>
         <nav className="primary-nav" aria-label="主导航">
-          {views.map((item) => {
+          {visibleViews.map((item) => {
             const Icon = item.icon;
             return (
               <button

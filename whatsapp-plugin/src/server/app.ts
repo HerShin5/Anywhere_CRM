@@ -688,6 +688,24 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   // derived from the token, never from a user id supplied by the browser.
   app.use("/api/v1", requireCrmAuth(config.crmJwtSecret));
 
+  /**
+   * 当前登录用户的 CRM 角色（前端按角色藏标签用）。
+   * role 从共享 MySQL 的 users 表按 crmIdentity.userId 查；查不到用户、role 不在
+   * 四种角色里、或 users 表不存在（独立部署/测试环境），一律按 sales 处理
+   * （fail safe，只给最少权限）。只读，不写库。
+   */
+  app.get("/api/v1/me", asyncRoute(async (request, response) => {
+    const userId = request.crmIdentity!.userId;
+    let role = "sales";
+    try {
+      const stored = await repository.getCrmUserRole(userId);
+      if (stored && ["super_admin", "admin", "manager", "sales"].includes(stored)) role = stored;
+    } catch {
+      // users 表不存在或查询失败：保持 sales 兜底。
+    }
+    response.json({ userId, role });
+  }));
+
   /* ------------------------------------------------------------ 通话转写（语音/视频通话） */
   /**
    * 转写能力体检。扩展在开始采集前先问一次，就能把「没装模型 / 模型没起」说明白，
