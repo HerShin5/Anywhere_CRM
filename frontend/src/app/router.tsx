@@ -35,7 +35,6 @@ export type RouteName =
   | "prospect-list"
   | "auto-flow"
   | "lead-ads"
-  | "whatsapp"
   | "whatsapp-plugin"
   | "exchange"
   | "integration-center"
@@ -94,8 +93,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "prospect-list", path: "/prospect-list", label: "搜客清单", icon: "leads" },
   { name: "auto-flow", path: "/auto-flow", label: "自动流获客", icon: "ai" },
   { name: "lead-ads", path: "/lead-ads", label: "表单线索", icon: "mail" },
-  { name: "whatsapp", path: "/whatsapp", label: "WhatsApp", icon: "mail" },
-  { name: "whatsapp-plugin", path: "/whatsapp-plugin-embedded", label: "WhatsApp 插件", icon: "mail" },
+  { name: "whatsapp-plugin", path: "/whatsapp-plugin-embedded", label: "WhatsApp", icon: "mail" },
   { name: "exchange", path: "/exchange", label: "对接中心", icon: "settings" },
   { name: "integration-center", path: "/integration-center", label: "集成中心", icon: "settings" },
   { name: "knowledge", path: "/knowledge", label: "资料维护", icon: "files" },

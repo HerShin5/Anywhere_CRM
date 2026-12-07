@@ -125,10 +125,10 @@ export function IntegrationCenter() {
     {
       id: "whatsapp",
       name: "WhatsApp",
-      desc: "客户 WhatsApp 对话：手动记录、扫码登录或 Twilio 发送。",
+      desc: "WhatsApp 插件：扫码登录、收发消息、商业上线检查。",
       status: "partial",
-      statusText: "见 WhatsApp 页（按客户绑定状态）",
-      link: "#/whatsapp",
+      statusText: "见 WhatsApp 页（插件内嵌）",
+      link: "#/whatsapp-plugin-embedded",
       linkLabel: "去 WhatsApp",
     },
     {

@@ -373,8 +373,19 @@ interface PluginSnapshot {
   accountsById: Map<string, PluginAccount>;
 }
 
+/**
+ * 插件内网地址。注意：不要直接用 WHATSAPP_PLUGIN_BASE_URL || 127.0.0.1:3100 那套
+ * 旧写法——部署里 WHATSAPP_PLUGIN_BASE_URL 根本没配，127.0.0.1:3100 在后端容器
+ * 内是 ECONNREFUSED（后端与插件是两个容器）。compose 给后端配的是
+ * WHATSAPP_PLUGIN_INTERNAL_URL=http://communication:3100，与 server-core.ts 的
+ * communicationRequest 同口径：先读 INTERNAL_URL，再读 BASE_URL，最后才回落
+ * 到本机端口（本地开发用）。
+ */
 function pluginBaseUrl(): string {
-  return (process.env.WHATSAPP_PLUGIN_BASE_URL || "http://127.0.0.1:3100").replace(/\/+$/u, "");
+  const port = Number(process.env.WHATSAPP_PLUGIN_PORT || 3100);
+  const configured = String(process.env.WHATSAPP_PLUGIN_INTERNAL_URL || "").trim();
+  const base = configured || process.env.WHATSAPP_PLUGIN_BASE_URL || `http://127.0.0.1:${port}`;
+  return base.replace(/\/+$/u, "");
 }
 
 function pluginAuthHeaders(user: SessionUser): Record<string, string> {
