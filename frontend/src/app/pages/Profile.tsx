@@ -1,7 +1,8 @@
 /**
  * 个人主页：当前登录账号的档案。
  *
- * 数据来自 GET /api/auth/me（姓名 / 用户名 / 邮箱 / 角色 / 部门 / 上级 / 团队），
+ * 数据来自 GET /api/auth/me（姓名 / 用户名 / 邮箱 / 角色 / 上级 / 团队），
+ * 账号编号、部门不显示（2026-12-07 大哥让藏起来：编号是内部 ID，部门这页用不上）。
  * 上级姓名通过 GET /api/accounts 按 managerId 查出来。
  * 本页可直接改姓名；用户名只能在未设置时首次设置（已设置即锁定，见 PATCH /api/profile）；
  * 改密码仍在“设置 → 我的账号”里做（PATCH /api/profile/password，需验证当前密码）。
@@ -88,10 +89,8 @@ export function Profile() {
         ["用户名", user.username || "未设置"],
         ["邮箱", user.email || "—"],
         ["角色", ROLE_LABEL[user.role] || user.role || "—"],
-        ["部门", user.department || "—"],
         ["上级经理", manager ? `${manager.name}${manager.username ? `（${manager.username}）` : ""}` : user.managerId ? "—" : "无上级"],
         ["团队", user.teamId === "all" ? "全局团队" : `${user.teamId} 组`],
-        ["账号编号", user.id],
         // 能登录进来就说明账号是正常的；成员列表拿不到时也按正常显示。
         ["账号状态", self ? (self.status === "active" ? "正常" : "已停用") : "正常"],
       ]
@@ -144,7 +143,6 @@ export function Profile() {
                 <div style={{ fontSize: 20, fontWeight: 600 }}>{user.name}</div>
                 <div style={{ color: "var(--muted)", fontSize: 13 }}>
                   {ROLE_LABEL[user.role] || user.role}
-                  {user.department ? ` · ${user.department}` : ""}
                   {user.teamId ? ` · ${user.teamId === "all" ? "全局团队" : `${user.teamId} 组`}` : ""}
                 </div>
               </div>
