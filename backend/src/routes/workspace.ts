@@ -38,6 +38,10 @@ function collaborationUser(userId: string) {
 }
 
 function canViewDailyReport(user: SessionUser, report: ReturnType<typeof getStore>["dailyReports"][number]) {
+  // 2026-12-08 修：与 auth.ts canSeeOwner 同口径。owner super_admin 的 IAM 表里没有业务权限码，
+  // resolve 出来的 iamDataScope 是空的（tenantWide=false、ownerIds=[]），不先放行的话
+  // 他自己写的日报也会被下面那支过滤掉，列表永远是 0 篇。只放行本团队，不跨团队。
+  if (user.role === "super_admin" && user.teamId) return report.teamId === user.teamId;
   if (user.iamDataScope) {
     return report.teamId === user.teamId
       && (user.iamDataScope.tenantWide || user.iamDataScope.ownerIds.includes(report.ownerId));

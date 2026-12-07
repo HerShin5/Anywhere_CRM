@@ -243,3 +243,4 @@
 | 2026-12-08 | 清辉 🌙 | 配色换深海蓝：品牌红 #be123c → 蓝 #2563eb（大哥定：不要红，要久看不腻、不累、重要突出）；危险红改 #DC2626，红只留给危险；背景改冷灰 #F8FAFC | frontend/src/app/app.css |
 | 2026-12-08 | 清辉 🌙 | 修 5 功能部署 bug：customers.tags 列 TEXT 不能设 DEFAULT（MySQL 报错致后端起不来），改成无默认值 TEXT，parseTags 兜底读 NULL | backend/src/mysql-store.ts |
 | 2026-12-08 | 清辉 🌙 | 5 项修：①世界时钟抽成组件放仪表盘（小工具页共用）；②弹窗加 max-height:85vh+内容区滚动，角色管理新建弹窗底部保存可点到；③修 super_admin 看不了系统日志（tools.ts 把带 team 的 super_admin 误当纯平台身份拦了）；④单据新建明细行布局（.input 加 width:100%，明细三列加 min-width:0）；⑤提成说明文档 commission-how-it-works.md | frontend/src/app/components/WorldClock.tsx, Dashboard.tsx, Tools.tsx, app.css, Documents.tsx; backend/src/routes/tools.ts |
+| 2026-12-08 | 清辉 🌙 | 2 项修：⑥日报写了看不到（canViewDailyReport 漏了 super_admin 放行，iamDataScope 为空把他自己的日报全过滤掉，与 auth.ts canSeeOwner 同口径修）；⑦知识库训练说明文档 kb-training-how-it-works.md（资料在资料维护贴链接、训练在知识库训练选语料、审核发布后启用出稿） | backend/src/routes/workspace.ts |
