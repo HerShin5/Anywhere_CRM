@@ -1109,4 +1109,4 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 .wa-web-link { text-decoration: none; }
 .wa-web-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
 .wa-web-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
-.page-readiness { max-width: 960px; margin: 0 auto; }
+.page-readiness { max-width: 1200px; margin: 0 auto; }

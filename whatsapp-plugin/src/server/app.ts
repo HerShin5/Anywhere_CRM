@@ -697,12 +697,17 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   app.get("/api/v1/me", asyncRoute(async (request, response) => {
     const userId = request.crmIdentity!.userId;
     let role = "sales";
+    let stored: string | null = null;
+    let lookupError: string | null = null;
     try {
-      const stored = await repository.getCrmUserRole(userId);
+      stored = await repository.getCrmUserRole(userId);
       if (stored && ["super_admin", "admin", "manager", "sales"].includes(stored)) role = stored;
-    } catch {
+    } catch (error) {
       // users 表不存在或查询失败：保持 sales 兜底。
+      lookupError = error instanceof Error ? error.message : "unknown error";
     }
+    // 诊断日志（临时）：定位 super_admin 被兜底成 sales 的原因。
+    logger.info({ event: "crm_me_role_lookup", userId, stored, role, lookupError }, "crm me role lookup");
     response.json({ userId, role });
   }));
 
