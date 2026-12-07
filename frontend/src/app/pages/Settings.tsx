@@ -216,6 +216,9 @@ export function Settings() {
         </div>
       </Card>
 
+      {/* API 接入（MCP / REST）：只给 super_admin 看。密钥等同于创建者本人，
+          普通成员看到 curl 示例和密钥说明没有意义，还容易误用/泄露。 */}
+      {user?.role === "super_admin" && (
       <Card title="API 接入（MCP / REST）">
         <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--text)" }}>
           同一枚密钥（gj_mcp_ 开头）两种用法：Claude Code / Codex 走 MCP；
@@ -242,14 +245,7 @@ curl -X POST http://38.76.191.196:4188/api/leads \\
           创建与吊销请用 CLI（cli/crm.mjs）或旧版界面的密钥管理。
         </p>
       </Card>
-
-      <Card title="关于新版前端">
-        <p style={{ margin: 0, fontSize: 12, color: "var(--muted)", lineHeight: "18px" }}>
-          新版前端（app.html）与旧版并行运行：旧版界面不受影响。设计参考 Twenty 的视图模式、
-          Refine 的 dataProvider 架构、Apple HIG 与 Linear 的视觉语言；品牌色沿用旧版 #be123c。
-          发现界面问题请在 AGENTS.md 留言，或直接回旧版继续工作。
-        </p>
-      </Card>
+      )}
     </div>
   );
 }

@@ -250,6 +250,11 @@ export const api = {
       apiClient<{ customer: Customer }>(`/api/customers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     claim: (id: string) =>
       apiClient<{ customer: Customer }>(`/api/customers/${id}/claim`, { method: "POST" }),
+    release: (id: string, reason: string) =>
+      apiClient<{ customer: Customer }>(`/api/customers/${id}/release`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }),
   },
   leads: {
     list: () => apiClient<{ leads: Lead[] }>("/api/leads"),

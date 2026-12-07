@@ -251,11 +251,34 @@ export function Customers() {
               <Button
                 variant="subtle"
                 onClick={async () => {
-                  await api.customers.claim(selected.id);
-                  invalidateQueries("customers-");
+                  try {
+                    await api.customers.claim(selected.id);
+                    invalidateQueries("customers-");
+                    alert(`「${selected.company}」已认领到你名下。`);
+                  } catch (err) {
+                    alert(err instanceof Error ? err.message : "认领失败");
+                  }
                 }}
               >
                 认领
+              </Button>
+              <Button
+                variant="subtle"
+                onClick={async () => {
+                  const reason = window.prompt("把客户放入公池的原因（会记录在案）：", "释放回公池");
+                  if (reason === null) return;
+                  const text = reason.trim() || "释放回公池";
+                  try {
+                    await api.customers.release(selected.id, text);
+                    invalidateQueries("customers-");
+                    navigate("/customers");
+                    alert(`「${selected.company}」已放入公池，其他人可以认领。`);
+                  } catch (err) {
+                    alert(err instanceof Error ? err.message : "放入公池失败");
+                  }
+                }}
+              >
+                放入公池
               </Button>
               <Button variant="subtle" onClick={() => openEdit(selected)}>
                 编辑
