@@ -44,7 +44,7 @@ export function buildLegacyCapabilitySnapshot(actor: SessionUser): IamCapability
       generatedAt: new Date().toISOString()
     };
   }
-  const legacyRole = actor.role as "sales" | "manager" | "admin";
+  const legacyRole = actor.role as "sales" | "manager" | "admin" | "finance";
   for (const permission of IAM_PERMISSION_CATALOG) {
     const scope = legacyPermissionScope(legacyRole, permission.code);
     if (scope) addScope(permissions, permission.code, scope);

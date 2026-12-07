@@ -494,7 +494,7 @@ export function hasIamPermission(user: IamActor | undefined, permissionCode: str
   // 直接 return false，导致 super_admin 零权限，仪表盘/客户全看不了。
   if (user.role === "super_admin") return true;
   if (user.iamPermissions) return Boolean(user.iamPermissions[permissionCode]?.length);
-  return Boolean(legacyPermissionScope(user.role as "sales" | "manager" | "admin", permissionCode));
+  return Boolean(legacyPermissionScope(user.role as "sales" | "manager" | "admin" | "finance", permissionCode));
 }
 
 export function hasIamScope(

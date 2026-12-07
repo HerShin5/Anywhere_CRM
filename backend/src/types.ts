@@ -1,6 +1,6 @@
 import type { AgentGoalSpec } from "./agent-goal.js";
 
-export type Role = "sales" | "manager" | "admin" | "super_admin";
+export type Role = "sales" | "manager" | "admin" | "finance" | "super_admin";
 
 export type AgentRisk = "read" | "draft" | "write" | "external";
 export type AgentStepStatus = "ready" | "needs_confirmation" | "queued" | "running" | "done" | "failed" | "skipped";
