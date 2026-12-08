@@ -14,6 +14,7 @@
  *   已过期日期的那几行。
  */
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
@@ -67,7 +68,7 @@ function sortKey(r: Reminder, now: Date): number {
   return startOfToday(now).getTime();
 }
 
-export function FollowupReminders() {
+export function FollowupReminders({ dragHandle }: { dragHandle?: ReactNode }) {
   const q = useQuery("reminders", () => apiClient<{ reminders: Reminder[] }>("/api/reminders"));
   const now = useMemo(() => new Date(), []);
 
@@ -89,6 +90,7 @@ export function FollowupReminders() {
 
   return (
     <Card
+      dragHandle={dragHandle}
       title="跟进提醒"
       sub={q.data ? (rows.length > 0 ? `${rows.length} 条提醒到期${overdueCount > 0 ? ` · ${overdueCount} 条已逾期` : ""}` : "没有到期的跟进提醒") : "今天到期与逾期的跟进提醒"}
       extra={

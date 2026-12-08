@@ -13,7 +13,7 @@
  *   已成交商机（老数据缺 closedAt 时退到“成交”阶段变更事件）。商机本身没有
  *   createdAt/updatedAt，所以不用“本月新建商机”以外的口径冒充当月数。
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
 import { Card, EmptyState, ErrorState, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
@@ -25,6 +25,10 @@ import { FollowupReminders } from "../components/FollowupReminders";
 import { MemosModule } from "../components/MemosModule";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
+import { useDashboardDrag } from "../modules/useDashboardDrag";
+import { useDashboardResize } from "../modules/useDashboardResize";
+import { ratioLeftFraction, ratioToFr } from "../modules/dashboard-resize";
+import { toRenderedTarget } from "../modules/dashboard-drag";
 import type { DashboardModuleId } from "../modules/dashboard-layout";
 import { ICONS } from "../components/icons";
 
@@ -147,6 +151,20 @@ export function Dashboard() {
 
   const config = useModuleConfig();
   const layout = useDashboardLayout();
+  const drag = useDashboardDrag(layout);
+  // D2 批：鼠标拖动改大小（边沿三档吸附 + 中间缝改比例），与 D1 共用 .dash-columns 的 ref。
+  const resize = useDashboardResize(layout);
+
+  /**
+   * D1 批：标题栏抓柄（⋮⋮）。只在桌面拖拽开启时渲染；KPI 没有抓柄、不可拖
+   * （kpi 分支不传 dragHandle）。只认手柄拖拽，卡片内其他地方的点击不受影响。
+   */
+  const grip = (id: DashboardModuleId) =>
+    drag.enabled ? (
+      <span className="dash-grip" title="拖动调整位置" aria-label="拖动调整位置" {...drag.gripProps(id)}>
+        ⋮⋮
+      </span>
+    ) : undefined;
 
   // 最新动态轮换：超过 5 条时每 5 秒轮换一条（淡入新进入的一条，整列表不滚动）；
   // 悬停暂停，减动效时不轮换。
@@ -220,7 +238,7 @@ export function Dashboard() {
         const diffText = diff > 0 ? `+${diff}` : diff === 0 ? "持平" : `${diff}`;
         const summary = `本月新增 ${cur} · 较上月 ${diffText} · 最高单月 ${max}`;
         return (
-          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数">
+          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数" dragHandle={grip("trend")}>
             {stats.leads === 0 ? (
               <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
             ) : (
@@ -232,7 +250,7 @@ export function Dashboard() {
       }
       case "clock":
         return (
-          <Card title="世界时间" className="clock-card">
+          <Card title="世界时间" className="clock-card" dragHandle={grip("clock")}>
             <p className="clock-hint">
               海外客户在不同时区，约电话、发邮件前先对一下当地时间。
             </p>
@@ -246,7 +264,7 @@ export function Dashboard() {
         const funnelRate = funnelLeads > 0 ? Math.round((funnelWon / funnelLeads) * 100) : 0;
         const funnelSummary = `线索 ${funnelLeads} → 成交 ${funnelWon}，本月转化率 ${funnelRate}%`;
         return (
-          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数">
+          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数" dragHandle={grip("funnel")}>
             {stats.funnel.every((s) => s.count === 0) ? (
               <EmptyState title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
             ) : (
@@ -272,7 +290,7 @@ export function Dashboard() {
       }
       case "feed":
         return (
-          <Card title="最新动态">
+          <Card title="最新动态" dragHandle={grip("feed")}>
             {stats.feedEvents.length === 0 ? (
               <EmptyState title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
             ) : (
@@ -288,13 +306,13 @@ export function Dashboard() {
           </Card>
         );
       case "todos":
-        return <TodayTodos />;
+        return <TodayTodos dragHandle={grip("todos")} />;
       case "leads":
-        return <MonthLeads />;
+        return <MonthLeads dragHandle={grip("leads")} />;
       case "followups":
-        return <FollowupReminders />;
+        return <FollowupReminders dragHandle={grip("followups")} />;
       case "memos":
-        return <MemosModule />;
+        return <MemosModule dragHandle={grip("memos")} />;
       default:
         return null;
     }
@@ -392,6 +410,55 @@ export function Dashboard() {
     );
   if (error) return <ErrorState error={error} onRetry={() => { customers.refetch(); leads.refetch(); deals.refetch(); }} />;
 
+  /**
+   * D1 批：拖拽占位。drag.target 是快照空间的落点（快照里没有被拖的整行段），
+   * 用 toRenderedTarget 换算成渲染空间后再用；占位框高度取被拖卡片的实际高度。
+   * 列内落点是“拖走被拖卡之后”的间隙下标，渲染时被拖卡还在原位，
+   * 所以落点在被拖卡之后时下标 +1（占位框插到被拖卡后面那道缝里）。
+   */
+  const dragId = drag.drag?.id ?? null;
+  const draggedFullSegmentIndex =
+    dragId !== null ? segments.findIndex((s) => s.kind === "full" && s.id === dragId) : -1;
+  const renderedTarget = drag.drag?.target ? toRenderedTarget(drag.drag.target, draggedFullSegmentIndex) : null;
+  const placeholder = (key: string) => (
+    <div key={key} className="dash-placeholder" style={{ height: drag.drag?.height ?? 120 }} aria-hidden="true" />
+  );
+  const fullPlaceholderAt =
+    renderedTarget?.kind === "full" ? Math.max(0, Math.min(segments.length, renderedTarget.index)) : -1;
+  const renderColItems = (
+    items: { id: DashboardModuleId; node: ReactNode }[],
+    segIndex: number,
+    col: "left" | "right",
+  ) => {
+    const nodes = items.map((item) => (
+      <div
+        key={item.id}
+        data-dash-module={item.id}
+        className={`dash-item${dragId === item.id ? " dash-dragging" : ""}${resize.resize?.id === item.id ? " dash-resizing" : ""}`}
+      >
+        {item.node}
+        {/* D2 批：卡片右边沿改大小手柄（KPI 没有，整行置顶的 KPI 在 full 段里也不渲染）。
+            手柄从标题栏下方起（top: 48px，见 app.css），不盖住 D1 的标题栏抓柄；
+            只在桌面改大小开启时渲染，手机 / 触屏没有。 */}
+        {item.id !== "kpi" && resize.enabled && (
+          <div
+            className="dash-resize-handle"
+            title="拖动调整大小"
+            aria-label="拖动调整大小"
+            {...resize.edgeProps(item.id)}
+          />
+        )}
+      </div>
+    ));
+    if (renderedTarget?.kind === "col" && renderedTarget.segment === segIndex && renderedTarget.col === col && dragId) {
+      const draggedPos = items.findIndex((it) => it.id === dragId);
+      let idx = renderedTarget.index + (draggedPos !== -1 && renderedTarget.index > draggedPos ? 1 : 0);
+      idx = Math.max(0, Math.min(nodes.length, idx));
+      nodes.splice(idx, 0, placeholder(`ph-${segIndex}-${col}`));
+    }
+    return nodes;
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -403,31 +470,88 @@ export function Dashboard() {
 
       {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，列归属按配置走。
           默认布局下排出来的样子与原来 V2 一模一样（KPI 整行置顶、左列趋势→漏斗、
-          右列时间→动态）；两列各自往下摞，卡片高度由内容定，不拉齐。 */}
-      <div className="dash-columns">
-        {segments.map((seg, i) =>
-          seg.kind === "full" ? (
-            <div key={`full-${seg.id}`} className="dash-full">
-              {seg.node}
-            </div>
-          ) : (
-            <div key={`pair-${i}`} className="dash-pair">
-              <div className="dash-col dash-col-left">
-                {seg.left.map((item) => (
-                  <div key={item.id} className="dash-item">
-                    {item.node}
-                  </div>
-                ))}
+          右列时间→动态）；两列各自往下摞，卡片高度由内容定，不拉齐。
+          D1 批：段 / 列 / 卡片上的 data-dash-* 属性是拖拽落点量取的锚点，
+          .dash-drag-on 只在桌面拖拽开启时挂上（手机 / 触屏没有抓柄）。
+          D2 批：改大小复用同一套锚点量取边沿几何（.dash-resize-on 同条件挂上），
+          比例行内样式只从 layout.ratio 来，KPI 整行不受影响。 */}
+      <div
+        className={`dash-columns${drag.enabled ? " dash-drag-on" : ""}${resize.enabled ? " dash-resize-on" : ""}`}
+        ref={(el) => {
+          // D1 与 D2 共用同一个根节点量取几何，两边各写自己的 ref。
+          drag.columnsRef.current = el;
+          resize.columnsRef.current = el;
+        }}
+      >
+        {segments.map((seg, i) => (
+          <Fragment key={seg.kind === "full" ? `full-${seg.id}` : `pair-${i}`}>
+            {i === fullPlaceholderAt && placeholder(`ph-full-${i}`)}
+            {seg.kind === "full" ? (
+              <div
+                data-dash-segment={i}
+                data-dash-kind="full"
+                data-dash-module={seg.id}
+                className={`dash-full${dragId === seg.id ? " dash-dragging" : ""}${resize.resize?.id === seg.id ? " dash-resizing" : ""}`}
+              >
+                {seg.node}
+                {/* D2 批：整行模块的右边沿手柄（KPI 除外，永远置顶整行、不可改大小）。 */}
+                {seg.id !== "kpi" && resize.enabled && (
+                  <div
+                    className="dash-resize-handle"
+                    title="拖动调整大小"
+                    aria-label="拖动调整大小"
+                    {...resize.edgeProps(seg.id)}
+                  />
+                )}
               </div>
-              <div className="dash-col dash-col-right">
-                {seg.right.map((item) => (
-                  <div key={item.id} className="dash-item">
-                    {item.node}
+            ) : (
+              <div
+                data-dash-segment={i}
+                data-dash-kind="pair"
+                className="dash-pair"
+                // D2 批：左右列宽比例跟 layout.ratio 走（缝拖动中用预览比例实时画）；
+                // CSS 里的 2fr 1fr 只剩回落值（默认比例 2:1 时两者一致）。
+                style={{ gridTemplateColumns: ratioToFr(resize.previewRatio ?? layout.ratio) }}
+              >
+                <div className="dash-col dash-col-left" data-dash-col="left">
+                  {renderColItems(seg.left, i, "left")}
+                </div>
+                <div className="dash-col dash-col-right" data-dash-col="right">
+                  {renderColItems(seg.right, i, "right")}
+                </div>
+                {/* D2 批：两列中间的缝（只在桌面改大小开启时渲染）。
+                    位置按当前比例算到缝正中：左列宽 + 半条缝宽，再左移半个手柄宽；
+                    拖动时改全局左右比例，KPI 整行不受影响。 */}
+                {resize.enabled && (
+                  <div
+                    className="dash-gutter"
+                    title={`拖动调整左右列比例（当前 ${resize.previewRatio ?? layout.ratio}）`}
+                    aria-label="拖动调整左右列比例"
+                    style={{
+                      left: `calc((100% - var(--s4)) * ${ratioLeftFraction(resize.previewRatio ?? layout.ratio)} + var(--s4) / 2 - 6px)`,
+                    }}
+                    {...resize.gutterProps}
+                  >
+                    <span className="dash-gutter-label">{resize.previewRatio ?? layout.ratio}</span>
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          ),
+            )}
+          </Fragment>
+        ))}
+        {fullPlaceholderAt === segments.length && placeholder("ph-full-end")}
+        {/* D2 批：边沿拖动的虚影框（目标大小与落位），只在拖动中出现。 */}
+        {resize.resize && (
+          <div
+            className="dash-resize-ghost"
+            aria-hidden="true"
+            style={{
+              left: resize.resize.ghost.left,
+              top: resize.resize.ghost.top,
+              width: resize.resize.ghost.width,
+              height: resize.resize.ghost.height,
+            }}
+          />
         )}
       </div>
     </div>

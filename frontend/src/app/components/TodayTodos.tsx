@@ -4,6 +4,7 @@
  * 只列未完成、且截止日在今天或已逾期的，按 dueAt 升序；点一行跳待办页。
  */
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
@@ -30,7 +31,7 @@ function isDueToday(t: Todo, now: Date): boolean {
 
 const MAX_ROWS = 5;
 
-export function TodayTodos() {
+export function TodayTodos({ dragHandle }: { dragHandle?: ReactNode }) {
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
   const now = useMemo(() => new Date(), []);
 
@@ -53,6 +54,7 @@ export function TodayTodos() {
 
   return (
     <Card
+      dragHandle={dragHandle}
       title="今日待办"
       sub={q.data ? (rows.length > 0 ? `${rows.length} 项待处理${overdueCount > 0 ? ` · ${overdueCount} 项已逾期` : ""}` : "今天的待办都处理完了") : "今日到期与逾期的待办"}
       extra={

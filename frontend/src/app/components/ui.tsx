@@ -125,19 +125,26 @@ function clearKpiTilt(e: React.MouseEvent<HTMLDivElement>) {
   el.style.setProperty("--ry", "0deg");
 }
 
-export function Card({ title, sub, extra, children, className, spotlight }: { title?: ReactNode; sub?: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; /** 第 3 批：传了就在卡片上加通用 Spotlight（hover 才有的柔和聚光，复用第 2 批的机制） */ spotlight?: boolean }) {
+export function Card({ title, sub, extra, dragHandle, children, className, spotlight }: { title?: ReactNode; sub?: ReactNode; extra?: ReactNode; /** D1 批：仪表盘拖拽抓柄（⋮⋮），传了才渲染在标题栏最右端；不传时 extra 原样渲染，其他页面不受影响 */ dragHandle?: ReactNode; children: ReactNode; className?: string; /** 第 3 批：传了就在卡片上加通用 Spotlight（hover 才有的柔和聚光，复用第 2 批的机制） */ spotlight?: boolean }) {
   return (
     <section
       className={`card${spotlight ? " spotlight" : ""}${className ? ` ${className}` : ""}`}
       onMouseMove={spotlight ? handleSpotlightMouseMove : undefined}
     >
-      {(title || extra) && (
+      {(title || extra || dragHandle) && (
         <header className="card-head">
           <div className="card-head-titles">
             <h3>{title}</h3>
             {sub && <div className="card-sub">{sub}</div>}
           </div>
-          {extra}
+          {dragHandle ? (
+            <div className="card-head-actions">
+              {extra}
+              {dragHandle}
+            </div>
+          ) : (
+            extra
+          )}
         </header>
       )}
       <div className="card-body">{children}</div>

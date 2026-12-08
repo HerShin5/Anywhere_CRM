@@ -5,6 +5,7 @@
  * 按 modules/lead-score.ts 的 calcLeadScore 算分取前 5 条；点一行跳线索页。
  */
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
@@ -28,7 +29,7 @@ function scoreTone(score: number): "brand" | "amber" | "muted" {
   return "muted";
 }
 
-export function MonthLeads() {
+export function MonthLeads({ dragHandle }: { dragHandle?: ReactNode }) {
   const q = useQuery("dashboard-leads", () => api.leads.list());
   const now = useMemo(() => new Date(), []);
 
@@ -44,6 +45,7 @@ export function MonthLeads() {
 
   return (
     <Card
+      dragHandle={dragHandle}
       title="本月新线索"
       sub={q.data ? (rows.length > 0 ? `本月新增 ${monthCount} 条 · 按智能评分取前 ${rows.length} 条` : "本月暂无新增线索") : "本月新增线索，按智能评分排序"}
       extra={

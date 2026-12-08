@@ -47,13 +47,14 @@
      海军蓝已禁：四个深蓝侧边栏 token 已删。
      --side-active 是选中态更亮的灰面；--side-count-active 是选中态计数 pill 底；
      --side-line 是石墨面上的分隔线。
-     C 批（侧边栏字色提亮）：--side-text 提亮到 #f5f5f4，--side-dim 提亮到旧 --side-text 值
-     #d6d3d1；新增 --side-label，分组标题专用（深底三档中最暗一档）。 */
+     E 批（侧边栏字太淡修复）：深底上的字不再用灰色分层级，--side-text / --side-dim /
+     --side-label 一律纯白 #ffffff，层级只靠字重、字号和底色区分（C 批是 #f5f5f4 /
+     #d6d3d1 / #b3aca6 三档灰）。 */
   --side: #262626;
   --side-2: #333333;
-  --side-text: #f5f5f4;
-  --side-dim: #d6d3d1;
-  --side-label: #b3aca6;
+  --side-text: #ffffff;
+  --side-dim: #ffffff;
+  --side-label: #ffffff;
   --side-active: #404040;
   --side-count-active: #525252;
   --side-line: #3f3f3f;
@@ -66,7 +67,7 @@
   --surface-hover: #f3f4f6;
 
   /* 文字：三档，按 Apple HIG 的层级
-     V2 方向 2：暖灰字阶（石墨系）。C 批：--side-dim 已提亮到旧 --side-text 值 #d6d3d1，--faint 仍是 #a8a29e。 */
+     V2 方向 2：暖灰字阶（石墨系）。E 批：--side-dim 已提亮到纯白 #ffffff，--faint 仍是 #a8a29e。 */
   --ink: #1c1917;
   --text: #44403c;
   --muted: #78716c;
@@ -275,8 +276,8 @@ img.brand-mark.logo-clear { filter: blur(0); }
 }
 .nav-group-header:hover { background: var(--side-2); color: var(--side-strong); }
 .nav-group-header.active-group { color: var(--side-strong); font-weight: 600; }
-/* V2 方向 2：分组小字 11px、letter-spacing .08em；C 批：不用浅底 --muted #78716C，
-   改走深底专用 --side-label #b3aca6（石墨底上对比度 3.15:1 → 6.75:1）。 */
+/* V2 方向 2：分组小字 11px、letter-spacing .08em；E 批：--side-label 改纯白 #ffffff
+   （石墨底上对比度 6.75:1 → 15.13:1；C 批是 #b3aca6）。 */
 .nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--side-label); letter-spacing: 0.08em; }
 .nav-chevron {
   width: 7px; height: 7px; flex: 0 0 7px; margin-right: 2px;
@@ -289,7 +290,8 @@ img.brand-mark.logo-clear { filter: blur(0); }
 /* V2 方向 2（样张）：二级项 36px 高、13px 字 */
 .nav-sub .nav-item { height: 36px; font-size: 13px; }
 /* V2 方向 2（样张）：导航计数 pill，#333333 底 + side-dim 字；
-   选中态 #525252 底 + 白字。当前 Layout.tsx 没有渲染计数 pill 的地方，
+   E 批：side-dim 改纯白 #ffffff（#333333 底上对比度 8.48:1 → 12.64:1），
+   选中态 #525252 底 + 白字不变。当前 Layout.tsx 没有渲染计数 pill 的地方，
    样式先按样张备好，后续页面要用直接挂 class 就行。 */
 .nav-count { margin-left: auto; font-size: 11px; color: var(--side-dim); background: var(--side-2); border-radius: 999px; padding: 1px 7px; }
 .nav-item.active .nav-count { background: var(--side-count-active); color: var(--side-strong); }
@@ -834,13 +836,17 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
    最长那张卡定行高，短的卡下面就空一大块（趋势图短、世界时间卡长，趋势图下面
    空着；右列底边参差；今日待办一个人占一行右边空着），根因就在行对齐。
    列归属由 Dashboard.tsx 按布局配置分（col=full 占整行、left 进左列、right 进右列）；
-   默认布局排出来的样子与原来 V2 一模一样（KPI 整行、左列趋势→漏斗、右列时间→动态）。 */
-.dash-columns { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-.dash-full { min-width: 0; }
-.dash-pair { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s4); align-items: start; }
+   默认布局排出来的样子与原来 V2 一模一样（KPI 整行、左列趋势→漏斗、右列时间→动态）。
+   D2 批（2026-12-08）：.dash-pair 的 grid-template-columns 不再写死，Dashboard.tsx
+   按 layout.ratio 行内写（1:1 / 3:2 / 2:1 / 3:1），CSS 里的 2fr 1fr 只剩回落值
+   （默认比例 2:1 时两者一致）；.dash-columns / .dash-pair / .dash-item / .dash-full
+   加 position: relative，供虚影框与两处手柄定位用。 */
+.dash-columns { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; position: relative; }
+.dash-full { min-width: 0; position: relative; }
+.dash-pair { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s4); align-items: start; position: relative; }
 .dash-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .dash-col > * { min-width: 0; }
-.dash-item { min-width: 0; }
+.dash-item { min-width: 0; position: relative; }
 
 /* ---- KPI 瓦片（方向 2）：标签 13px、数字 30px 700、delta 12px、底部 6px 进度条 + 11px 目标行 ---- */
 .stat-card-kpi { position: relative; overflow: hidden; }
@@ -900,6 +906,117 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
    各列内部按配置顺序往下排；整行模块仍占满整宽。 */
 @media (max-width: 1024px) {
   .dash-pair { grid-template-columns: 1fr; }
+}
+
+/* ---- D1 批：仪表盘拖拽换位置（2026-12-08，鼠标拖动换位置）----
+   抓柄（⋮⋮）平时透明，卡片 hover 时才出现；只在桌面拖拽开启时（.dash-drag-on
+   由 useDashboardDrag 按 pointer:fine + 宽 >1024px 挂上）才显示，手机 / 触屏
+   上没有抓柄、单列照旧。占位框是琥珀虚线框，高度取被拖卡片的实际高度；
+   拖动中的卡片轻微透明。颜色只用现有 token（--brand 琥珀、--brand-tint 浅橙底），
+   不写死色值、不用藏青。 */
+.dash-grip {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 20px; height: 24px; margin-left: 2px;
+  font-size: 14px; line-height: 1; color: var(--muted);
+  border-radius: 6px; cursor: grab; opacity: 0;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: opacity 120ms var(--ease-standard), background-color 120ms var(--ease-standard);
+}
+.dash-grip:hover { background: var(--surface-muted); color: var(--text); }
+.card-head-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: 8px; }
+@media (pointer: fine) and (min-width: 1025px) {
+  .dash-drag-on .dash-item:hover .dash-grip,
+  .dash-drag-on .dash-full:hover .dash-grip { opacity: 1; }
+}
+/* 世界时间是深色卡，抓柄用侧栏浅字色，hover 给浅色半透明底 */
+.clock-card .dash-grip { color: var(--side-dim); }
+.clock-card .dash-grip:hover { background: rgb(255 255 255 / 0.08); color: #fafaf9; }
+/* 拖动中的卡片：轻微透明；拖动时整页禁选字、光标 grabbing */
+.dash-item.dash-dragging,
+.dash-full.dash-dragging { opacity: 0.55; transition: opacity 150ms var(--ease-standard); }
+body.dash-dragging-active { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+body.dash-dragging-active .dash-dragging .dash-grip { opacity: 1; cursor: grabbing; }
+/* 落点占位框：琥珀虚线框 + 浅橙底，高度由 JS 按被拖卡片高度写 */
+.dash-placeholder {
+  border: 1.5px dashed var(--brand);
+  border-radius: var(--card-radius);
+  background: var(--brand-tint);
+  min-height: 72px;
+}
+/* 减动效：无拖动动画，直接落位 */
+@media (prefers-reduced-motion: reduce) {
+  .dash-grip,
+  .dash-item.dash-dragging,
+  .dash-full.dash-dragging { transition: none; }
+}
+
+/* ---- D2 批：仪表盘拖动改大小（2026-12-08，鼠标拖动改大小 + 吸附）----
+   两处手柄都只在桌面改大小开启时（.dash-resize-on 由 useDashboardResize 按
+   pointer:fine + 宽 >1024px 挂上）才渲染，手机 / 触屏上没有手柄、单列照旧。
+   ① 卡片右边沿手柄（.dash-resize-handle）：10px 宽、卡片右沿左右各 5px，
+   从标题栏下方起（top: 48px，不盖住 D1 的标题栏抓柄），hover 时出现 3px 琥珀竖条，
+   cursor ew-resize；拖动中被改的卡片轻微透明，目标大小用琥珀虚线虚影框
+   （.dash-resize-ghost，与 D1 的占位框同风格）实时显示。
+   ② 两列中间的缝（.dash-gutter）：12px 宽、居中在缝上，hover 时出现 3px 琥珀竖条
+   + 当前比例小标签（如 2:1），cursor col-resize；拖动中竖条与标签常显。
+   颜色只用现有 token（--brand 琥珀、--brand-tint 浅橙底），不写死色值、不用藏青；
+   只改宽度、不改高度，没有 stretch / 等高回潮。 */
+.dash-resize-handle {
+  position: absolute; top: 48px; bottom: 0; right: -5px; width: 10px; z-index: 5;
+  cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.dash-resize-handle::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 3px; width: 3px;
+  border-radius: 2px; background: var(--brand); opacity: 0;
+  transition: opacity 120ms var(--ease-standard);
+}
+@media (pointer: fine) and (min-width: 1025px) {
+  .dash-resize-on .dash-item:hover .dash-resize-handle::after,
+  .dash-resize-on .dash-full:hover .dash-resize-handle::after { opacity: 1; }
+}
+/* 拖动改大小时整页禁选字；边沿拖 cursor ew-resize，缝拖 cursor col-resize */
+body.dash-resizing-active { cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+body.dash-resizing-active.dash-resizing-gutter { cursor: col-resize; }
+body.dash-resizing-active .dash-resize-handle::after { opacity: 1; }
+/* 拖动中的卡片：轻微透明（与 D1 的 dash-dragging 同值） */
+.dash-item.dash-resizing,
+.dash-full.dash-resizing { opacity: 0.55; transition: opacity 150ms var(--ease-standard); }
+/* 目标大小虚影框：琥珀虚线框 + 浅橙底（与 D1 的占位框同风格），位置与大小由 JS 写 */
+.dash-resize-ghost {
+  position: absolute; z-index: 6; pointer-events: none;
+  border: 1.5px dashed var(--brand);
+  border-radius: var(--card-radius);
+  background: var(--brand-tint);
+}
+/* 两列中间的缝：12px 宽，手柄本身透明，hover 才显竖条与比例标签 */
+.dash-gutter {
+  position: absolute; top: 0; bottom: 0; width: 12px; z-index: 5;
+  cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none;
+  display: flex; justify-content: center;
+}
+.dash-gutter::before {
+  content: ""; width: 3px; height: 100%; border-radius: 2px; background: var(--brand); opacity: 0;
+  transition: opacity 120ms var(--ease-standard);
+}
+.dash-gutter-label {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  font-size: 11px; font-weight: 600; color: var(--brand); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; white-space: nowrap;
+  opacity: 0; transition: opacity 120ms var(--ease-standard); pointer-events: none;
+}
+@media (pointer: fine) and (min-width: 1025px) {
+  .dash-resize-on .dash-gutter:hover::before,
+  .dash-resize-on .dash-gutter:hover .dash-gutter-label { opacity: 1; }
+}
+body.dash-resizing-gutter .dash-gutter::before,
+body.dash-resizing-gutter .dash-gutter-label { opacity: 1; }
+/* 减动效：无拖动动画，直接落位 */
+@media (prefers-reduced-motion: reduce) {
+  .dash-resize-handle::after,
+  .dash-gutter::before,
+  .dash-gutter-label,
+  .dash-item.dash-resizing,
+  .dash-full.dash-resizing { transition: none; }
 }
 
 /* ============ 改版 V2 第 3 批：客户区签页过滤 + 方向 1/3 表格做法 + Spotlight/磁吸（2026-12-08） ============ */
@@ -982,7 +1099,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
    --chart-* 是图表 token，给 C 批的图表组件用。
    时钟卡固定深色面（--clock-bg）：四个配色都不改它，本节不出现它。 */
 
-/* ---- 配色：石墨琥珀（V2 当前值，默认） ---- */
+/* ---- 配色：石墨琥珀（V2 当前值，默认；E 批：深底侧栏字一律纯白 #ffffff） ---- */
 :root[data-palette="graphite-amber"], [data-palette="graphite-amber"] {
   --bg: #f5f5f4;
   --surface: #ffffff;
@@ -999,9 +1116,9 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(180, 83, 9, 0.18);
   --side: #262626;
   --side-2: #333333;
-  --side-text: #f5f5f4;
-  --side-dim: #d6d3d1;
-  --side-label: #b3aca6;
+  --side-text: #ffffff;
+  --side-dim: #ffffff;
+  --side-label: #ffffff;
   --side-active: #404040;
   --side-count-active: #525252;
   --side-line: #3f3f3f;
@@ -1014,7 +1131,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --chart-area: rgba(180, 83, 9, 0.12);
 }
 
-/* ---- 配色：深海蓝 ---- */
+/* ---- 配色：深海蓝（E 批：深底侧栏字一律纯白 #ffffff，改前三档灰 #e5e7eb / #9ca3af / #64748b） ---- */
 :root[data-palette="deep-sea"], [data-palette="deep-sea"] {
   --bg: #f8fafc;
   --surface: #ffffff;
@@ -1031,9 +1148,9 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(37, 99, 235, 0.18);
   --side: #1f2937;
   --side-2: #374151;
-  --side-text: #e5e7eb;
-  --side-dim: #9ca3af;
-  --side-label: #64748b;
+  --side-text: #ffffff;
+  --side-dim: #ffffff;
+  --side-label: #ffffff;
   --side-active: #374151;
   --side-count-active: #4b5563;
   --side-line: #374151;
@@ -1078,7 +1195,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --chart-area: rgba(15, 118, 110, 0.12);
 }
 
-/* ---- 配色：航线蓝 ---- */
+/* ---- 配色：航线蓝（E 批：深底侧栏字一律纯白 #ffffff；--side-text 本来已是 #ffffff，--side-dim #bfdbfe 与 --side-label #64748b 改白） ---- */
 :root[data-palette="route-blue"], [data-palette="route-blue"] {
   --bg: #f5f8ff;
   --surface: #ffffff;
@@ -1096,8 +1213,8 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --side: #1d4ed8;
   --side-2: #2563eb;
   --side-text: #ffffff;
-  --side-dim: #bfdbfe;
-  --side-label: #64748b;
+  --side-dim: #ffffff;
+  --side-label: #ffffff;
   --side-active: #1e40af;
   --side-count-active: #1e3a8a;
   --side-line: rgba(255, 255, 255, 0.15);

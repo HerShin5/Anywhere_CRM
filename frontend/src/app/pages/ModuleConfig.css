@@ -235,6 +235,21 @@
   color: var(--muted);
   margin-bottom: 8px;
 }
+/* D2 批：当前左右列比例（左 : 右）一行小字 */
+.mc-layout-ratio {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+/* D2 批：左右列比例四档按钮行（预览块底部，上方细线分隔） */
+.mc-layout-ratio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
 /* 预览按列归属分组：占整行在上，左列 / 右列并排在下，已隐藏单独一组在最后 */
 .mc-layout-cols {
   display: grid;

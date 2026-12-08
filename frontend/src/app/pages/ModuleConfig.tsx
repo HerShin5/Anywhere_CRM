@@ -11,6 +11,8 @@
  * 第 6 分类“仪表盘模块”：开关 / 顺序 / 列归属改了立刻 apply + save 全站生效
  * （dashboard-layout.ts 的 applyDashboardLayout + saveDashboardLayout），
  * 刷新、重新登录后还保持（useDashboardLayout 订阅事件 + storage 同步）。
+ * D2 批：左右列比例（1:1 / 3:2 / 2:1 / 3:1）存在 layout.ratio 里，与仪表盘上的
+ * 边沿拖动、中间缝拖动是同一份状态，改动互相实时同步；预览按当前比例画。
  */
 import "./ModuleConfig.css";
 import { useAuth } from "../store";
@@ -22,15 +24,18 @@ import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
 import {
   MODULES,
+  COLUMN_RATIOS,
   applyDashboardLayout,
   resetDashboardLayout,
   saveDashboardLayout,
 } from "../modules/dashboard-layout";
 import type {
+  ColumnRatio,
   DashboardLayout,
   DashboardModuleId,
   DashboardColumn,
 } from "../modules/dashboard-layout";
+import { ratioToFr } from "../modules/dashboard-resize";
 import {
   applyModuleConfig,
   applyPreset,
@@ -112,6 +117,7 @@ export function ModuleConfig() {
     if (!entry) return;
     const label = MODULES.find((m) => m.id === id)?.label ?? id;
     const next: DashboardLayout = {
+      ...layout,
       modules: layout.modules.map((m) => (m.id === id ? { ...m, enabled: !m.enabled } : m)),
     };
     applyLayoutChange(next, entry.enabled ? `已隐藏${label}` : `已显示${label}`);
@@ -124,15 +130,22 @@ export function ModuleConfig() {
     const label = MODULES.find((m) => m.id === id)?.label ?? id;
     const modules = [...layout.modules];
     [modules[index], modules[target]] = [modules[target], modules[index]];
-    applyLayoutChange({ modules }, direction < 0 ? `已把${label}上移` : `已把${label}下移`);
+    applyLayoutChange({ ...layout, modules }, direction < 0 ? `已把${label}上移` : `已把${label}下移`);
   }
 
   function setModuleCol(id: DashboardModuleId, col: DashboardColumn) {
     const label = MODULES.find((m) => m.id === id)?.label ?? id;
     const next: DashboardLayout = {
+      ...layout,
       modules: layout.modules.map((m) => (m.id === id ? { ...m, col } : m)),
     };
     applyLayoutChange(next, `已把${label}${colToast(col)}`);
+  }
+
+  /* D2 批：左右列比例（与仪表盘中间缝拖动同一份 layout.ratio，改动实时同步）。 */
+  function setColumnRatio(ratio: ColumnRatio) {
+    if (ratio === layout.ratio) return;
+    applyLayoutChange({ ...layout, ratio }, `左右列比例已改为 ${ratio}`);
   }
 
   function handleResetLayout() {
@@ -340,6 +353,8 @@ export function ModuleConfig() {
             列归属时实时跟随 */}
         <div className="mc-layout-preview" aria-live="polite">
           <div className="mc-layout-preview-title">当前布局预览</div>
+          {/* D2 批：当前左右列比例（左 : 右），与仪表盘中间缝拖动实时同步。 */}
+          <div className="mc-layout-ratio">左右列比例 {layout.ratio}（左 : 右）</div>
           <div className="mc-layout-group">
             <div className="mc-layout-col-title">占整行</div>
             <ol className="mc-layout-list">
@@ -359,7 +374,8 @@ export function ModuleConfig() {
               )}
             </ol>
           </div>
-          <div className="mc-layout-cols">
+          {/* D2 批：左 / 右两组按当前比例画（与仪表盘 .dash-pair 同一个 ratioToFr）。 */}
+          <div className="mc-layout-cols" style={{ gridTemplateColumns: ratioToFr(layout.ratio) }}>
             <div className="mc-layout-group">
               <div className="mc-layout-col-title">左列</div>
               <ol className="mc-layout-list">
@@ -418,6 +434,23 @@ export function ModuleConfig() {
               </ol>
             </div>
           )}
+          {/* D2 批：左右列比例四档按钮（与仪表盘中间缝拖动同一份 layout.ratio）。 */}
+          <div className="mc-layout-ratio-row">
+            <span className="mc-dash-label">左右列比例</span>
+            <span className="mc-dash-btns" role="group" aria-label="左右列比例">
+              {COLUMN_RATIOS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`mc-mini-btn${layout.ratio === r ? " is-active" : ""}`}
+                  aria-pressed={layout.ratio === r}
+                  onClick={() => setColumnRatio(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </span>
+          </div>
         </div>
 
         {layout.modules.map((entry, index) => {
@@ -512,7 +545,7 @@ export function ModuleConfig() {
           <Button variant="subtle" onClick={handleResetLayout}>
             恢复默认布局
           </Button>
-          <span className="mc-dash-actions-hint">回到 V2 默认排法：KPI 占整行、左列趋势 / 漏斗 / 待办、右列时间 / 动态 / 新线索，待办 / 新线索关闭</span>
+          <span className="mc-dash-actions-hint">回到 V2 默认排法：KPI 占整行、左列趋势 / 漏斗 / 待办、右列时间 / 动态 / 新线索，待办 / 新线索关闭，左右比例 2:1</span>
         </div>
       </ConfigSection>
     </div>

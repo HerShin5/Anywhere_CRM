@@ -5,6 +5,7 @@
  * 按任务要求这样排）；点一行跳备忘录页。
  */
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
@@ -26,7 +27,7 @@ function snippet(content: string): string {
   return t.length > 60 ? `${t.slice(0, 60)}…` : t || "—";
 }
 
-export function MemosModule() {
+export function MemosModule({ dragHandle }: { dragHandle?: ReactNode }) {
   const q = useQuery("memos", () => apiClient<{ memos: Memo[] }>("/api/memos"));
 
   const rows = useMemo(() => {
@@ -46,6 +47,7 @@ export function MemosModule() {
 
   return (
     <Card
+      dragHandle={dragHandle}
       title="备忘录"
       sub={q.data ? (rows.length > 0 ? `最近 ${rows.length} 条备忘` : "还没有备忘") : "最近的备忘，置顶优先"}
       extra={

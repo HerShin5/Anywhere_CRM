@@ -15,6 +15,11 @@
  * full→full，two-thirds→left，third→right，half→按存的顺序在左右轮流
  * （默认布局下 funnel→左、feed→右、todos→左、leads→右，与旧默认排法一致）。
  *
+ * 左右列宽比例（D2 批）：layout 再多一个 ratio 字段（"1:1" | "3:2" | "2:1" | "3:1"，
+ * 左:右，默认 "2:1"）。老用户存里没有 ratio 时按默认 "2:1" 读，不报错；
+ * 比例只影响 .dash-pair 左右两列的宽窄（Dashboard.tsx 行内样式 gridTemplateColumns，
+ * 值只从这里来），KPI 整行不受影响。
+ *
  * 写法复用 modules/themes.ts 的配置机制与持久化思路（读不到 / JSON 坏了 /
  * 某个 id 或宽度不合法时按项回落默认值，不抛错；localStorage 不可用时同样回落），
  * 但键名与事件名另起，不与 "anywhere-module-config" 打架。
@@ -37,12 +42,24 @@ export interface DashboardModuleEntry {
   col: DashboardColumn;
 }
 
+/** 左右列宽比例（左:右）。默认 "2:1"（左列约 2/3、右列约 1/3，与 V2 原样一致）。 */
+export type ColumnRatio = "1:1" | "3:2" | "2:1" | "3:1";
+
+export const COLUMN_RATIOS: readonly ColumnRatio[] = ["1:1", "3:2", "2:1", "3:1"];
+
+export const DEFAULT_COLUMN_RATIO: ColumnRatio = "2:1";
+
 export interface DashboardLayout {
   modules: DashboardModuleEntry[];
+  /** 左右列宽比例（D2 批新增；老布局没有此字段时读默认 "2:1"）。 */
+  ratio: ColumnRatio;
 }
 
 function cloneDefaultLayout(): DashboardLayout {
-  return { modules: DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => ({ ...m })) };
+  return {
+    ratio: DEFAULT_DASHBOARD_LAYOUT.ratio,
+    modules: DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => ({ ...m })),
+  };
 }
 
 /* ============ 模块元数据（给配置页用） ============ */
@@ -64,8 +81,9 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条" },
 ];
 
-/* ============ 默认布局（= 现在 V2 的样子） ============ */
+/* ============ 默认布局（= 现在 V2 的样子，左右比例默认 2:1） ============ */
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
+  ratio: DEFAULT_COLUMN_RATIO,
   modules: [
     { id: "kpi", enabled: true, col: "full" },
     { id: "trend", enabled: true, col: "left" },
@@ -92,6 +110,10 @@ function isModuleId(value: unknown): value is DashboardModuleId {
 
 function isColumn(value: unknown): value is DashboardColumn {
   return typeof value === "string" && (COLUMNS as readonly string[]).includes(value);
+}
+
+function isColumnRatio(value: unknown): value is ColumnRatio {
+  return typeof value === "string" && (COLUMN_RATIOS as readonly string[]).includes(value);
 }
 
 /** 旧宽度值（2026-12-08 之前的 12 栏行网格）到列归属的映射。 */
@@ -122,6 +144,7 @@ function migrateLegacyWidth(width: LegacyWidth, nextHalfCol: DashboardColumn): D
  * 其余项照常用；顺序按存的顺序走（存里没有的模块按默认顺序补在后面），
  * 未知 id 直接丢弃，不抛错。（localStorage 不可用时同样回落默认值。）
  * 旧布局只有 width 没有 col 时按 migrateLegacyWidth 映射，不丢用户的老排法。
+ * 比例（D2 批）：存里没有 ratio 或值不在四档里时按默认 "2:1" 读，不报错。
  */
 export function loadDashboardLayout(): DashboardLayout {
   try {
@@ -131,6 +154,9 @@ export function loadDashboardLayout(): DashboardLayout {
     if (typeof parsed !== "object" || parsed === null) return cloneDefaultLayout();
     const stored = (parsed as Partial<DashboardLayout>).modules;
     if (!Array.isArray(stored)) return cloneDefaultLayout();
+    const ratio = isColumnRatio((parsed as Partial<DashboardLayout>).ratio)
+      ? (parsed as DashboardLayout).ratio
+      : DEFAULT_COLUMN_RATIO;
 
     const defaults = new Map(DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => [m.id, m]));
     // 存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序。
@@ -162,7 +188,7 @@ export function loadDashboardLayout(): DashboardLayout {
     for (const fallback of DEFAULT_DASHBOARD_LAYOUT.modules) {
       if (!seen.has(fallback.id)) modules.push({ ...fallback });
     }
-    return { modules };
+    return { modules, ratio };
   } catch {
     return cloneDefaultLayout();
   }
