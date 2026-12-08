@@ -37,7 +37,7 @@ interface FormState {
   role: string;
   department: string;
   managerId: string;
-  status: "active" | "disabled";
+  status: "active" | "disabled" | "pending";
 }
 
 const EMPTY_FORM: FormState = {
@@ -63,6 +63,9 @@ export function Members() {
 
   const q = useQuery("members", () => api.members.list());
   const members = q.data?.accounts ?? [];
+  // 4B-2 成员审批（2026-12-08）：待审核成员单独一个分类，默认建完就是 pending。
+  const [tab, setTab] = useState<"all" | "pending">("all");
+  const pendingMembers = useMemo(() => members.filter((m) => m.status === "pending"), [members]);
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of members) map.set(m.id, m.name);
@@ -72,12 +75,13 @@ export function Members() {
   const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active");
 
   const rows = useMemo(() => {
+    const base = tab === "pending" ? pendingMembers : members;
     const kw = keyword.trim().toLowerCase();
-    if (!kw) return members;
-    return members.filter((m) =>
+    if (!kw) return base;
+    return base.filter((m) =>
       [m.name, m.username, m.email, m.department].some((v) => (v || "").toLowerCase().includes(kw)),
     );
-  }, [members, keyword]);
+  }, [members, pendingMembers, tab, keyword]);
 
   // 二开改动 2026-12-07：只有 super_admin / admin / 销售主管可以管理成员（内部添加账号），
   // 销售等其他角色看不到成员管理内容；外部人员无法注册，只能内部添加。
@@ -166,6 +170,35 @@ export function Members() {
     }
   };
 
+  // 4B-2 成员审批（2026-12-08）：批准 pending → active；驳回直接删除账号。
+  // 审批权在后端卡：super_admin 批全部，admin 只能批销售/主管（批待审核的 admin 会 403）。
+  const approve = async (m: Member) => {
+    try {
+      await api.members.approve(m.id);
+      invalidateQueries("members");
+      invalidateQueries("org-accounts");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
+      toast.success(`已批准「${m.name}」，该账号现在可以登录。`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "批准失败");
+    }
+  };
+
+  const reject = async (m: Member) => {
+    if (!await confirmDialog(`确定驳回成员「${m.name}」吗？驳回后该账号直接删除。`, { danger: true })) return;
+    try {
+      await api.members.reject(m.id);
+      invalidateQueries("members");
+      invalidateQueries("org-accounts");
+      invalidateQueries("member-auth");
+      invalidateQueries("profile-members");
+      toast.success(`已驳回并删除「${m.name}」。`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "驳回失败");
+    }
+  };
+
   const toggleStatus = async (m: Member) => {
     try {
       await api.members.update(m.id, { status: m.status === "active" ? "disabled" : "active" });
@@ -225,6 +258,14 @@ export function Members() {
 
       <div className="toolbar">
         <Input placeholder="搜索姓名、用户名、邮箱、部门…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+        <span style={{ display: "inline-flex", gap: 8 }}>
+          <button type="button" className={`btn ${tab === "all" ? "btn-primary" : "btn-ghost"}`} onClick={() => setTab("all")}>
+            全部成员（{members.length}）
+          </button>
+          <button type="button" className={`btn ${tab === "pending" ? "btn-primary" : "btn-ghost"}`} onClick={() => setTab("pending")}>
+            待审核（{pendingMembers.length}）
+          </button>
+        </span>
       </div>
 
       <Card>
@@ -233,7 +274,10 @@ export function Members() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="还没有成员" hint="点右上角「新增成员」，先加一名销售试试。" />
+          <EmptyState
+            title={tab === "pending" ? "暂无待审核成员" : "还没有成员"}
+            hint={tab === "pending" ? "新建成员默认进入待审核，批准后才能登录。" : "点右上角「新增成员」，先加一名销售试试。"}
+          />
         ) : (
           <Table
             columns={[
@@ -255,7 +299,9 @@ export function Members() {
                 key: "status",
                 label: "状态",
                 render: (m) => (
-                  <Badge tone={m.status === "active" ? "green" : "muted"} dot>{m.status === "active" ? "在用" : "已停用"}</Badge>
+                  <Badge tone={m.status === "active" ? "green" : m.status === "pending" ? "amber" : "muted"} dot>
+                    {m.status === "active" ? "在用" : m.status === "pending" ? "待审核" : "已停用"}
+                  </Badge>
                 ),
               },
               {
@@ -263,10 +309,17 @@ export function Members() {
                 label: "操作",
                 render: (m) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
+                    {m.status === "pending" ? (
+                      <>
+                        <button className="btn btn-ghost" onClick={() => approve(m)}>批准</button>
+                        <button className="btn btn-ghost" onClick={() => reject(m)}>驳回</button>
+                      </>
+                    ) : (
+                      <button className="btn btn-ghost" onClick={() => toggleStatus(m)}>
+                        {m.status === "active" ? "停用" : "启用"}
+                      </button>
+                    )}
                     <button className="btn btn-ghost" onClick={() => openEdit(m)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => toggleStatus(m)}>
-                      {m.status === "active" ? "停用" : "启用"}
-                    </button>
                     <button className="btn btn-ghost" onClick={() => remove(m)} disabled={m.id === user?.id}>
                       删除
                     </button>
@@ -331,10 +384,16 @@ export function Members() {
             {editing && (
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 状态
-                <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
-                  <option value="active">在用</option>
-                  <option value="disabled">已停用</option>
-                </Select>
+                {editing.status === "pending" ? (
+                  // 4B-2：待审核成员的状态不能在这里改——批准走列表里的「批准」按钮，
+                  // 驳回走「驳回」（直接删除）；PATCH 也拒绝 pending → active，防绕过审批权。
+                  <span style={{ fontSize: 13, color: "var(--amber, #b45309)" }}>待审核（需在列表里批准或驳回）</span>
+                ) : (
+                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
+                    <option value="active">在用</option>
+                    <option value="disabled">已停用</option>
+                  </Select>
+                )}
               </label>
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

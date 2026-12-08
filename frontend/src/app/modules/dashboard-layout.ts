@@ -30,10 +30,10 @@
  *   H4 批 2 个新模块（commission-pending / system-status）同样默认关闭、
  *   默认 rect { x: 0, y: 0, w: 4, h: 2 }：commission-pending 只对
  *   finance / admin / super_admin 可见，system-status 只对 super_admin 可见。
- *   H4 另外 2 个模块没建：month-collections（订单只有 paymentTerm 付款方式
- *   字符串，无已回款金额/回款日期/收款状态字段）与 pending-members
- *   （User.status 只有 active/disabled，无待审核/邀请流程）——缺什么、要补
- *   什么见 AGENTS.md 的 H4 行，不编假数据硬凑。
+ *   4B-1 批 1 个新模块（month-collections）同样默认关闭、默认
+ *   rect { x: 0, y: 0, w: 4, h: 2 }，只对 finance / admin / super_admin 可见。
+ *   4B-2 批 1 个新模块（pending-members）同样默认关闭、默认
+ *   rect { x: 0, y: 0, w: 4, h: 2 }，只对 admin / super_admin 可见。
  *
  * 迁移（loadDashboardLayout）：
  * - 存里是 version === 2 的网格布局：按项校验（id 合法、rect 四个数为整数且
@@ -75,7 +75,7 @@
 import { repairNarrowRects } from "./dashboard-grid-drag";
 
 /* ============ id 类型 ============ */
-export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos" | "today-followups" | "whatsapp-pending" | "my-deals" | "pending-shipments" | "my-performance" | "today-leads" | "finder-leads" | "form-leads" | "perf-ranking" | "pool-pending" | "approval-tasks" | "today-reports" | "month-customers" | "s-customers" | "commission-pending" | "system-status";
+export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos" | "today-followups" | "whatsapp-pending" | "my-deals" | "pending-shipments" | "my-performance" | "today-leads" | "finder-leads" | "form-leads" | "perf-ranking" | "pool-pending" | "approval-tasks" | "today-reports" | "month-customers" | "s-customers" | "commission-pending" | "system-status" | "month-collections" | "pending-members";
 
 /** 网格格子：格子数，x / y 从 0 起；x + w ≤ 12，w / h 在 1..12。 */
 export interface GridRect {
@@ -150,14 +150,18 @@ export interface DashboardModuleMeta {
    *   H3 批 6 个新模块 perf-ranking、pool-pending、approval-tasks、
    *   today-reports、month-customers、s-customers。
    * - 财务（finance / admin / super_admin，不含 sales / manager）：
-   *   H4 批 commission-pending（佣金待结算）。
+   *   H4 批 commission-pending（佣金待结算）；4B-1 批 month-collections
+   *   （本月回款 / 待收款）。
+   * - 管理员（admin / super_admin，不含 sales / manager / finance）：
+   *   4B-2 批 pending-members（待审核成员）。
    * - 超级管理员专属（super_admin）：H4 批 system-status（系统状态），
    *   2B 批 finder-leads（搜客新线索）、form-leads（表单线索）。
    *   这是第一个 super 专属模块；H1 行里“admin 暂见全部”的暂定假设到此
-   *   结束——admin 见除 system-status 外的全部 24 个，super_admin 见全部 25 个。
+   *   结束——admin 见除 3 个 super 专属模块外的全部 24 个，super_admin 见全部 27 个。
    * - admin 的范围：大哥 2026-12-08 拍板 1A——就按暂定（除 super 专属模块
    *   之外全部模块）。2B 后 super 专属模块有 3 个（system-status、
-   *   finder-leads、form-leads），所以 admin 见 22 个，super_admin 见全部 25 个。
+   *   finder-leads、form-leads），4B-2 后模块总数 27 个，所以 admin 见 24 个，
+   *   super_admin 见全部 27 个。
    * super_admin 见全部是 roles 里含 super_admin 实现的，没有特殊分支。
    */
   roles: DashboardRole[];
@@ -189,6 +193,8 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "s-customers", label: "S 级客户", hint: "等级为 S 的客户，按最近更新倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "commission-pending", label: "佣金待结算", hint: "本月未锁定的提成单，按提成金额倒序，最多 5 条", minW: 4, roles: ["finance", "admin", "super_admin"] },
   { id: "system-status", label: "系统状态", hint: "后端服务、存储模式与获客队列状态（无 MySQL 单独连通性字段，不编造）", minW: 4, roles: ["super_admin"] },
+  { id: "month-collections", label: "本月回款 / 待收款", hint: "本月银行到账的回款与未取消订单的待收款，按币种分列，最多 5 行", minW: 4, roles: ["finance", "admin", "super_admin"] },
+  { id: "pending-members", label: "待审核成员", hint: "待审核的新成员，按申请时间倒序，最多 5 行", minW: 4, roles: ["admin", "super_admin"] },
 ];
 
 /**
@@ -246,6 +252,8 @@ const DEFAULT_ITEMS: DashboardModuleEntry[] = [
   { id: "s-customers", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "commission-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "system-status", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "month-collections", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "pending-members", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
 ];
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
@@ -257,7 +265,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
 export const DASHBOARD_LAYOUT_STORAGE_KEY = "anywhere-dashboard-layout";
 export const DASHBOARD_LAYOUT_CHANGED_EVENT = "anywhere-dashboard-layout-changed";
 
-const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos", "today-followups", "whatsapp-pending", "my-deals", "pending-shipments", "my-performance", "today-leads", "finder-leads", "form-leads", "perf-ranking", "pool-pending", "approval-tasks", "today-reports", "month-customers", "s-customers", "commission-pending", "system-status"];
+const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos", "today-followups", "whatsapp-pending", "my-deals", "pending-shipments", "my-performance", "today-leads", "finder-leads", "form-leads", "perf-ranking", "pool-pending", "approval-tasks", "today-reports", "month-customers", "s-customers", "commission-pending", "system-status", "month-collections", "pending-members"];
 
 function isModuleId(value: unknown): value is DashboardModuleId {
   return typeof value === "string" && (MODULE_IDS as readonly string[]).includes(value);
@@ -341,7 +349,7 @@ const DEFAULT_BY_ID = new Map(DEFAULT_DASHBOARD_LAYOUT.items.map((m) => [m.id, m
 /**
  * 读 v2 网格项：存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序；
  * rect 不合法的项回落该模块默认 rect，enabled 不是布尔值时回落默认开关；
- * 未知 id 直接丢弃；存里没有的模块按默认顺序补在后面，保证 25 个模块一个不少。
+ * 未知 id 直接丢弃；存里没有的模块按默认顺序补在后面，保证 26 个模块一个不少。
  */
 function readGridItems(stored: unknown[]): DashboardModuleEntry[] {
   const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
@@ -490,7 +498,7 @@ export function resetDashboardLayout(): DashboardLayout {
 /**
  * 按角色恢复默认布局（H1，2026-12-08）：只把当前角色可见的模块恢复成
  * 默认开关 / 默认 rect，不可见的模块原样保留在 items 里（enabled 与 rect
- * 都不动，角色变了能回来）。super_admin 可见全部 25 个，所以对他与
+ * 都不动，角色变了能回来）。super_admin 可见全部 26 个，所以对他与
  * resetDashboardLayout() 完全等价；其余角色只动自己看得见的那部分。
  * 只返回新布局，不 apply、不 save，调用方自己决定写回（见 ModuleConfig）。
  */

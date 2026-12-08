@@ -2,6 +2,9 @@
  * 订单履约：成交商机转来的订单，按状态筛选、按订单号/客户搜索。
  * 后端：GET /api/orders?status=&q=&pageSize=、POST /api/orders、PATCH /api/orders/:id
  * （backend/src/routes/orders.ts）。
+ * 回款（4B-1）：POST /api/orders/:id/payments、GET /api/orders/:id/payments、
+ * PATCH / DELETE /api/payments/:id（backend/src/routes/payments.ts）；只有财务
+ * 能记/改/删，行内「记回款」按钮只对财务显示（销售只能看自己单子的回款）。
  * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内「删除」按钮会明说这一点，
  * 等后端补了删除接口再接线，不要静默失败。
  * 注意：已发货及之后的订单只能改单号与备注（后端 PATCH 会 409 拦截条款类字段）。
@@ -9,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { api, apiClient } from "../api";
 import type { Customer } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -106,6 +109,74 @@ function formatDate(value: string): string {
   return value ? value.slice(0, 10) : "—";
 }
 
+/** 回款种类：订金 / 尾款 / 其他（记账人手填，订金比例每单不一样，不写死）。 */
+export type PaymentKind = "deposit" | "final" | "other";
+
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = {
+  deposit: "订金",
+  final: "尾款",
+  other: "其他",
+};
+
+export interface PaymentRecord {
+  id: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+  /** 银行到账日期 YYYY-MM-DD（本月归属按它算，不是登记日）。 */
+  receivedAt: string;
+  kind: PaymentKind;
+  note: string;
+  recordedBy: string;
+  recordedByName: string;
+  createdAt: string;
+}
+
+/** 订单的回款记录列表（编辑弹窗内，财务可见）：删错账用。 */
+function OrderPaymentsSection({ orderId }: { orderId: string }) {
+  const toast = useToast();
+  const q = useQuery(`order-payments-${orderId}`, () =>
+    apiClient<{ payments: PaymentRecord[]; receivedByCurrency: Record<string, number> }>(
+      `/api/orders/${encodeURIComponent(orderId)}/payments`,
+    ),
+  );
+  const removePayment = async (p: PaymentRecord) => {
+    if (!await confirmDialog(`要删除这笔回款吗？${p.currency} ${Number(p.amount || 0).toLocaleString()}（${PAYMENT_KIND_LABEL[p.kind]}，到账 ${(p.receivedAt || "").slice(0, 10)}）`, { danger: true })) return;
+    try {
+      await apiClient(`/api/payments/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+      invalidateQueries("order-payments");
+      invalidateQueries("collections");
+      toast.success("已删除这笔回款。");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除失败");
+    }
+  };
+  if (q.loading) return <Spinner />;
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  const payments = q.data?.payments ?? [];
+  if (payments.length === 0) return <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>还没有回款记录。</p>;
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      {payments.map((p) => (
+        <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+          <span className="num" style={{ fontWeight: 600 }}>{p.currency} {Number(p.amount || 0).toLocaleString()}</span>
+          <Badge tone={p.kind === "deposit" ? "amber" : p.kind === "final" ? "green" : "muted"} dot>{PAYMENT_KIND_LABEL[p.kind]}</Badge>
+          <span style={{ color: "var(--muted)" }}>到账 {(p.receivedAt || "").slice(0, 10)}</span>
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted)" }}>
+            {p.note || p.recordedByName}
+          </span>
+          <button className="btn btn-ghost" onClick={() => void removePayment(p)}>删除</button>
+        </div>
+      ))}
+      {q.data && Object.keys(q.data.receivedByCurrency).length > 0 && (
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
+          累计已回款：{Object.entries(q.data.receivedByCurrency).map(([c, v]) => `${c} ${Number(v || 0).toLocaleString()}`).join(" / ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface CreateForm {
   customerId: string;
   companyOrderNo: string;
@@ -152,8 +223,32 @@ const EMPTY_EDIT: EditForm = {
   remark: "",
 };
 
+/** 记回款表单：金额与种类由记账人手填（订金比例每单不一样）；币种默认取订单币种，记账人可改；到账日期默认今天（银行到账日）。 */
+interface PaymentForm {
+  amount: string;
+  currency: string;
+  receivedAt: string;
+  kind: PaymentKind;
+  note: string;
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+const EMPTY_PAYMENT: PaymentForm = {
+  amount: "",
+  currency: "USD",
+  receivedAt: today(),
+  kind: "deposit",
+  note: "",
+};
+
 export function Orders() {
   const toast = useToast();
+  const { user } = useAuth();
+  /** 只有财务能记回款、改、删（大哥已拍板；admin / super_admin 也不写）。 */
+  const isFinance = user?.role === "finance";
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
@@ -163,6 +258,9 @@ export function Orders() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [advancing, setAdvancing] = useState(false);
+  /** 记回款弹窗：paying 是正在记账的订单，null 表示没打开。 */
+  const [paying, setPaying] = useState<Order | null>(null);
+  const [payForm, setPayForm] = useState<PaymentForm>(EMPTY_PAYMENT);
 
   /** 推进到下一步里程碑：milestoneIndex +1，上限 7。 */
   const advanceMilestone = async (o: Order) => {
@@ -307,6 +405,51 @@ export function Orders() {
     toast.error("删不了：后端暂无删除订单接口。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
   };
 
+  /** 打开记回款弹窗：币种默认取订单币种（记账人可改），到账日期默认今天。 */
+  const openPay = (o: Order) => {
+    setPayForm({ amount: "", currency: o.currency || "USD", receivedAt: today(), kind: "deposit", note: "" });
+    setSaveError(null);
+    setPaying(o);
+  };
+
+  const savePayment = async () => {
+    if (!paying) return;
+    const amount = Number(payForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setSaveError("回款金额必须是大于 0 的数字。");
+      return;
+    }
+    if (!payForm.receivedAt) {
+      setSaveError("请填银行到账日期。");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(paying.id)}/payments`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount,
+          currency: payForm.currency.trim() || paying.currency || "USD",
+          receivedAt: payForm.receivedAt,
+          kind: payForm.kind,
+          note: payForm.note.trim(),
+        }),
+      });
+      invalidateQueries("collections");
+      invalidateQueries("order-payments");
+      await refresh();
+      const done = paying;
+      setPaying(null);
+      setPayForm(EMPTY_PAYMENT);
+      toast.success(`已记回款 ${payForm.currency.trim() || done.currency} ${amount}（${PAYMENT_KIND_LABEL[payForm.kind]}，到账 ${payForm.receivedAt}）。`);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -373,6 +516,10 @@ export function Orders() {
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    {/* 4B-1 回款：只有财务能记回款；已取消的订单不能记。 */}
+                    {isFinance && r.status !== "cancelled" && (
+                      <button className="btn btn-ghost" onClick={() => openPay(r)}>记回款</button>
+                    )}
                     <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
                   </span>
                 ),
@@ -537,10 +684,73 @@ export function Orders() {
                 })}
               </div>
             </div>
+            {/* 4B-1 回款：这单的回款记录（财务可见）；记回款走行内按钮或下面这个按钮。 */}
+            {isFinance && (
+              <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>回款记录</div>
+                  <Button
+                    variant="subtle"
+                    disabled={editing.status === "cancelled"}
+                    onClick={() => { const o = editing; setEditing(null); openPay(o); }}
+                  >
+                    记回款
+                  </Button>
+                </div>
+                <div style={{ marginTop: 10 }}>
+                  <OrderPaymentsSection orderId={editing.id} />
+                </div>
+              </div>
+            )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>
               <Button magnetic onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* 4B-1 回款：记一笔回款（只财务能打开）。金额与种类手填，订金比例不写死； */}
+      {/* 币种默认取订单币种、可改；到账日期是银行到账日（不是登记日）。 */}
+      {paying && (
+        <Modal title={`记回款：${paying.companyOrderNo || paying.orderNo}`} onClose={() => setPaying(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+              订单总额 {paying.currency} {Number(paying.amount || 0).toLocaleString()} · 客户 {paying.customerName}。订金不是固定 30%，每单不一样，金额与种类按实际到账手填。
+            </p>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                回款金额 *
+                <Input value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} inputMode="decimal" placeholder="例如：3000" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                币种
+                <CurrencyInput value={payForm.currency} onChange={(e) => setPayForm({ ...payForm, currency: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                种类 *
+                <Select value={payForm.kind} onChange={(e) => setPayForm({ ...payForm, kind: e.target.value as PaymentKind })}>
+                  <option value="deposit">订金</option>
+                  <option value="final">尾款</option>
+                  <option value="other">其他</option>
+                </Select>
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                银行到账日期 *
+                <Input type="date" value={payForm.receivedAt} onChange={(e) => setPayForm({ ...payForm, receivedAt: e.target.value })} />
+              </label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              备注
+              <Input value={payForm.note} onChange={(e) => setPayForm({ ...payForm, note: e.target.value })} placeholder="例如：TT 到账，水单号…" />
+            </label>
+            {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setPaying(null)}>取消</Button>
+              <Button magnetic onClick={savePayment} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

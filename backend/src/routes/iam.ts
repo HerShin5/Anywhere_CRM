@@ -565,7 +565,9 @@ export function registerIamRoutes(app: Express) {
       role: body.role,
       teamId,
       avatar: body.name.slice(0, 2).toUpperCase(),
-      status: "active" as const,
+      // 4B-2 成员审批（2026-12-08，大哥拍板）：所有新成员默认待审核，批了才能登录。
+      // 登录只认 active（auth.ts），pending 天生登不进，不用另写拦截。
+      status: "pending" as const,
       username: body.username || "",
       managerId: body.managerId || "",
       department: body.department || "",
@@ -646,6 +648,13 @@ export function registerIamRoutes(app: Express) {
       res.status(400).json({ message: "不能停用当前登录账号" });
       return;
     }
+    // 4B-2 成员审批（2026-12-08）：待审核成员只能走 POST /api/accounts/:id/approve 批准，
+    // PATCH 不得把 pending 改成 active，否则 admin 能绕过审批权（把待审核的 admin 直接改成在用）。
+    // 方案 A 的提醒：approve/reject 与 PATCH 二选一，别两套并存——这里选 approve/reject。
+    if (body.status === "active" && user.status === "pending") {
+      res.status(400).json({ message: "待审核成员请通过审批通过，不能直接改成在用" });
+      return;
+    }
     if (body.name !== undefined) { user.name = body.name; user.avatar = body.name.slice(0, 2).toUpperCase(); }
     if (body.username !== undefined) user.username = body.username;
     if (body.email !== undefined) user.email = body.email;
@@ -658,6 +667,64 @@ export function registerIamRoutes(app: Express) {
     }
     await store.persist();
     res.json({ account: accountUser(user) });
+  }));
+
+  /** 4B-2 成员审批（2026-12-08，大哥拍板）：批准待审核成员 pending → active。
+   * 审批权与“谁能建 admin”对齐：super_admin 批全部；admin 只能批销售/主管
+   * （复用 canManageRole 的角色口径，admin 批待审核的 admin 会 403）。 */
+  app.post("/api/accounts/:id/approve", requireAuth, asyncRoute(async (req, res) => {
+    if (!canManageAccounts(req.user)) {
+      res.status(403).json({ message: "无账号管理权限" });
+      return;
+    }
+    const store = getStore();
+    const user = store.users.find((item) => item.id === req.params.id);
+    if (!user) {
+      res.status(404).json({ message: "账号不存在" });
+      return;
+    }
+    if (!canManageAccount(req.user!, publicUser(user)) || !canManageRole(req.user!, user.role)) {
+      res.status(403).json({ message: "无权审批该角色账号" });
+      return;
+    }
+    if (user.status !== "pending") {
+      res.status(409).json({ message: "该账号不是待审核状态" });
+      return;
+    }
+    user.status = "active";
+    user.authVersion = (user.authVersion || 1) + 1;
+    await store.persist();
+    res.json({ account: accountUser(user) });
+  }));
+
+  /** 4B-2 成员审批（2026-12-08，大哥拍板）：驳回待审核成员，驳回后账号直接删除。审批权同 approve。 */
+  app.post("/api/accounts/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+    if (!canManageAccounts(req.user)) {
+      res.status(403).json({ message: "无账号管理权限" });
+      return;
+    }
+    const store = getStore();
+    const index = store.users.findIndex((item) => item.id === req.params.id);
+    const user = index >= 0 ? store.users[index] : null;
+    if (!user) {
+      res.status(404).json({ message: "账号不存在" });
+      return;
+    }
+    if (!canManageAccount(req.user!, publicUser(user)) || !canManageRole(req.user!, user.role)) {
+      res.status(403).json({ message: "无权审批该角色账号" });
+      return;
+    }
+    if (user.status !== "pending") {
+      res.status(409).json({ message: "该账号不是待审核状态" });
+      return;
+    }
+    if (user.id === req.user!.id) {
+      res.status(400).json({ message: "不能驳回当前登录账号" });
+      return;
+    }
+    store.users.splice(index, 1);
+    await store.persist();
+    res.json({ ok: true, id: user.id });
   }));
 
   /** 批量生成带有效期的临时账号：明文密码只在本响应出现一次，库中只存哈希 */

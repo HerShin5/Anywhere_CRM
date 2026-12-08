@@ -436,7 +436,8 @@ export interface User {
   role: Role;
   teamId: string;
   avatar: string;
-  status: "active" | "disabled";
+  // 4B-2 成员审批（2026-12-08）：新成员默认 pending，批准后 active，驳回直接删除。
+  status: "active" | "disabled" | "pending";
   authVersion?: number;
   /** 登录用户名（独立于真实姓名；为空时用邮箱/姓名登录） */
   username?: string;
@@ -4660,6 +4661,30 @@ export interface OrderFile {
    * 非空时订单详情不再读这条旧记录，而是读 files 那条 —— 双读要能收敛成单读。
    */
   supersededByFileId?: string;
+}
+
+/**
+ * 回款记录（4B-1 回款，2026-12-08，方案 B 新建表 payment_records）。
+ * 一行就是一笔真实回款：金额与种类（订金 deposit / 尾款 final / 其他 other）
+ * 由记账人手填，订金比例不写死（每单不一样）；到账日期按银行到账日
+ * receivedAt（不是登记日），“本月已回款”按它归属。
+ */
+export type PaymentKind = "deposit" | "final" | "other";
+
+export interface PaymentRecord {
+  id: string;
+  orderId: string;
+  customerId: string;
+  amount: number;
+  currency: string;
+  /** 银行到账日期 YYYY-MM-DD。 */
+  receivedAt: string;
+  kind: PaymentKind;
+  note: string;
+  /** 记账人 user.id。 */
+  recordedBy: string;
+  teamId: string;
+  createdAt: string;
 }
 
 export interface TrackingEvent {

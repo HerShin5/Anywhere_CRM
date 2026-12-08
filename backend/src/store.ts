@@ -178,7 +178,7 @@ import type { TradeDocumentRecognitionTemplate } from "./types.js";
 import type { AgentTriggerEventRecord, AgentTriggerRuleRecord } from "./types.js";
 import type { AgentEvaluationRunRecord, AgentModelCallRecord } from "./types.js";
 import type { AgentKnowledgeDocument } from "./types.js";
-import type { Order, OrderEvent, OrderFile, OrderItem } from "./types.js";
+import type { Order, OrderEvent, OrderFile, OrderItem, PaymentRecord } from "./types.js";
 import type {
   CompanyVerificationSnapshot,
   ProspectCandidateQualificationCheckpoint,
@@ -268,6 +268,8 @@ export interface CrmStore {
   orderItems: OrderItem[];
   orderEvents: OrderEvent[];
   orderFiles: OrderFile[];
+  /** 4B-1 回款：一行一笔真实回款（payment_records 表）。 */
+  paymentRecords: PaymentRecord[];
   tradeDocumentImportAnalyses: TradeDocumentImportAnalysis[];
   tradeDocumentRecognitionTemplates: TradeDocumentRecognitionTemplate[];
   wecomMessages: WecomMessage[];
@@ -543,6 +545,7 @@ export const memoryStore: CrmStore = {
   orderItems: [],
   orderEvents: [],
   orderFiles: [],
+  paymentRecords: [],
   logs: [],
   agentRunSteps: [],
   agentRunEvents: [],

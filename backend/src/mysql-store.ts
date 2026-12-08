@@ -137,7 +137,7 @@ import type { LogEntry, OutboundEmailLog, WhatsAppBinding, WhatsAppMessage } fro
 import type { DailyReport, DailyReportComment, InternalMessage } from "./types.js";
 import type { AcquisitionOutcomeFeedback, AgentJob, AgentJobIdempotencyAlias, AiModelConfig, CaseStudy, CommissionCalculation, CommissionExport, CommissionItem, CommissionProduct, CommissionRule, Competitor, Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerIntelligenceSuggestion, CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult, Deal, DealEvent, DealRecommendation, Exam, ExamAssignment, ExamAttempt, ExamQuestion, ExamQuestionLink, ExamSnapshot, ImportExportJob, KnowledgeAsset, Lead, LeadActivity, LeadSourceConfig, LeadSourceEvent, MarketOpportunityBatch, MarketOpportunityCalculationEvent, MarketOpportunitySnapshot, MarketTradeObservation, Memo, MonthlySalesRecord, OcrJob, Peer, PlanTask, PlanTemplate, ProblemItem, ProcurementSignal, ProspectCampaign, ProspectCampaignEvent, ProspectCampaignVersion, ProspectCandidateProcessingState, ProspectExecutionAttempt, ProspectExecutionCheckpoint, ProspectExecutionEvent, ProspectExecutionKernelState, ProspectExecutionLease, ProspectExecutionPage, ProspectExecutionThrottleBucket, ProspectProviderRequestAccountingEvidence, ProspectProviderRequestAttemptBinding, ProspectProviderRequestDispatch, ProspectProviderRequestEvent, ProspectProviderRequestLedger, ProspectRunEvent, ProspectRunQueueChildBinding, ProspectRunQueueParentBinding, ProspectRunShard, ProspectSchedule, ProspectSearchRun, ProspectSourceRawBatch, ProspectSourceRawHit, ProspectSourceRawRecord, ProspectStrategy, ProspectStrategyEvent, ProspectStrategySourcePosition, ProspectStrategySuggestion, ProspectSuperSearchEvent, ProspectSuperSearchMission, ProspectSuperSearchRound, ProspectTouchpoint, ProviderCatalogItem, ProviderConnection, ProviderRequestLog, ProviderResponseCache, QuoteHistoryRecord, Reminder, SalesRecordAudit, SkillResource, Todo, TradeDocument, TradeDocumentImportAnalysis, User, WecomCommandEndpoint, WecomCommandReceipt, WecomMemberBinding, WecomMessage, WebsiteOpportunity } from "./types.js";
 import { normalizeDocumentAssetPlacement, normalizeDocumentLogoPlacements } from "./types.js";
-import type { CompanyProfile, DocumentAssetPlacement, DocumentDefaultProfile, DocumentLetterhead, DocumentSignature, DocumentStamp, Order, OrderEvent, OrderFile, OrderItem, Product, Shipment, ShipmentItem, TeamSystemSettings } from "./types.js";
+import type { CompanyProfile, DocumentAssetPlacement, DocumentDefaultProfile, DocumentLetterhead, DocumentSignature, DocumentStamp, Order, OrderEvent, OrderFile, OrderItem, PaymentRecord, Product, Shipment, ShipmentItem, TeamSystemSettings } from "./types.js";
 import type { AgentMemoryRecord, AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStepRecord, CustomerMaintenanceWatch, OutreachSequence, ProspectOutreachBatch, ProspectOutreachPlan } from "./types.js";
 import type { AgentTriggerEventRecord, AgentTriggerRuleRecord } from "./types.js";
 import type { AgentEvaluationRunRecord, AgentModelCallRecord } from "./types.js";
@@ -1808,6 +1808,7 @@ export async function createMysqlStore(
 	    orderItems: await loadOrderItems(pool),
 	    orderEvents: await loadOrderEvents(pool),
 	    orderFiles: await loadOrderFiles(pool),
+	    paymentRecords: await loadPaymentRecords(pool),
 	    logs: await loadLogs(pool),
 		    providerCatalog: await loadProviderCatalog(pool),
 		    providerConnections: await loadProviderConnections(pool),
@@ -3681,6 +3682,25 @@ async function ensureSchema(pool: mysql.Pool) {
     created_at DATETIME NOT NULL,
     UNIQUE KEY uk_order_files (order_id, asset_id),
     INDEX idx_order_files_order (order_id)
+  )`);
+  // 4B-1 回款（2026-12-08，方案 B）：一行一笔真实回款。金额与种类由记账人
+  // 手填（订金比例每单不一样，不写死）；到账日期按银行到账日 received_at，
+  // “本月已回款”按它归属，不是登记日 created_at。
+  await pool.query(`CREATE TABLE IF NOT EXISTS payment_records (
+    id VARCHAR(64) PRIMARY KEY,
+    order_id VARCHAR(64) NOT NULL,
+    customer_id VARCHAR(64) NOT NULL DEFAULT '',
+    amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+    currency VARCHAR(12) NOT NULL DEFAULT 'USD',
+    received_at DATE NULL,
+    kind VARCHAR(12) NOT NULL DEFAULT 'other',
+    note VARCHAR(500) NOT NULL DEFAULT '',
+    recorded_by VARCHAR(64) NOT NULL DEFAULT '',
+    team_id VARCHAR(64) NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_payment_records_order (order_id),
+    INDEX idx_payment_records_team_received (team_id, received_at),
+    INDEX idx_payment_records_customer (customer_id)
   )`);
   // M6 旧资产收编：记录这条旧记录已被文件中心的哪份文件取代
   await ensureColumn(pool, "order_files", "superseded_by_file_id", "VARCHAR(64) NOT NULL DEFAULT ''");
@@ -7987,6 +8007,24 @@ async function loadOrderFiles(pool: MysqlQuerySource): Promise<OrderFile[]> {
     createdBy: row.created_by || "",
     createdAt: isoOrEmpty(row.created_at),
     supersededByFileId: row.superseded_by_file_id || ""
+  }));
+}
+
+// 4B-1 回款：payment_records 读回内存 store（照 loadOrderFiles 的模式）。
+async function loadPaymentRecords(pool: MysqlQuerySource): Promise<PaymentRecord[]> {
+  const storedRows = await rows<Record<string, any>>(pool, "SELECT * FROM payment_records ORDER BY received_at DESC, created_at DESC");
+  return storedRows.map((row) => ({
+    id: row.id,
+    orderId: row.order_id,
+    customerId: row.customer_id || "",
+    amount: Number(row.amount || 0),
+    currency: row.currency || "USD",
+    receivedAt: dateOnly(row.received_at),
+    kind: (row.kind || "other") as PaymentRecord["kind"],
+    note: row.note || "",
+    recordedBy: row.recorded_by || "",
+    teamId: row.team_id,
+    createdAt: isoOrEmpty(row.created_at)
   }));
 }
 
@@ -12583,6 +12621,12 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
 	      item.id, item.orderId, item.assetId, item.kind || "other", item.note || "",
 	      item.createdBy || "", mysqlDate(item.createdAt), item.supersededByFileId || ""
 	    ], "(id,order_id,asset_id,file_kind,note,created_by,created_at,superseded_by_file_id)");
+	    // 4B-1 回款：整表重写（与 orders / order_files 同一 replaceRows 模式）。
+	    await replaceRows(connection, "payment_records", store.paymentRecords, (item) => [
+	      item.id, item.orderId, item.customerId || "", item.amount || 0, item.currency || "USD",
+	      item.receivedAt ? mysqlDate(item.receivedAt) : null, item.kind || "other", item.note || "",
+	      item.recordedBy || "", item.teamId, mysqlDate(item.createdAt)
+	    ], "(id,order_id,customer_id,amount,currency,received_at,kind,note,recorded_by,team_id,created_at)");
 	    await replaceRows(connection, "provider_catalog", store.providerCatalog, (item) => [item.id, item.code, item.name, item.category, item.sourceLevel, item.accessMode, item.baseUrl || "", item.officialDocsUrl || "", JSON.stringify(item.capabilities), JSON.stringify(item.allowedFields), JSON.stringify(item.licensePolicy), JSON.stringify(item.defaultRatePolicy), JSON.stringify(item.retentionPolicy), item.status, item.version, item.reviewedAt ? mysqlDate(item.reviewedAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,code,name,category,source_level,access_mode,base_url,official_docs_url,capability_json,allowed_fields_json,license_policy_json,default_rate_policy_json,retention_policy_json,status,version,reviewed_at,created_at,updated_at)");
 	    await replaceRows(connection, "provider_connections", store.providerConnections, (item) => [item.id, item.providerId, item.scope, item.credentialRef, item.configurationEncrypted, item.status, JSON.stringify(item.quotaPolicy), JSON.stringify(item.budgetPolicy), item.lastHealthAt ? mysqlDate(item.lastHealthAt) : null, item.lastHealthStatus, item.lastErrorCode || "", item.lastHealthMessage || "", item.usage || "", item.ownerId, item.teamId, item.createdBy, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,provider_id,scope,credential_ref,configuration_encrypted,status,quota_policy_json,budget_policy_json,last_health_at,last_health_status,last_error_code,last_health_message,usage_text,owner_id,team_id,created_by,created_at,updated_at)");
 		    await appendProviderRequestLogRows(connection, store.providerRequestLogs);

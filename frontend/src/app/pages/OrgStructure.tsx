@@ -37,7 +37,7 @@ interface FormState {
   role: string;
   department: string;
   managerId: string;
-  status: "active" | "disabled";
+  status: "active" | "disabled" | "pending"; // 4B-2：Member.status 加 pending 后同步放宽，否则 tsc 报错
 }
 
 const EMPTY_FORM: FormState = {
@@ -262,7 +262,9 @@ export function OrgStructure() {
                   key: "status",
                   label: "状态",
                   render: (m) => (
-                    <Badge tone={m.status === "active" ? "green" : "muted"} dot>{m.status === "active" ? "在用" : "已停用"}</Badge>
+                    <Badge tone={m.status === "active" ? "green" : m.status === "pending" ? "amber" : "muted"} dot>
+                      {m.status === "active" ? "在用" : m.status === "pending" ? "待审核" : "已停用"}
+                    </Badge>
                   ),
                 },
                 {
@@ -342,10 +344,16 @@ export function OrgStructure() {
             {editing && (
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 状态
-                <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
-                  <option value="active">在用</option>
-                  <option value="disabled">已停用</option>
-                </Select>
+                {editing.status === "pending" ? (
+                  // 4B-2：待审核成员的状态不能在这里改——批准走成员管理页的「批准」按钮；
+                  // PATCH 也拒绝 pending → active，防绕过审批权。
+                  <span style={{ fontSize: 13, color: "var(--amber, #b45309)" }}>待审核（需在成员管理页批准或驳回）</span>
+                ) : (
+                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
+                    <option value="active">在用</option>
+                    <option value="disabled">已停用</option>
+                  </Select>
+                )}
               </label>
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

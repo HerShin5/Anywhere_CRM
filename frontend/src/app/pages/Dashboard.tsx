@@ -39,6 +39,8 @@ import { TodayReports } from "../components/TodayReports";
 import { MonthCustomers } from "../components/MonthCustomers";
 import { SCustomers } from "../components/SCustomers";
 import { CommissionPending } from "../components/CommissionPending";
+import { MonthCollections } from "../components/MonthCollections";
+import { PendingMembers } from "../components/PendingMembers";
 import { SystemStatus } from "../components/SystemStatus";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
@@ -482,6 +484,10 @@ export function Dashboard() {
         return <SCustomers dragHandle={gripFor("s-customers")} editExtra={editTitleControls("s-customers")} />;
       case "commission-pending":
         return <CommissionPending dragHandle={gripFor("commission-pending")} editExtra={editTitleControls("commission-pending")} />;
+      case "month-collections":
+        return <MonthCollections dragHandle={gripFor("month-collections")} editExtra={editTitleControls("month-collections")} />;
+      case "pending-members":
+        return <PendingMembers dragHandle={gripFor("pending-members")} editExtra={editTitleControls("pending-members")} />;
       case "system-status":
         return <SystemStatus dragHandle={gripFor("system-status")} editExtra={editTitleControls("system-status")} />;
       default:

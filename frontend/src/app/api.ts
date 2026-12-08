@@ -94,7 +94,7 @@ export interface Member {
   teamId: string;
   department?: string;
   managerId?: string;
-  status: "active" | "disabled";
+  status: "active" | "disabled" | "pending";
   expiresAt?: string;
   expired?: boolean;
   daysLeft?: number | null;
@@ -264,8 +264,13 @@ export const api = {
     list: () => apiClient<{ accounts: Member[] }>("/api/accounts"),
     create: (body: { name: string; username?: string; email?: string; password: string; role: string; managerId?: string; department?: string }) =>
       apiClient<{ account: Member }>("/api/accounts", { method: "POST", body: JSON.stringify(body) }),
-    update: (id: string, body: Partial<{ name: string; username: string; email: string; role: string; managerId: string; department: string; status: "active" | "disabled" }>) =>
+    update: (id: string, body: Partial<{ name: string; username: string; email: string; role: string; managerId: string; department: string; status: "active" | "disabled" | "pending" }>) =>
       apiClient<{ account: Member }>(`/api/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    // 4B-2 成员审批（2026-12-08）：批准 pending → active；驳回直接删除账号。
+    approve: (id: string) =>
+      apiClient<{ account: Member }>(`/api/accounts/${id}/approve`, { method: "POST" }),
+    reject: (id: string) =>
+      apiClient<{ ok: boolean }>(`/api/accounts/${id}/reject`, { method: "POST" }),
     setPassword: (id: string, password: string) =>
       apiClient<{ account: Member }>(`/api/accounts/${id}/password`, { method: "PATCH", body: JSON.stringify({ password }) }),
     disable: (id: string) =>
