@@ -818,8 +818,27 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 /* 仪表盘分栏：趋势（2fr）+ 世界时间（1fr）；漏斗 + 动态各 1fr */
-.dash-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s4); align-items: start; }
-.dash-split-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.dash-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
+.dash-split-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: stretch; }
+
+/* ---- 仪表盘分栏等高（大哥确认：中间空了一大块）---- */
+/* 同一行卡片拉齐到等高：卡片变纵向 flex，内容区 flex:1 撑满，矮卡片下面不再露白。
+   只影响仪表盘这两行（.dash-split / .dash-split-2）；KPI 行、手机单列、减动效不动。 */
+.dash-split > .card, .dash-split-2 > .card { display: flex; flex-direction: column; }
+.dash-split > .card > .card-body, .dash-split-2 > .card > .card-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+/* 趋势图撑满卡片：柱子跟着长高（不低于原来 180px），横向条形散开，曲线 SVG 跟着拉伸（TrendChart 已设 preserveAspectRatio="none"） */
+.dash-split .trend-chart { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dash-split .trend-bars { flex: 1; height: auto; min-height: 180px; }
+.dash-split .trend-hbars { flex: 1; justify-content: space-evenly; }
+.dash-split .trend-line-svg { flex: 1; min-height: 0; }
+/* 世界时间收一收：行距收紧 + 行间散开，别一家独大（WorldClock 只在仪表盘用） */
+.clock-row { padding: 7px 0; }
+.clock-hint { margin-bottom: 8px; }
+.dash-split .clock-rows { flex: 1; justify-content: space-evenly; }
+/* 漏斗 + 动态：步数/条目在卡片里均匀散开，空态上下居中 */
+.dash-split-2 > .card > .card-body > div { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.dash-split-2 .funnel-step, .dash-split-2 .feed-item { flex: 1; }
+.dash-split-2 .empty { justify-content: center; }
 
 /* ---- KPI 瓦片（方向 2）：标签 13px、数字 30px 700、delta 12px、底部 6px 进度条 + 11px 目标行 ---- */
 .stat-card-kpi { position: relative; overflow: hidden; }
