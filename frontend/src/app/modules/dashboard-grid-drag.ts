@@ -1,0 +1,288 @@
+/**
+ * 仪表盘网格拖拽 / 改大小纯逻辑（F2，2026-12-08）
+ * ---------------------------------------------------------------
+ * 12 列画布上的拖拽落点与改大小运算，不含 React、不碰 localStorage、不碰 DOM，
+ * 方便用 tsx 直接实测（见 /tmp 的实测脚本，不提交）。
+ * 布局类型与默认值见 dashboard-layout.ts；格子基础运算见 dashboard-grid.ts
+ * （overlaps / isFree / findFirstFree / clampRect）。
+ *
+ * 约定（与任务书一致）：
+ * - 所有函数只认已开启（enabled）的模块做碰撞判断；已下架的模块不占格子，
+ *   但删 / 加时 rect 原样保留在 items 里（删只翻 enabled=false）。
+ * - KPI 固定整行：rect 恒为 { x: 0, w: 12, h: 1 }，拖动只换 y（上下换行），
+ *   不参与改大小与尺寸预设。
+ * - 最近空位按与目标点的格子距离（曼哈顿距离 |dx| + |dy|）由近到远找，
+ *   同距离时先按 y 再按 x（确定性顺序）；超出 maxDistance 找不到返回 null，
+ *   调用方回原位 / 原尺寸 / 提示“空间不够”。
+ */
+import { GRID_SIZE_PRESETS } from "./dashboard-layout";
+import type { DashboardModuleEntry, DashboardModuleId, GridRect } from "./dashboard-layout";
+import { clampRect, findFirstFree, isFree } from "./dashboard-grid";
+
+/** 画布列数（与 F1 的 12 列网格一致）。 */
+export const GRID_COLUMNS = 12;
+/** 改大小时高度上限（格子数）。 */
+export const MAX_RESIZE_HEIGHT = 6;
+/** 最近空位默认搜索半径（格子距离）；画布纵向无上限，正常总能找到。 */
+export const DEFAULT_SEARCH_DISTANCE = 48;
+/** 尺寸预设找空位的搜索半径：只在附近找，太远就算“空间不够”。 */
+export const PRESET_SEARCH_DISTANCE = 8;
+
+function enabledItems(items: readonly DashboardModuleEntry[]): DashboardModuleEntry[] {
+  return items.filter((m) => m.enabled);
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  const n = Math.floor(value) || 0;
+  return Math.min(max, Math.max(min, n));
+}
+
+/* ============ 指针 → 格子 ============ */
+
+/** 量取网格几何用的快照（hook 在拖拽开始 / 滚动时重取，见 useDashboardGridDrag.ts）。 */
+export interface GridGeometry {
+  /** 网格左沿（视口坐标 px）。 */
+  left: number;
+  /** 网格顶沿（视口坐标 px）。 */
+  top: number;
+  /** 网格宽（px，12 列 + 11 条缝）。 */
+  width: number;
+  /** 列缝 / 行缝（px，grid gap）。 */
+  gap: number;
+  /** 单行高（px，不含缝；grid-auto-rows 的实际行高）。 */
+  rowHeight: number;
+  /** 列数，默认 12。 */
+  cols?: number;
+}
+
+/**
+ * 指针位置换算目标格：x = 指针所在列，y = 指针所在行。
+ * 列宽 = (width + gap) / cols（一列 + 一条缝）；行距 = rowHeight + gap。
+ * x 夹到 0..cols-1，y 不小于 0；几何非法时回 (0, 0)。
+ */
+export function pointerToGrid(clientX: number, clientY: number, geom: GridGeometry): { x: number; y: number } {
+  const cols = geom.cols ?? GRID_COLUMNS;
+  if (!(geom.width > 0) || !(geom.rowHeight > 0) || cols <= 0) return { x: 0, y: 0 };
+  const colPitch = (geom.width + geom.gap) / cols;
+  const rowPitch = geom.rowHeight + geom.gap;
+  const x = clampInt(Math.floor((clientX - geom.left) / colPitch), 0, cols - 1);
+  const y = Math.max(0, Math.floor((clientY - geom.top) / rowPitch));
+  return { x, y };
+}
+
+/* ============ 最近空位 ============ */
+
+/**
+ * 在 desired 附近找第一个能放下 w × h 的空位（ignoreId 的那项不参与碰撞，
+ * 挪格子时用）。按曼哈顿距离由近到远，同距离先 y 后 x；超出 maxDistance
+ * 返回 null（调用方回原位）。w / h 先夹到 1..12。
+ */
+export function nearestFreeRect(
+  items: readonly DashboardModuleEntry[],
+  desired: GridRect,
+  ignoreId?: DashboardModuleId,
+  maxDistance: number = DEFAULT_SEARCH_DISTANCE,
+): GridRect | null {
+  const w = clampInt(desired.w, 1, GRID_COLUMNS);
+  const h = clampInt(desired.h, 1, GRID_COLUMNS);
+  const tx = clampInt(desired.x, 0, GRID_COLUMNS - w);
+  const ty = Math.max(0, Math.floor(desired.y) || 0);
+  const placed = enabledItems(items);
+  for (let d = 0; d <= maxDistance; d++) {
+    const candidates: GridRect[] = [];
+    for (let y = Math.max(0, ty - d); y <= ty + d; y++) {
+      const dy = Math.abs(y - ty);
+      if (dy > d) continue;
+      const rem = d - dy;
+      const xs = rem === 0 ? [tx] : [tx - rem, tx + rem];
+      for (const x of xs) {
+        if (x < 0 || x + w > GRID_COLUMNS) continue;
+        candidates.push({ x, y, w, h });
+      }
+    }
+    candidates.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const c of candidates) {
+      if (isFree(placed, c, ignoreId)) return c;
+    }
+  }
+  return null;
+}
+
+/**
+ * KPI 专用：找离 targetY 最近的能放整行（{ x: 0, y, w: 12, h: 1 }）的行。
+ * 扫描顺序 targetY、+1、-1、+2、-2……（同距离优先往下）；超出 maxDistance 返回 null。
+ */
+export function nearestFreeKpiY(
+  items: readonly DashboardModuleEntry[],
+  targetY: number,
+  maxDistance: number = DEFAULT_SEARCH_DISTANCE,
+): number | null {
+  const placed = enabledItems(items);
+  const ty = Math.max(0, Math.floor(targetY) || 0);
+  for (let d = 0; d <= maxDistance; d++) {
+    const ys = d === 0 ? [ty] : [ty + d, ty - d];
+    for (const y of ys) {
+      if (y < 0) continue;
+      if (isFree(placed, { x: 0, y, w: 12, h: 1 }, "kpi")) return y;
+    }
+  }
+  return null;
+}
+
+/* ============ 拖拽落位 ============ */
+
+/**
+ * 把 id 挪到 target 格（返回新 items，不改传入的数组）：
+ * - KPI：x 恒为 0、w 恒 12、h 恒 1，只换 y（nearestFreeKpiY）；
+ * - 其余：w / h 不变，x / y 走 nearestFreeRect 吸到最近空位；
+ * - 找不到空位、id 不存在或未开启时原样返回（回原位）。
+ */
+export function moveModuleTo(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+  target: GridRect,
+): DashboardModuleEntry[] {
+  const entry = items.find((m) => m.id === id);
+  if (!entry || !entry.enabled) return [...items];
+  if (id === "kpi") {
+    const y = nearestFreeKpiY(items, target.y);
+    if (y === null || y === entry.rect.y) return [...items];
+    return items.map((m) => (m.id === id ? { ...m, rect: { x: 0, y, w: 12, h: 1 } } : m));
+  }
+  const desired: GridRect = { x: target.x, y: target.y, w: entry.rect.w, h: entry.rect.h };
+  const spot = nearestFreeRect(items, clampRect(desired), id);
+  if (!spot) return [...items];
+  if (spot.x === entry.rect.x && spot.y === entry.rect.y) return [...items];
+  return items.map((m) => (m.id === id ? { ...m, rect: spot } : m));
+}
+
+/* ============ 改大小 ============ */
+
+/** 改大小夹取：w 夹 1..12，h 夹 1..6。 */
+export function clampResizeSize(w: number, h: number): { w: number; h: number } {
+  return { w: clampInt(w, 1, GRID_COLUMNS), h: clampInt(h, 1, MAX_RESIZE_HEIGHT) };
+}
+
+/**
+ * 在原位置求能放下的最大尺寸（返回 rect，不改 items）：
+ * 先缩 w 再缩 h（h 从大到小，每档 h 下 w 从大到小），第一个 isFree 的即最大；
+ * x 超出时往左挪到 x + w ≤ 12；实在放不下（输入布局本身已重叠的退化情况）
+ * 回原尺寸。
+ */
+export function fitResize(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+  desiredW: number,
+  desiredH: number,
+): GridRect {
+  const entry = items.find((m) => m.id === id);
+  if (!entry) return { x: 0, y: 0, w: 4, h: 2 };
+  const { w: w0, h: h0 } = clampResizeSize(desiredW, desiredH);
+  const placed = enabledItems(items);
+  for (let h = h0; h >= 1; h--) {
+    for (let w = w0; w >= 1; w--) {
+      const x = Math.min(entry.rect.x, GRID_COLUMNS - w);
+      const rect: GridRect = { x, y: entry.rect.y, w, h };
+      if (isFree(placed, rect, id)) return rect;
+    }
+  }
+  return { ...entry.rect };
+}
+
+/**
+ * 改大小并写回 items（返回新数组）：KPI 不参与（原样返回）；其余走 fitResize，
+ * 尺寸没变时原样返回（不制造无意义的新数组）。
+ */
+export function resizeModule(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+  desiredW: number,
+  desiredH: number,
+): DashboardModuleEntry[] {
+  if (id === "kpi") return [...items];
+  const entry = items.find((m) => m.id === id);
+  if (!entry || !entry.enabled) return [...items];
+  const fitted = fitResize(items, id, desiredW, desiredH);
+  if (
+    fitted.x === entry.rect.x &&
+    fitted.y === entry.rect.y &&
+    fitted.w === entry.rect.w &&
+    fitted.h === entry.rect.h
+  ) {
+    return [...items];
+  }
+  return items.map((m) => (m.id === id ? { ...m, rect: fitted } : m));
+}
+
+/* ============ 尺寸预设 ============ */
+
+/**
+ * 尺寸预设：点一下把 id 改成预设尺寸（GRID_SIZE_PRESETS 的小 / 中 / 大）。
+ * 先试原位置放精确尺寸，放不下时在附近（PRESET_SEARCH_DISTANCE 内）找最近空位；
+ * 附近也放不下返回 null（调用方 toast“空间不够，先挪开旁边的卡”，布局不动）。
+ * KPI 不参与，返回 null。
+ */
+export function applySizePreset(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+  preset: { w: number; h: number },
+  maxDistance: number = PRESET_SEARCH_DISTANCE,
+): { items: DashboardModuleEntry[]; rect: GridRect } | null {
+  if (id === "kpi") return null;
+  const entry = items.find((m) => m.id === id);
+  if (!entry || !entry.enabled) return null;
+  const { w, h } = clampResizeSize(preset.w, preset.h);
+  const desired: GridRect = { x: entry.rect.x, y: entry.rect.y, w, h };
+  const placed = enabledItems(items);
+  if (isFree(placed, desired, id)) {
+    return { items: items.map((m) => (m.id === id ? { ...m, rect: desired } : m)), rect: desired };
+  }
+  const spot = nearestFreeRect(items, desired, id, maxDistance);
+  if (!spot) return null;
+  return { items: items.map((m) => (m.id === id ? { ...m, rect: spot } : m)), rect: spot };
+}
+
+/* ============ 模块库：删 / 加 ============ */
+
+/**
+ * 从画布拿掉：只翻 enabled=false，rect 原样保留（随时能加回来），
+ * 不动任何数据、不调任何删除接口。已下架时原样返回。
+ */
+export function removeModuleFromLayout(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+): DashboardModuleEntry[] {
+  const entry = items.find((m) => m.id === id);
+  if (!entry || !entry.enabled) return [...items];
+  return items.map((m) => (m.id === id ? { ...m, enabled: false } : m));
+}
+
+/**
+ * 加回画布：enabled=true。先看删之前留下的 rect 现在还空不空，空就原样放回去
+ * （位置与大小都保留）；被占了才放进第一个空位（findFirstFree，只看已开启的模块），
+ * 默认尺寸：kpi 12×1，其余 4×2。已在画布上时原样返回（rect 不动）。
+ * 返回加回后的 items 与落位 rect。
+ */
+export function addModuleToLayout(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+): { items: DashboardModuleEntry[]; rect: GridRect } {
+  const entry = items.find((m) => m.id === id);
+  if (!entry) return { items: [...items], rect: { x: 0, y: 0, w: 4, h: 2 } };
+  if (entry.enabled) return { items: [...items], rect: { ...entry.rect } };
+  const placed = enabledItems(items);
+  // 删之前的位置还空着：原样放回去（removeModuleFromLayout 只翻 enabled，rect 保留就是为这个）。
+  if (isFree(placed, entry.rect)) {
+    return {
+      items: items.map((m) => (m.id === id ? { ...m, enabled: true } : m)),
+      rect: { ...entry.rect },
+    };
+  }
+  const w = id === "kpi" ? 12 : 4;
+  const h = id === "kpi" ? 1 : 2;
+  const rect = findFirstFree(placed, w, h);
+  return {
+    items: items.map((m) => (m.id === id ? { ...m, enabled: true, rect } : m)),
+    rect,
+  };
+}

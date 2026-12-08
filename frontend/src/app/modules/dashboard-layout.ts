@@ -1,27 +1,41 @@
 /**
- * 仪表盘布局 · 模块注册表（A 批）
+ * 仪表盘布局 · 模块注册表（F1 网格模型，2026-12-08；F3 清理旧两列模型）
  * ---------------------------------------------------------------
- * 仪表盘有哪些模块、每个模块默认开不开、默认放哪一列、中文名和说明，
- * 以及 localStorage 读写 + 实时跟随事件，都定在这里。
- * B 批（配置页）与 C 批（待办 / 线索模块内容）按这里的 id 与函数名来，不许擅自改名。
+ * 仪表盘有哪些模块、每个模块默认开不开、默认放在 12 列画布的哪个格子、
+ * 中文名和说明，以及 localStorage 读写 + 实时跟随事件，都定在这里。
+ * 配置页（ModuleConfig.tsx）与 useDashboardLayout.ts 按这里的 id 与函数名来，不许擅自改名。
  *
- * 布局模型（2026-12-08 两列瀑布）：每个模块归属一列，col = "full"（占整行）
- * | "left"（左列，宽约 2/3）| "right"（右列，窄约 1/3）。左列和右列各自往下摞
- * 自己的模块，卡短了下面那张直接顶上去，不再按行对齐——上一轮 12 栏行网格
- * 是按行排，一行里最长那张卡定行高，短的卡下面就空一大块。
- * 渲染见 Dashboard.tsx（.dash-columns / .dash-pair / .dash-col），样式见 app.css。
+ * 布局模型（12 列静态网格）：
+ * 每个模块一个格子 rect = { x, y, w, h }（格子数，x/y 从 0 起；x + w ≤ 12）。
+ * 渲染见 Dashboard.tsx（.dash-grid / .dash-cell），样式见 app.css。
+ * 拖拽 / 编辑模式见 dashboard-grid-drag.ts 与 useDashboardGridDrag.ts。
  *
- * 旧宽度迁移（只影响已存的老布局）：localStorage 里还存着旧 width 字段时，
- * full→full，two-thirds→left，third→right，half→按存的顺序在左右轮流
- * （默认布局下 funnel→左、feed→右、todos→左、leads→右，与旧默认排法一致）。
+ * 唯一事实来源是 items；DashboardLayout 只有 { version: 2, items }，
+ * 不再有旧两列模型的 modules / ratio / col 派生字段（F3 已随 D1 / D2 旧文件一起删）。
  *
- * 左右列宽比例（D2 批）：layout 再多一个 ratio 字段（"1:1" | "3:2" | "2:1" | "3:1"，
- * 左:右，默认 "2:1"）。老用户存里没有 ratio 时按默认 "2:1" 读，不报错；
- * 比例只影响 .dash-pair 左右两列的宽窄（Dashboard.tsx 行内样式 gridTemplateColumns，
- * 值只从这里来），KPI 整行不受影响。
+ * 默认布局（= 现在 V2 的样子，12 列画布）：
+ *   kpi    整行置顶            { x: 0, y: 0, w: 12, h: 1 }
+ *   trend  左列上              { x: 0, y: 1, w: 8,  h: 2 }
+ *   clock  右列上（比趋势高）  { x: 8, y: 1, w: 4,  h: 3 }
+ *   funnel 左列下              { x: 0, y: 3, w: 8,  h: 2 }
+ *   feed   右列下              { x: 8, y: 4, w: 4,  h: 2 }
+ *   todos / leads / followups / memos 默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }
+ *   （启用时由模块库放进第一个空位，此处只给默认值）。
+ *
+ * 迁移（loadDashboardLayout）：
+ * - 存里是 version === 2 的网格布局：按项校验（id 合法、rect 四个数为整数且
+ *   w/h 在 1..12、x 在 0..11、x + w ≤ 12、y ≥ 0，非法项回落该模块默认 rect；
+ *   缺失模块按默认顺序补齐；未知 id 丢弃；坏 JSON / 非数组回整份默认）。
+ * - 存里是老布局（modules 数组，含 col / ratio / width 字段）：先按原有的
+ *   migrateLegacyWidth 把 width → col，再 col → rect（full → x: 0, w: 12；
+ *   left → x: 0, w: 8；right → x: 8, w: 4；高度 trend 2、clock 3、其余 2、
+ *   kpi 1；y 按原列内顺序往下排，维护 leftY / rightY 两个游标）；
+ *   ratio 字段迁移时直接丢弃（网格时代不用）。迁移后 save 写回新格式。
+ *   下面 migrateLegacyModules 里读 legacy 记录的 col / width，
+ *   是读老用户存量数据的唯一例外，新模型里没有任何 col / ratio 字段。
  *
  * 写法复用 modules/themes.ts 的配置机制与持久化思路（读不到 / JSON 坏了 /
- * 某个 id 或宽度不合法时按项回落默认值，不抛错；localStorage 不可用时同样回落），
+ * 某个 id 或 rect 不合法时按项回落默认值，不抛错；localStorage 不可用时同样回落），
  * 但键名与事件名另起，不与 "anywhere-module-config" 打架。
  *
  * localStorage 键名固定 "anywhere-dashboard-layout"。
@@ -33,32 +47,36 @@
 /* ============ id 类型 ============ */
 export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos";
 
-/** 列归属：full 占整行 / left 左列（宽约 2/3）/ right 右列（窄约 1/3）。 */
-export type DashboardColumn = "full" | "left" | "right";
+/** 网格格子：格子数，x / y 从 0 起；x + w ≤ 12，w / h 在 1..12。 */
+export interface GridRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface DashboardModuleEntry {
   id: DashboardModuleId;
   enabled: boolean;
-  col: DashboardColumn;
+  rect: GridRect;
 }
 
-/** 左右列宽比例（左:右）。默认 "2:1"（左列约 2/3、右列约 1/3，与 V2 原样一致）。 */
-export type ColumnRatio = "1:1" | "3:2" | "2:1" | "3:1";
-
-export const COLUMN_RATIOS: readonly ColumnRatio[] = ["1:1", "3:2", "2:1", "3:1"];
-
-export const DEFAULT_COLUMN_RATIO: ColumnRatio = "2:1";
+/** 改大小的三档尺寸预设（编辑模式用）：小 2×2、中 3×4、大 4×4（格子数）。 */
+export const GRID_SIZE_PRESETS: readonly { label: string; w: number; h: number }[] = [
+  { label: "小", w: 2, h: 2 },
+  { label: "中", w: 3, h: 4 },
+  { label: "大", w: 4, h: 4 },
+];
 
 export interface DashboardLayout {
-  modules: DashboardModuleEntry[];
-  /** 左右列宽比例（D2 批新增；老布局没有此字段时读默认 "2:1"）。 */
-  ratio: ColumnRatio;
+  version: 2;
+  items: DashboardModuleEntry[];
 }
 
 function cloneDefaultLayout(): DashboardLayout {
   return {
-    ratio: DEFAULT_DASHBOARD_LAYOUT.ratio,
-    modules: DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => ({ ...m })),
+    version: 2,
+    items: DEFAULT_DASHBOARD_LAYOUT.items.map((m) => ({ ...m, rect: { ...m.rect } })),
   };
 }
 
@@ -81,20 +99,22 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条" },
 ];
 
-/* ============ 默认布局（= 现在 V2 的样子，左右比例默认 2:1） ============ */
+/* ============ 默认布局（= 现在 V2 的样子，12 列画布） ============ */
+const DEFAULT_ITEMS: DashboardModuleEntry[] = [
+  { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
+  { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 8, h: 2 } },
+  { id: "clock", enabled: true, rect: { x: 8, y: 1, w: 4, h: 3 } },
+  { id: "funnel", enabled: true, rect: { x: 0, y: 3, w: 8, h: 2 } },
+  { id: "feed", enabled: true, rect: { x: 8, y: 4, w: 4, h: 2 } },
+  { id: "todos", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "followups", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "memos", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+];
+
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
-  ratio: DEFAULT_COLUMN_RATIO,
-  modules: [
-    { id: "kpi", enabled: true, col: "full" },
-    { id: "trend", enabled: true, col: "left" },
-    { id: "clock", enabled: true, col: "right" },
-    { id: "funnel", enabled: true, col: "left" },
-    { id: "feed", enabled: true, col: "right" },
-    { id: "todos", enabled: false, col: "left" },
-    { id: "leads", enabled: false, col: "right" },
-    { id: "followups", enabled: false, col: "left" },
-    { id: "memos", enabled: false, col: "right" },
-  ],
+  version: 2,
+  items: DEFAULT_ITEMS.map((m) => ({ ...m, rect: { ...m.rect } })),
 };
 
 /* ============ 读写 + 应用 ============ */
@@ -102,18 +122,39 @@ export const DASHBOARD_LAYOUT_STORAGE_KEY = "anywhere-dashboard-layout";
 export const DASHBOARD_LAYOUT_CHANGED_EVENT = "anywhere-dashboard-layout-changed";
 
 const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos"];
-const COLUMNS: readonly DashboardColumn[] = ["full", "left", "right"];
 
 function isModuleId(value: unknown): value is DashboardModuleId {
   return typeof value === "string" && (MODULE_IDS as readonly string[]).includes(value);
 }
 
-function isColumn(value: unknown): value is DashboardColumn {
-  return typeof value === "string" && (COLUMNS as readonly string[]).includes(value);
+/** rect 合法：四个数都是整数，w / h 在 1..12，x 在 0..11，x + w ≤ 12，y ≥ 0。 */
+export function isValidRect(value: unknown): value is GridRect {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Partial<GridRect>;
+  return (
+    Number.isInteger(r.x) &&
+    Number.isInteger(r.y) &&
+    Number.isInteger(r.w) &&
+    Number.isInteger(r.h) &&
+    (r.w as number) >= 1 &&
+    (r.w as number) <= 12 &&
+    (r.h as number) >= 1 &&
+    (r.h as number) <= 12 &&
+    (r.x as number) >= 0 &&
+    (r.x as number) <= 11 &&
+    (r.x as number) + (r.w as number) <= 12 &&
+    (r.y as number) >= 0
+  );
 }
 
-function isColumnRatio(value: unknown): value is ColumnRatio {
-  return typeof value === "string" && (COLUMN_RATIOS as readonly string[]).includes(value);
+/* ---- 老布局迁移（只读存量数据，新模型不用这些类型） ---- */
+
+/** 老布局的列归属（仅迁移用，不导出）。 */
+type LegacyColumn = "full" | "left" | "right";
+const LEGACY_COLUMNS: readonly LegacyColumn[] = ["full", "left", "right"];
+
+function isLegacyColumn(value: unknown): value is LegacyColumn {
+  return typeof value === "string" && (LEGACY_COLUMNS as readonly string[]).includes(value);
 }
 
 /** 旧宽度值（2026-12-08 之前的 12 栏行网格）到列归属的映射。 */
@@ -127,24 +168,132 @@ function isLegacyWidth(value: unknown): value is LegacyWidth {
 }
 
 /**
- * 旧 width 映射成 col：full→full，two-thirds→left，third→right；
+ * 旧 width 映射成列归属：full→full，two-thirds→left，third→right；
  * half 按存的顺序在左右轮流（调用方传进来的 nextHalfCol 是这次该给的，
  * 调完再翻到另一边；默认布局下 funnel→左、feed→右、todos→左、leads→右）。
  */
-function migrateLegacyWidth(width: LegacyWidth, nextHalfCol: DashboardColumn): DashboardColumn {
+function migrateLegacyWidth(width: LegacyWidth, nextHalfCol: LegacyColumn): LegacyColumn {
   if (width === "full") return "full";
   if (width === "two-thirds") return "left";
   if (width === "third") return "right";
   return nextHalfCol;
 }
 
+/** 默认 rect → 老列归属（迁移时存里既无 col 又无 width 的项用默认 rect 推列归属）。 */
+function rectToLegacyColumn(rect: GridRect): LegacyColumn {
+  if (rect.w >= 12) return "full";
+  return rect.x === 0 ? "left" : "right";
+}
+
+/** 列归属 → 网格位置（迁移用）：full 占满 12 列，left 从左沿起占 8 列，right 从第 8 列起占 4 列。 */
+function colToRect(col: LegacyColumn, y: number, h: number): GridRect {
+  if (col === "full") return { x: 0, y, w: 12, h };
+  if (col === "left") return { x: 0, y, w: 8, h };
+  return { x: 8, y, w: 4, h };
+}
+
+/** 迁移时的模块高度：trend 2、clock 3、其余 2、kpi 1。 */
+function legacyModuleHeight(id: DashboardModuleId): number {
+  if (id === "kpi") return 1;
+  if (id === "trend") return 2;
+  if (id === "clock") return 3;
+  return 2;
+}
+
+const DEFAULT_BY_ID = new Map(DEFAULT_DASHBOARD_LAYOUT.items.map((m) => [m.id, m]));
+
 /**
- * 读布局：读不到 / JSON 坏了 / modules 不是数组时回落整份默认值；
- * 某个模块的 id 不合法、列归属不合法或 enabled 不是布尔值时，该项回落默认值，
- * 其余项照常用；顺序按存的顺序走（存里没有的模块按默认顺序补在后面），
- * 未知 id 直接丢弃，不抛错。（localStorage 不可用时同样回落默认值。）
- * 旧布局只有 width 没有 col 时按 migrateLegacyWidth 映射，不丢用户的老排法。
- * 比例（D2 批）：存里没有 ratio 或值不在四档里时按默认 "2:1" 读，不报错。
+ * 读 v2 网格项：存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序；
+ * rect 不合法的项回落该模块默认 rect，enabled 不是布尔值时回落默认开关；
+ * 未知 id 直接丢弃；存里没有的模块按默认顺序补在后面，保证 9 个模块一个不少。
+ */
+function readGridItems(stored: unknown[]): DashboardModuleEntry[] {
+  const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
+  for (const item of stored) {
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item as Partial<DashboardModuleEntry>;
+    if (!isModuleId(entry.id) || seen.has(entry.id)) continue;
+    const fallback = DEFAULT_BY_ID.get(entry.id) as DashboardModuleEntry;
+    seen.set(entry.id, {
+      id: entry.id,
+      enabled: typeof entry.enabled === "boolean" ? entry.enabled : fallback.enabled,
+      rect: isValidRect(entry.rect) ? { ...entry.rect } : { ...fallback.rect },
+    });
+  }
+  const items = [...seen.values()];
+  for (const fallback of DEFAULT_DASHBOARD_LAYOUT.items) {
+    if (!seen.has(fallback.id)) items.push({ ...fallback, rect: { ...fallback.rect } });
+  }
+  return items;
+}
+
+/** 老布局存里一项的形状（col / width 是老字段，只在这里读；ratio 直接丢弃，连读都不读）。 */
+interface LegacyModuleRecord {
+  id?: unknown;
+  enabled?: unknown;
+  col?: unknown;
+  width?: unknown;
+}
+
+/**
+ * 读老布局（modules 数组）并迁移成网格项：先按 migrateLegacyWidth 把 width→col
+ * （有合法 col 时 col 优先，没有时看 width，都没有时回落默认列归属），再 col→rect；
+ * y 按原列内顺序往下排（leftY / rightY 两个游标：full 项 y = max(leftY, rightY)，
+ * 排完后 leftY = rightY = y + h；left 项 y = leftY，leftY += h；
+ * right 项 y = rightY，rightY += h）。ratio 字段迁移时直接丢弃。
+ * 存里没有的模块按默认 rect 补在后面（不参与游标排位）。
+ */
+function migrateLegacyModules(stored: unknown[]): DashboardModuleEntry[] {
+  const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
+  // 旧 half 宽度轮流分左右的游标：第一个 half 给左列，下一个给右列，依此类推。
+  let nextHalfCol: LegacyColumn = "left";
+  let leftY = 0;
+  let rightY = 0;
+  for (const item of stored) {
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item as LegacyModuleRecord;
+    if (!isModuleId(entry.id) || seen.has(entry.id)) continue;
+    const fallback = DEFAULT_BY_ID.get(entry.id) as DashboardModuleEntry;
+    let col: LegacyColumn;
+    if (isLegacyColumn(entry.col)) {
+      col = entry.col;
+    } else if (isLegacyWidth(entry.width)) {
+      col = migrateLegacyWidth(entry.width, nextHalfCol);
+      if (entry.width === "half") nextHalfCol = nextHalfCol === "left" ? "right" : "left";
+    } else {
+      col = rectToLegacyColumn(fallback.rect);
+    }
+    const h = legacyModuleHeight(entry.id);
+    let y: number;
+    if (col === "full") {
+      y = Math.max(leftY, rightY);
+      leftY = y + h;
+      rightY = y + h;
+    } else if (col === "left") {
+      y = leftY;
+      leftY += h;
+    } else {
+      y = rightY;
+      rightY += h;
+    }
+    seen.set(entry.id, {
+      id: entry.id,
+      enabled: typeof entry.enabled === "boolean" ? entry.enabled : fallback.enabled,
+      rect: colToRect(col, y, h),
+    });
+  }
+  const items = [...seen.values()];
+  for (const fallback of DEFAULT_DASHBOARD_LAYOUT.items) {
+    if (!seen.has(fallback.id)) items.push({ ...fallback, rect: { ...fallback.rect } });
+  }
+  return items;
+}
+
+/**
+ * 读布局：读不到 / JSON 坏了 / 既没有 items 数组也没有 modules 数组时回落整份默认值；
+ * version === 2 的网格布局按项校验（见 readGridItems）；老布局（modules 数组，
+ * 含 col / ratio / width 字段）自动迁移成网格（见 migrateLegacyModules），
+ * 下次 save 写回的就是新格式。localStorage 不可用时同样回落默认值，不抛错。
  */
 export function loadDashboardLayout(): DashboardLayout {
   try {
@@ -152,48 +301,19 @@ export function loadDashboardLayout(): DashboardLayout {
     if (!raw) return cloneDefaultLayout();
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return cloneDefaultLayout();
-    const stored = (parsed as Partial<DashboardLayout>).modules;
-    if (!Array.isArray(stored)) return cloneDefaultLayout();
-    const ratio = isColumnRatio((parsed as Partial<DashboardLayout>).ratio)
-      ? (parsed as DashboardLayout).ratio
-      : DEFAULT_COLUMN_RATIO;
-
-    const defaults = new Map(DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => [m.id, m]));
-    // 存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序。
-    const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
-    // 旧 half 宽度轮流分左右的游标：第一个 half 给左列，下一个给右列，依此类推。
-    let nextHalfCol: DashboardColumn = "left";
-    for (const item of stored) {
-      if (typeof item !== "object" || item === null) continue;
-      const entry = item as Partial<DashboardModuleEntry> & { width?: unknown };
-      if (!isModuleId(entry.id) || seen.has(entry.id)) continue;
-      const fallback = defaults.get(entry.id) as DashboardModuleEntry;
-      let col: DashboardColumn;
-      if (isColumn(entry.col)) {
-        col = entry.col;
-      } else if (isLegacyWidth(entry.width)) {
-        col = migrateLegacyWidth(entry.width, nextHalfCol);
-        if (entry.width === "half") nextHalfCol = nextHalfCol === "left" ? "right" : "left";
-      } else {
-        col = fallback.col;
-      }
-      seen.set(entry.id, {
-        id: entry.id,
-        enabled: typeof entry.enabled === "boolean" ? entry.enabled : fallback.enabled,
-        col,
-      });
-    }
-    // 存里没有的模块按默认顺序补在后面，保证 9 个模块一个不少。
-    const modules = [...seen.values()];
-    for (const fallback of DEFAULT_DASHBOARD_LAYOUT.modules) {
-      if (!seen.has(fallback.id)) modules.push({ ...fallback });
-    }
-    return { modules, ratio };
+    const record = parsed as { items?: unknown; modules?: unknown };
+    if (Array.isArray(record.items)) return { version: 2, items: readGridItems(record.items) };
+    if (Array.isArray(record.modules)) return { version: 2, items: migrateLegacyModules(record.modules) };
+    return cloneDefaultLayout();
   } catch {
     return cloneDefaultLayout();
   }
 }
 
+/**
+ * 写布局：整个 layout 对象原样写回（不许只写 { modules } / { items } 丢字段，
+ * D1 / D2 教训）。存储不可用（如隐私模式）时静默失败，不阻塞页面。
+ */
 export function saveDashboardLayout(layout: DashboardLayout): void {
   try {
     localStorage.setItem(DASHBOARD_LAYOUT_STORAGE_KEY, JSON.stringify(layout));

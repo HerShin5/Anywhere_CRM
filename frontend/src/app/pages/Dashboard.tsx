@@ -13,10 +13,11 @@
  *   已成交商机（老数据缺 closedAt 时退到“成交”阶段变更事件）。商机本身没有
  *   createdAt/updatedAt，所以不用“本月新建商机”以外的口径冒充当月数。
  */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
-import { Card, EmptyState, ErrorState, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { WorldClock } from "../components/WorldClock";
 import { TrendChart } from "../components/TrendChart";
 import { TodayTodos } from "../components/TodayTodos";
@@ -25,11 +26,19 @@ import { FollowupReminders } from "../components/FollowupReminders";
 import { MemosModule } from "../components/MemosModule";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
-import { useDashboardDrag } from "../modules/useDashboardDrag";
-import { useDashboardResize } from "../modules/useDashboardResize";
-import { ratioLeftFraction, ratioToFr } from "../modules/dashboard-resize";
-import { toRenderedTarget } from "../modules/dashboard-drag";
-import type { DashboardModuleId } from "../modules/dashboard-layout";
+import { useDashboardGridDrag } from "../modules/useDashboardGridDrag";
+import {
+  GRID_SIZE_PRESETS,
+  MODULES,
+  applyDashboardLayout,
+  saveDashboardLayout,
+} from "../modules/dashboard-layout";
+import type { DashboardLayout, DashboardModuleEntry, DashboardModuleId } from "../modules/dashboard-layout";
+import {
+  addModuleToLayout,
+  applySizePreset,
+  removeModuleFromLayout,
+} from "../modules/dashboard-grid-drag";
 import { ICONS } from "../components/icons";
 
 type DealEventRow = {
@@ -150,21 +159,111 @@ export function Dashboard() {
   }, [customers.data, leads.data, deals.data]);
 
   const config = useModuleConfig();
+  // F1 网格：只读布局（useDashboardLayout 订阅事件 + 跨标签同步），
+  // 不接 D1 拖动 / D2 改大小——静态网格先行，拖拽与编辑模式是 F2 的事。
   const layout = useDashboardLayout();
-  const drag = useDashboardDrag(layout);
-  // D2 批：鼠标拖动改大小（边沿三档吸附 + 中间缝改比例），与 D1 共用 .dash-columns 的 ref。
-  const resize = useDashboardResize(layout);
+  const toast = useToast();
 
-  /**
-   * D1 批：标题栏抓柄（⋮⋮）。只在桌面拖拽开启时渲染；KPI 没有抓柄、不可拖
-   * （kpi 分支不传 dragHandle）。只认手柄拖拽，卡片内其他地方的点击不受影响。
-   */
-  const grip = (id: DashboardModuleId) =>
-    drag.enabled ? (
-      <span className="dash-grip" title="拖动调整位置" aria-label="拖动调整位置" {...drag.gripProps(id)}>
+  // F2 编辑模式：平时正常使用（点卡片跳转照常，无拖拽、无手柄）；点页头
+  // “编辑布局”才进编辑模式（手柄 / 删除 / 改大小 / 添加模块入口出现），
+  // 点“完成”或按 Esc 退出。只在桌面显示入口（hook.enabled：pointer:fine
+  // 且宽 > 1024px），手机 / 触屏不渲染。
+  const [editing, setEditing] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+
+  /** 写回整个 layout 对象（不许只写部分字段），配置页订阅同一事件自动同步。 */
+  const commitLayout = (nextItems: DashboardModuleEntry[]) => {
+    const next: DashboardLayout = { version: 2, items: nextItems };
+    applyDashboardLayout(next);
+    saveDashboardLayout(next);
+  };
+
+  const gridDrag = useDashboardGridDrag(layout, {
+    editing,
+    onCommit: commitLayout,
+    onRequestExitEdit: () => {
+      setEditing(false);
+      setLibraryOpen(false);
+    },
+  });
+
+  // 窗口缩到手机宽度 / 换成触屏时正在编辑就退出编辑模式（手机单列、无编辑模式）。
+  useEffect(() => {
+    if (!gridDrag.enabled && editing) {
+      setEditing(false);
+      setLibraryOpen(false);
+    }
+  }, [gridDrag.enabled, editing]);
+
+  const labelOf = (id: DashboardModuleId): string =>
+    MODULES.find((m) => m.id === id)?.label ?? id;
+
+  /** 编辑模式标题栏控件：尺寸预设（KPI 除外）+ 删除。删除只下架卡片，不动数据。 */
+  const editTitleControls = (id: DashboardModuleId) => {
+    if (!editing) return null;
+    return (
+      <>
+        {id !== "kpi" &&
+          GRID_SIZE_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className="dash-edit-size-btn"
+              title={`改成${p.label} ${p.w}×${p.h}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                const res = applySizePreset(layout.items, id, p);
+                if (!res) {
+                  toast.error("空间不够，先挪开旁边的卡");
+                  return;
+                }
+                commitLayout(res.items);
+                toast.success(`已把${labelOf(id)}改成${p.label} ${p.w}×${p.h}`);
+              }}
+            >
+              {p.label} {p.w}×{p.h}
+            </button>
+          ))}
+        <button
+          type="button"
+          className="dash-edit-delete"
+          aria-label={`移除${labelOf(id)}`}
+          title={`移除${labelOf(id)}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            commitLayout(removeModuleFromLayout(layout.items, id));
+            toast.success(`已移除${labelOf(id)}，可随时从模块库加回来`);
+          }}
+        >
+          ×
+        </button>
+      </>
+    );
+  };
+
+  /** 拖动手柄：编辑模式下常显，32×32 点击区，放在卡片标题栏右侧。 */
+  const gripFor = (id: DashboardModuleId) => {
+    if (!editing) return undefined;
+    return (
+      <button
+        type="button"
+        className="dash-edit-grip"
+        aria-label="拖动调整位置"
+        title="拖动调整位置"
+        {...gridDrag.gripProps(id)}
+      >
         ⋮⋮
-      </span>
-    ) : undefined;
+      </button>
+    );
+  };
+
+  /** 模块库加回画布：放进第一个空位，落位后 toast 并写回。 */
+  const handleAddModule = (id: DashboardModuleId) => {
+    const res = addModuleToLayout(layout.items, id);
+    commitLayout(res.items);
+    toast.success(`已添加${labelOf(id)}`);
+  };
 
   // 最新动态轮换：超过 5 条时每 5 秒轮换一条（淡入新进入的一条，整列表不滚动）；
   // 悬停暂停，减动效时不轮换。
@@ -238,7 +337,7 @@ export function Dashboard() {
         const diffText = diff > 0 ? `+${diff}` : diff === 0 ? "持平" : `${diff}`;
         const summary = `本月新增 ${cur} · 较上月 ${diffText} · 最高单月 ${max}`;
         return (
-          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数" dragHandle={grip("trend")}>
+          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数" dragHandle={gripFor("trend")} extra={editTitleControls("trend")}>
             {stats.leads === 0 ? (
               <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
             ) : (
@@ -250,7 +349,7 @@ export function Dashboard() {
       }
       case "clock":
         return (
-          <Card title="世界时间" className="clock-card" dragHandle={grip("clock")}>
+          <Card title="世界时间" className="clock-card" dragHandle={gripFor("clock")} extra={editTitleControls("clock")}>
             <p className="clock-hint">
               海外客户在不同时区，约电话、发邮件前先对一下当地时间。
             </p>
@@ -264,7 +363,7 @@ export function Dashboard() {
         const funnelRate = funnelLeads > 0 ? Math.round((funnelWon / funnelLeads) * 100) : 0;
         const funnelSummary = `线索 ${funnelLeads} → 成交 ${funnelWon}，本月转化率 ${funnelRate}%`;
         return (
-          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数" dragHandle={grip("funnel")}>
+          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数" dragHandle={gripFor("funnel")} extra={editTitleControls("funnel")}>
             {stats.funnel.every((s) => s.count === 0) ? (
               <EmptyState title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
             ) : (
@@ -290,7 +389,7 @@ export function Dashboard() {
       }
       case "feed":
         return (
-          <Card title="最新动态" dragHandle={grip("feed")}>
+          <Card title="最新动态" dragHandle={gripFor("feed")} extra={editTitleControls("feed")}>
             {stats.feedEvents.length === 0 ? (
               <EmptyState title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
             ) : (
@@ -306,58 +405,26 @@ export function Dashboard() {
           </Card>
         );
       case "todos":
-        return <TodayTodos dragHandle={grip("todos")} />;
+        return <TodayTodos dragHandle={gripFor("todos")} editExtra={editTitleControls("todos")} />;
       case "leads":
-        return <MonthLeads dragHandle={grip("leads")} />;
+        return <MonthLeads dragHandle={gripFor("leads")} editExtra={editTitleControls("leads")} />;
       case "followups":
-        return <FollowupReminders dragHandle={grip("followups")} />;
+        return <FollowupReminders dragHandle={gripFor("followups")} editExtra={editTitleControls("followups")} />;
       case "memos":
-        return <MemosModule dragHandle={grip("memos")} />;
+        return <MemosModule dragHandle={gripFor("memos")} editExtra={editTitleControls("memos")} />;
       default:
         return null;
     }
   };
 
   /**
-   * 两列瀑布排布（2026-12-08）：按配置顺序依次放，遇到 col=full 的模块就先把
-   * 当前一对左右列收口、full 模块自己占一行、再开新的一对左右列；左列和右列
-   * 各自往下摞自己的模块（列内纵向 flex，gap --s4），卡短了下面那张直接顶上去，
-   * 不再按行对齐——行网格时代一行里最长那张卡定行高，短的卡下面就空一大块。
-   * KPI 默认就是 full，所以仍占整行置顶；其余模块的内部内容、数据口径、
-   * TrendChart 接线一个字不动，只动外层排布。
+   * 12 列网格排布（F1）：已开启的模块按 layout.items 的顺序（= 配置顺序）各占
+   * 一个 .dash-cell，位置与大小由 rect 行内写（gridColumn / gridRow）。
+   * 各模块内部内容、数据口径、TrendChart 接线一个字不动，只动外层排布。
+   * 默认布局排出来的样子与两列瀑布时代一致（KPI 整行置顶、左 trend→funnel、
+   * 右 clock→feed）；不做拖拽 / 编辑模式，那是 F2 的事。
    */
-  type DashSegment =
-    | { kind: "full"; id: DashboardModuleId; node: ReactNode }
-    | {
-        kind: "pair";
-        left: { id: DashboardModuleId; node: ReactNode }[];
-        right: { id: DashboardModuleId; node: ReactNode }[];
-      };
-
-  const segments: DashSegment[] = [];
-  {
-    let left: { id: DashboardModuleId; node: ReactNode }[] = [];
-    let right: { id: DashboardModuleId; node: ReactNode }[] = [];
-    const flushPair = () => {
-      if (left.length === 0 && right.length === 0) return;
-      segments.push({ kind: "pair", left, right });
-      left = [];
-      right = [];
-    };
-    for (const m of layout.modules.filter((entry) => entry.enabled)) {
-      const node = renderModule(m.id);
-      if (!node) continue;
-      if (m.col === "full") {
-        flushPair();
-        segments.push({ kind: "full", id: m.id, node });
-      } else if (m.col === "left") {
-        left.push({ id: m.id, node });
-      } else {
-        right.push({ id: m.id, node });
-      }
-    }
-    flushPair();
-  }
+  const enabledModules = layout.items.filter((entry) => entry.enabled);
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -369,95 +436,43 @@ export function Dashboard() {
             <p>今日业务一览 · 数据来自客户、线索与商机</p>
           </div>
         </div>
-        <div className="stats-row">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="stat-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Skeleton width="45%" height={13} />
-              <Skeleton width="60%" height={28} />
-              <Skeleton width="35%" height={12} />
+        {/* 骨架屏改成网格形状：KPI 行 + trend / clock / funnel / feed 四个格子按默认 rect */}
+        <div className="dash-grid">
+          <div className="dash-cell" style={{ gridColumn: "1 / span 12", gridRow: "1 / span 1" }}>
+            <div className="stats-row">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="stat-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <Skeleton width="45%" height={13} />
+                  <Skeleton width="60%" height={28} />
+                  <Skeleton width="35%" height={12} />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <div className="dash-columns">
-          <div className="dash-pair">
-            <div className="dash-col dash-col-left">
-              <div className="dash-item">
-                <Card title="新增线索趋势">
-                  <Skeleton width="100%" height={180} />
-                </Card>
-              </div>
-              <div className="dash-item">
-                <Card title="本月获客漏斗">
-                  <TableSkeleton rows={5} />
-                </Card>
-              </div>
-            </div>
-            <div className="dash-col dash-col-right">
-              <div className="dash-item">
-                <Card title="世界时间" className="clock-card">
-                  <Skeleton width="100%" height={180} />
-                </Card>
-              </div>
-              <div className="dash-item">
-                <Card title="最新动态">
-                  <TableSkeleton rows={5} />
-                </Card>
-              </div>
-            </div>
+          </div>
+          <div className="dash-cell" style={{ gridColumn: "1 / span 8", gridRow: "2 / span 2" }}>
+            <Card title="新增线索趋势">
+              <Skeleton width="100%" height={180} />
+            </Card>
+          </div>
+          <div className="dash-cell" style={{ gridColumn: "9 / span 4", gridRow: "2 / span 3" }}>
+            <Card title="世界时间" className="clock-card">
+              <Skeleton width="100%" height={180} />
+            </Card>
+          </div>
+          <div className="dash-cell" style={{ gridColumn: "1 / span 8", gridRow: "4 / span 2" }}>
+            <Card title="本月获客漏斗">
+              <TableSkeleton rows={5} />
+            </Card>
+          </div>
+          <div className="dash-cell" style={{ gridColumn: "9 / span 4", gridRow: "5 / span 2" }}>
+            <Card title="最新动态">
+              <TableSkeleton rows={5} />
+            </Card>
           </div>
         </div>
       </div>
     );
   if (error) return <ErrorState error={error} onRetry={() => { customers.refetch(); leads.refetch(); deals.refetch(); }} />;
-
-  /**
-   * D1 批：拖拽占位。drag.target 是快照空间的落点（快照里没有被拖的整行段），
-   * 用 toRenderedTarget 换算成渲染空间后再用；占位框高度取被拖卡片的实际高度。
-   * 列内落点是“拖走被拖卡之后”的间隙下标，渲染时被拖卡还在原位，
-   * 所以落点在被拖卡之后时下标 +1（占位框插到被拖卡后面那道缝里）。
-   */
-  const dragId = drag.drag?.id ?? null;
-  const draggedFullSegmentIndex =
-    dragId !== null ? segments.findIndex((s) => s.kind === "full" && s.id === dragId) : -1;
-  const renderedTarget = drag.drag?.target ? toRenderedTarget(drag.drag.target, draggedFullSegmentIndex) : null;
-  const placeholder = (key: string) => (
-    <div key={key} className="dash-placeholder" style={{ height: drag.drag?.height ?? 120 }} aria-hidden="true" />
-  );
-  const fullPlaceholderAt =
-    renderedTarget?.kind === "full" ? Math.max(0, Math.min(segments.length, renderedTarget.index)) : -1;
-  const renderColItems = (
-    items: { id: DashboardModuleId; node: ReactNode }[],
-    segIndex: number,
-    col: "left" | "right",
-  ) => {
-    const nodes = items.map((item) => (
-      <div
-        key={item.id}
-        data-dash-module={item.id}
-        className={`dash-item${dragId === item.id ? " dash-dragging" : ""}${resize.resize?.id === item.id ? " dash-resizing" : ""}`}
-      >
-        {item.node}
-        {/* D2 批：卡片右边沿改大小手柄（KPI 没有，整行置顶的 KPI 在 full 段里也不渲染）。
-            手柄从标题栏下方起（top: 48px，见 app.css），不盖住 D1 的标题栏抓柄；
-            只在桌面改大小开启时渲染，手机 / 触屏没有。 */}
-        {item.id !== "kpi" && resize.enabled && (
-          <div
-            className="dash-resize-handle"
-            title="拖动调整大小"
-            aria-label="拖动调整大小"
-            {...resize.edgeProps(item.id)}
-          />
-        )}
-      </div>
-    ));
-    if (renderedTarget?.kind === "col" && renderedTarget.segment === segIndex && renderedTarget.col === col && dragId) {
-      const draggedPos = items.findIndex((it) => it.id === dragId);
-      let idx = renderedTarget.index + (draggedPos !== -1 && renderedTarget.index > draggedPos ? 1 : 0);
-      idx = Math.max(0, Math.min(nodes.length, idx));
-      nodes.splice(idx, 0, placeholder(`ph-${segIndex}-${col}`));
-    }
-    return nodes;
-  };
 
   return (
     <div className="page-grid">
@@ -466,94 +481,140 @@ export function Dashboard() {
           <h1>仪表盘</h1>
           <p>今日业务一览 · 数据来自客户、线索与商机</p>
         </div>
-      </div>
-
-      {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，列归属按配置走。
-          默认布局下排出来的样子与原来 V2 一模一样（KPI 整行置顶、左列趋势→漏斗、
-          右列时间→动态）；两列各自往下摞，卡片高度由内容定，不拉齐。
-          D1 批：段 / 列 / 卡片上的 data-dash-* 属性是拖拽落点量取的锚点，
-          .dash-drag-on 只在桌面拖拽开启时挂上（手机 / 触屏没有抓柄）。
-          D2 批：改大小复用同一套锚点量取边沿几何（.dash-resize-on 同条件挂上），
-          比例行内样式只从 layout.ratio 来，KPI 整行不受影响。 */}
-      <div
-        className={`dash-columns${drag.enabled ? " dash-drag-on" : ""}${resize.enabled ? " dash-resize-on" : ""}`}
-        ref={(el) => {
-          // D1 与 D2 共用同一个根节点量取几何，两边各写自己的 ref。
-          drag.columnsRef.current = el;
-          resize.columnsRef.current = el;
-        }}
-      >
-        {segments.map((seg, i) => (
-          <Fragment key={seg.kind === "full" ? `full-${seg.id}` : `pair-${i}`}>
-            {i === fullPlaceholderAt && placeholder(`ph-full-${i}`)}
-            {seg.kind === "full" ? (
-              <div
-                data-dash-segment={i}
-                data-dash-kind="full"
-                data-dash-module={seg.id}
-                className={`dash-full${dragId === seg.id ? " dash-dragging" : ""}${resize.resize?.id === seg.id ? " dash-resizing" : ""}`}
-              >
-                {seg.node}
-                {/* D2 批：整行模块的右边沿手柄（KPI 除外，永远置顶整行、不可改大小）。 */}
-                {seg.id !== "kpi" && resize.enabled && (
-                  <div
-                    className="dash-resize-handle"
-                    title="拖动调整大小"
-                    aria-label="拖动调整大小"
-                    {...resize.edgeProps(seg.id)}
-                  />
-                )}
-              </div>
-            ) : (
-              <div
-                data-dash-segment={i}
-                data-dash-kind="pair"
-                className="dash-pair"
-                // D2 批：左右列宽比例跟 layout.ratio 走（缝拖动中用预览比例实时画）；
-                // CSS 里的 2fr 1fr 只剩回落值（默认比例 2:1 时两者一致）。
-                style={{ gridTemplateColumns: ratioToFr(resize.previewRatio ?? layout.ratio) }}
-              >
-                <div className="dash-col dash-col-left" data-dash-col="left">
-                  {renderColItems(seg.left, i, "left")}
-                </div>
-                <div className="dash-col dash-col-right" data-dash-col="right">
-                  {renderColItems(seg.right, i, "right")}
-                </div>
-                {/* D2 批：两列中间的缝（只在桌面改大小开启时渲染）。
-                    位置按当前比例算到缝正中：左列宽 + 半条缝宽，再左移半个手柄宽；
-                    拖动时改全局左右比例，KPI 整行不受影响。 */}
-                {resize.enabled && (
-                  <div
-                    className="dash-gutter"
-                    title={`拖动调整左右列比例（当前 ${resize.previewRatio ?? layout.ratio}）`}
-                    aria-label="拖动调整左右列比例"
-                    style={{
-                      left: `calc((100% - var(--s4)) * ${ratioLeftFraction(resize.previewRatio ?? layout.ratio)} + var(--s4) / 2 - 6px)`,
-                    }}
-                    {...resize.gutterProps}
-                  >
-                    <span className="dash-gutter-label">{resize.previewRatio ?? layout.ratio}</span>
-                  </div>
-                )}
-              </div>
+        {/* F2 编辑入口：只在桌面渲染（pointer:fine 且宽 > 1024px）。
+            “添加模块”放在“编辑布局”旁边，只在编辑模式下出现。 */}
+        {gridDrag.enabled && (
+          <div className="dash-head-actions">
+            {editing && (
+              <Button variant="subtle" onClick={() => setLibraryOpen(true)}>
+                添加模块
+              </Button>
             )}
-          </Fragment>
-        ))}
-        {fullPlaceholderAt === segments.length && placeholder("ph-full-end")}
-        {/* D2 批：边沿拖动的虚影框（目标大小与落位），只在拖动中出现。 */}
-        {resize.resize && (
-          <div
-            className="dash-resize-ghost"
-            aria-hidden="true"
-            style={{
-              left: resize.resize.ghost.left,
-              top: resize.resize.ghost.top,
-              width: resize.resize.ghost.width,
-              height: resize.resize.ghost.height,
-            }}
-          />
+            <Button
+              variant={editing ? "primary" : "subtle"}
+              onClick={() => {
+                if (editing) setLibraryOpen(false);
+                setEditing((v) => !v);
+              }}
+            >
+              {editing ? "完成" : "编辑布局"}
+            </Button>
+          </div>
         )}
       </div>
+
+      {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，位置与大小按 rect 走。
+          默认布局下排出来的样子与原来 V2 一模一样（KPI 整行置顶、左 trend→funnel、
+          右 clock→feed）；各格行高由自己的 rect 定，不拉齐、不等高。
+          F2：编辑模式下每格右下角有改大小手柄（KPI 除外）；拖动时被拖的卡
+          半透明跟随指针（transform），目标位置显示琥珀占位框；改大小时
+          显示目标尺寸的虚影框 + 尺寸标签。 */}
+      <div className={`dash-grid${editing ? " dash-editing" : ""}`} ref={gridDrag.gridRef}>
+        {enabledModules.map((m) => {
+          const node = renderModule(m.id);
+          if (!node) return null;
+          const { x, y, w, h } = m.rect;
+          const isDragging = gridDrag.drag?.id === m.id;
+          const isResizing = gridDrag.resize?.id === m.id;
+          const style: React.CSSProperties = {
+            gridColumn: `${x + 1} / span ${w}`,
+            gridRow: `${y + 1} / span ${h}`,
+          };
+          if (isDragging) {
+            style.transform = `translate(${gridDrag.drag?.deltaX ?? 0}px, ${gridDrag.drag?.deltaY ?? 0}px)`;
+          }
+          return (
+            <div
+              key={m.id}
+              data-dash-module={m.id}
+              className={`dash-cell${isDragging ? " dash-cell-dragging" : ""}${isResizing ? " dash-cell-resizing" : ""}`}
+              style={style}
+            >
+              {/* KPI 没有 Card 标题栏，编辑模式下给它一条窄工具条：标题 + 删除 + 拖动手柄；
+                  KPI 不参与改大小，所以这里没有尺寸预设（editTitleControls 里已排除）。 */}
+              {m.id === "kpi" && editing && (
+                <div className="dash-kpi-bar">
+                  <span className="dash-kpi-bar-title">KPI 概览</span>
+                  <span className="dash-kpi-bar-actions">
+                    {editTitleControls("kpi")}
+                    {gripFor("kpi")}
+                  </span>
+                </div>
+              )}
+              {node}
+              {editing && m.id !== "kpi" && (
+                <button
+                  type="button"
+                  className="dash-edit-resize"
+                  aria-label="拖动调整大小"
+                  title="拖动调整大小"
+                  {...gridDrag.resizeHandleProps(m.id)}
+                />
+              )}
+            </div>
+          );
+        })}
+        {/* 拖动落点占位框：实色半透明琥珀底 + 琥珀粗边框，大小等于被拖卡片
+            在目标位置的格子尺寸；目标就是原位时不重复画。 */}
+        {gridDrag.drag &&
+          (gridDrag.drag.target.x !== gridDrag.drag.origin.x ||
+            gridDrag.drag.target.y !== gridDrag.drag.origin.y) && (
+            <div
+              className="dash-grid-placeholder"
+              aria-hidden="true"
+              style={{
+                gridColumn: `${gridDrag.drag.target.x + 1} / span ${gridDrag.drag.target.w}`,
+                gridRow: `${gridDrag.drag.target.y + 1} / span ${gridDrag.drag.target.h}`,
+              }}
+            />
+          )}
+        {/* 改大小虚影框：与占位框同风格，内附当前尺寸标签（如 8×2）。 */}
+        {gridDrag.resize && (
+          <div
+            className="dash-grid-placeholder"
+            aria-hidden="true"
+            style={{
+              gridColumn: `${gridDrag.resize.ghost.x + 1} / span ${gridDrag.resize.ghost.w}`,
+              gridRow: `${gridDrag.resize.ghost.y + 1} / span ${gridDrag.resize.ghost.h}`,
+            }}
+          >
+            <span className="dash-grid-ghost-label">
+              {gridDrag.resize.ghost.w}×{gridDrag.resize.ghost.h}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* F2 模块库：编辑模式内点“添加模块”打开，列出全部 9 个现有模块
+          （中文名 + hint，来自 MODULES 元数据）；已在画布上的标“已添加”、
+          点不了；未添加的点一下放进第一个空位，落位后 toast 并写回。
+          本次只有这 9 个现有模块，12 个候选与全新卡片种类不做。 */}
+      {libraryOpen && (
+        <Modal title="添加模块" onClose={() => setLibraryOpen(false)}>
+          <div className="dash-library">
+            {MODULES.map((meta) => {
+              const added = layout.items.find((i) => i.id === meta.id)?.enabled ?? false;
+              return (
+                <div key={meta.id} className="dash-library-row">
+                  <div className="dash-library-text">
+                    <div className="dash-library-label">{meta.label}</div>
+                    <div className="dash-library-hint">{meta.hint}</div>
+                  </div>
+                  {added ? (
+                    <Button variant="subtle" disabled>
+                      已添加
+                    </Button>
+                  ) : (
+                    <Button variant="subtle" onClick={() => handleAddModule(meta.id)}>
+                      添加
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

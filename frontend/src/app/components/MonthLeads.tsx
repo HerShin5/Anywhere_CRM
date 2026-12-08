@@ -29,7 +29,7 @@ function scoreTone(score: number): "brand" | "amber" | "muted" {
   return "muted";
 }
 
-export function MonthLeads({ dragHandle }: { dragHandle?: ReactNode }) {
+export function MonthLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
   const q = useQuery("dashboard-leads", () => api.leads.list());
   const now = useMemo(() => new Date(), []);
 
@@ -49,9 +49,12 @@ export function MonthLeads({ dragHandle }: { dragHandle?: ReactNode }) {
       title="本月新线索"
       sub={q.data ? (rows.length > 0 ? `本月新增 ${monthCount} 条 · 按智能评分取前 ${rows.length} 条` : "本月暂无新增线索") : "本月新增线索，按智能评分排序"}
       extra={
-        <Button variant="ghost" onClick={() => navigate("/leads")}>
+        <>
+          {editExtra}
+          <Button variant="ghost" onClick={() => navigate("/leads")}>
           查看全部
         </Button>
+        </>
       }
     >
       {q.loading ? (

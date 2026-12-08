@@ -27,7 +27,7 @@ function snippet(content: string): string {
   return t.length > 60 ? `${t.slice(0, 60)}…` : t || "—";
 }
 
-export function MemosModule({ dragHandle }: { dragHandle?: ReactNode }) {
+export function MemosModule({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
   const q = useQuery("memos", () => apiClient<{ memos: Memo[] }>("/api/memos"));
 
   const rows = useMemo(() => {
@@ -51,9 +51,12 @@ export function MemosModule({ dragHandle }: { dragHandle?: ReactNode }) {
       title="备忘录"
       sub={q.data ? (rows.length > 0 ? `最近 ${rows.length} 条备忘` : "还没有备忘") : "最近的备忘，置顶优先"}
       extra={
-        <Button variant="ghost" onClick={() => navigate("/memos")}>
+        <>
+          {editExtra}
+          <Button variant="ghost" onClick={() => navigate("/memos")}>
           查看全部
         </Button>
+        </>
       }
     >
       {q.loading ? (

@@ -823,30 +823,26 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .card-head-titles { min-width: 0; }
 .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-/* 仪表盘两列瀑布（2026-12-08，两列摞起来，消灭行高空洞）：外层 .dash-columns 纵向排
-   整行模块与左右列对；每对左右列是左 2fr、右 1fr 的两列，列内纵向 flex 往下摞，
-   gap 都用 --s4，卡片高度一律由内容定，不拉齐、不撑满。
-   上一轮 bd4123c 的 stretch 等高被大哥否了（“强行平铺”：外框拉齐了，卡片里的
-   空白反而被放大），所以那套规则整段删掉：不再有 align-items: stretch、
-   卡片 flex 纵向撑满、trend-chart/trend-bars/trend-hbars/trend-line-svg 的 flex:1、
-   clock-rows 的 space-evenly、漏斗/动态行的 flex:1、空态居中。
-   世界时间行距回到原规则 9px（.clock-row padding 7px 那条也删了），
-   提示行 margin 也回到原规则 12px。
-   之前的 12 栏行网格（.dash-grid / .dash-span-*）也整段删掉：按行排时一行里
-   最长那张卡定行高，短的卡下面就空一大块（趋势图短、世界时间卡长，趋势图下面
-   空着；右列底边参差；今日待办一个人占一行右边空着），根因就在行对齐。
-   列归属由 Dashboard.tsx 按布局配置分（col=full 占整行、left 进左列、right 进右列）；
-   默认布局排出来的样子与原来 V2 一模一样（KPI 整行、左列趋势→漏斗、右列时间→动态）。
-   D2 批（2026-12-08）：.dash-pair 的 grid-template-columns 不再写死，Dashboard.tsx
-   按 layout.ratio 行内写（1:1 / 3:2 / 2:1 / 3:1），CSS 里的 2fr 1fr 只剩回落值
-   （默认比例 2:1 时两者一致）；.dash-columns / .dash-pair / .dash-item / .dash-full
-   加 position: relative，供虚影框与两处手柄定位用。 */
-.dash-columns { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; position: relative; }
-.dash-full { min-width: 0; position: relative; }
-.dash-pair { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s4); align-items: start; position: relative; }
-.dash-col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
-.dash-col > * { min-width: 0; }
-.dash-item { min-width: 0; position: relative; }
+/* 仪表盘 12 列网格（F1，2026-12-08，静态网格先行，不做拖拽/编辑——那是 F2 的事）：
+   外层 .dash-grid 是 12 列网格，gap 用 --s4；每个模块一格 .dash-cell，位置与大小
+   由 Dashboard.tsx 按 layout.items 里 rect 行内写（gridColumn / gridRow）。
+   行高 grid-auto-rows: minmax(120px, auto)：120px 是基准行高 token（KPI 1 行、
+   trend / funnel 2 行、clock 3 行）；行只定下限、可按内容长高——KPI 四张瓦片
+   内容约 170px，锁死 120px 会裁掉进度条与目标行，所以默认视觉仍与两列瀑布时代
+   一致；卡片内容真超出格高时（如 F2 把 trend 缩到 1 行）走格内滚动，不撑破网格。
+   注意：格子默认会填满自己的 span，不是上一轮 bd4123c 的行内等高
+   （一行里最长那张卡定行高、短卡被拉齐）——各格行高由自己的 rect 定，不拉齐。
+   上一轮两列瀑布的整段样式已删掉；D1 / D2 的手柄、占位、虚影样式已随旧文件一起清掉（F3），只留 .card-head-actions 给 F2 的编辑模式用。 */
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s4); grid-auto-rows: minmax(120px, auto); min-width: 0; }
+.dash-cell { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* 格内滚动：卡片（Card 根 section.card，四个子模块根也是 Card）占满格高、纵向 flex；
+   标题栏 .card-head 不滚，只有内容区 .card-body 超出时内部滚动；KPI 没有 Card，
+   .stats-row 直接占满格高，四张瓦片由网格拉齐。Clock 卡深色面样式不动。 */
+.dash-cell > .card { flex: 1 1 auto; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.dash-cell > .card > .card-head { flex: 0 0 auto; }
+.dash-cell > .card > .card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.dash-cell > .stats-row { flex: 1 1 auto; min-height: 0; height: 100%; }
 
 /* ---- KPI 瓦片（方向 2）：标签 13px、数字 30px 700、delta 12px、底部 6px 进度条 + 11px 目标行 ---- */
 .stat-card-kpi { position: relative; overflow: hidden; }
@@ -902,122 +898,20 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* 仪表盘在平板及以下单列堆叠：左右列上下叠起来（左列在上、右列在下），
-   各列内部按配置顺序往下排；整行模块仍占满整宽。 */
+/* 仪表盘在平板及以下单列：按配置顺序（DOM 顺序 = layout.items 顺序）往下排；
+   行内写的 gridColumn / gridRow 用 !important 盖掉；行高 auto、内容自然高，
+   卡内不滚动、不裁切（手机上不裁内容）。 */
 @media (max-width: 1024px) {
-  .dash-pair { grid-template-columns: 1fr; }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+  .dash-grid > .dash-cell { grid-column: 1 / -1 !important; grid-row: auto !important; }
+  .dash-cell > .card { display: block; height: auto; overflow: visible; }
+  .dash-cell > .card > .card-body { overflow-y: visible; }
+  .dash-cell > .stats-row { height: auto; }
 }
 
-/* ---- D1 批：仪表盘拖拽换位置（2026-12-08，鼠标拖动换位置）----
-   抓柄（⋮⋮）平时透明，卡片 hover 时才出现；只在桌面拖拽开启时（.dash-drag-on
-   由 useDashboardDrag 按 pointer:fine + 宽 >1024px 挂上）才显示，手机 / 触屏
-   上没有抓柄、单列照旧。占位框是琥珀虚线框，高度取被拖卡片的实际高度；
-   拖动中的卡片轻微透明。颜色只用现有 token（--brand 琥珀、--brand-tint 浅橙底），
-   不写死色值、不用藏青。 */
-.dash-grip {
-  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
-  width: 20px; height: 24px; margin-left: 2px;
-  font-size: 14px; line-height: 1; color: var(--muted);
-  border-radius: 6px; cursor: grab; opacity: 0;
-  touch-action: none; user-select: none; -webkit-user-select: none;
-  transition: opacity 120ms var(--ease-standard), background-color 120ms var(--ease-standard);
-}
-.dash-grip:hover { background: var(--surface-muted); color: var(--text); }
+/* ---- 仪表盘标题栏控件区（F2 编辑模式仍用：Card 的 dragHandle / extra 挂在这里）----
+   D1 的抓柄 / 占位 / 拖动态样式已随旧文件一起清掉（F3），只留这一条基础排版。 */
 .card-head-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: 8px; }
-@media (pointer: fine) and (min-width: 1025px) {
-  .dash-drag-on .dash-item:hover .dash-grip,
-  .dash-drag-on .dash-full:hover .dash-grip { opacity: 1; }
-}
-/* 世界时间是深色卡，抓柄用侧栏浅字色，hover 给浅色半透明底 */
-.clock-card .dash-grip { color: var(--side-dim); }
-.clock-card .dash-grip:hover { background: rgb(255 255 255 / 0.08); color: #fafaf9; }
-/* 拖动中的卡片：轻微透明；拖动时整页禁选字、光标 grabbing */
-.dash-item.dash-dragging,
-.dash-full.dash-dragging { opacity: 0.55; transition: opacity 150ms var(--ease-standard); }
-body.dash-dragging-active { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-body.dash-dragging-active .dash-dragging .dash-grip { opacity: 1; cursor: grabbing; }
-/* 落点占位框：琥珀虚线框 + 浅橙底，高度由 JS 按被拖卡片高度写 */
-.dash-placeholder {
-  border: 1.5px dashed var(--brand);
-  border-radius: var(--card-radius);
-  background: var(--brand-tint);
-  min-height: 72px;
-}
-/* 减动效：无拖动动画，直接落位 */
-@media (prefers-reduced-motion: reduce) {
-  .dash-grip,
-  .dash-item.dash-dragging,
-  .dash-full.dash-dragging { transition: none; }
-}
-
-/* ---- D2 批：仪表盘拖动改大小（2026-12-08，鼠标拖动改大小 + 吸附）----
-   两处手柄都只在桌面改大小开启时（.dash-resize-on 由 useDashboardResize 按
-   pointer:fine + 宽 >1024px 挂上）才渲染，手机 / 触屏上没有手柄、单列照旧。
-   ① 卡片右边沿手柄（.dash-resize-handle）：10px 宽、卡片右沿左右各 5px，
-   从标题栏下方起（top: 48px，不盖住 D1 的标题栏抓柄），hover 时出现 3px 琥珀竖条，
-   cursor ew-resize；拖动中被改的卡片轻微透明，目标大小用琥珀虚线虚影框
-   （.dash-resize-ghost，与 D1 的占位框同风格）实时显示。
-   ② 两列中间的缝（.dash-gutter）：12px 宽、居中在缝上，hover 时出现 3px 琥珀竖条
-   + 当前比例小标签（如 2:1），cursor col-resize；拖动中竖条与标签常显。
-   颜色只用现有 token（--brand 琥珀、--brand-tint 浅橙底），不写死色值、不用藏青；
-   只改宽度、不改高度，没有 stretch / 等高回潮。 */
-.dash-resize-handle {
-  position: absolute; top: 48px; bottom: 0; right: -5px; width: 10px; z-index: 5;
-  cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none;
-}
-.dash-resize-handle::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: 3px; width: 3px;
-  border-radius: 2px; background: var(--brand); opacity: 0;
-  transition: opacity 120ms var(--ease-standard);
-}
-@media (pointer: fine) and (min-width: 1025px) {
-  .dash-resize-on .dash-item:hover .dash-resize-handle::after,
-  .dash-resize-on .dash-full:hover .dash-resize-handle::after { opacity: 1; }
-}
-/* 拖动改大小时整页禁选字；边沿拖 cursor ew-resize，缝拖 cursor col-resize */
-body.dash-resizing-active { cursor: ew-resize; user-select: none; -webkit-user-select: none; }
-body.dash-resizing-active.dash-resizing-gutter { cursor: col-resize; }
-body.dash-resizing-active .dash-resize-handle::after { opacity: 1; }
-/* 拖动中的卡片：轻微透明（与 D1 的 dash-dragging 同值） */
-.dash-item.dash-resizing,
-.dash-full.dash-resizing { opacity: 0.55; transition: opacity 150ms var(--ease-standard); }
-/* 目标大小虚影框：琥珀虚线框 + 浅橙底（与 D1 的占位框同风格），位置与大小由 JS 写 */
-.dash-resize-ghost {
-  position: absolute; z-index: 6; pointer-events: none;
-  border: 1.5px dashed var(--brand);
-  border-radius: var(--card-radius);
-  background: var(--brand-tint);
-}
-/* 两列中间的缝：12px 宽，手柄本身透明，hover 才显竖条与比例标签 */
-.dash-gutter {
-  position: absolute; top: 0; bottom: 0; width: 12px; z-index: 5;
-  cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none;
-  display: flex; justify-content: center;
-}
-.dash-gutter::before {
-  content: ""; width: 3px; height: 100%; border-radius: 2px; background: var(--brand); opacity: 0;
-  transition: opacity 120ms var(--ease-standard);
-}
-.dash-gutter-label {
-  position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
-  font-size: 11px; font-weight: 600; color: var(--brand); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; white-space: nowrap;
-  opacity: 0; transition: opacity 120ms var(--ease-standard); pointer-events: none;
-}
-@media (pointer: fine) and (min-width: 1025px) {
-  .dash-resize-on .dash-gutter:hover::before,
-  .dash-resize-on .dash-gutter:hover .dash-gutter-label { opacity: 1; }
-}
-body.dash-resizing-gutter .dash-gutter::before,
-body.dash-resizing-gutter .dash-gutter-label { opacity: 1; }
-/* 减动效：无拖动动画，直接落位 */
-@media (prefers-reduced-motion: reduce) {
-  .dash-resize-handle::after,
-  .dash-gutter::before,
-  .dash-gutter-label,
-  .dash-item.dash-resizing,
-  .dash-full.dash-resizing { transition: none; }
-}
 
 /* ============ 改版 V2 第 3 批：客户区签页过滤 + 方向 1/3 表格做法 + Spotlight/磁吸（2026-12-08） ============ */
 /* 底本：方向 3（.seg 签页、淡底表头、tr.selected、.grade 色块、.badge + .dot、.tag、分页脚「第 A–B 条，共 N 条」）
@@ -1262,3 +1156,117 @@ html[data-bar-style="flat"] .funnel-fill { background: var(--brand); border-radi
 html[data-bar-style="gradient"] .funnel-fill { background: linear-gradient(90deg, var(--chart-bar), var(--chart-bar-dim)); border-radius: 5px; }
 html[data-bar-style="horizontal"] .funnel-fill { background: var(--brand); border-radius: 0; }
 html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
+
+/* ============ F2 批：仪表盘编辑模式 + 网格拖拽改大小 + 模块库（2026-12-08） ============ */
+/* 只在桌面编辑模式下出现（Dashboard 按 pointer:fine 且宽 > 1024px 渲染入口与手柄，
+   手机 / 触屏不渲染；≤1024px 单列样式见 F1 的媒体查询，行内 gridColumn / gridRow
+   用 !important 盖掉，占位框与虚影框在单列下不参与排布）。
+   颜色只用现有 token（--brand 琥珀、--brand-strong、--rose 红只用于删除）与
+   琥珀 rgba(180, 83, 9, …)（由 --brand #b45309 现算），不用藏青。
+   上轮教训：D1 的 ⋮⋮ 平时隐藏又非常小，前 4 次都没抓中——这次编辑模式下
+   手柄常显，拖动手柄 32×32 点击区、改大小手柄 20×20 点击区；占位框是
+   实色半透明琥珀底 + 2px 琥珀粗边框（不是 D1 的虚线），一眼看清。 */
+
+/* 页头操作区：编辑布局 / 完成 / 添加模块并排 */
+.dash-head-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
+
+/* 编辑模式下格子相对定位，改大小手柄才能钉在卡片右下角 */
+.dash-editing .dash-cell { position: relative; }
+/* 编辑模式下标题栏控件之间留空隙（预设按钮 / 删除 / 手柄） */
+.dash-editing .card-head-actions { gap: 6px; }
+
+/* 拖动手柄：常显，32×32 点击区，标题栏右侧，cursor grab */
+.dash-edit-grip {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 32px; height: 32px; padding: 0;
+  font-size: 18px; line-height: 1; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.dash-edit-grip:hover { background: var(--surface-hover); color: var(--text); border-color: var(--line-strong); }
+.dash-edit-grip:active { cursor: grabbing; }
+
+/* 删除按钮：常显，32×32 点击区，× 清晰可点；hover 才变红（红只用于删除） */
+.dash-edit-delete {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 32px; height: 32px; padding: 0;
+  font-size: 18px; line-height: 1; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.dash-edit-delete:hover { background: var(--rose-tint); color: var(--rose); border-color: var(--rose); }
+
+/* 尺寸预设小按钮：够大、好点（28px 高，左右 8px 内边距） */
+.dash-edit-size-btn {
+  flex: 0 0 auto; min-height: 28px; padding: 0 8px;
+  font-size: 12px; white-space: nowrap; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  cursor: pointer;
+}
+.dash-edit-size-btn:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+
+/* 世界时间是深色卡，标题栏控件用浅字 + 浅边框，hover 给浅色半透明底 */
+.clock-card .dash-edit-grip,
+.clock-card .dash-edit-delete,
+.clock-card .dash-edit-size-btn { color: #fafaf9; background: transparent; border-color: rgb(255 255 255 / 0.28); }
+.clock-card .dash-edit-grip:hover,
+.clock-card .dash-edit-size-btn:hover { background: rgb(255 255 255 / 0.08); color: #fafaf9; border-color: rgb(255 255 255 / 0.45); }
+.clock-card .dash-edit-delete:hover { background: rgb(255 255 255 / 0.08); color: #fca5a5; border-color: rgb(255 255 255 / 0.45); }
+
+/* 改大小手柄：卡片右下角，20×20 点击区（视觉只有右下角 10px 琥珀折角），cursor nwse-resize */
+.dash-edit-resize {
+  position: absolute; right: 0; bottom: 0; z-index: 5;
+  width: 20px; height: 20px; padding: 0;
+  display: flex; align-items: flex-end; justify-content: flex-end;
+  background: transparent; border: 0; cursor: nwse-resize;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.dash-edit-resize::after {
+  content: ""; width: 10px; height: 10px; margin: 0 2px 2px 0;
+  border-right: 2px solid var(--brand); border-bottom: 2px solid var(--brand);
+  border-bottom-right-radius: 4px;
+}
+.dash-edit-resize:hover::after { border-right-width: 3px; border-bottom-width: 3px; }
+
+/* KPI 没有 Card 标题栏，编辑模式下的窄工具条（标题 + 删除 + 拖动手柄） */
+.dash-kpi-bar { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 8px; }
+.dash-kpi-bar-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.dash-kpi-bar-actions { display: flex; align-items: center; gap: 6px; }
+
+/* 落点占位框 / 改大小虚影框：实色半透明琥珀底 + 2px 琥珀粗边框，
+   大小等于被拖卡片在目标位置的格子尺寸（由 Dashboard 行内写 gridColumn / gridRow）。 */
+.dash-grid-placeholder {
+  border: 2px solid var(--brand);
+  border-radius: var(--card-radius);
+  background: rgb(180 83 9 / 0.16);
+  min-height: 72px;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+/* 改大小虚影框里的当前尺寸标签（如 8×2） */
+.dash-grid-ghost-label {
+  font-size: 12px; font-weight: 700; color: var(--brand-strong);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+}
+
+/* 拖动 / 改大小中的卡片：半透明（跟随指针的是 transform 位移，见 Dashboard.tsx） */
+.dash-cell-dragging,
+.dash-cell-resizing { opacity: 0.55; z-index: 3; transition: opacity 150ms var(--ease-standard); }
+/* 拖动时整页禁选字、光标 grabbing；改大小时光标 nwse-resize */
+body.dash-grid-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+body.dash-grid-dragging .dash-cell-dragging .dash-edit-grip { cursor: grabbing; }
+body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-select: none; }
+
+/* 模块库浮层里的行：中文名 + hint，右端是 添加 / 已添加 */
+.dash-library-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.dash-library-row:last-child { border-bottom: 0; }
+.dash-library-text { min-width: 0; }
+.dash-library-label { font-size: 13px; font-weight: 600; }
+.dash-library-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* 减动效：拖动无动画、直接落位 */
+@media (prefers-reduced-motion: reduce) {
+  .dash-cell-dragging,
+  .dash-cell-resizing { transition: none; }
+}

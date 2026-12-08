@@ -68,7 +68,7 @@ function sortKey(r: Reminder, now: Date): number {
   return startOfToday(now).getTime();
 }
 
-export function FollowupReminders({ dragHandle }: { dragHandle?: ReactNode }) {
+export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
   const q = useQuery("reminders", () => apiClient<{ reminders: Reminder[] }>("/api/reminders"));
   const now = useMemo(() => new Date(), []);
 
@@ -94,9 +94,12 @@ export function FollowupReminders({ dragHandle }: { dragHandle?: ReactNode }) {
       title="跟进提醒"
       sub={q.data ? (rows.length > 0 ? `${rows.length} 条提醒到期${overdueCount > 0 ? ` · ${overdueCount} 条已逾期` : ""}` : "没有到期的跟进提醒") : "今天到期与逾期的跟进提醒"}
       extra={
-        <Button variant="ghost" onClick={() => navigate("/reminders")}>
+        <>
+          {editExtra}
+          <Button variant="ghost" onClick={() => navigate("/reminders")}>
           查看全部
         </Button>
+        </>
       }
     >
       {q.loading ? (

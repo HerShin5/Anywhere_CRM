@@ -235,90 +235,62 @@
   color: var(--muted);
   margin-bottom: 8px;
 }
-/* D2 批：当前左右列比例（左 : 右）一行小字 */
-.mc-layout-ratio {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 4px;
+/* 网格预览：12 列画布缩小版，按各模块 rect 画矩形位置与尺寸；
+   已隐藏的单独一组置灰。行高 30px 一格，h 跨几行就占几格。 */
+.mc-grid-preview {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 30px;
+  gap: 4px;
 }
-/* D2 批：左右列比例四档按钮行（预览块底部，上方细线分隔） */
-.mc-layout-ratio-row {
+.mc-grid-cell {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--brand-tint);
+  border: 1px solid var(--brand);
+  border-radius: 6px;
 }
-/* 预览按列归属分组：占整行在上，左列 / 右列并排在下，已隐藏单独一组在最后 */
-.mc-layout-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+.mc-grid-cell-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mc-grid-cell-size {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.mc-grid-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mc-grid-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
 }
-.mc-layout-cols + .mc-layout-group {
-  margin-top: 10px;
-}
-.mc-layout-col-title {
+.mc-grid-hidden-title {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  margin-bottom: 6px;
 }
-.mc-layout-empty {
+.mc-grid-hidden-pill {
   font-size: 12px;
   color: var(--muted);
-  list-style: none;
-}
-.mc-layout-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.mc-layout-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 4px 10px 4px 4px;
-}
-.mc-layout-order {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-}
-.mc-layout-name {
-  color: var(--ink);
-  font-weight: 600;
-}
-.mc-layout-item.is-hidden {
-  opacity: 0.6;
-}
-.mc-layout-item.is-hidden .mc-layout-order {
-  background: var(--line);
-  color: var(--muted);
-}
-.mc-layout-item.is-hidden .mc-layout-name {
-  color: var(--muted);
-  font-weight: 400;
-}
-.mc-layout-hidden {
-  color: var(--muted);
+  padding: 4px 10px;
+  opacity: 0.75;
 }
 
 /* 模块卡内的三组控制 */
@@ -367,6 +339,19 @@
   border-color: var(--brand);
   color: var(--on-brand);
   font-weight: 600;
+}
+
+/* 模块卡内的网格位置：只读显示，位置与大小去仪表盘编辑模式里调 */
+.mc-dash-pos {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.mc-dash-guide {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 /* 显示开关：琥珀底 + 白字（开）/ 描边灰字（关），文字状态一眼可见 */

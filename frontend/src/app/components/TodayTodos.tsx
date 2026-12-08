@@ -31,7 +31,7 @@ function isDueToday(t: Todo, now: Date): boolean {
 
 const MAX_ROWS = 5;
 
-export function TodayTodos({ dragHandle }: { dragHandle?: ReactNode }) {
+export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
   const now = useMemo(() => new Date(), []);
 
@@ -58,9 +58,12 @@ export function TodayTodos({ dragHandle }: { dragHandle?: ReactNode }) {
       title="今日待办"
       sub={q.data ? (rows.length > 0 ? `${rows.length} 项待处理${overdueCount > 0 ? ` · ${overdueCount} 项已逾期` : ""}` : "今天的待办都处理完了") : "今日到期与逾期的待办"}
       extra={
-        <Button variant="ghost" onClick={() => navigate("/todo")}>
+        <>
+          {editExtra}
+          <Button variant="ghost" onClick={() => navigate("/todo")}>
           查看全部
         </Button>
+        </>
       }
     >
       {q.loading ? (
