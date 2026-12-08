@@ -11,7 +11,7 @@ import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export type OrderStatus =
@@ -84,6 +84,11 @@ const STATUS_TONE: Record<OrderStatus, "muted" | "green" | "amber" | "info"> = {
 
 /** 交付里程碑：7 步固定流程。milestoneIndex 表示“已完成几步”，0 未开始，7 全部完成。 */
 export const ORDER_MILESTONES = ["合同签订", "30% 订金到账", "生产开始", "生产完成", "质检通过", "发货", "尾款到账"] as const;
+
+/** 推进后将成为“当前”步的名字；推满 7 步时返回“全部完成”。 */
+function nextMilestoneName(done: number): string {
+  return done + 1 >= ORDER_MILESTONES.length ? "全部完成" : ORDER_MILESTONES[done + 1];
+}
 
 function MilestoneBar({ index }: { index: number }) {
   const done = Math.min(7, Math.max(0, index || 0));
@@ -169,8 +174,16 @@ export function Orders() {
         method: "PATCH",
         body: JSON.stringify({ milestoneIndex: current + 1 }),
       });
+      // 弹窗本地的 editing 也同步 +1，不然弹窗还显示旧数、表格却已是新数；
+      // 保存（saveEdit）不发 milestoneIndex，不会把推进结果覆盖回去。
+      setEditing((prev) => (prev && prev.id === o.id ? { ...prev, milestoneIndex: current + 1 } : prev));
       await refresh();
-      toast.success(`「${o.companyOrderNo || o.orderNo}」已推进到「${ORDER_MILESTONES[current]}」。`);
+      const no = o.companyOrderNo || o.orderNo;
+      toast.success(
+        current + 1 >= ORDER_MILESTONES.length
+          ? `「${no}」已全部完成。`
+          : `「${no}」已推进到「${ORDER_MILESTONES[current + 1]}」。`,
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "推进失败");
     } finally {
@@ -393,12 +406,7 @@ export function Orders() {
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 币种
-                <Select value={createForm.currency} onChange={(e) => setCreateForm({ ...createForm, currency: e.target.value })}>
-                  <option value="USD">USD</option>
-                  <option value="CNY">CNY</option>
-                  <option value="EUR">EUR</option>
-                  <option value="AED">AED</option>
-                </Select>
+                <CurrencyInput value={createForm.currency} onChange={(e) => setCreateForm({ ...createForm, currency: e.target.value })} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 贸易术语
@@ -483,15 +491,17 @@ export function Orders() {
             </label>
             <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>
-                  交付里程碑：{Math.min(7, Math.max(0, editing.milestoneIndex || 0))} / 7
+                <div style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                  交付里程碑：
+                  {/* 计数显示只用 MilestoneBar（跟表格同一组件），两边永远是同一个数 */}
+                  <MilestoneBar index={editing.milestoneIndex || 0} />
                 </div>
                 <Button
                   variant="subtle"
                   disabled={advancing || (editing.milestoneIndex || 0) >= 7}
                   onClick={() => void advanceMilestone(editing)}
                 >
-                  {advancing ? "推进中…" : (editing.milestoneIndex || 0) >= 7 ? "已全部完成" : `推进到下一步：${ORDER_MILESTONES[Math.min(7, Math.max(0, editing.milestoneIndex || 0))]}`}
+                  {advancing ? "推进中…" : (editing.milestoneIndex || 0) >= 7 ? "已全部完成" : `推进到下一步：${nextMilestoneName(Math.min(7, Math.max(0, editing.milestoneIndex || 0)))}`}
                 </Button>
               </div>
               <div style={{ marginTop: 10, display: "grid", gap: 6 }}>

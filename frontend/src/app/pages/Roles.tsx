@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { PermissionModule } from "../components/PermissionModule";
 import { confirmDialog } from "../components/Confirm";
 
 interface RoleOverview {
@@ -390,54 +391,20 @@ export function Roles() {
                   ) : (
                     visiblePermissions.map(([moduleName, perms]) => {
                       const allPerms = groupedPermissions.find(([m]) => m === moduleName)?.[1] ?? perms;
-                      const selectedCount = allPerms.filter((p) => form.permissions.includes(p.code)).length;
-                      const allSelected = allPerms.length > 0 && selectedCount === allPerms.length;
-                      const someSelected = selectedCount > 0 && !allSelected;
                       // 有搜索词时含匹配项的模块自动展开；无搜索词时按模块头的展开状态
                       const open = permKw ? true : openModules.has(moduleName);
                       return (
-                        <div key={moduleName} className={`perm-module${open ? " open" : ""}`}>
-                          <div className="perm-module-head">
-                            <input
-                              type="checkbox"
-                              checked={allSelected}
-                              // React 没有 indeterminate prop，用 ref 回调设置半选态
-                              ref={(el) => {
-                                if (el) el.indeterminate = someSelected;
-                              }}
-                              onChange={() => toggleModuleAll(allPerms)}
-                              aria-label={`全选${moduleName}权限`}
-                            />
-                            <button
-                              type="button"
-                              className="perm-module-toggle"
-                              aria-expanded={open}
-                              onClick={() => toggleModule(moduleName)}
-                            >
-                              <span className="perm-module-name">{moduleName}</span>
-                              <span className="perm-module-count">
-                                已选 {selectedCount}/{allPerms.length}
-                              </span>
-                              <span className="perm-chevron" aria-hidden="true">
-                                ▾
-                              </span>
-                            </button>
-                          </div>
-                          <div className="perm-module-body">
-                            <div className="perm-module-items">
-                              {perms.map((p) => (
-                                <label key={p.code} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={form.permissions.includes(p.code)}
-                                    onChange={() => togglePermission(p.code)}
-                                  />
-                                  {p.name || p.code}
-                                </label>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
+                        <PermissionModule
+                          key={moduleName}
+                          moduleName={moduleName}
+                          perms={perms}
+                          allPerms={allPerms}
+                          selected={form.permissions}
+                          open={open}
+                          onToggle={() => toggleModule(moduleName)}
+                          onToggleAll={() => toggleModuleAll(allPerms)}
+                          onTogglePermission={togglePermission}
+                        />
                       );
                     })
                   )}

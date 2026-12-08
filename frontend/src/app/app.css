@@ -153,6 +153,11 @@
      另一类动效（出现动画），仍用弹簧曲线，不并入标准曲线。 */
   --motion-fast: 150ms;
   --motion-nav: 200ms;
+  /* 侧边栏收起/展开专用：280ms，宽和文字同步走，不再分段延迟 */
+  --motion-sidebar: 280ms;
+  /* 侧边栏文字淡入淡出：160ms；展开时等宽快到位再出字，延迟 200ms */
+  --motion-sidebar-label: 160ms;
+  --motion-sidebar-label-delay: 200ms;
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -688,8 +693,9 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 /* 只做方法 1（主导航收成图标栏）。反例是收起时文字换行、图标到处乱跑——这里
    图标原地不动：收起后图标的 x 坐标和展开时完全一致（侧边栏内边距 12px→8px，
    导航项内边距 10px→14px，8+14 = 12+10 = 22px；品牌区同理）。
-   动画顺序：收起先藏文字（150ms 淡出）再收窄（宽 200ms，延迟 150ms）；
-   展开先变宽再出字（宽 200ms 立即开始，文字延迟 150ms 淡入）——靠收起态和
+   动画顺序（2026-12-08 修：大哥说收起/展开太硬、像硬切）：收起宽和文字同步走
+   （宽 280ms 立即开始，文字 160ms 同步淡出，不再先等 150ms）；展开先变宽再出字
+   （宽 280ms 立即开始，文字延迟 200ms 淡入，不提前在窄条里冒出来）——靠收起态和
    常态下不同的 transition-delay 实现；文字只做透明度淡出（.nav-group-label
    本来就有 nowrap + overflow hidden + 省略号，不换行）。
    数字角标收起变小圆点：侧边栏导航本来就没有数字角标，无物可改。
@@ -711,40 +717,41 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .sidebar-collapse-btn:hover { background: var(--side-2); color: #ffffff; }
 .sidebar-collapse-btn .collapse-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 769px) and (pointer: fine) {
-  .sidebar { transition: width var(--motion-nav) var(--ease-standard), flex-basis var(--motion-nav) var(--ease-standard); }
-  /* 展开时文字延迟 150ms 淡入（先变宽再出字） */
+  /* 宽、内外边距都 280ms 一起走，不延迟；边距也过渡，不然收起瞬间图标会跳 4px */
+  .sidebar { transition: width var(--motion-sidebar) var(--ease-standard), flex-basis var(--motion-sidebar) var(--ease-standard), padding-left var(--motion-sidebar) var(--ease-standard), padding-right var(--motion-sidebar) var(--ease-standard); }
+  /* 展开时文字延迟 200ms 淡入（先变宽再出字） */
   .nav-group-label, .brand-name, .brand-sub, .collapse-label {
-    transition: opacity var(--motion-fast) var(--ease-standard) 150ms;
+    transition: opacity var(--motion-sidebar-label) var(--ease-standard) var(--motion-sidebar-label-delay);
   }
   .nav-chevron {
-    transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard) 150ms;
+    transition: transform var(--motion-sidebar-label) var(--ease-standard), opacity var(--motion-sidebar-label) var(--ease-standard) var(--motion-sidebar-label-delay);
   }
   .sidebar.collapsed {
     width: 64px; flex-basis: 64px;
     padding-left: 8px; padding-right: 8px;
-    /* 收起时宽延迟 150ms 再收（先藏文字再收窄） */
-    transition: width var(--motion-nav) var(--ease-standard) 150ms, flex-basis var(--motion-nav) var(--ease-standard) 150ms;
   }
   .sidebar.collapsed .nav-sub { display: none; }
   .sidebar.collapsed .brand { padding-left: 14px; padding-right: 14px; overflow: hidden; }
   .sidebar.collapsed .nav-item,
   .sidebar.collapsed .nav-group-header,
   .sidebar.collapsed .sidebar-collapse-btn { padding-left: 14px; padding-right: 14px; }
-  /* 收起时文字立即淡出（0ms 延迟） */
+  /* 收起时文字同步淡出（0ms 延迟，跟宽一起走） */
   .sidebar.collapsed .nav-group-label,
   .sidebar.collapsed .brand-name,
   .sidebar.collapsed .brand-sub,
-  .sidebar.collapsed .collapse-label { opacity: 0; transition: opacity var(--motion-fast) var(--ease-standard) 0ms; }
+  .sidebar.collapsed .collapse-label { opacity: 0; transition: opacity var(--motion-sidebar-label) var(--ease-standard) 0ms; }
   .sidebar.collapsed .nav-chevron {
     opacity: 0;
-    transition: transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard) 0ms;
+    transition: transform var(--motion-sidebar-label) var(--ease-standard), opacity var(--motion-sidebar-label) var(--ease-standard) 0ms;
   }
 }
 
 /* ============ 改版 V2 第 5 批：角色权限嵌套折叠（2026-12-08，Roles.tsx） ============ */
-/* 21 个模块默认收起，点模块头展开/收起；展开用 grid 0fr→1fr 过渡（150ms 标准曲线），
-   不用 max-height 猜高度。模块头：全选框（半选时 indeterminate 由 ref 回调设置）、
-   模块名、已选计数、箭头（收起时朝右、展开时朝下，150ms 旋转）。 */
+/* 21 个模块默认收起，点模块头展开/收起；模块头：全选框（半选时 indeterminate 由 ref 回调设置）、
+   模块名、已选计数、箭头（收起时朝右、展开时朝下，150ms 旋转）。
+   2026-12-08 修（桌面反馈第 5 项）：收起时权限列表条件渲染（PermissionModule.tsx 里 open 才挂
+   .perm-module-body），不挂在 DOM 里就彻底藏干净——之前只靠 grid 0fr 折叠，收起的模块下面
+   会露出一截复选框。展开时关键帧从 0fr 到 1fr 平滑展开；收起直接收掉（只保留展开动画）。 */
 .perm-module { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .perm-module-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 .perm-module-toggle {
@@ -756,9 +763,10 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .perm-module-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .perm-chevron { margin-left: auto; color: var(--muted); font-size: 12px; line-height: 1; transform: rotate(-90deg); transition: transform 150ms var(--ease-standard); }
 .perm-module.open .perm-chevron { transform: rotate(0deg); }
-.perm-module-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 150ms var(--ease-standard); }
+.perm-module-body { display: grid; grid-template-rows: minmax(0, 0fr); transition: grid-template-rows 150ms var(--ease-standard); }
 .perm-module-body > * { overflow: hidden; min-height: 0; }
-.perm-module.open .perm-module-body { grid-template-rows: 1fr; }
+.perm-module.open .perm-module-body { grid-template-rows: 1fr; animation: perm-expand 150ms var(--ease-standard); }
+@keyframes perm-expand { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
 .perm-module-items { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px; }
 
 /* ============ 费纸张第 7 集：侧边栏选中高亮——组内滑动、跨组淡入淡出（View Transitions） ============ */

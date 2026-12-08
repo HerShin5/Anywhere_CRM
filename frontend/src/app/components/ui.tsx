@@ -2,7 +2,7 @@
  * 基础组件库（仿 Twenty 的 twenty-ui 定位：全应用共用的小组件）。
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 /** 视频1 原则：系统开了减动效时，所有数字动画/打字机直接出最终结果。 */
@@ -220,6 +220,24 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={`input ${props.className || ""}`} />;
+}
+
+/** 币种自由输入（2026-12-08 桌面反馈第 3a 项）：可手输任意币种代码，不做校验拦截；
+ * 常用四种 USD/CNY/EUR/AED 只做 datalist 候选提示。datalist id 用 useId 生成，
+ * 同一页多个币种框也不会撞 id。用法与 Input 完全一致，直接替换原来的四选一 Select。 */
+export const CURRENCY_SUGGESTIONS = ["USD", "CNY", "EUR", "AED"] as const;
+export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const listId = useId();
+  return (
+    <>
+      <Input {...props} list={listId} placeholder={props.placeholder ?? "USD"} />
+      <datalist id={listId}>
+        {CURRENCY_SUGGESTIONS.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+    </>
+  );
 }
 
 export function Spinner() {

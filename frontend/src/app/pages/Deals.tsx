@@ -12,7 +12,8 @@ import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
+import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
@@ -252,12 +253,7 @@ export function Deals() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 100 }}>
                 币种
-                <Select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                  <option value="USD">USD</option>
-                  <option value="CNY">CNY</option>
-                  <option value="EUR">EUR</option>
-                  <option value="AED">AED</option>
-                </Select>
+                <CurrencyInput value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -267,11 +263,11 @@ export function Deals() {
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 下一步时间 *
-                <Input type="date" value={form.nextActionAt} onChange={(e) => setForm({ ...form, nextActionAt: e.target.value })} />
+                <DatePicker value={form.nextActionAt} onChange={(v) => setForm({ ...form, nextActionAt: v })} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 预计成交日
-                <Input type="date" value={form.expectedCloseAt} onChange={(e) => setForm({ ...form, expectedCloseAt: e.target.value })} />
+                <DatePicker value={form.expectedCloseAt} onChange={(v) => setForm({ ...form, expectedCloseAt: v })} />
               </label>
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

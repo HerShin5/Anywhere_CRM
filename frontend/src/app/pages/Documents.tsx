@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
@@ -327,12 +327,7 @@ export function Documents() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
                 币种
-                <Select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                  <option value="USD">USD</option>
-                  <option value="CNY">CNY</option>
-                  <option value="EUR">EUR</option>
-                  <option value="AED">AED</option>
-                </Select>
+                <CurrencyInput value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
               </label>
             </div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>明细（第一行；更多明细行请在单据详情里维护）</div>
