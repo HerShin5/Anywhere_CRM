@@ -8,7 +8,11 @@
  * localStorage 键名固定 "anywhere-module-config"。
  * 开机应用见 main.tsx：createRoot 之前同步执行一次
  * applyModuleConfig(loadModuleConfig())，避免刷新后先闪默认再跳配置。
+ * 时钟配置（ClockConfig）也存在这个键里，类型与默认值见
+ * ./clock-capacity（时钟样式设计 §3.6），这里只接字段、不重复定义。
  */
+import { DEFAULT_CLOCK_CONFIG, normalizeClockConfig } from "./clock-capacity";
+import type { ClockConfig } from "./clock-capacity";
 
 /* ============ id 类型 ============ */
 export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue";
@@ -25,6 +29,8 @@ export interface ModuleConfig {
   trendKind: TrendKind;
   barStyle: BarStyleId;
   lineStyle: LineStyleId;
+  /** 世界时间配置（样式 / 12-24 小时 / 秒 / 地区列表，个人设置，见 clock-capacity.ts）。 */
+  clock: ClockConfig;
 }
 
 export const DEFAULT_CONFIG: ModuleConfig = {
@@ -34,12 +40,18 @@ export const DEFAULT_CONFIG: ModuleConfig = {
   trendKind: "bar",
   barStyle: "rounded",
   lineStyle: "smooth-area",
+  clock: { ...DEFAULT_CLOCK_CONFIG, zones: DEFAULT_CLOCK_CONFIG.zones.map((z) => ({ ...z })) },
 };
 
 /* ============ 预设 ============ */
+/**
+ * 各预设都从 DEFAULT_CONFIG 展开再覆盖自己的项：clock 字段随默认走，
+ * 不用逐个写（时钟是个人偏好，不属于整套风格预设）。
+ */
 export const PRESETS: Record<PresetId, ModuleConfig> = {
   command: { ...DEFAULT_CONFIG },
   "paper-desk": {
+    ...DEFAULT_CONFIG,
     palette: "warm-paper",
     cardStyle: "flat",
     preset: "paper-desk",
@@ -48,6 +60,7 @@ export const PRESETS: Record<PresetId, ModuleConfig> = {
     lineStyle: "thin",
   },
   "route-map": {
+    ...DEFAULT_CONFIG,
     palette: "route-blue",
     cardStyle: "hairline",
     preset: "route-map",
@@ -150,6 +163,8 @@ export function loadModuleConfig(): ModuleConfig {
       trendKind: isOneOf(p.trendKind, TREND_KINDS) ? p.trendKind : DEFAULT_CONFIG.trendKind,
       barStyle: isOneOf(p.barStyle, BAR_STYLE_IDS) ? p.barStyle : DEFAULT_CONFIG.barStyle,
       lineStyle: isOneOf(p.lineStyle, LINE_STYLE_IDS) ? p.lineStyle : DEFAULT_CONFIG.lineStyle,
+      // 时钟配置按项归一化（样式 / 开关 / 地区列表，见 clock-capacity.ts）。
+      clock: normalizeClockConfig(p.clock),
     };
   } catch {
     return { ...DEFAULT_CONFIG };
@@ -189,6 +204,7 @@ export function resetModuleConfig(): ModuleConfig {
 /**
  * 匹配预设：palette / cardStyle / trendKind / barStyle / lineStyle 五项
  * 与某个预设全等才算该预设，否则 "custom"。
+ * clock 不参与匹配——时钟是个人偏好，改样式 / 改地区都不把整套风格打成 custom。
  */
 export function matchPreset(config: ModuleConfig): PresetId | "custom" {
   const keys: (keyof ModuleConfig)[] = ["palette", "cardStyle", "trendKind", "barStyle", "lineStyle"];
@@ -198,9 +214,11 @@ export function matchPreset(config: ModuleConfig): PresetId | "custom" {
   return "custom";
 }
 
-/** 按预设拼出完整 config，apply + save 后返回。 */
+/** 按预设拼出完整 config，apply + save 后返回。预设只换整套风格
+ * （配色 / 卡片 / 图表），时钟是个人偏好，沿用当前值、不随预设重置，
+ * 否则点一下“纸面工作台”就会丢掉用户自己选的地区。 */
 export function applyPreset(id: PresetId): ModuleConfig {
-  const config: ModuleConfig = { ...PRESETS[id] };
+  const config: ModuleConfig = { ...PRESETS[id], clock: loadModuleConfig().clock };
   applyModuleConfig(config);
   saveModuleConfig(config);
   return config;

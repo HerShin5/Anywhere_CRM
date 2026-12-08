@@ -3,6 +3,8 @@
  * 点一下就全站换上，刷新、重新登录后还保持（localStorage + 开机应用，见 themes.ts）。
  *
  * 6 个分类区块：卡片样式、网页配色、风格、曲线图、柱状图、仪表盘模块。
+ * 另有一个“世界时间”区（时钟样式设计 §3.1）：样式与地区是个人口味，
+ * 所有角色可见，不放在 5 类仅 admin/super 可见的样式区里。
  * 每个选项都是活的真组件预览（不是截图）：预览容器上的 data-* 属性只影响
  * 容器内部（A 批 `:root[data-x], [data-x]` 并列选择器），点选是唯一改全站的入口。
  * 权限（H1，2026-12-08）：按分类守卫——登录用户总能进页看到第 6 分类
@@ -22,6 +24,7 @@
  * 按各模块 rect 画出矩形位置与尺寸，已隐藏的单独一组置灰。
  */
 import "./ModuleConfig.css";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../store";
 import { useToast } from "../components/Toast";
 import { Button, EmptyState } from "../components/ui";
@@ -53,6 +56,29 @@ import {
   PRESETS,
 } from "../modules/themes";
 import type { BarStyleId, CardStyleId, LineStyleId, ModuleConfig, PaletteId, PresetId } from "../modules/themes";
+import { CLOCK_STYLES, PRESET_CLOCK_ZONES, clockCapacity } from "../modules/clock-capacity";
+import type { ClockStyleId, ClockZone } from "../modules/clock-capacity";
+
+/** 自定义时区下拉：Intl.supportedValuesOf('timeZone')（约 426 个 IANA 时区，零依赖）；
+ * 老浏览器没有这个 API 时回落到预设城市列表，不报错。 */
+function listSupportedTimeZones(): string[] {
+  try {
+    const fn = (Intl as { supportedValuesOf?: (key: string) => unknown }).supportedValuesOf;
+    if (typeof fn === "function") {
+      const list = fn("timeZone");
+      if (Array.isArray(list) && list.length > 0) return [...(list as string[])].sort();
+    }
+  } catch {
+    // 回落到预设列表。
+  }
+  return PRESET_CLOCK_ZONES.map((z) => z.tz);
+}
+
+/** 时区值转默认显示名：America/New_York → New York（用户可在输入框里改）。 */
+function tzToName(tz: string): string {
+  const last = tz.split("/").pop() ?? tz;
+  return last.replace(/_/g, " ");
+}
 
 /** 三套整套预设的中文名 / 说明（PRESETS 只给 id 和值，名字由本页定）。 */
 const PRESET_META: { id: PresetId; label: string; hint: string }[] = [
@@ -68,6 +94,27 @@ export function ModuleConfig() {
   const currentPreset = matchPreset(config);
   // 仪表盘布局：初始值即 loadDashboardLayout()，改动经事件实时跟随（useDashboardLayout）。
   const layout = useDashboardLayout();
+
+  /* ---- 世界时间（时钟样式设计 §3.1 / §3.5）：所有角色可见 ----
+   * 当前卡片尺寸从仪表盘布局读（clock 的 rect）；读不到时回落默认 4×3。
+   * 样式与数字开关点选即生效；地区列表先改本地草稿，点“保存地区”才生效。 */
+  const clockEntry = layout.items.find((m) => m.id === "clock");
+  const clockW = clockEntry?.rect.w ?? 4;
+  const clockH = clockEntry?.rect.h ?? 3;
+  const clockVisible = clockCapacity(config.clock.style, clockW, clockH);
+
+  const [draftZones, setDraftZones] = useState<ClockZone[]>(() => config.clock.zones);
+  // 配置里的地区变了（保存后 / 别的标签页改了），草稿跟上；样式切换不碰
+  // zones 引用，不会丢掉没保存的草稿。
+  useEffect(() => {
+    setDraftZones(config.clock.zones);
+  }, [config.clock.zones]);
+
+  // 自定义时区下拉：约 426 个 IANA 时区；老浏览器回落到预设列表。
+  const allTimeZones = useMemo(() => listSupportedTimeZones(), []);
+  const [customTz, setCustomTz] = useState("Asia/Tokyo");
+  const [customName, setCustomName] = useState("东京");
+  const [nameEdited, setNameEdited] = useState(false);
 
   // H1 按分类守卫（2026-12-08）：未登录仍看无权限提示；登录用户总能进页，
   // 5 类样式区与页顶“恢复默认”再由 canManageStyles 单独控制。
@@ -140,6 +187,71 @@ export function ModuleConfig() {
     const next = resetVisibleDashboardLayout(layout, user?.role);
     applyLayoutChange(next, "已恢复默认布局");
   }
+
+  /* ---- 世界时间：样式与开关点选即生效，地区列表草稿 + 保存 ---- */
+
+  /** 切换样式：即时提示该样式在当前卡片下的显示数；配置里的地区一个不少。 */
+  function handleClockStyle(id: ClockStyleId) {
+    if (id === config.clock.style) return;
+    const next = { ...config.clock, style: id };
+    const n = clockCapacity(id, clockW, clockH);
+    const m = next.zones.length;
+    const label = CLOCK_STYLES.find((s) => s.id === id)?.label ?? id;
+    const message =
+      m > n
+        ? `已切换为${label}，当前 ${m} 个地区在 ${clockW}×${clockH} 卡片下只显示 ${n} 个`
+        : `已切换为${label}`;
+    applyChange({ ...config, clock: next }, message);
+  }
+
+  /** 数字样式的两个开关：12/24 小时制、显示/隐藏秒。 */
+  function handleClockToggle(key: "hour12" | "showSeconds") {
+    const nextValue = !config.clock[key];
+    applyChange(
+      { ...config, clock: { ...config.clock, [key]: nextValue } },
+      key === "hour12"
+        ? nextValue
+          ? "已切换为 12 小时制"
+          : "已切换为 24 小时制"
+        : nextValue
+          ? "数字时钟已显示秒"
+          : "数字时钟已隐藏秒",
+    );
+  }
+
+  /** 往草稿里加一个地区：同个时区只留一个，不硬拦数量（M > N 只提示）。 */
+  function addDraftZone(zone: ClockZone) {
+    const name = zone.name.trim();
+    const tz = zone.tz.trim();
+    if (!name || !tz) {
+      toast.error("请填写地区名字并选择时区");
+      return;
+    }
+    if (draftZones.some((z) => z.tz === tz)) {
+      toast.error(`${name}（${tz}）已在列表中`);
+      return;
+    }
+    setDraftZones([...draftZones, { name, tz }]);
+  }
+
+  function moveDraftZone(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= draftZones.length) return;
+    const next = [...draftZones];
+    [next[index], next[target]] = [next[target], next[index]];
+    setDraftZones(next);
+  }
+
+  function removeDraftZone(index: number) {
+    setDraftZones(draftZones.filter((_, i) => i !== index));
+  }
+
+  /** 保存地区：走现有 anywhere-module-config-changed 事件 + saveModuleConfig，仪表盘实时跟随。 */
+  function saveDraftZones() {
+    applyChange({ ...config, clock: { ...config.clock, zones: draftZones } }, "已保存世界时间地区");
+  }
+
+  const zonesDirty = JSON.stringify(draftZones) !== JSON.stringify(config.clock.zones);
 
   return (
     <div className="page-grid mc-page">
@@ -478,6 +590,209 @@ export function ModuleConfig() {
             恢复默认布局
           </Button>
           <span className="mc-dash-actions-hint">回到默认网格：KPI 第 1 行占整行，趋势 / 漏斗在左、时间 / 动态在右，待办 / 新线索 / 跟进提醒 / 备忘录关闭</span>
+        </div>
+      </ConfigSection>
+
+      {/* ---- 7. 世界时间：所有角色可见（时钟是个人口味，不进 5 类样式区） ---- */}
+      <ConfigSection
+        title="世界时间"
+        hint="仪表盘时钟的样式与地区：样式点选即生效；地区改完点“保存地区”生效，仪表盘实时跟随，不用刷新"
+      >
+        {/* 样式选择：4 种，一个卡片一种样式，点选即生效 */}
+        {CLOCK_STYLES.map((opt) => (
+          <ConfigOptionCard
+            key={opt.id}
+            title={opt.label}
+            hint={opt.hint}
+            selected={config.clock.style === opt.id}
+            onSelect={() => handleClockStyle(opt.id)}
+          >
+            <div className="mc-mini-label">
+              {opt.id === "digital"
+                ? "12 / 24 小时、显示秒在下方设置"
+                : opt.id === "flip"
+                  ? "只显示时和分，适合 1–2 个地区"
+                  : "表盘样式，秒针走法见上方说明"}
+            </div>
+          </ConfigOptionCard>
+        ))}
+
+        {/* 数字样式的两个开关：只在数字样式时显示 */}
+        {config.clock.style === "digital" && (
+          <div className="mc-dash-controls">
+            <div className="mc-dash-row">
+              <span className="mc-dash-label">12 / 24 小时制</span>
+              <button
+                type="button"
+                className={`mc-switch${config.clock.hour12 ? " is-on" : ""}`}
+                role="switch"
+                aria-checked={config.clock.hour12}
+                aria-label="12 小时制开关"
+                onClick={() => handleClockToggle("hour12")}
+              >
+                <span className="mc-switch-knob" />
+                <span>{config.clock.hour12 ? "12 小时" : "24 小时"}</span>
+              </button>
+            </div>
+            <div className="mc-dash-row">
+              <span className="mc-dash-label">显示秒</span>
+              <button
+                type="button"
+                className={`mc-switch${config.clock.showSeconds ? " is-on" : ""}`}
+                role="switch"
+                aria-checked={config.clock.showSeconds}
+                aria-label="显示秒开关"
+                onClick={() => handleClockToggle("showSeconds")}
+              >
+                <span className="mc-switch-knob" />
+                <span>{config.clock.showSeconds ? "显示秒" : "隐藏秒"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 状态行：当前卡片可显示几个、已选几个；M > N 时黄色提示，不阻断、不禁用添加 */}
+        <p
+          style={{
+            margin: "4px 0 0",
+            fontSize: 13,
+            lineHeight: 1.6,
+            color: draftZones.length > clockVisible ? "#B45309" : "var(--muted)",
+          }}
+        >
+          当前卡片 {clockW}×{clockH} 可显示 {clockVisible} 个，已选 {draftZones.length} 个
+          {draftZones.length > clockVisible &&
+            ` · 超出 ${draftZones.length - clockVisible} 个，卡片只显示前 ${clockVisible} 个，放大卡片查看`}
+        </p>
+
+        {/* 已选地区列表：名字 + 时区 + 上移 / 下移 / 删除 */}
+        {draftZones.length === 0 ? (
+          <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
+            还没选地区，时钟卡会是空的——从下面预设里点一个，或自定义时区加上。
+          </p>
+        ) : (
+          <div className="mc-dash-controls">
+            {draftZones.map((zone, index) => (
+              <div className="mc-dash-row" key={`${zone.tz}-${index}`}>
+                <span className="mc-dash-label">
+                  {zone.name} · <span style={{ color: "var(--muted)" }}>{zone.tz}</span>
+                </span>
+                <span className="mc-dash-btns">
+                  <button
+                    type="button"
+                    className="mc-mini-btn"
+                    disabled={index === 0}
+                    onClick={() => moveDraftZone(index, -1)}
+                  >
+                    ↑ 上移
+                  </button>
+                  <button
+                    type="button"
+                    className="mc-mini-btn"
+                    disabled={index === draftZones.length - 1}
+                    onClick={() => moveDraftZone(index, 1)}
+                  >
+                    ↓ 下移
+                  </button>
+                  <button type="button" className="mc-mini-btn" onClick={() => removeDraftZone(index)}>
+                    删除
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 添加地区：预设城市点选 + 自定义时区下拉 + 名字输入框 + 添加按钮 */}
+        <div className="mc-dash-controls">
+          <div className="mc-dash-row">
+            <span className="mc-dash-label">预设城市</span>
+            <span className="mc-dash-btns">
+              {PRESET_CLOCK_ZONES.map((zone) => (
+                <button
+                  key={zone.tz}
+                  type="button"
+                  className={`mc-mini-btn${draftZones.some((z) => z.tz === zone.tz) ? " is-active" : ""}`}
+                  title={zone.tz}
+                  onClick={() => addDraftZone(zone)}
+                >
+                  {zone.name}
+                </button>
+              ))}
+            </span>
+          </div>
+          <div className="mc-dash-row">
+            <span className="mc-dash-label">自定义时区</span>
+            <span className="mc-dash-btns">
+              <select
+                value={customTz}
+                aria-label="自定义时区"
+                style={{
+                  font: "inherit",
+                  fontSize: 12,
+                  padding: "6px 8px",
+                  borderRadius: 8,
+                  border: "1px solid var(--line)",
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  maxWidth: 220,
+                }}
+                onChange={(e) => {
+                  const tz = e.target.value;
+                  setCustomTz(tz);
+                  if (!nameEdited) setCustomName(tzToName(tz));
+                }}
+              >
+                {allTimeZones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={customName}
+                aria-label="地区显示名"
+                placeholder="显示名，如 美西"
+                style={{
+                  font: "inherit",
+                  fontSize: 12,
+                  padding: "6px 8px",
+                  borderRadius: 8,
+                  border: "1px solid var(--line)",
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  width: 120,
+                }}
+                onChange={(e) => {
+                  setCustomName(e.target.value);
+                  setNameEdited(true);
+                }}
+              />
+              <button
+                type="button"
+                className="mc-mini-btn"
+                onClick={() => {
+                  addDraftZone({ name: customName, tz: customTz });
+                  setNameEdited(false);
+                }}
+              >
+                添加
+              </button>
+            </span>
+          </div>
+        </div>
+
+        {/* 保存 / 撤销：地区改完点保存即生效；没改动时保存禁用 */}
+        <div className="mc-dash-actions">
+          <Button variant="subtle" disabled={!zonesDirty} onClick={saveDraftZones}>
+            保存地区
+          </Button>
+          {zonesDirty && (
+            <button type="button" className="mc-mini-btn" onClick={() => setDraftZones(config.clock.zones)}>
+              撤销未保存的更改
+            </button>
+          )}
+          <span className="mc-dash-actions-hint">{zonesDirty ? "地区有未保存的更改" : "地区与已保存的一致"}</span>
         </div>
       </ConfigSection>
     </div>

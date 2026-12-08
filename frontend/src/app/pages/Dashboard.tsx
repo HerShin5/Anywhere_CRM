@@ -18,6 +18,7 @@ import { api } from "../api";
 import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { useToast } from "../components/Toast";
+import { clockCapacity } from "../modules/clock-capacity";
 import { WorldClock } from "../components/WorldClock";
 import { TrendChart } from "../components/TrendChart";
 import { TodayTodos } from "../components/TodayTodos";
@@ -389,15 +390,32 @@ export function Dashboard() {
           </Card>
         );
       }
-      case "clock":
+      case "clock": {
+        // 世界时间（时钟样式设计 §3.6）：配置走 useModuleConfig() 的 config.clock，
+        // 容量按当前卡片 rect 查 clockCapacity；只渲染前 N 个地区，其余
+        // 不渲染，卡底提示一行（hidden=0 时不显示该行，34px 还给地区）。
+        const clockRect = layout.items.find((m) => m.id === "clock")?.rect ?? { w: 4, h: 3 };
+        const clock = config.clock;
+        const visibleCount = clockCapacity(clock.style, clockRect.w, clockRect.h);
+        const hiddenCount = Math.max(0, clock.zones.length - visibleCount);
         return (
           <Card title="世界时间" className="clock-card" dragHandle={gripFor("clock")} extra={editTitleControls("clock")}>
-            <p className="clock-hint">
-              海外客户在不同时区，约电话、发邮件前先对一下当地时间。
-            </p>
-            <WorldClock dark />
+            <WorldClock
+              dark
+              style={clock.style}
+              hour12={clock.hour12}
+              showSeconds={clock.showSeconds}
+              zones={clock.zones}
+              visibleCount={visibleCount}
+            />
+            {hiddenCount > 0 && (
+              <p className="clock-hint">
+                另有 {hiddenCount} 个地区未显示 · 放大卡片查看
+              </p>
+            )}
           </Card>
         );
+      }
       case "funnel": {
         // 漏斗转化率（B 批）：用 funnel 现成数据算，N = 首步线索数，M = 末步成交数。
         const funnelLeads = stats.funnel[0]?.count ?? 0;

@@ -135,7 +135,9 @@ export interface DashboardModuleMeta {
   /**
    * 最小宽度（格子数，G1，2026-12-08）：卡片再怎么拖、再怎么缩也不会窄过它。
    * kpi 固定 12 格整行、不参与改大小，这里写 12 只是“它就是这么宽”。
-   * 其余列表类模块 4 格才放得下标题与内容，世界时间 3 格够放。
+   * 其余列表类模块 4 格才放得下标题与内容；世界时间 2026-12-09 从 3 格
+   * 提到 4 格（时钟样式设计 §4.3：3 格时表盘一行只能放 2 个、翻页 1 个，
+   * 内宽 354px 下 150px 表盘已很挤，4 格是体面下限）。
    */
   minW: number;
   /**
@@ -170,7 +172,7 @@ export interface DashboardModuleMeta {
 export const MODULES: DashboardModuleMeta[] = [
   { id: "kpi", label: "KPI 概览", hint: "客户总数 / 线索总数 / 进行中商机 / 在途金额四张瓦片", minW: 12, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
   { id: "trend", label: "新增线索趋势", hint: "近 6 个月每月新增线索数，柱状 / 曲线样式走模块化配置", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
-  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 东京 / 迪拜 / 伦敦 / 纽约 6 个城市时间", minW: 3, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 迪拜 / 伦敦 / 纽约 / 洛杉矶 6 个城市时间", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
   { id: "funnel", label: "本月获客漏斗", hint: "本月流量 5 步：线索 → 已联系 → 报价中 → 谈判 → 成交", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
   { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
