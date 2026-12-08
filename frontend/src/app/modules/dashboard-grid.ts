@@ -5,7 +5,7 @@
  * 方便用 tsx 直接实测（见 /tmp 的实测脚本，不提交）。
  * 布局类型与默认值见 dashboard-layout.ts；这里只做格子层面的计算。
  */
-import { DEFAULT_DASHBOARD_LAYOUT, isValidRect } from "./dashboard-layout";
+import { DEFAULT_DASHBOARD_LAYOUT, getModuleMinW, isValidRect } from "./dashboard-layout";
 import type { DashboardModuleEntry, DashboardModuleId, GridRect } from "./dashboard-layout";
 
 /** 两个格子是否重叠（AABB：x / y 区间都相交才算重叠，边贴边不算）。 */
@@ -47,6 +47,9 @@ export function clampRect(rect: GridRect): GridRect {
  * - 去重 id（同 id 只留第一次出现）、丢弃未知 id；
  * - 缺失模块按默认顺序补齐（默认开关 + 默认 rect）；
  * - 非法 rect 回落该模块默认 rect；
+ * - 已开启模块的窄 rect（w < minW）先按 minW 夹宽（x 超出时左挪到 12 - minW），
+ *   再走下面的重叠判断——夹宽后放不下由 findFirstFree 移去空位，不留窄条；
+ *   未开启模块不动（加回时由 addModuleToLayout 夹宽）；
  * - 解重叠：按顺序保留先占的，后占的移去最近空位（findFirstFree，从左上起扫）。
  * 默认布局、迁移后的布局本身无重叠时，原样返回（只换新对象）。
  */
@@ -60,9 +63,18 @@ export function normalizeLayout(items: readonly DashboardModuleEntry[]): Dashboa
     seen.add(item.id);
     const fallback = defaults.get(item.id) as DashboardModuleEntry;
     const rect = isValidRect(item.rect) ? { ...item.rect } : { ...fallback.rect };
+    const enabled = typeof item.enabled === "boolean" ? item.enabled : fallback.enabled;
+    // G2：已开启的窄卡先夹宽到 minW，再走重叠判断（见上面注释）。
+    if (enabled) {
+      const minW = getModuleMinW(item.id);
+      if (rect.w < minW) {
+        rect.w = minW;
+        rect.x = Math.min(rect.x, 12 - minW);
+      }
+    }
     const entry: DashboardModuleEntry = {
       id: item.id,
-      enabled: typeof item.enabled === "boolean" ? item.enabled : fallback.enabled,
+      enabled,
       rect,
     };
     if (!isFree(placed, entry.rect)) {

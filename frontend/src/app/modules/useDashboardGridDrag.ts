@@ -31,6 +31,7 @@ import {
   pointerToGrid,
   resizeModule,
 } from "./dashboard-grid-drag";
+import { getModuleMinW } from "./dashboard-layout";
 import type { GridGeometry } from "./dashboard-grid-drag";
 
 /** 开始拖拽前要移动的最小距离（点一下手柄不算拖）。 */
@@ -102,6 +103,8 @@ export function useDashboardGridDrag(
     editing: boolean;
     onCommit: (items: DashboardModuleEntry[]) => void;
     onRequestExitEdit: () => void;
+    /** 拖拽改大小时 fitResize 在 minW 下原位放不下、布局原样不动（G1，2026-12-08）：调用方 toast“空间不够，先挪开旁边的卡”。 */
+    onResizeBlocked?: () => void;
   },
 ): DashboardGridDrag {
   const [enabled, setEnabled] = useState<boolean>(() => isDesktopDragCapable());
@@ -167,18 +170,20 @@ export function useDashboardGridDrag(
     return nearestFreeRect(items, desired, s.id) ?? { ...s.origin };
   }, []);
 
-  /** 改大小目标：指针位置换算格数，w 夹 1..12、h 夹 1..6，x + w ≤ 12。 */
+  /** 改大小目标：指针位置换算格数，w 夹 minW..12、h 夹 1..6，x + w ≤ 12。
+      虚影绝不比 minW 窄（G1，2026-12-08）：卡片贴着右沿、minW 塞不下时往左挪 x。 */
   const computeResizeGhost = useCallback((s: DragSession, clientX: number, clientY: number): GridRect => {
     if (!s.geom || !s.cellEl) return { ...s.origin };
     const cellRect = s.cellEl.getBoundingClientRect();
     const colPitch = (s.geom.width + s.geom.gap) / GRID_COLUMNS;
     const rowPitch = s.geom.rowHeight + s.geom.gap;
+    const minW = getModuleMinW(s.id);
     let w = Math.round((clientX - cellRect.left + s.geom.gap / 2) / colPitch);
-    w = Math.min(12, Math.max(1, w));
-    w = Math.min(w, GRID_COLUMNS - s.origin.x);
+    w = Math.min(GRID_COLUMNS, Math.max(minW, w));
+    const x = Math.min(s.origin.x, GRID_COLUMNS - w);
     let h = Math.round((clientY - cellRect.top + s.geom.gap / 2) / rowPitch);
     h = Math.min(MAX_RESIZE_HEIGHT, Math.max(1, h));
-    return { ...s.origin, w, h };
+    return { x, y: s.origin.y, w, h };
   }, []);
 
   /** 启动一次指针会话（拖拽或改大小共用）：挂 window 级 move/up/cancel + Esc + 滚动重取快照。 */
@@ -230,7 +235,7 @@ export function useDashboardGridDrag(
       };
 
       // 松手：拖拽按预览格写回（moveModuleTo 再算一次最近空位，预览格本身已空闲，
-      // 所以落点就是预览格）；改大小按虚影格写回（fitResize 先缩 w 再缩 h，
+      // 所以落点就是预览格）；改大小按虚影格写回（fitResize 只在 minW 以上缩，
       // 实在放不下回原尺寸）。没动过（点一下）不写回。
       const onUp = (ev: PointerEvent) => {
         const s = sessionRef.current;
@@ -249,14 +254,18 @@ export function useDashboardGridDrag(
             : resizeModule(items, sid, target.w, target.h);
         // 只有 rect 真变了才写回（move/resize 没挪窝时返回等值新数组，不制造无意义写回）。
         const changed = next.find((m) => m.id === sid);
-        if (
+        const rectChanged =
           changed &&
           (changed.rect.x !== origin.x ||
             changed.rect.y !== origin.y ||
             changed.rect.w !== origin.w ||
-            changed.rect.h !== origin.h)
-        ) {
+            changed.rect.h !== origin.h);
+        if (rectChanged) {
           optsRef.current.onCommit(next);
+        } else if (skind === "resize" && (target.w !== origin.w || target.h !== origin.h)) {
+          // 拖着改了尺寸却一格都没动：fitResize 在 minW 下原位放不下，原样回原尺寸，
+          // 布局不动，告诉调用方 toast“空间不够”（点一下没拖动时 target 就是 origin，不 toast）。
+          optsRef.current.onResizeBlocked?.();
         }
       };
 

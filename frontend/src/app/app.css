@@ -1205,6 +1205,18 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 }
 .dash-edit-size-btn:hover { background: var(--surface-hover); border-color: var(--line-strong); }
 
+/* G1（2026-12-08）：编辑模式下标题栏控件收紧，4 格宽（约 360px）卡片里
+   预设按钮 + 拖动手柄 + 删除 × 排得下、不裁切；再窄的桌面宽度下标题栏
+   允许换行（控件落到第二行），绝不溢出卡片。 */
+.dash-editing .card-head { flex-wrap: wrap; row-gap: 8px; }
+.dash-editing .card-head-actions { gap: 4px; }
+.dash-editing .dash-edit-size-btn { min-height: 26px; padding: 0 5px; font-size: 11px; }
+.dash-editing .dash-edit-grip,
+.dash-editing .dash-edit-delete { width: 28px; height: 28px; font-size: 16px; }
+/* 低于 minW 的预设档位：置灰、点不了，hover 不高亮 */
+.dash-edit-size-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dash-edit-size-btn:disabled:hover { background: var(--surface); border-color: var(--line); }
+
 /* 世界时间是深色卡，标题栏控件用浅字 + 浅边框，hover 给浅色半透明底 */
 .clock-card .dash-edit-grip,
 .clock-card .dash-edit-delete,
@@ -1212,6 +1224,8 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 .clock-card .dash-edit-grip:hover,
 .clock-card .dash-edit-size-btn:hover { background: rgb(255 255 255 / 0.08); color: #fafaf9; border-color: rgb(255 255 255 / 0.45); }
 .clock-card .dash-edit-delete:hover { background: rgb(255 255 255 / 0.08); color: #fca5a5; border-color: rgb(255 255 255 / 0.45); }
+/* G1：世界时间卡上置灰的预设档位 hover 也不高亮 */
+.clock-card .dash-edit-size-btn:disabled:hover { background: transparent; border-color: rgb(255 255 255 / 0.28); }
 
 /* 改大小手柄：卡片右下角，20×20 点击区（视觉只有右下角 10px 琥珀折角），cursor nwse-resize */
 .dash-edit-resize {

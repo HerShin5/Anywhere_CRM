@@ -26,6 +26,9 @@
  * - 存里是 version === 2 的网格布局：按项校验（id 合法、rect 四个数为整数且
  *   w/h 在 1..12、x 在 0..11、x + w ≤ 12、y ≥ 0，非法项回落该模块默认 rect；
  *   缺失模块按默认顺序补齐；未知 id 丢弃；坏 JSON / 非数组回整份默认）。
+ *   已开启模块里若有 w < minW 的存量窄卡（G1 之前被压扁的卡），加载时自动
+ *   修好（G2：repairNarrowRects），修过就把痊愈的布局写回 localStorage，
+ *   没改动不写，别无故刷存储。
  * - 存里是老布局（modules 数组，含 col / ratio / width 字段）：先按原有的
  *   migrateLegacyWidth 把 width → col，再 col → rect（full → x: 0, w: 12；
  *   left → x: 0, w: 8；right → x: 8, w: 4；高度 trend 2、clock 3、其余 2、
@@ -43,6 +46,15 @@
  * useDashboardLayout.ts 订阅；storage 事件负责跨标签页同步）。
  * 开机不需要额外应用：Dashboard 挂载时 useDashboardLayout 初始值就是 loadDashboardLayout()。
  */
+
+/**
+ * G2：加载时修复存量窄卡，要用 dashboard-grid-drag.ts 的 repairNarrowRects
+ * （它内部用 nearestFreeRect 找最近空位）。这形成 layout ↔ drag 的循环引用，
+ * 但两边只在函数体内用对方的导出，模块顶层不执行对方的代码（本文件顶层只建
+ * DEFAULT_BY_ID，drag 顶层只有常量），ESM / 打包器下是安全的；
+ * 不要在模块顶层调用对方的函数。
+ */
+import { repairNarrowRects } from "./dashboard-grid-drag";
 
 /* ============ id 类型 ============ */
 export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos";
@@ -85,19 +97,33 @@ export interface DashboardModuleMeta {
   id: DashboardModuleId;
   label: string;
   hint: string;
+  /**
+   * 最小宽度（格子数，G1，2026-12-08）：卡片再怎么拖、再怎么缩也不会窄过它。
+   * kpi 固定 12 格整行、不参与改大小，这里写 12 只是“它就是这么宽”。
+   * 其余列表类模块 4 格才放得下标题与内容，世界时间 3 格够放。
+   */
+  minW: number;
 }
 
 export const MODULES: DashboardModuleMeta[] = [
-  { id: "kpi", label: "KPI 概览", hint: "客户总数 / 线索总数 / 进行中商机 / 在途金额四张瓦片" },
-  { id: "trend", label: "新增线索趋势", hint: "近 6 个月每月新增线索数，柱状 / 曲线样式走模块化配置" },
-  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 东京 / 迪拜 / 伦敦 / 纽约 6 个城市时间" },
-  { id: "funnel", label: "本月获客漏斗", hint: "本月流量 5 步：线索 → 已联系 → 报价中 → 谈判 → 成交" },
-  { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条" },
-  { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行" },
-  { id: "leads", label: "最新线索", hint: "本月新线索按智能评分取前 5 条，公司名 + 分数" },
-  { id: "followups", label: "跟进提醒", hint: "今天到期或已逾期的跟进提醒，按到期日排序，最多 5 行" },
-  { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条" },
+  { id: "kpi", label: "KPI 概览", hint: "客户总数 / 线索总数 / 进行中商机 / 在途金额四张瓦片", minW: 12 },
+  { id: "trend", label: "新增线索趋势", hint: "近 6 个月每月新增线索数，柱状 / 曲线样式走模块化配置", minW: 4 },
+  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 东京 / 迪拜 / 伦敦 / 纽约 6 个城市时间", minW: 3 },
+  { id: "funnel", label: "本月获客漏斗", hint: "本月流量 5 步：线索 → 已联系 → 报价中 → 谈判 → 成交", minW: 4 },
+  { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条", minW: 4 },
+  { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行", minW: 4 },
+  { id: "leads", label: "最新线索", hint: "本月新线索按智能评分取前 5 条，公司名 + 分数", minW: 4 },
+  { id: "followups", label: "跟进提醒", hint: "今天到期或已逾期的跟进提醒，按到期日排序，最多 5 行", minW: 4 },
+  { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条", minW: 4 },
 ];
+
+/**
+ * 按 id 查最小宽度（G1，2026-12-08）：拖拽改大小、尺寸预设、G2 修复共用这一个
+ * 事实来源，不许各处手写散落的数字。未知 id 回落 1（不拦旧数据）。
+ */
+export function getModuleMinW(id: DashboardModuleId): number {
+  return MODULES.find((m) => m.id === id)?.minW ?? 1;
+}
 
 /* ============ 默认布局（= 现在 V2 的样子，12 列画布） ============ */
 const DEFAULT_ITEMS: DashboardModuleEntry[] = [
@@ -302,7 +328,20 @@ export function loadDashboardLayout(): DashboardLayout {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return cloneDefaultLayout();
     const record = parsed as { items?: unknown; modules?: unknown };
-    if (Array.isArray(record.items)) return { version: 2, items: readGridItems(record.items) };
+    if (Array.isArray(record.items)) {
+      const items = readGridItems(record.items);
+      // G2：存量窄卡加载时自动修好（repairNarrowRects：原地加宽，撞上就近搬家）。
+      // 修过才把痊愈的布局写回 localStorage（下次加载已无窄卡，不再写）；
+      // 没改动不写，别无故刷存储。迁移路径不用修：迁出来的 rect 宽度是
+      // 12/8/4，天然 ≥ minW（migrateLegacyModules，回归测试核对）。
+      const { items: repaired, repairedIds } = repairNarrowRects(items);
+      if (repairedIds.length > 0) {
+        const layout: DashboardLayout = { version: 2, items: repaired };
+        saveDashboardLayout(layout);
+        return layout;
+      }
+      return { version: 2, items };
+    }
     if (Array.isArray(record.modules)) return { version: 2, items: migrateLegacyModules(record.modules) };
     return cloneDefaultLayout();
   } catch {

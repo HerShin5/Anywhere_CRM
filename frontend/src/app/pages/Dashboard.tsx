@@ -31,6 +31,7 @@ import {
   GRID_SIZE_PRESETS,
   MODULES,
   applyDashboardLayout,
+  getModuleMinW,
   saveDashboardLayout,
 } from "../modules/dashboard-layout";
 import type { DashboardLayout, DashboardModuleEntry, DashboardModuleId } from "../modules/dashboard-layout";
@@ -185,6 +186,10 @@ export function Dashboard() {
       setEditing(false);
       setLibraryOpen(false);
     },
+    // G1：拖拽改大小在 minW 下原位放不下时布局不动，toast 提示挪开旁边的卡。
+    onResizeBlocked: () => {
+      toast.error("空间不够，先挪开旁边的卡");
+    },
   });
 
   // 窗口缩到手机宽度 / 换成触屏时正在编辑就退出编辑模式（手机单列、无编辑模式）。
@@ -198,32 +203,39 @@ export function Dashboard() {
   const labelOf = (id: DashboardModuleId): string =>
     MODULES.find((m) => m.id === id)?.label ?? id;
 
-  /** 编辑模式标题栏控件：尺寸预设（KPI 除外）+ 删除。删除只下架卡片，不动数据。 */
+  /** 编辑模式标题栏控件：尺寸预设（KPI 除外）+ 删除。删除只下架卡片，不动数据。
+      G1：低于该模块 minW 的预设档位直接置灰、点不了（title 说明太小放不下），
+      如本月新线索只剩“大 4×4”可点，世界时间可点“中 3×4”与“大 4×4”。 */
   const editTitleControls = (id: DashboardModuleId) => {
     if (!editing) return null;
+    const minW = getModuleMinW(id);
     return (
       <>
         {id !== "kpi" &&
-          GRID_SIZE_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              className="dash-edit-size-btn"
-              title={`改成${p.label} ${p.w}×${p.h}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                const res = applySizePreset(layout.items, id, p);
-                if (!res) {
-                  toast.error("空间不够，先挪开旁边的卡");
-                  return;
-                }
-                commitLayout(res.items);
-                toast.success(`已把${labelOf(id)}改成${p.label} ${p.w}×${p.h}`);
-              }}
-            >
-              {p.label} {p.w}×{p.h}
-            </button>
-          ))}
+          GRID_SIZE_PRESETS.map((p) => {
+            const tooSmall = p.w < minW;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                className="dash-edit-size-btn"
+                disabled={tooSmall}
+                title={tooSmall ? `${p.label} ${p.w}×${p.h}太小放不下` : `改成${p.label} ${p.w}×${p.h}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const res = applySizePreset(layout.items, id, p);
+                  if (!res) {
+                    toast.error("空间不够，先挪开旁边的卡");
+                    return;
+                  }
+                  commitLayout(res.items);
+                  toast.success(`已把${labelOf(id)}改成${p.label} ${p.w}×${p.h}`);
+                }}
+              >
+                {p.label} {p.w}×{p.h}
+              </button>
+            );
+          })}
         <button
           type="button"
           className="dash-edit-delete"

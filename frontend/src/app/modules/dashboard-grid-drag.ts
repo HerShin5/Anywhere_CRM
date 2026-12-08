@@ -15,7 +15,7 @@
  *   同距离时先按 y 再按 x（确定性顺序）；超出 maxDistance 找不到返回 null，
  *   调用方回原位 / 原尺寸 / 提示“空间不够”。
  */
-import { GRID_SIZE_PRESETS } from "./dashboard-layout";
+import { GRID_SIZE_PRESETS, getModuleMinW } from "./dashboard-layout";
 import type { DashboardModuleEntry, DashboardModuleId, GridRect } from "./dashboard-layout";
 import { clampRect, findFirstFree, isFree } from "./dashboard-grid";
 
@@ -136,6 +136,8 @@ export function nearestFreeKpiY(
  * - KPI：x 恒为 0、w 恒 12、h 恒 1，只换 y（nearestFreeKpiY）；
  * - 其余：w / h 不变，x / y 走 nearestFreeRect 吸到最近空位；
  * - 找不到空位、id 不存在或未开启时原样返回（回原位）。
+ * G1 核查（2026-12-08）：nearestFreeRect 里 w 夹 1..12 只夹它自己的 desired
+ * 参数，move 传的是 entry 原尺寸 w/h，不受影响——搬运只搬原样 rect，不缩尺寸。
  */
 export function moveModuleTo(
   items: readonly DashboardModuleEntry[],
@@ -158,16 +160,20 @@ export function moveModuleTo(
 
 /* ============ 改大小 ============ */
 
-/** 改大小夹取：w 夹 1..12，h 夹 1..6。 */
-export function clampResizeSize(w: number, h: number): { w: number; h: number } {
-  return { w: clampInt(w, 1, GRID_COLUMNS), h: clampInt(h, 1, MAX_RESIZE_HEIGHT) };
+/** 改大小夹取（G1，2026-12-08）：w 夹 minW..12（该模块的最小宽度，不再是 1），h 夹 1..6。KPI 不参与改大小，别传它。 */
+export function clampResizeSize(id: DashboardModuleId, w: number, h: number): { w: number; h: number } {
+  return { w: clampInt(w, getModuleMinW(id), GRID_COLUMNS), h: clampInt(h, 1, MAX_RESIZE_HEIGHT) };
 }
+
+/** clampResizeSize 的同名别名（供 G2 / 外部调用方按 id 夹取时用，与上面同一实现）。 */
+export const clampResizeSizeFor = clampResizeSize;
 
 /**
  * 在原位置求能放下的最大尺寸（返回 rect，不改 items）：
  * 先缩 w 再缩 h（h 从大到小，每档 h 下 w 从大到小），第一个 isFree 的即最大；
- * x 超出时往左挪到 x + w ≤ 12；实在放不下（输入布局本身已重叠的退化情况）
- * 回原尺寸。
+ * w 绝不缩到该模块 minW 以下（G1，2026-12-08：此前下限是 1，卡片会被压成
+ * 1 格宽的竖窄条）；x 超出时往左挪到 x + w ≤ 12；在 minW 下原位放不下
+ * （输入布局本身已重叠的退化情况）回原尺寸，调用方 toast“空间不够”。
  */
 export function fitResize(
   items: readonly DashboardModuleEntry[],
@@ -177,10 +183,11 @@ export function fitResize(
 ): GridRect {
   const entry = items.find((m) => m.id === id);
   if (!entry) return { x: 0, y: 0, w: 4, h: 2 };
-  const { w: w0, h: h0 } = clampResizeSize(desiredW, desiredH);
+  const minW = getModuleMinW(id);
+  const { w: w0, h: h0 } = clampResizeSize(id, desiredW, desiredH);
   const placed = enabledItems(items);
   for (let h = h0; h >= 1; h--) {
-    for (let w = w0; w >= 1; w--) {
+    for (let w = w0; w >= minW; w--) {
       const x = Math.min(entry.rect.x, GRID_COLUMNS - w);
       const rect: GridRect = { x, y: entry.rect.y, w, h };
       if (isFree(placed, rect, id)) return rect;
@@ -218,8 +225,10 @@ export function resizeModule(
 
 /**
  * 尺寸预设：点一下把 id 改成预设尺寸（GRID_SIZE_PRESETS 的小 / 中 / 大）。
+ * 预设必须精确尺寸：预设 w 小于该模块 minW 时直接返回 null（G1，2026-12-08，
+ * 不许悄悄缩到 minW 去放），调用方 toast“空间不够，先挪开旁边的卡”，布局不动。
  * 先试原位置放精确尺寸，放不下时在附近（PRESET_SEARCH_DISTANCE 内）找最近空位；
- * 附近也放不下返回 null（调用方 toast“空间不够，先挪开旁边的卡”，布局不动）。
+ * 附近也放不下返回 null（调用方 toast，布局不动）。
  * KPI 不参与，返回 null。
  */
 export function applySizePreset(
@@ -231,7 +240,10 @@ export function applySizePreset(
   if (id === "kpi") return null;
   const entry = items.find((m) => m.id === id);
   if (!entry || !entry.enabled) return null;
-  const { w, h } = clampResizeSize(preset.w, preset.h);
+  const minW = getModuleMinW(id);
+  if (preset.w < minW) return null;
+  const w = clampInt(preset.w, minW, GRID_COLUMNS);
+  const h = clampInt(preset.h, 1, MAX_RESIZE_HEIGHT);
   const desired: GridRect = { x: entry.rect.x, y: entry.rect.y, w, h };
   const placed = enabledItems(items);
   if (isFree(placed, desired, id)) {
@@ -240,6 +252,56 @@ export function applySizePreset(
   const spot = nearestFreeRect(items, desired, id, maxDistance);
   if (!spot) return null;
   return { items: items.map((m) => (m.id === id ? { ...m, rect: spot } : m)), rect: spot };
+}
+
+/* ============ 存量窄卡修复（G2，2026-12-08） ============ */
+
+/**
+ * 修复已存布局里的窄卡（G2，2026-12-08）：G1 只堵住以后不再压扁，
+ * 但 localStorage 里已有的 w < minW 的 rect（如被压成 1 格的本月新线索卡）
+ * 读时仍按原尺寸渲染——加载时（loadDashboardLayout）调这里修好。
+ *
+ * 逐项按布局顺序处理，只修已开启的模块；修好一项再处理下一项，
+ * 加宽后的 rect 立即参与后续的重叠判断：
+ * - 原地加宽：w 改成 minW，h 不动；x + minW > 12 时 x 左挪到 12 - minW；
+ *   加宽后与工作集里所有已开启卡（忽略自身）都不重叠就原地修好——
+ *   这里按全部已开启卡判断，不只看已处理过的：否则加宽后撞上后面
+ *   还没处理的那张卡，会修出新的重叠；
+ * - 原地放不下：nearestFreeRect 找最近能放下 minW 的空位（半径给足，
+ *   DEFAULT_SEARCH_DISTANCE），找到就搬过去；
+ * - 实在没空位（半径内找不到）：保持原样窄条，不修出新问题。
+ * 返回新数组（不改传入的项）与被修好的 id；没改动时 repairedIds 为空。
+ * KPI：minW 12，存里 w < 12 的 KPI 同样按上面规则修回整行。
+ */
+export function repairNarrowRects(
+  items: readonly DashboardModuleEntry[],
+): { items: DashboardModuleEntry[]; repairedIds: DashboardModuleId[] } {
+  const working: DashboardModuleEntry[] = items.map((m) => ({ ...m, rect: { ...m.rect } }));
+  const repairedIds: DashboardModuleId[] = [];
+  for (const entry of working) {
+    if (!entry.enabled) continue;
+    const minW = getModuleMinW(entry.id);
+    if (entry.rect.w >= minW) continue;
+    const widened: GridRect = {
+      x: Math.min(entry.rect.x, GRID_COLUMNS - minW),
+      y: entry.rect.y,
+      w: minW,
+      h: entry.rect.h,
+    };
+    if (isFree(enabledItems(working), widened, entry.id)) {
+      entry.rect = widened;
+      repairedIds.push(entry.id);
+      continue;
+    }
+    const spot = nearestFreeRect(working, widened, entry.id, DEFAULT_SEARCH_DISTANCE);
+    if (spot) {
+      entry.rect = spot;
+      repairedIds.push(entry.id);
+      continue;
+    }
+    // 实在没空位：保持原样（窄条），不修出新问题。
+  }
+  return { items: working, repairedIds };
 }
 
 /* ============ 模块库：删 / 加 ============ */
@@ -259,8 +321,12 @@ export function removeModuleFromLayout(
 
 /**
  * 加回画布：enabled=true。先看删之前留下的 rect 现在还空不空，空就原样放回去
- * （位置与大小都保留）；被占了才放进第一个空位（findFirstFree，只看已开启的模块），
- * 默认尺寸：kpi 12×1，其余 4×2。已在画布上时原样返回（rect 不动）。
+ * （位置与大小都保留）；被占了才放进第一个空位（findFirstFree，只看已开启的模块）。
+ * G2（2026-12-08）：加回时先按 minW 夹宽——删之前那张卡本身可能就是
+ * 被压扁的窄条（w < minW），原样放回去会恢复成窄条。夹宽：w = max(原 w, minW)，
+ * x 超出时左挪到 12 - w；夹宽后原位放得下就原位放回（写回夹宽后的 rect），
+ * 放不下再找第一个能放下加宽后尺寸的空位。KPI 不参与（固定 12×1 已是现状）。
+ * 已在画布上时原样返回（rect 不动）。
  * 返回加回后的 items 与落位 rect。
  */
 export function addModuleToLayout(
@@ -271,16 +337,36 @@ export function addModuleToLayout(
   if (!entry) return { items: [...items], rect: { x: 0, y: 0, w: 4, h: 2 } };
   if (entry.enabled) return { items: [...items], rect: { ...entry.rect } };
   const placed = enabledItems(items);
-  // 删之前的位置还空着：原样放回去（removeModuleFromLayout 只翻 enabled，rect 保留就是为这个）。
-  if (isFree(placed, entry.rect)) {
+  // KPI：固定 12×1，已是现状，原样走老路径。
+  if (id === "kpi") {
+    if (isFree(placed, entry.rect)) {
+      return {
+        items: items.map((m) => (m.id === id ? { ...m, enabled: true } : m)),
+        rect: { ...entry.rect },
+      };
+    }
+    const rect = findFirstFree(placed, 12, 1);
     return {
-      items: items.map((m) => (m.id === id ? { ...m, enabled: true } : m)),
-      rect: { ...entry.rect },
+      items: items.map((m) => (m.id === id ? { ...m, enabled: true, rect } : m)),
+      rect,
     };
   }
-  const w = id === "kpi" ? 12 : 4;
-  const h = id === "kpi" ? 1 : 2;
-  const rect = findFirstFree(placed, w, h);
+  const minW = getModuleMinW(id);
+  const w = Math.max(entry.rect.w, minW);
+  const widened: GridRect = {
+    x: Math.min(entry.rect.x, GRID_COLUMNS - w),
+    y: entry.rect.y,
+    w,
+    h: entry.rect.h,
+  };
+  // 删之前的位置（夹宽后）还空着：按夹宽后的尺寸放回去。
+  if (isFree(placed, widened)) {
+    return {
+      items: items.map((m) => (m.id === id ? { ...m, enabled: true, rect: widened } : m)),
+      rect: { ...widened },
+    };
+  }
+  const rect = findFirstFree(placed, w, entry.rect.h);
   return {
     items: items.map((m) => (m.id === id ? { ...m, enabled: true, rect } : m)),
     rect,
