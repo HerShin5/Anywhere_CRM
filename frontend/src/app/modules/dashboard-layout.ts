@@ -142,20 +142,22 @@ export interface DashboardModuleMeta {
    * 可见角色（H1，2026-12-08）：角色决定能看到哪些模块，是唯一事实来源。
    * - 通用（全部 5 个角色）：kpi、clock、todos、memos、feed。
    * - 销售（sales / manager / admin / super_admin，不含 finance）：
-   *   trend、funnel、leads、followups，以及 H2 批 8 个新模块
+   *   trend、funnel、leads、followups，以及 H2 批 6 个新模块
    *   today-followups、whatsapp-pending、my-deals、pending-shipments、
-   *   my-performance、today-leads、finder-leads、form-leads。
+   *   my-performance、today-leads。
+   *   （H2 另 2 个 finder-leads、form-leads 在 2B 后改成仅 super_admin，见下。）
    * - 销售主管（manager / admin / super_admin，不含 sales / finance）：
    *   H3 批 6 个新模块 perf-ranking、pool-pending、approval-tasks、
    *   today-reports、month-customers、s-customers。
    * - 财务（finance / admin / super_admin，不含 sales / manager）：
    *   H4 批 commission-pending（佣金待结算）。
-   * - 超级管理员专属（super_admin）：H4 批 system-status（系统状态）。
+   * - 超级管理员专属（super_admin）：H4 批 system-status（系统状态），
+   *   2B 批 finder-leads（搜客新线索）、form-leads（表单线索）。
    *   这是第一个 super 专属模块；H1 行里“admin 暂见全部”的暂定假设到此
    *   结束——admin 见除 system-status 外的全部 24 个，super_admin 见全部 25 个。
-   * - admin 的范围是大哥未定的暂定假设：除 super 专属模块之外全部模块——
-   *   H4 起有了第一个 super 专属模块 system-status，所以 admin 见除它之外
-   *   的全部 24 个，等大哥定。
+   * - admin 的范围：大哥 2026-12-08 拍板 1A——就按暂定（除 super 专属模块
+   *   之外全部模块）。2B 后 super 专属模块有 3 个（system-status、
+   *   finder-leads、form-leads），所以 admin 见 22 个，super_admin 见全部 25 个。
    * super_admin 见全部是 roles 里含 super_admin 实现的，没有特殊分支。
    */
   roles: DashboardRole[];
@@ -177,8 +179,8 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "pending-shipments", label: "待发货订单", hint: "里程碑未到发货步且未取消未完成的订单，按预计发货日排序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "my-performance", label: "本月我的业绩", hint: "本月我名下的提成单：成交额与提成", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "today-leads", label: "今日新增线索", hint: "今天新增的线索，按创建时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
-  { id: "finder-leads", label: "搜客新线索", hint: "本月搜客发现的新线索，按发现时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
-  { id: "form-leads", label: "表单线索", hint: "表单提交的线索，按提交时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "finder-leads", label: "搜客新线索", hint: "本月搜客发现的新线索，按发现时间倒序，最多 5 条", minW: 4, roles: ["super_admin"] },
+  { id: "form-leads", label: "表单线索", hint: "表单提交的线索，按提交时间倒序，最多 5 条", minW: 4, roles: ["super_admin"] },
   { id: "perf-ranking", label: "本月业绩排行", hint: "本月各业务员按成交额排前 5 名，名次 + 人名 + 成交额", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "pool-pending", label: "公池待认领", hint: "公池里待认领的客户，按进入公池时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "approval-tasks", label: "审批待办", hint: "待审批的事项，按提交时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
