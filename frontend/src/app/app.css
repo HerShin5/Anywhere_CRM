@@ -817,28 +817,22 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .card-head-titles { min-width: 0; }
 .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-/* 仪表盘分栏：趋势（2fr）+ 世界时间（1fr）；漏斗 + 动态各 1fr */
-.dash-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
-.dash-split-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: stretch; }
-
-/* ---- 仪表盘分栏等高（大哥确认：中间空了一大块）---- */
-/* 同一行卡片拉齐到等高：卡片变纵向 flex，内容区 flex:1 撑满，矮卡片下面不再露白。
-   只影响仪表盘这两行（.dash-split / .dash-split-2）；KPI 行、手机单列、减动效不动。 */
-.dash-split > .card, .dash-split-2 > .card { display: flex; flex-direction: column; }
-.dash-split > .card > .card-body, .dash-split-2 > .card > .card-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-/* 趋势图撑满卡片：柱子跟着长高（不低于原来 180px），横向条形散开，曲线 SVG 跟着拉伸（TrendChart 已设 preserveAspectRatio="none"） */
-.dash-split .trend-chart { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.dash-split .trend-bars { flex: 1; height: auto; min-height: 180px; }
-.dash-split .trend-hbars { flex: 1; justify-content: space-evenly; }
-.dash-split .trend-line-svg { flex: 1; min-height: 0; }
-/* 世界时间收一收：行距收紧 + 行间散开，别一家独大（WorldClock 只在仪表盘用） */
-.clock-row { padding: 7px 0; }
-.clock-hint { margin-bottom: 8px; }
-.dash-split .clock-rows { flex: 1; justify-content: space-evenly; }
-/* 漏斗 + 动态：步数/条目在卡片里均匀散开，空态上下居中 */
-.dash-split-2 > .card > .card-body > div { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.dash-split-2 .funnel-step, .dash-split-2 .feed-item { flex: 1; }
-.dash-split-2 .empty { justify-content: center; }
+/* 仪表盘 12 栏网格（A 批重构，2026-12-08）：卡片高度一律由内容定，不拉齐、不撑满。
+   上一轮 bd4123c 的 stretch 等高被大哥否了（“强行平铺”：外框拉齐了，卡片里的
+   空白反而被放大），所以那套规则整段删掉：不再有 align-items: stretch、
+   卡片 flex 纵向撑满、trend-chart/trend-bars/trend-hbars/trend-line-svg 的 flex:1、
+   clock-rows 的 space-evenly、漏斗/动态行的 flex:1、空态居中。
+   世界时间行距回到原规则 9px（.clock-row padding 7px 那条也删了），
+   提示行 margin 也回到原规则 12px。
+   宽度由 Dashboard.tsx 按布局配置挂 .dash-span-*（12/8/6/4 栏）；
+   默认布局排出来的样子与原来 V2 一模一样（KPI 整行、趋势 8 栏 + 时间 4 栏、
+   漏斗 6 栏 + 动态 6 栏）。 */
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.dash-grid > * { min-width: 0; }
+.dash-span-12 { grid-column: span 12; }
+.dash-span-8 { grid-column: span 8; }
+.dash-span-6 { grid-column: span 6; }
+.dash-span-4 { grid-column: span 4; }
 
 /* ---- KPI 瓦片（方向 2）：标签 13px、数字 30px 700、delta 12px、底部 6px 进度条 + 11px 目标行 ---- */
 .stat-card-kpi { position: relative; overflow: hidden; }
@@ -894,9 +888,10 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* 仪表盘分栏在平板及以下单列堆叠 */
+/* 仪表盘在平板及以下单列堆叠，按配置顺序往下排 */
 @media (max-width: 1024px) {
-  .dash-split, .dash-split-2 { grid-template-columns: 1fr; }
+  .dash-grid { grid-template-columns: 1fr; }
+  .dash-span-12, .dash-span-8, .dash-span-6, .dash-span-4 { grid-column: auto; }
 }
 
 /* ============ 改版 V2 第 3 批：客户区签页过滤 + 方向 1/3 表格做法 + Spotlight/磁吸（2026-12-08） ============ */

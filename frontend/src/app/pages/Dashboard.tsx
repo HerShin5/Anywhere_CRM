@@ -19,7 +19,11 @@ import { useQuery } from "../store";
 import { Card, EmptyState, ErrorState, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { WorldClock } from "../components/WorldClock";
 import { TrendChart } from "../components/TrendChart";
+import { TodayTodos } from "../components/TodayTodos";
+import { MonthLeads } from "../components/MonthLeads";
 import { useModuleConfig } from "../modules/useModuleConfig";
+import { useDashboardLayout } from "../modules/useDashboardLayout";
+import type { DashboardModuleId, DashboardWidth } from "../modules/dashboard-layout";
 import { ICONS } from "../components/icons";
 
 type DealEventRow = {
@@ -140,6 +144,7 @@ export function Dashboard() {
   }, [customers.data, leads.data, deals.data]);
 
   const config = useModuleConfig();
+  const layout = useDashboardLayout();
 
   // 最新动态轮换：超过 5 条时每 5 秒轮换一条（淡入新进入的一条，整列表不滚动）；
   // 悬停暂停，减动效时不轮换。
@@ -155,6 +160,146 @@ export function Dashboard() {
     if (!rotating) return stats.feedEvents;
     return Array.from({ length: 5 }, (_, i) => stats.feedEvents[(feedRot + i) % stats.feedEvents.length]);
   }, [rotating, stats.feedEvents, feedRot]);
+
+  /** 宽度 → 12 栏网格 span 类（与 app.css 的 .dash-span-* 一致）。 */
+  const SPAN_CLASS: Record<DashboardWidth, string> = {
+    full: "dash-span-12",
+    "two-thirds": "dash-span-8",
+    half: "dash-span-6",
+    third: "dash-span-4",
+  };
+
+  /**
+   * 按模块 id 渲染一张卡。数据聚合、KPI、漏斗、趋势的计算代码原样不动，
+   * 只是把原来两行写死的卡片搬进各自的模块里。
+   * todos / leads 的内容由 B 批实现（TodayTodos / MonthLeads 组件，默认关闭）。
+   */
+  const renderModule = (id: DashboardModuleId) => {
+    switch (id) {
+      case "kpi":
+        return (
+          <div className="stats-row">
+            <StatCard
+              label="客户总数"
+              value={String(stats.customers)}
+              countTo={stats.customers}
+              delta="团队范围"
+              icon={ICONS.customers ? <ICONS.customers /> : undefined}
+            />
+            <StatCard
+              label="线索总数"
+              value={String(stats.leads)}
+              countTo={stats.leads}
+              delta={<><b>▲ {stats.leadsThisMonth}</b> 本月新增</>}
+              progress={stats.leadsPct}
+              target={`本月新增 ${stats.leadsThisMonth} · 占总数 ${stats.leadsPct}%`}
+              icon={ICONS.leads ? <ICONS.leads /> : undefined}
+            />
+            <StatCard
+              label="进行中商机"
+              value={String(stats.active)}
+              countTo={stats.active}
+              delta={`${stats.won} 个已成交`}
+              progress={stats.newDealsPct}
+              target={`本月新增 ${stats.newDealsActive} · 占进行中 ${stats.newDealsPct}%`}
+              icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined}
+            />
+            <StatCard
+              label="在途金额"
+              value={`¥${stats.pipeline.toLocaleString()}`}
+              countTo={stats.pipeline}
+              format={(n) => `¥${Math.round(n).toLocaleString()}`}
+              delta={`其中已报价 ¥${stats.quotedAmount.toLocaleString()}`}
+              progress={stats.newPipelinePct}
+              target={`本月新增 ¥${stats.newPipeline.toLocaleString()} · 占在途 ${stats.newPipelinePct}%`}
+              icon={ICONS.money ? <ICONS.money /> : undefined}
+            />
+          </div>
+        );
+      case "trend": {
+        // 趋势摘要（B 批）：全部用现成的 trend 数组算，本月 = trend[5]，上月 = trend[4]。
+        const cur = stats.trend[5]?.count ?? 0;
+        const prev = stats.trend[4]?.count ?? 0;
+        const max = Math.max(0, ...stats.trend.map((t) => t.count));
+        const diff = cur - prev;
+        const diffText = diff > 0 ? `+${diff}` : diff === 0 ? "持平" : `${diff}`;
+        const summary = `本月新增 ${cur} · 较上月 ${diffText} · 最高单月 ${max}`;
+        return (
+          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数">
+            {stats.leads === 0 ? (
+              <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
+            ) : (
+              <TrendChart data={stats.trend.map((t) => ({ label: t.label, value: t.count }))} kind={config.trendKind} barStyle={config.barStyle} lineStyle={config.lineStyle} />
+            )}
+            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>{summary}</p>
+          </Card>
+        );
+      }
+      case "clock":
+        return (
+          <Card title="世界时间" className="clock-card">
+            <p className="clock-hint">
+              海外客户在不同时区，约电话、发邮件前先对一下当地时间。
+            </p>
+            <WorldClock dark />
+          </Card>
+        );
+      case "funnel": {
+        // 漏斗转化率（B 批）：用 funnel 现成数据算，N = 首步线索数，M = 末步成交数。
+        const funnelLeads = stats.funnel[0]?.count ?? 0;
+        const funnelWon = stats.funnel[4]?.count ?? 0;
+        const funnelRate = funnelLeads > 0 ? Math.round((funnelWon / funnelLeads) * 100) : 0;
+        const funnelSummary = `线索 ${funnelLeads} → 成交 ${funnelWon}，本月转化率 ${funnelRate}%`;
+        return (
+          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数">
+            {stats.funnel.every((s) => s.count === 0) ? (
+              <EmptyState title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
+            ) : (
+              <div>
+                {stats.funnel.map((s) => (
+                  <div key={s.name} className="funnel-step">
+                    <span className="funnel-dot" />
+                    <span className="funnel-name">{s.name}</span>
+                    <div className="funnel-track">
+                      <div
+                        className="funnel-fill"
+                        style={{ width: `${Math.min(100, Math.round((s.count / stats.funnelBase) * 100))}%` }}
+                      />
+                    </div>
+                    <span className="funnel-num num">{s.count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>{funnelSummary}</p>
+          </Card>
+        );
+      }
+      case "feed":
+        return (
+          <Card title="最新动态">
+            {stats.feedEvents.length === 0 ? (
+              <EmptyState title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
+            ) : (
+              <div onMouseEnter={() => setFeedPaused(true)} onMouseLeave={() => setFeedPaused(false)}>
+                {feedVisible.map((e, i) => (
+                  <div key={e.id} className={`feed-item${rotating && i === feedVisible.length - 1 ? " feed-enter" : ""}`}>
+                    <span className="feed-time">{fmtFeedTime(e.createdAt)}</span>
+                    <span>{e.title || e.content || "商机更新"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        );
+      case "todos":
+        return <TodayTodos />;
+      case "leads":
+        return <MonthLeads />;
+      default:
+        return null;
+    }
+  };
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -175,21 +320,27 @@ export function Dashboard() {
             </div>
           ))}
         </div>
-        <div className="dash-split">
-          <Card title="新增线索趋势">
-            <Skeleton width="100%" height={180} />
-          </Card>
-          <Card title="世界时间" className="clock-card">
-            <Skeleton width="100%" height={180} />
-          </Card>
-        </div>
-        <div className="dash-split-2">
-          <Card title="本月获客漏斗">
-            <TableSkeleton rows={5} />
-          </Card>
-          <Card title="最新动态">
-            <TableSkeleton rows={5} />
-          </Card>
+        <div className="dash-grid">
+          <div className="dash-span-8">
+            <Card title="新增线索趋势">
+              <Skeleton width="100%" height={180} />
+            </Card>
+          </div>
+          <div className="dash-span-4">
+            <Card title="世界时间" className="clock-card">
+              <Skeleton width="100%" height={180} />
+            </Card>
+          </div>
+          <div className="dash-span-6">
+            <Card title="本月获客漏斗">
+              <TableSkeleton rows={5} />
+            </Card>
+          </div>
+          <div className="dash-span-6">
+            <Card title="最新动态">
+              <TableSkeleton rows={5} />
+            </Card>
+          </div>
         </div>
       </div>
     );
@@ -204,98 +355,21 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="stats-row">
-        <StatCard
-          label="客户总数"
-          value={String(stats.customers)}
-          countTo={stats.customers}
-          delta="团队范围"
-          icon={ICONS.customers ? <ICONS.customers /> : undefined}
-        />
-        <StatCard
-          label="线索总数"
-          value={String(stats.leads)}
-          countTo={stats.leads}
-          delta={<><b>▲ {stats.leadsThisMonth}</b> 本月新增</>}
-          progress={stats.leadsPct}
-          target={`本月新增 ${stats.leadsThisMonth} · 占总数 ${stats.leadsPct}%`}
-          icon={ICONS.leads ? <ICONS.leads /> : undefined}
-        />
-        <StatCard
-          label="进行中商机"
-          value={String(stats.active)}
-          countTo={stats.active}
-          delta={`${stats.won} 个已成交`}
-          progress={stats.newDealsPct}
-          target={`本月新增 ${stats.newDealsActive} · 占进行中 ${stats.newDealsPct}%`}
-          icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined}
-        />
-        <StatCard
-          label="在途金额"
-          value={`¥${stats.pipeline.toLocaleString()}`}
-          countTo={stats.pipeline}
-          format={(n) => `¥${Math.round(n).toLocaleString()}`}
-          delta={`其中已报价 ¥${stats.quotedAmount.toLocaleString()}`}
-          progress={stats.newPipelinePct}
-          target={`本月新增 ¥${stats.newPipeline.toLocaleString()} · 占在途 ${stats.newPipelinePct}%`}
-          icon={ICONS.money ? <ICONS.money /> : undefined}
-        />
-      </div>
-
-      <div className="dash-split">
-        <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数">
-          {stats.leads === 0 ? (
-            <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
-          ) : (
-            <TrendChart data={stats.trend.map((t) => ({ label: t.label, value: t.count }))} kind={config.trendKind} barStyle={config.barStyle} lineStyle={config.lineStyle} />
-          )}
-        </Card>
-
-        <Card title="世界时间" className="clock-card">
-          <p className="clock-hint">
-            海外客户在不同时区，约电话、发邮件前先对一下当地时间。
-          </p>
-          <WorldClock dark />
-        </Card>
-      </div>
-
-      <div className="dash-split-2">
-        <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数">
-          {stats.funnel.every((s) => s.count === 0) ? (
-            <EmptyState title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
-          ) : (
-            <div>
-              {stats.funnel.map((s) => (
-                <div key={s.name} className="funnel-step">
-                  <span className="funnel-dot" />
-                  <span className="funnel-name">{s.name}</span>
-                  <div className="funnel-track">
-                    <div
-                      className="funnel-fill"
-                      style={{ width: `${Math.min(100, Math.round((s.count / stats.funnelBase) * 100))}%` }}
-                    />
-                  </div>
-                  <span className="funnel-num num">{s.count}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card title="最新动态">
-          {stats.feedEvents.length === 0 ? (
-            <EmptyState title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
-          ) : (
-            <div onMouseEnter={() => setFeedPaused(true)} onMouseLeave={() => setFeedPaused(false)}>
-              {feedVisible.map((e, i) => (
-                <div key={e.id} className={`feed-item${rotating && i === feedVisible.length - 1 ? " feed-enter" : ""}`}>
-                  <span className="feed-time">{fmtFeedTime(e.createdAt)}</span>
-                  <span>{e.title || e.content || "商机更新"}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+      {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，宽度按配置走。
+          默认布局下排出来的样子与原来 V2 一模一样（KPI 整行、趋势 8 栏 + 时间 4 栏、
+          漏斗 6 栏 + 动态 6 栏）；卡片高度由内容定，不拉齐。 */}
+      <div className="dash-grid">
+        {layout.modules
+          .filter((m) => m.enabled)
+          .map((m) => {
+            const node = renderModule(m.id);
+            if (!node) return null;
+            return (
+              <div key={m.id} className={SPAN_CLASS[m.width]}>
+                {node}
+              </div>
+            );
+          })}
       </div>
     </div>
   );

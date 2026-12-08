@@ -10,7 +10,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
-interface Todo {
+export interface Todo {
   id: string;
   title: string;
   type: "customer" | "knowledge" | "exam" | "ocr" | "other";
@@ -24,7 +24,7 @@ interface Todo {
   createdAt?: string;
 }
 
-const FOLLOW_UP_TYPE_LABELS: Record<NonNullable<Todo["followUpType"]>, string> = {
+export const FOLLOW_UP_TYPE_LABELS: Record<NonNullable<Todo["followUpType"]>, string> = {
   call: "电话",
   meeting: "会议",
   email: "邮件",
@@ -35,7 +35,7 @@ const FOLLOW_UP_TYPE_LABELS: Record<NonNullable<Todo["followUpType"]>, string> =
 };
 
 /** 是否逾期：有截止日期、还没完成、截止日已过（按日期算，不过当天）。 */
-function isOverdue(t: Todo, now: Date): boolean {
+export function isOverdue(t: Todo, now: Date): boolean {
   if (t.done || !t.dueAt) return false;
   const d = new Date(t.dueAt);
   if (Number.isNaN(d.getTime())) return false;
@@ -43,8 +43,8 @@ function isOverdue(t: Todo, now: Date): boolean {
   return d < today;
 }
 
-const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
-const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted" } as const;
+export const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
+export const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted" } as const;
 const TYPE_LABELS: Record<Todo["type"], string> = {
   customer: "客户跟进",
   knowledge: "知识学习",
