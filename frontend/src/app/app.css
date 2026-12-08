@@ -1351,3 +1351,52 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 
 /* ---- “另有 N 个地区未显示”行：复用 .clock-hint 位置，出现在内容底部 ---- */
 .clock-hint.clock-overflow-hint { margin: 12px 0 0; }
+
+/* ============ 世界时间：内容居中 / 翻页数字放大 / 设置面板（2026-12-09，样式路） ============ */
+/* 只追加，不改动上方任何现有规则。翻页单元外形不变：230px 宽、约 98px 高
+   （数字 72 + 名字 18 + 间距 8），仍在 modules/clock-capacity.ts 的 100px 预算内。 */
+
+/* ---- 1. 内容居中（修大黑空地） ---- */
+.clock-card .card-body { display: flex; flex-direction: column; }
+.clock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.clock-content { margin: auto 0; width: 100%; }
+.clock-content .clock-hint { margin: 12px 0 0; text-align: center; }
+.clock-dials, .clock-flips { justify-content: center; }
+
+/* ---- 2. 翻页数字放大（40px→44px、64px 高→72px 高；外形尺寸不动） ---- */
+.flip-digit { width: 46px; height: 72px; }
+.flip-half { height: 36px; }
+.flip-half span, .flip-flap span { font-size: 44px; line-height: 72px; }
+.flip-bottom span { margin-top: -36px; }
+.flip-flap { height: 36px; }
+.flip-colon { line-height: 72px; }
+
+/* ---- 3. 齿轮按钮（常显，不藏到悬停才出现） ---- */
+.clock-gear-btn { flex: 0 0 auto; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 6px; color: #d6d3d1; cursor: pointer; }
+.clock-gear-btn:hover { background: rgb(255 255 255 / 0.08); color: #fafaf9; }
+.clock-gear-btn.is-open { color: #f59e0b; border-color: rgb(245 158 11 / 0.45); background: rgb(245 158 11 / 0.12); }
+.clock-gear-btn:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; }
+
+/* ---- 4. 设置面板（深色，跟时钟卡底色一致，暖琥珀点缀；position: fixed 由组件挂，.dash-cell > .card 是 overflow: hidden） ---- */
+.clock-panel { position: fixed; z-index: 200; width: 300px; background: #262626; border: 1px solid rgb(255 255 255 / 0.14); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); color: #fafaf9; padding: 12px 14px; }
+.clock-panel-section { margin-bottom: 12px; }
+.clock-panel-section:last-child { margin-bottom: 0; }
+.clock-panel-title { font-size: 12px; font-weight: 600; color: #a8a29e; margin: 0 0 8px; }
+.clock-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.clock-style-opt { display: block; width: 100%; text-align: left; background: rgb(255 255 255 / 0.04); border: 1px solid rgb(255 255 255 / 0.14); border-radius: 8px; padding: 8px 10px; color: #fafaf9; cursor: pointer; }
+.clock-style-opt:hover { background: rgb(255 255 255 / 0.08); }
+.clock-style-opt.is-selected { border-color: #b45309; background: rgb(180 83 9 / 0.18); }
+.clock-style-opt-name { display: block; font-size: 13px; font-weight: 600; }
+.clock-style-opt-hint { display: block; font-size: 11px; color: #a8a29e; margin-top: 2px; }
+.clock-zone-list { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
+.clock-zone-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.clock-zone-row:hover { background: rgb(255 255 255 / 0.06); }
+.clock-zone-check { accent-color: #b45309; }
+.clock-zone-name { font-size: 13px; font-weight: 600; }
+.clock-zone-tz { font-size: 11px; color: #a8a29e; }
+.clock-zone-empty { font-size: 12px; color: #a8a29e; padding: 4px; }
+.clock-panel-status { font-size: 12px; color: #a8a29e; margin: 0; }
+.clock-panel-status.is-warn { color: #f59e0b; }
+.clock-switch-row { display: flex; gap: 8px; }
+.clock-switch { flex: 1; padding: 7px 8px; font-size: 13px; background: rgb(255 255 255 / 0.04); border: 1px solid rgb(255 255 255 / 0.14); border-radius: 8px; color: #fafaf9; cursor: pointer; }
+.clock-switch.is-on { border-color: #b45309; background: rgb(180 83 9 / 0.18); }

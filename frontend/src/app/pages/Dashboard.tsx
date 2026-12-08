@@ -18,8 +18,7 @@ import { api } from "../api";
 import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { useToast } from "../components/Toast";
-import { clockCapacity } from "../modules/clock-capacity";
-import { WorldClock } from "../components/WorldClock";
+import { ClockCard } from "../components/ClockCard";
 import { TrendChart } from "../components/TrendChart";
 import { TodayTodos } from "../components/TodayTodos";
 import { MonthLeads } from "../components/MonthLeads";
@@ -391,29 +390,11 @@ export function Dashboard() {
         );
       }
       case "clock": {
-        // 世界时间（时钟样式设计 §3.6）：配置走 useModuleConfig() 的 config.clock，
-        // 容量按当前卡片 rect 查 clockCapacity；只渲染前 N 个地区，其余
-        // 不渲染，卡底提示一行（hidden=0 时不显示该行，34px 还给地区）。
+        // 世界时间（时钟样式设计 §3.6）：渲染全在 ClockCard 里——它读
+        // config.clock、用 ResizeObserver 量卡体内宽算容量、标题栏挂齿轮设置。
         const clockRect = layout.items.find((m) => m.id === "clock")?.rect ?? { w: 4, h: 3 };
-        const clock = config.clock;
-        const visibleCount = clockCapacity(clock.style, clockRect.w, clockRect.h);
-        const hiddenCount = Math.max(0, clock.zones.length - visibleCount);
         return (
-          <Card title="世界时间" className="clock-card" dragHandle={gripFor("clock")} extra={editTitleControls("clock")}>
-            <WorldClock
-              dark
-              style={clock.style}
-              hour12={clock.hour12}
-              showSeconds={clock.showSeconds}
-              zones={clock.zones}
-              visibleCount={visibleCount}
-            />
-            {hiddenCount > 0 && (
-              <p className="clock-hint">
-                另有 {hiddenCount} 个地区未显示 · 放大卡片查看
-              </p>
-            )}
-          </Card>
+          <ClockCard rect={clockRect} dragHandle={gripFor("clock")} editControls={editTitleControls("clock")} />
         );
       }
       case "funnel": {

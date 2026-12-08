@@ -15,6 +15,14 @@
  * 见 WorldClock.tsx 的 clock-overflow-hint）。
  * h=1 时严格容量是 0，表中是“允许卡片撑高一档内容”的实用值。
  * 实算与文档表的差异见 clockCapacity 上的注释（以实算为准）。
+ *
+ * 2026-12-09（卡内设置 + 容量按实宽算）：ClockConfig 加 hidden 字段
+ * （卡内取消勾选的地区时区，只隐藏、不删 zones、不改顺序）；
+ * clockCapacity 加第 4 个可选参数 innerWidthPx——传了合法正数就拿它
+ * 当卡体内宽 innerW（仪表盘 ClockCard 用 ResizeObserver 量 .clock-body
+ * 的实宽传进来），不传 / 不合法时回落 1920 模型（w 格卡片宽
+ * w×136.7 − 16，再减卡体内边距 40）。高度 / 行数公式一字不动；
+ * 数字样式只按高度算，不受 innerWidthPx 影响。
  */
 
 /* ============ 配置类型（设计文档 §3.6） ============ */
@@ -38,6 +46,11 @@ export interface ClockConfig {
   showSeconds: boolean;
   /** 已选地区，列表本身不设上限；默认 6 个（见下）。 */
   zones: ClockZone[];
+  /**
+   * 卡内设置里取消勾选的地区时区（2026-12-09）：只隐藏、不删 zones、
+   * 不改顺序；visibleClockZones() 过滤掉它们。默认 []（全部显示）。
+   */
+  hidden: string[];
 }
 
 /** 默认地区（已定，设计文档 §3.2 / §3.8）：上海 / 香港 / 迪拜 / 伦敦 / 纽约 / 洛杉矶。 */
@@ -55,6 +68,7 @@ export const DEFAULT_CLOCK_CONFIG: ClockConfig = {
   hour12: false,
   showSeconds: false,
   zones: DEFAULT_CLOCK_ZONES.map((z) => ({ ...z })),
+  hidden: [],
 };
 
 /** 样式元数据（给配置页用）：id / 中文名 / 说明。 */
@@ -110,6 +124,7 @@ export function normalizeClockConfig(value: unknown): ClockConfig {
   const fallback: ClockConfig = {
     ...DEFAULT_CLOCK_CONFIG,
     zones: DEFAULT_CLOCK_ZONES.map((z) => ({ ...z })),
+    hidden: [],
   };
   if (typeof value !== "object" || value === null) return fallback;
   const c = value as Partial<ClockConfig>;
@@ -120,7 +135,20 @@ export function normalizeClockConfig(value: unknown): ClockConfig {
     zones: Array.isArray(c.zones)
       ? c.zones.filter(isClockZone).map((z) => ({ name: z.name.trim(), tz: z.tz.trim() }))
       : fallback.zones,
+    // hidden 是字符串数组：去空、去重；不是数组时回落 []。
+    hidden: Array.isArray(c.hidden)
+      ? [...new Set(c.hidden.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))]
+      : fallback.hidden,
   };
+}
+
+/**
+ * 有效地区：zones 里去掉 hidden 含有的时区，顺序不变。
+ * 容量与渲染都按这个列表算，不按 zones 全量算。
+ */
+export function visibleClockZones(config: ClockConfig): ClockZone[] {
+  const hidden = new Set(config.hidden);
+  return config.zones.filter((z) => !hidden.has(z.tz));
 }
 
 /* ============ 容量函数（设计文档 §3.4 / §4.1） ============ */
@@ -148,12 +176,24 @@ export function normalizeClockConfig(value: unknown): ClockConfig {
  *    （h=4：2 行）；h=6 是 3 行（4 行要 740px > 可用 694px），线性
  *    规则会多算 1 行。
  * h=1 时严格容量是 0，表中是“允许卡片撑高一档内容”的实用值。
+ *
+ * innerWidthPx（2026-12-09）：卡体内宽实测值（px）。传了合法正数就
+ * 拿它当 innerW——仪表盘 ClockCard 用 ResizeObserver 量 .clock-body
+ * 的实宽传进来，宽屏下 4 个表盘（4×150+3×12=636px）放得下时不再被
+ * 写死的 1920 模型（w=4 时 innerW=490.8px，每行只算 3 个）错算成 3 个。
+ * 不传 / 不是有限正数时回落 1920 模型（配置页 ModuleConfig 没有渲染
+ * 出来的卡片可量，继续走这条回落；它的状态行数字在宽屏下可能与仪表盘
+ * 差 1 个，以仪表盘实测为准）。数字样式只按高度算，不受 innerW 影响。
  */
-export function clockCapacity(style: ClockStyleId, w: number, h: number): number {
+export function clockCapacity(style: ClockStyleId, w: number, h: number, innerWidthPx?: number): number {
   const cols = Math.max(1, Math.floor(w) || 1);
   const rows = Math.max(1, Math.floor(h) || 1);
-  // 卡内可用宽（px）：w 格卡片宽 w×136.7 − 16，再减卡体内边距 40。
-  const innerW = cols * 136.7 - 16 - 40;
+  // 卡内可用宽（px）：有实测内宽就用实测值，否则按 1920 模型算——
+  // w 格卡片宽 w×136.7 − 16，再减卡体内边距 40。
+  const innerW =
+    typeof innerWidthPx === "number" && Number.isFinite(innerWidthPx) && innerWidthPx > 0
+      ? innerWidthPx
+      : cols * 136.7 - 16 - 40;
   // 地区区可用高（px）：卡高 136h − 16，减固定铬 72，再减卡底提示行 34。
   const availH = rows * 136 - 16 - 72 - 34;
 
