@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { useQuery } from "../store";
+import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { WorldClock } from "../components/WorldClock";
@@ -24,6 +24,22 @@ import { TodayTodos } from "../components/TodayTodos";
 import { MonthLeads } from "../components/MonthLeads";
 import { FollowupReminders } from "../components/FollowupReminders";
 import { MemosModule } from "../components/MemosModule";
+import { TodayFollowups } from "../components/TodayFollowups";
+import { WhatsappPending } from "../components/WhatsappPending";
+import { MyDeals } from "../components/MyDeals";
+import { PendingShipments } from "../components/PendingShipments";
+import { MyPerformance } from "../components/MyPerformance";
+import { TodayLeads } from "../components/TodayLeads";
+import { FinderLeads } from "../components/FinderLeads";
+import { FormLeads } from "../components/FormLeads";
+import { PerfRanking } from "../components/PerfRanking";
+import { PoolPending } from "../components/PoolPending";
+import { ApprovalTasks } from "../components/ApprovalTasks";
+import { TodayReports } from "../components/TodayReports";
+import { MonthCustomers } from "../components/MonthCustomers";
+import { SCustomers } from "../components/SCustomers";
+import { CommissionPending } from "../components/CommissionPending";
+import { SystemStatus } from "../components/SystemStatus";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
 import { useDashboardGridDrag } from "../modules/useDashboardGridDrag";
@@ -32,6 +48,7 @@ import {
   MODULES,
   applyDashboardLayout,
   getModuleMinW,
+  isModuleVisibleToRole,
   saveDashboardLayout,
 } from "../modules/dashboard-layout";
 import type { DashboardLayout, DashboardModuleEntry, DashboardModuleId } from "../modules/dashboard-layout";
@@ -160,6 +177,10 @@ export function Dashboard() {
   }, [customers.data, leads.data, deals.data]);
 
   const config = useModuleConfig();
+  // H1 角色可见性（2026-12-08）：当前角色看不见的模块不渲染，但 rect 与
+  // enabled 原样留在 layout.items 里（这里只过滤、不删除），角色变了能回来。
+  // user 一定存在（main.tsx 未登录直接显示 Login），role 为空时按看不见处理。
+  const { user } = useAuth();
   // F1 网格：只读布局（useDashboardLayout 订阅事件 + 跨标签同步），
   // 不接 D1 拖动 / D2 改大小——静态网格先行，拖拽与编辑模式是 F2 的事。
   const layout = useDashboardLayout();
@@ -270,9 +291,16 @@ export function Dashboard() {
     );
   };
 
-  /** 模块库加回画布：放进第一个空位，落位后 toast 并写回。 */
+  /** 模块库加回画布：放进第一个空位，落位后 toast 并写回。
+      H1：把当前角色传给 addModuleToLayout，看不见的 id 会被它拒绝加回
+      （模块库只列可见模块，正常流程走不到这里；被拒时不写回、不报已添加）。 */
   const handleAddModule = (id: DashboardModuleId) => {
-    const res = addModuleToLayout(layout.items, id);
+    const res = addModuleToLayout(layout.items, id, user?.role ?? null);
+    const entry = res.items.find((m) => m.id === id);
+    if (!entry?.enabled) {
+      toast.error(`当前角色看不到${labelOf(id)}，无法添加`);
+      return;
+    }
     commitLayout(res.items);
     toast.success(`已添加${labelOf(id)}`);
   };
@@ -424,6 +452,38 @@ export function Dashboard() {
         return <FollowupReminders dragHandle={gripFor("followups")} editExtra={editTitleControls("followups")} />;
       case "memos":
         return <MemosModule dragHandle={gripFor("memos")} editExtra={editTitleControls("memos")} />;
+      case "today-followups":
+        return <TodayFollowups dragHandle={gripFor("today-followups")} editExtra={editTitleControls("today-followups")} />;
+      case "whatsapp-pending":
+        return <WhatsappPending dragHandle={gripFor("whatsapp-pending")} editExtra={editTitleControls("whatsapp-pending")} />;
+      case "my-deals":
+        return <MyDeals dragHandle={gripFor("my-deals")} editExtra={editTitleControls("my-deals")} />;
+      case "pending-shipments":
+        return <PendingShipments dragHandle={gripFor("pending-shipments")} editExtra={editTitleControls("pending-shipments")} />;
+      case "my-performance":
+        return <MyPerformance dragHandle={gripFor("my-performance")} editExtra={editTitleControls("my-performance")} />;
+      case "today-leads":
+        return <TodayLeads dragHandle={gripFor("today-leads")} editExtra={editTitleControls("today-leads")} />;
+      case "finder-leads":
+        return <FinderLeads dragHandle={gripFor("finder-leads")} editExtra={editTitleControls("finder-leads")} />;
+      case "form-leads":
+        return <FormLeads dragHandle={gripFor("form-leads")} editExtra={editTitleControls("form-leads")} />;
+      case "perf-ranking":
+        return <PerfRanking dragHandle={gripFor("perf-ranking")} editExtra={editTitleControls("perf-ranking")} />;
+      case "pool-pending":
+        return <PoolPending dragHandle={gripFor("pool-pending")} editExtra={editTitleControls("pool-pending")} />;
+      case "approval-tasks":
+        return <ApprovalTasks dragHandle={gripFor("approval-tasks")} editExtra={editTitleControls("approval-tasks")} />;
+      case "today-reports":
+        return <TodayReports dragHandle={gripFor("today-reports")} editExtra={editTitleControls("today-reports")} />;
+      case "month-customers":
+        return <MonthCustomers dragHandle={gripFor("month-customers")} editExtra={editTitleControls("month-customers")} />;
+      case "s-customers":
+        return <SCustomers dragHandle={gripFor("s-customers")} editExtra={editTitleControls("s-customers")} />;
+      case "commission-pending":
+        return <CommissionPending dragHandle={gripFor("commission-pending")} editExtra={editTitleControls("commission-pending")} />;
+      case "system-status":
+        return <SystemStatus dragHandle={gripFor("system-status")} editExtra={editTitleControls("system-status")} />;
       default:
         return null;
     }
@@ -432,11 +492,14 @@ export function Dashboard() {
   /**
    * 12 列网格排布（F1）：已开启的模块按 layout.items 的顺序（= 配置顺序）各占
    * 一个 .dash-cell，位置与大小由 rect 行内写（gridColumn / gridRow）。
+   * H1：再按角色过滤一次——看不见的模块不渲染（rect 与 enabled 保留在存储里）。
    * 各模块内部内容、数据口径、TrendChart 接线一个字不动，只动外层排布。
    * 默认布局排出来的样子与两列瀑布时代一致（KPI 整行置顶、左 trend→funnel、
    * 右 clock→feed）；不做拖拽 / 编辑模式，那是 F2 的事。
    */
-  const enabledModules = layout.items.filter((entry) => entry.enabled);
+  const enabledModules = layout.items.filter(
+    (entry) => entry.enabled && isModuleVisibleToRole(entry.id, user?.role),
+  );
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -597,14 +660,14 @@ export function Dashboard() {
         )}
       </div>
 
-      {/* F2 模块库：编辑模式内点“添加模块”打开，列出全部 9 个现有模块
-          （中文名 + hint，来自 MODULES 元数据）；已在画布上的标“已添加”、
-          点不了；未添加的点一下放进第一个空位，落位后 toast 并写回。
-          本次只有这 9 个现有模块，12 个候选与全新卡片种类不做。 */}
+      {/* F2 模块库：编辑模式内点“添加模块”打开，只列当前角色可见的模块
+          （中文名 + hint，来自 MODULES 元数据）；看不见的连名字都不出现。
+          已在画布上的标“已添加”、点不了；未添加的点一下放进第一个空位，
+          落位后 toast 并写回。本次共 23 个模块，全新卡片种类不做。 */}
       {libraryOpen && (
         <Modal title="添加模块" onClose={() => setLibraryOpen(false)}>
           <div className="dash-library">
-            {MODULES.map((meta) => {
+            {MODULES.filter((meta) => isModuleVisibleToRole(meta.id, user?.role)).map((meta) => {
               const added = layout.items.find((i) => i.id === meta.id)?.enabled ?? false;
               return (
                 <div key={meta.id} className="dash-library-row">

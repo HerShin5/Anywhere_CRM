@@ -147,6 +147,12 @@ export interface Customer {
   ownerId: string;
   teamId: string;
   updatedAt?: string;
+  /** 进入公池时间（后端 Customer.releasedAt；释放进公池时写，公池客户才有）。 */
+  releasedAt?: string;
+  /** 最近一次从公池认领的时间（后端 Customer.claimedAt；直接新建、从未进过公池的客户没有）。 */
+  claimedAt?: string;
+  /** 公池状态（后端 Customer.poolStatus）：public = 在公池待认领，owned = 有归属。 */
+  poolStatus?: "owned" | "public";
 }
 
 export interface Lead {

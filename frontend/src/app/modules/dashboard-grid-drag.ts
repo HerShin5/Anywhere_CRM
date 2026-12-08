@@ -15,7 +15,7 @@
  *   同距离时先按 y 再按 x（确定性顺序）；超出 maxDistance 找不到返回 null，
  *   调用方回原位 / 原尺寸 / 提示“空间不够”。
  */
-import { GRID_SIZE_PRESETS, getModuleMinW } from "./dashboard-layout";
+import { GRID_SIZE_PRESETS, getModuleMinW, isModuleVisibleToRole } from "./dashboard-layout";
 import type { DashboardModuleEntry, DashboardModuleId, GridRect } from "./dashboard-layout";
 import { clampRect, findFirstFree, isFree } from "./dashboard-grid";
 
@@ -327,14 +327,22 @@ export function removeModuleFromLayout(
  * x 超出时左挪到 12 - w；夹宽后原位放得下就原位放回（写回夹宽后的 rect），
  * 放不下再找第一个能放下加宽后尺寸的空位。KPI 不参与（固定 12×1 已是现状）。
  * 已在画布上时原样返回（rect 不动）。
+ * H1（2026-12-08）防守：传了 role 时，当前角色看不见的 id 拒绝加回，
+ * 直接返回原样（不改 enabled、不动 rect）；不传 role 时保持旧行为
+ * （纯逻辑调用方、旧测试不受影响）。模块库只列可见模块，所以正常流程
+ * 走不到这道防线，这里只防别的入口绕过模块库把不可见模块加回画布。
  * 返回加回后的 items 与落位 rect。
  */
 export function addModuleToLayout(
   items: readonly DashboardModuleEntry[],
   id: DashboardModuleId,
+  role?: string | null,
 ): { items: DashboardModuleEntry[]; rect: GridRect } {
   const entry = items.find((m) => m.id === id);
   if (!entry) return { items: [...items], rect: { x: 0, y: 0, w: 4, h: 2 } };
+  if (role !== undefined && role !== null && !isModuleVisibleToRole(id, role)) {
+    return { items: [...items], rect: { ...entry.rect } };
+  }
   if (entry.enabled) return { items: [...items], rect: { ...entry.rect } };
   const placed = enabledItems(items);
   // KPI：固定 12×1，已是现状，原样走老路径。

@@ -21,6 +21,19 @@
  *   feed   右列下              { x: 8, y: 4, w: 4,  h: 2 }
  *   todos / leads / followups / memos 默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }
  *   （启用时由模块库放进第一个空位，此处只给默认值）。
+ *   H2 批 8 个新模块（today-followups / whatsapp-pending / my-deals /
+ *   pending-shipments / my-performance / today-leads / finder-leads /
+ *   form-leads）同样默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }。
+ *   H3 批 6 个新模块（perf-ranking / pool-pending / approval-tasks /
+ *   today-reports / month-customers / s-customers）同样默认关闭、默认
+ *   rect { x: 0, y: 0, w: 4, h: 2 }，只对 manager / admin / super_admin 可见。
+ *   H4 批 2 个新模块（commission-pending / system-status）同样默认关闭、
+ *   默认 rect { x: 0, y: 0, w: 4, h: 2 }：commission-pending 只对
+ *   finance / admin / super_admin 可见，system-status 只对 super_admin 可见。
+ *   H4 另外 2 个模块没建：month-collections（订单只有 paymentTerm 付款方式
+ *   字符串，无已回款金额/回款日期/收款状态字段）与 pending-members
+ *   （User.status 只有 active/disabled，无待审核/邀请流程）——缺什么、要补
+ *   什么见 AGENTS.md 的 H4 行，不编假数据硬凑。
  *
  * 迁移（loadDashboardLayout）：
  * - 存里是 version === 2 的网格布局：按项校验（id 合法、rect 四个数为整数且
@@ -45,6 +58,11 @@
  * 事件名固定 "anywhere-dashboard-layout-changed"（applyDashboardLayout 发出，
  * useDashboardLayout.ts 订阅；storage 事件负责跨标签页同步）。
  * 开机不需要额外应用：Dashboard 挂载时 useDashboardLayout 初始值就是 loadDashboardLayout()。
+ *
+ * 角色可见性（H1，2026-12-08）：DashboardModuleMeta.roles 是唯一事实来源，
+ * isModuleVisibleToRole / visibleModulesForRole 共用；渲染、模块库、配置页
+ * 三处只隐藏、只过滤，不删除——不可见模块的 rect 与 enabled 原样留在
+ * 存储里（load / save / normalize 都不丢弃），角色变了能回来。
  */
 
 /**
@@ -57,7 +75,7 @@
 import { repairNarrowRects } from "./dashboard-grid-drag";
 
 /* ============ id 类型 ============ */
-export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos";
+export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos" | "today-followups" | "whatsapp-pending" | "my-deals" | "pending-shipments" | "my-performance" | "today-leads" | "finder-leads" | "form-leads" | "perf-ranking" | "pool-pending" | "approval-tasks" | "today-reports" | "month-customers" | "s-customers" | "commission-pending" | "system-status";
 
 /** 网格格子：格子数，x / y 从 0 起；x + w ≤ 12，w / h 在 1..12。 */
 export interface GridRect {
@@ -93,6 +111,23 @@ function cloneDefaultLayout(): DashboardLayout {
 }
 
 /* ============ 模块元数据（给配置页用） ============ */
+
+/**
+ * 仪表盘角色（H1，2026-12-08）：与后端 Role 联合类型同值
+ * （backend/src/types.ts 第 3 行），前端 user.role 是 string，这里只认这 5 个。
+ * 老板 = super_admin = 大哥本人；销售主管按 manager 算。
+ */
+export type DashboardRole = "sales" | "manager" | "admin" | "finance" | "super_admin";
+
+/** 全部 5 个角色（给路由 allowedRoles 这类要写全名单的地方用）。 */
+export const ALL_DASHBOARD_ROLES: readonly DashboardRole[] = [
+  "sales",
+  "manager",
+  "admin",
+  "finance",
+  "super_admin",
+];
+
 export interface DashboardModuleMeta {
   id: DashboardModuleId;
   label: string;
@@ -103,19 +138,76 @@ export interface DashboardModuleMeta {
    * 其余列表类模块 4 格才放得下标题与内容，世界时间 3 格够放。
    */
   minW: number;
+  /**
+   * 可见角色（H1，2026-12-08）：角色决定能看到哪些模块，是唯一事实来源。
+   * - 通用（全部 5 个角色）：kpi、clock、todos、memos、feed。
+   * - 销售（sales / manager / admin / super_admin，不含 finance）：
+   *   trend、funnel、leads、followups，以及 H2 批 8 个新模块
+   *   today-followups、whatsapp-pending、my-deals、pending-shipments、
+   *   my-performance、today-leads、finder-leads、form-leads。
+   * - 销售主管（manager / admin / super_admin，不含 sales / finance）：
+   *   H3 批 6 个新模块 perf-ranking、pool-pending、approval-tasks、
+   *   today-reports、month-customers、s-customers。
+   * - 财务（finance / admin / super_admin，不含 sales / manager）：
+   *   H4 批 commission-pending（佣金待结算）。
+   * - 超级管理员专属（super_admin）：H4 批 system-status（系统状态）。
+   *   这是第一个 super 专属模块；H1 行里“admin 暂见全部”的暂定假设到此
+   *   结束——admin 见除 system-status 外的全部 24 个，super_admin 见全部 25 个。
+   * - admin 的范围是大哥未定的暂定假设：除 super 专属模块之外全部模块——
+   *   H4 起有了第一个 super 专属模块 system-status，所以 admin 见除它之外
+   *   的全部 24 个，等大哥定。
+   * super_admin 见全部是 roles 里含 super_admin 实现的，没有特殊分支。
+   */
+  roles: DashboardRole[];
 }
 
 export const MODULES: DashboardModuleMeta[] = [
-  { id: "kpi", label: "KPI 概览", hint: "客户总数 / 线索总数 / 进行中商机 / 在途金额四张瓦片", minW: 12 },
-  { id: "trend", label: "新增线索趋势", hint: "近 6 个月每月新增线索数，柱状 / 曲线样式走模块化配置", minW: 4 },
-  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 东京 / 迪拜 / 伦敦 / 纽约 6 个城市时间", minW: 3 },
-  { id: "funnel", label: "本月获客漏斗", hint: "本月流量 5 步：线索 → 已联系 → 报价中 → 谈判 → 成交", minW: 4 },
-  { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条", minW: 4 },
-  { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行", minW: 4 },
-  { id: "leads", label: "最新线索", hint: "本月新线索按智能评分取前 5 条，公司名 + 分数", minW: 4 },
-  { id: "followups", label: "跟进提醒", hint: "今天到期或已逾期的跟进提醒，按到期日排序，最多 5 行", minW: 4 },
-  { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条", minW: 4 },
+  { id: "kpi", label: "KPI 概览", hint: "客户总数 / 线索总数 / 进行中商机 / 在途金额四张瓦片", minW: 12, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "trend", label: "新增线索趋势", hint: "近 6 个月每月新增线索数，柱状 / 曲线样式走模块化配置", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "clock", label: "世界时间", hint: "上海 / 香港 / 东京 / 迪拜 / 伦敦 / 纽约 6 个城市时间", minW: 3, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "funnel", label: "本月获客漏斗", hint: "本月流量 5 步：线索 → 已联系 → 报价中 → 谈判 → 成交", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "leads", label: "最新线索", hint: "本月新线索按智能评分取前 5 条，公司名 + 分数", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "followups", label: "跟进提醒", hint: "今天到期或已逾期的跟进提醒，按到期日排序，最多 5 行", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "finance", "super_admin"] },
+  { id: "today-followups", label: "今日待跟进", hint: "今天要做的跟进动作：到期提醒与跟进类待办的并集去重，按到期日排序，最多 5 行", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "whatsapp-pending", label: "WhatsApp 待回复", hint: "未读的 WhatsApp 会话，按最后消息时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "my-deals", label: "我的进行中商机", hint: "我名下未成交未丢单的商机，按金额倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "pending-shipments", label: "待发货订单", hint: "里程碑未到发货步且未取消未完成的订单，按预计发货日排序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "my-performance", label: "本月我的业绩", hint: "本月我名下的提成单：成交额与提成", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "today-leads", label: "今日新增线索", hint: "今天新增的线索，按创建时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "finder-leads", label: "搜客新线索", hint: "本月搜客发现的新线索，按发现时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "form-leads", label: "表单线索", hint: "表单提交的线索，按提交时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
+  { id: "perf-ranking", label: "本月业绩排行", hint: "本月各业务员按成交额排前 5 名，名次 + 人名 + 成交额", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "pool-pending", label: "公池待认领", hint: "公池里待认领的客户，按进入公池时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "approval-tasks", label: "审批待办", hint: "待审批的事项，按提交时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "today-reports", label: "今日日报", hint: "今天提交的日报，按提交时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "month-customers", label: "本月新增客户", hint: "本月新认领的客户（Customer 无 createdAt，以认领时间为准），按认领时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "s-customers", label: "S 级客户", hint: "等级为 S 的客户，按最近更新倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
+  { id: "commission-pending", label: "佣金待结算", hint: "本月未锁定的提成单，按提成金额倒序，最多 5 条", minW: 4, roles: ["finance", "admin", "super_admin"] },
+  { id: "system-status", label: "系统状态", hint: "后端服务、存储模式与获客队列状态（无 MySQL 单独连通性字段，不编造）", minW: 4, roles: ["super_admin"] },
 ];
+
+/**
+ * 该角色能不能看到这个模块（H1，2026-12-08）：只查 MODULES 的 roles，
+ * 仪表盘渲染、模块库、配置页三处过滤共用这一个函数。
+ * 未知角色 / 空角色一律看不见（默认藏起来，不默认放行）；
+ * super_admin 见全部是 roles 含 super_admin 实现的，没有特殊分支。
+ */
+export function isModuleVisibleToRole(id: DashboardModuleId, role: string | null | undefined): boolean {
+  if (!role) return false;
+  return MODULES.find((m) => m.id === id)?.roles.includes(role as DashboardRole) ?? false;
+}
+
+/**
+ * 该角色可见的全部模块元数据（H1，2026-12-08）：按 MODULES 的顺序返回，
+ * 模块库与配置页按这个列。未知 / 空角色返回空数组。
+ */
+export function visibleModulesForRole(role: string | null | undefined): DashboardModuleMeta[] {
+  if (!role) return [];
+  return MODULES.filter((m) => m.roles.includes(role as DashboardRole));
+}
 
 /**
  * 按 id 查最小宽度（G1，2026-12-08）：拖拽改大小、尺寸预设、G2 修复共用这一个
@@ -136,6 +228,22 @@ const DEFAULT_ITEMS: DashboardModuleEntry[] = [
   { id: "leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "followups", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "memos", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "today-followups", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "whatsapp-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "my-deals", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "pending-shipments", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "my-performance", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "today-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "finder-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "form-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "perf-ranking", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "pool-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "approval-tasks", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "today-reports", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "month-customers", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "s-customers", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "commission-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
+  { id: "system-status", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
 ];
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
@@ -147,7 +255,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
 export const DASHBOARD_LAYOUT_STORAGE_KEY = "anywhere-dashboard-layout";
 export const DASHBOARD_LAYOUT_CHANGED_EVENT = "anywhere-dashboard-layout-changed";
 
-const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos"];
+const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos", "today-followups", "whatsapp-pending", "my-deals", "pending-shipments", "my-performance", "today-leads", "finder-leads", "form-leads", "perf-ranking", "pool-pending", "approval-tasks", "today-reports", "month-customers", "s-customers", "commission-pending", "system-status"];
 
 function isModuleId(value: unknown): value is DashboardModuleId {
   return typeof value === "string" && (MODULE_IDS as readonly string[]).includes(value);
@@ -231,7 +339,7 @@ const DEFAULT_BY_ID = new Map(DEFAULT_DASHBOARD_LAYOUT.items.map((m) => [m.id, m
 /**
  * 读 v2 网格项：存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序；
  * rect 不合法的项回落该模块默认 rect，enabled 不是布尔值时回落默认开关；
- * 未知 id 直接丢弃；存里没有的模块按默认顺序补在后面，保证 9 个模块一个不少。
+ * 未知 id 直接丢弃；存里没有的模块按默认顺序补在后面，保证 25 个模块一个不少。
  */
 function readGridItems(stored: unknown[]): DashboardModuleEntry[] {
   const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
@@ -375,4 +483,25 @@ export function resetDashboardLayout(): DashboardLayout {
   applyDashboardLayout(layout);
   saveDashboardLayout(layout);
   return layout;
+}
+
+/**
+ * 按角色恢复默认布局（H1，2026-12-08）：只把当前角色可见的模块恢复成
+ * 默认开关 / 默认 rect，不可见的模块原样保留在 items 里（enabled 与 rect
+ * 都不动，角色变了能回来）。super_admin 可见全部 25 个，所以对他与
+ * resetDashboardLayout() 完全等价；其余角色只动自己看得见的那部分。
+ * 只返回新布局，不 apply、不 save，调用方自己决定写回（见 ModuleConfig）。
+ */
+export function resetVisibleDashboardLayout(
+  layout: DashboardLayout,
+  role: string | null | undefined,
+): DashboardLayout {
+  return {
+    version: 2,
+    items: layout.items.map((entry) => {
+      if (!isModuleVisibleToRole(entry.id, role)) return { ...entry, rect: { ...entry.rect } };
+      const fallback = DEFAULT_BY_ID.get(entry.id) as DashboardModuleEntry;
+      return { ...fallback, rect: { ...fallback.rect } };
+    }),
+  };
 }

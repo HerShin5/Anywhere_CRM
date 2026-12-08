@@ -5,12 +5,18 @@
  * 6 个分类区块：卡片样式、网页配色、风格、曲线图、柱状图、仪表盘模块。
  * 每个选项都是活的真组件预览（不是截图）：预览容器上的 data-* 属性只影响
  * 容器内部（A 批 `:root[data-x], [data-x]` 并列选择器），点选是唯一改全站的入口。
- * 权限：router/main 没有集中拦截 adminOnly 的逻辑，Layout 只负责隐藏菜单，
- * 所以这里用 useAuth 再加一道守卫，非 admin / super_admin 只看无权限提示。
+ * 权限（H1，2026-12-08）：按分类守卫——登录用户总能进页看到第 6 分类
+ * “仪表盘模块”（自己的布局自己管）；5 类样式（卡片 / 配色 / 风格 /
+ * 曲线图 / 柱状图）与页顶“恢复默认”仍仅 admin / super_admin 可见，
+ * 非管理员打开时样式区隐藏并给一句说明。未登录仍看无权限提示。
+ * 菜单入口在 router.tsx（module-config 的 allowedRoles 已写全部五个角色，
+ * Layout 的通用过滤逻辑不动）。
  *
  * 第 6 分类“仪表盘模块”：开关 / 顺序改了立刻 apply + save 全站生效
  * （dashboard-layout.ts 的 applyDashboardLayout + saveDashboardLayout），
  * 刷新、重新登录后还保持（useDashboardLayout 订阅事件 + storage 同步）。
+ * 只列当前角色可见的模块（isModuleVisibleToRole），开关 / 顺序 / 恢复默认
+ * 只对可见模块生效；不可见模块的 enabled 与 rect 原样留在存储里不动。
  * 位置与大小不在这里改：每张卡只显示当前网格位置与尺寸，
  * 去仪表盘点“编辑布局”拖动、改大小。顶部是 12 列画布的缩小预览，
  * 按各模块 rect 画出矩形位置与尺寸，已隐藏的单独一组置灰。
@@ -26,7 +32,8 @@ import { useDashboardLayout } from "../modules/useDashboardLayout";
 import {
   MODULES,
   applyDashboardLayout,
-  resetDashboardLayout,
+  isModuleVisibleToRole,
+  resetVisibleDashboardLayout,
   saveDashboardLayout,
 } from "../modules/dashboard-layout";
 import type {
@@ -62,14 +69,23 @@ export function ModuleConfig() {
   // 仪表盘布局：初始值即 loadDashboardLayout()，改动经事件实时跟随（useDashboardLayout）。
   const layout = useDashboardLayout();
 
-  // 非管理员直接看守卫提示（菜单里本就看不到本页，这里防直接敲地址进来）。
-  if (!user || (user.role !== "admin" && user.role !== "super_admin")) {
+  // H1 按分类守卫（2026-12-08）：未登录仍看无权限提示；登录用户总能进页，
+  // 5 类样式区与页顶“恢复默认”再由 canManageStyles 单独控制。
+  if (!user) {
     return (
       <div className="page-grid">
-        <EmptyState title="无权限访问" hint="模块化配置仅管理员可用，如需调整请联系管理员。" />
+        <EmptyState title="无权限访问" hint="请先登录后再访问模块化配置。" />
       </div>
     );
   }
+
+  // 5 类样式（卡片 / 配色 / 风格 / 曲线图 / 柱状图）仍仅 admin / super_admin 可见；
+  // 非管理员只管自己的仪表盘模块。
+  const canManageStyles = user.role === "admin" || user.role === "super_admin";
+
+  // H1：第 6 分类只列当前角色可见的模块（顺序即 layout.items 里的顺序，
+  // 不可见模块不在这个列表里，开关 / 顺序 / 恢复默认都碰不到它们）。
+  const visibleItems = layout.items.filter((m) => isModuleVisibleToRole(m.id, user?.role));
 
   /** 点选单个类目：拼出新 config（preset 按五项重算，匹配不上就是 custom），apply + save 全站实时跟随。 */
   function applyChange(next: ModuleConfig, message: string) {
@@ -103,18 +119,26 @@ export function ModuleConfig() {
   }
 
   function moveModule(id: DashboardModuleId, direction: -1 | 1) {
-    const index = layout.items.findIndex((m) => m.id === id);
+    // H1：只在可见模块的子序列里换顺序，再把新顺序写回整份布局——
+    // 不可见模块在原数组里的位置原地不动（顺序与 rect 都保留）。
+    const visible = layout.items.filter((m) => isModuleVisibleToRole(m.id, user?.role));
+    const index = visible.findIndex((m) => m.id === id);
     const target = index + direction;
-    if (index < 0 || target < 0 || target >= layout.items.length) return;
+    if (index < 0 || target < 0 || target >= visible.length) return;
     const label = MODULES.find((m) => m.id === id)?.label ?? id;
-    const items = [...layout.items];
-    [items[index], items[target]] = [items[target], items[index]];
+    const swapped = [...visible];
+    [swapped[index], swapped[target]] = [swapped[target], swapped[index]];
+    let cursor = 0;
+    const items = layout.items.map((m) =>
+      isModuleVisibleToRole(m.id, user?.role) ? swapped[cursor++] : m,
+    );
     applyLayoutChange({ version: 2, items }, direction < 0 ? `已把${label}上移` : `已把${label}下移`);
   }
 
   function handleResetLayout() {
-    resetDashboardLayout();
-    toast.success("已恢复默认布局");
+    // H1：恢复默认只对当前角色可见的模块生效，不可见模块的开关 / rect 原样保留。
+    const next = resetVisibleDashboardLayout(layout, user?.role);
+    applyLayoutChange(next, "已恢复默认布局");
   }
 
   return (
@@ -123,14 +147,27 @@ export function ModuleConfig() {
         <div>
           <h1>模块化配置</h1>
           <p>点一下就全站换上，刷新、重新登录后还保持</p>
+          {/* H1：非管理员只管自己的仪表盘模块，样式区隐藏时给一句说明 */}
+          {!canManageStyles && (
+            <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>
+              样式由管理员统一设置，这里只管理你自己的仪表盘模块。
+            </p>
+          )}
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={handleReset}>
-            恢复默认
-          </Button>
-        </div>
+        {/* 页顶“恢复默认”是 5 类样式那个，随样式区一起仅 admin / super 可见；
+            仪表盘布局的恢复默认在第 6 分类底部，所有角色都有。 */}
+        {canManageStyles && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button variant="subtle" onClick={handleReset}>
+              恢复默认
+            </Button>
+          </div>
+        )}
       </div>
 
+      {/* ---- 1–5. 样式区：仅 admin / super_admin 可见 ---- */}
+      {canManageStyles && (
+        <>
       {/* ---- 1. 卡片样式 ---- */}
       <ConfigSection title="卡片样式" hint="卡片底色、描边、圆角和阴影，点一下全站卡片一起换">
         {CARD_STYLES.map((opt) => (
@@ -306,7 +343,8 @@ export function ModuleConfig() {
           </ConfigOptionCard>
         ))}
       </ConfigSection>
-
+        </>
+      )}
       {/* ---- 6. 仪表盘模块 ---- */}
       <ConfigSection
         title="仪表盘模块"
@@ -317,11 +355,11 @@ export function ModuleConfig() {
             实时跟随（同一 layout 事件 + 同一存储键）。 */}
         <div className="mc-layout-preview" aria-live="polite">
           <div className="mc-layout-preview-title">当前布局预览 · 12 列画布</div>
-          {layout.items.filter((m) => m.enabled).length === 0 ? (
+          {visibleItems.filter((m) => m.enabled).length === 0 ? (
             <div className="mc-grid-empty">暂无已开启模块</div>
           ) : (
             <div className="mc-grid-preview">
-              {layout.items
+              {visibleItems
                 .filter((m) => m.enabled)
                 .map((m) => {
                   const meta = MODULES.find((x) => x.id === m.id);
@@ -342,10 +380,10 @@ export function ModuleConfig() {
                 })}
             </div>
           )}
-          {layout.items.filter((m) => !m.enabled).length > 0 && (
+          {visibleItems.filter((m) => !m.enabled).length > 0 && (
             <div className="mc-grid-hidden">
               <span className="mc-grid-hidden-title">已隐藏</span>
-              {layout.items
+              {visibleItems
                 .filter((m) => !m.enabled)
                 .map((m) => {
                   const meta = MODULES.find((x) => x.id === m.id);
@@ -359,11 +397,11 @@ export function ModuleConfig() {
           )}
         </div>
 
-        {layout.items.map((entry, index) => {
+        {visibleItems.map((entry, index) => {
           const meta = MODULES.find((x) => x.id === entry.id);
           if (!meta) return null;
           const isFirst = index === 0;
-          const isLast = index === layout.items.length - 1;
+          const isLast = index === visibleItems.length - 1;
           return (
             <ConfigOptionCard
               key={entry.id}
