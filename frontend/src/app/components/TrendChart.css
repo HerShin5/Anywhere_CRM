@@ -1,0 +1,34 @@
+/* TrendChart：独立趋势图组件样式（B 批）。
+   只用 app.css 的 token（--chart-* / --line / --muted / --text），不写死色值，无动画。 */
+
+.trend-chart { width: 100%; }
+
+/* ---- 柱状：竖条（复用仪表盘原来 .bars 的样子：高 180px，柱顶写数字） ---- */
+.trend-bars { display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
+.trend-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.trend-bar-val { font-size: 12px; font-weight: 700; }
+.trend-bar { width: 100%; max-width: 44px; background: var(--chart-bar-dim); }
+.trend-bar.is-max { background: var(--chart-bar); }
+.trend-bar--rounded { border-radius: 6px 6px 0 0; }
+.trend-bar--flat { border-radius: 0; background: var(--chart-bar); }
+.trend-bar--flat.is-max { background: var(--chart-bar); }
+.trend-bar--gradient { border-radius: 6px 6px 0 0; background: linear-gradient(180deg, var(--chart-bar), var(--chart-bar-dim)); }
+.trend-bar-label { font-size: 12px; color: var(--muted); padding-top: 8px; }
+
+/* ---- 柱状：横向条形（每行：左侧月份标签 + 横向条 + 右侧数字） ---- */
+.trend-hbars { display: flex; flex-direction: column; gap: 12px; padding: 12px 4px; }
+.trend-hbar-row { display: flex; align-items: center; gap: 10px; }
+.trend-hbar-label { font-size: 12px; color: var(--muted); width: 28px; flex: 0 0 28px; }
+.trend-hbar-track { flex: 1; height: 18px; background: transparent; }
+.trend-hbar-fill { height: 100%; background: var(--chart-bar-dim); border-radius: 0 4px 4px 0; }
+.trend-hbar-fill.is-max { background: var(--chart-bar); }
+.trend-hbar-val { font-size: 12px; font-weight: 700; width: 24px; text-align: right; }
+
+/* ---- 曲线（SVG）：线 / 面积 / 圆点 / 数值 / 月份标签 ---- */
+.trend-line-svg { display: block; width: 100%; height: auto; }
+.trend-axis { stroke: var(--line); stroke-width: 1; }
+.trend-line { fill: none; stroke: var(--chart-line); stroke-linecap: round; stroke-linejoin: round; }
+.trend-area { fill: var(--chart-area); stroke: none; }
+.trend-dot { fill: var(--chart-line); stroke: var(--surface); stroke-width: 1.5; }
+.trend-point-val { font-size: 12px; font-weight: 700; fill: var(--text); }
+.trend-point-label { font-size: 12px; fill: var(--muted); }

@@ -18,6 +18,8 @@ import { api } from "../api";
 import { useQuery } from "../store";
 import { Card, EmptyState, ErrorState, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { WorldClock } from "../components/WorldClock";
+import { TrendChart } from "../components/TrendChart";
+import { useModuleConfig } from "../modules/useModuleConfig";
 import { ICONS } from "../components/icons";
 
 type DealEventRow = {
@@ -115,8 +117,6 @@ export function Dashboard() {
       }).length;
       trend.push({ label: `${m.getMonth() + 1}月`, count });
     }
-    const trendMax = Math.max(0, ...trend.map((t) => t.count));
-    const trendMaxIdx = trend.findIndex((t) => t.count === trendMax);
 
     const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
     return {
@@ -135,11 +135,11 @@ export function Dashboard() {
       funnel,
       funnelBase,
       trend,
-      trendMax,
-      trendMaxIdx,
       feedEvents: events.slice(0, 8),
     };
   }, [customers.data, leads.data, deals.data]);
+
+  const config = useModuleConfig();
 
   // 最新动态轮换：超过 5 条时每 5 秒轮换一条（淡入新进入的一条，整列表不滚动）；
   // 悬停暂停，减动效时不轮换。
@@ -247,18 +247,7 @@ export function Dashboard() {
           {stats.leads === 0 ? (
             <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
           ) : (
-            <div className="bars">
-              {stats.trend.map((m, i) => (
-                <div key={m.label} className="bar-col">
-                  <span className="bar-val num">{m.count}</span>
-                  <div
-                    className={`bar${i === stats.trendMaxIdx ? "" : " dim"}`}
-                    style={{ height: `${stats.trendMax > 0 ? Math.round((m.count / stats.trendMax) * 100) : 0}%` }}
-                  />
-                  <span className="bar-label">{m.label}</span>
-                </div>
-              ))}
-            </div>
+            <TrendChart data={stats.trend.map((t) => ({ label: t.label, value: t.count }))} kind={config.trendKind} barStyle={config.barStyle} lineStyle={config.lineStyle} />
           )}
         </Card>
 

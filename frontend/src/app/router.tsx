@@ -61,7 +61,8 @@ export type RouteName =
   | "agent-skills"
   | "profile"
   | "maintenance-center"
-  | "sales-distillation";
+  | "sales-distillation"
+  | "module-config";
 
 export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean; allowedRoles?: string[] }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
@@ -120,6 +121,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "profile", path: "/profile", label: "个人主页", icon: "users" },
   { name: "maintenance-center", path: "/maintenance-center", label: "维护中心", icon: "settings", adminOnly: true, allowedRoles: ["super_admin"] },
   { name: "sales-distillation", path: "/sales-distillation", label: "销售训练", icon: "dashboard", adminOnly: true, allowedRoles: ["super_admin", "admin", "manager", "sales"] },
+  { name: "module-config", path: "/module-config", label: "模块化配置", icon: "wrench", adminOnly: true },
 ];
 
 // 登录页不进侧边栏，只用于路由解析

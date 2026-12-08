@@ -1,0 +1,207 @@
+/**
+ * 模块化配置 · 主题系统核心（A 批）
+ * ---------------------------------------------------------------
+ * 唯一的主题事实来源：配色 / 卡片样式 / 预设 / 趋势图样式的 id、
+ * 默认值、元数据（给配置页用）与 localStorage 读写 + 开机应用都定在这里。
+ * B 批（配置页）与 C 批（图表组件）按这里的 id 与函数名来，不许擅自改名。
+ *
+ * localStorage 键名固定 "anywhere-module-config"。
+ * 开机应用见 main.tsx：createRoot 之前同步执行一次
+ * applyModuleConfig(loadModuleConfig())，避免刷新后先闪默认再跳配置。
+ */
+
+/* ============ id 类型 ============ */
+export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue";
+export type CardStyleId = "hairline" | "flat" | "strong" | "large-radius";
+export type PresetId = "command" | "paper-desk" | "route-map";
+export type LineStyleId = "smooth-area" | "line-dots" | "step" | "thin";
+export type BarStyleId = "rounded" | "flat" | "horizontal" | "gradient";
+export type TrendKind = "bar" | "line";
+
+export interface ModuleConfig {
+  palette: PaletteId;
+  cardStyle: CardStyleId;
+  preset: PresetId | "custom";
+  trendKind: TrendKind;
+  barStyle: BarStyleId;
+  lineStyle: LineStyleId;
+}
+
+export const DEFAULT_CONFIG: ModuleConfig = {
+  palette: "graphite-amber",
+  cardStyle: "hairline",
+  preset: "command",
+  trendKind: "bar",
+  barStyle: "rounded",
+  lineStyle: "smooth-area",
+};
+
+/* ============ 预设 ============ */
+export const PRESETS: Record<PresetId, ModuleConfig> = {
+  command: { ...DEFAULT_CONFIG },
+  "paper-desk": {
+    palette: "warm-paper",
+    cardStyle: "flat",
+    preset: "paper-desk",
+    trendKind: "bar",
+    barStyle: "flat",
+    lineStyle: "thin",
+  },
+  "route-map": {
+    palette: "route-blue",
+    cardStyle: "hairline",
+    preset: "route-map",
+    trendKind: "bar",
+    barStyle: "gradient",
+    lineStyle: "line-dots",
+  },
+};
+
+/* ============ 元数据（给配置页用） ============ */
+export interface PaletteMeta {
+  label: string;
+  hint: string;
+  /** 色板条预览：[brand, side, bg] */
+  swatches: string[];
+}
+
+export const PALETTES: Record<PaletteId, PaletteMeta> = {
+  "graphite-amber": {
+    label: "石墨琥珀",
+    hint: "V2 默认：石墨侧边栏 + 暖琥珀强调",
+    swatches: ["#B45309", "#262626", "#F5F5F4"],
+  },
+  "deep-sea": {
+    label: "深海蓝",
+    hint: "蓝色品牌 + 深 slate 灰侧边栏",
+    swatches: ["#2563EB", "#1F2937", "#F8FAFC"],
+  },
+  "warm-paper": {
+    label: "纸面暖调",
+    hint: "近白侧边栏 + 青绿品牌，纸面质感",
+    swatches: ["#0F766E", "#FDFCFA", "#F7F5F2"],
+  },
+  "route-blue": {
+    label: "航线蓝",
+    hint: "宝蓝侧边栏 + 航线蓝品牌",
+    swatches: ["#1D4ED8", "#1D4ED8", "#F5F8FF"],
+  },
+};
+
+export interface StyleOption<Id extends string> {
+  id: Id;
+  label: string;
+  hint: string;
+}
+
+export const CARD_STYLES: StyleOption<CardStyleId>[] = [
+  { id: "hairline", label: "发丝线白卡", hint: "白底 + 1px 发丝线 + 柔和阴影（默认）" },
+  { id: "flat", label: "扁平无边框", hint: "白底 + 无边框 + 无阴影" },
+  { id: "strong", label: "强描边", hint: "白底 + 2px 强描边 + 无阴影" },
+  { id: "large-radius", label: "圆角大卡", hint: "白底 + 发丝线 + 20px 大圆角" },
+];
+
+export const LINE_STYLES: StyleOption<LineStyleId>[] = [
+  { id: "smooth-area", label: "平滑面积", hint: "平滑曲线 + 面积填充" },
+  { id: "line-dots", label: "折线圆点", hint: "折线 + 圆点标记" },
+  { id: "step", label: "阶梯线", hint: "阶梯折线，无平滑" },
+  { id: "thin", label: "细线无填充", hint: "细线 + 无面积填充" },
+];
+
+export const BAR_STYLES: StyleOption<BarStyleId>[] = [
+  { id: "rounded", label: "圆角竖条", hint: "竖条顶部圆角" },
+  { id: "flat", label: "直角扁平", hint: "竖条直角无圆角" },
+  { id: "horizontal", label: "横向条形", hint: "横向条形图" },
+  { id: "gradient", label: "渐变填充", hint: "竖条渐变填充" },
+];
+
+/* ============ 读写 + 应用 ============ */
+const STORAGE_KEY = "anywhere-module-config";
+
+function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value);
+}
+
+const PALETTE_IDS: readonly PaletteId[] = ["graphite-amber", "deep-sea", "warm-paper", "route-blue"];
+const CARD_STYLE_IDS: readonly CardStyleId[] = ["hairline", "flat", "strong", "large-radius"];
+const PRESET_IDS: readonly PresetId[] = ["command", "paper-desk", "route-map"];
+const TREND_KINDS: readonly TrendKind[] = ["bar", "line"];
+const BAR_STYLE_IDS: readonly BarStyleId[] = ["rounded", "flat", "horizontal", "gradient"];
+const LINE_STYLE_IDS: readonly LineStyleId[] = ["smooth-area", "line-dots", "step", "thin"];
+
+/**
+ * 读配置：读不到 / JSON 坏了 / 某个 id 不合法时按项回落到默认值，不抛错。
+ * （localStorage 不可用时同样回落默认值。）
+ */
+export function loadModuleConfig(): ModuleConfig {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_CONFIG };
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_CONFIG };
+    const p = parsed as Partial<Record<keyof ModuleConfig, unknown>>;
+    return {
+      palette: isOneOf(p.palette, PALETTE_IDS) ? p.palette : DEFAULT_CONFIG.palette,
+      cardStyle: isOneOf(p.cardStyle, CARD_STYLE_IDS) ? p.cardStyle : DEFAULT_CONFIG.cardStyle,
+      preset:
+        p.preset === "custom" || isOneOf(p.preset, PRESET_IDS)
+          ? (p.preset as PresetId | "custom")
+          : DEFAULT_CONFIG.preset,
+      trendKind: isOneOf(p.trendKind, TREND_KINDS) ? p.trendKind : DEFAULT_CONFIG.trendKind,
+      barStyle: isOneOf(p.barStyle, BAR_STYLE_IDS) ? p.barStyle : DEFAULT_CONFIG.barStyle,
+      lineStyle: isOneOf(p.lineStyle, LINE_STYLE_IDS) ? p.lineStyle : DEFAULT_CONFIG.lineStyle,
+    };
+  } catch {
+    return { ...DEFAULT_CONFIG };
+  }
+}
+
+export function saveModuleConfig(config: ModuleConfig): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // 存储不可用（如隐私模式）时静默失败，不阻塞页面。
+  }
+}
+
+/**
+ * 应用配置：往 document.documentElement 的 dataset 写五个 data 属性，
+ * app.css 里 `:root[data-*], [data-*]` 的并列选择器据此切换变量。
+ */
+export function applyModuleConfig(config: ModuleConfig): void {
+  const root = document.documentElement;
+  root.dataset.palette = config.palette;
+  root.dataset.cardStyle = config.cardStyle;
+  root.dataset.trendKind = config.trendKind;
+  root.dataset.barStyle = config.barStyle;
+  root.dataset.lineStyle = config.lineStyle;
+  window.dispatchEvent(new CustomEvent("anywhere-module-config-changed", { detail: config }));
+}
+
+/** 恢复 DEFAULT_CONFIG 并 apply + save，返回恢复后的配置。 */
+export function resetModuleConfig(): ModuleConfig {
+  const config: ModuleConfig = { ...DEFAULT_CONFIG };
+  applyModuleConfig(config);
+  saveModuleConfig(config);
+  return config;
+}
+
+/**
+ * 匹配预设：palette / cardStyle / trendKind / barStyle / lineStyle 五项
+ * 与某个预设全等才算该预设，否则 "custom"。
+ */
+export function matchPreset(config: ModuleConfig): PresetId | "custom" {
+  const keys: (keyof ModuleConfig)[] = ["palette", "cardStyle", "trendKind", "barStyle", "lineStyle"];
+  for (const [id, preset] of Object.entries(PRESETS) as [PresetId, ModuleConfig][]) {
+    if (keys.every((key) => config[key] === preset[key])) return id;
+  }
+  return "custom";
+}
+
+/** 按预设拼出完整 config，apply + save 后返回。 */
+export function applyPreset(id: PresetId): ModuleConfig {
+  const config: ModuleConfig = { ...PRESETS[id] };
+  applyModuleConfig(config);
+  saveModuleConfig(config);
+  return config;
+}

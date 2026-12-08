@@ -135,6 +135,19 @@
   --r-btn: 6px;
   --r-card: 12px;
   --r-modal: 16px;
+
+  /* 卡片专用变量（模块化配置 A 批）：.card / .stat-card 只读这四个变量，
+     配色与卡片样式变体在文件末尾的主题块里覆盖它们。默认值 = V2 现状
+     （白底 / 1px var(--line) / 12px / 双层柔和阴影）。 */
+  --card-bg: #ffffff;
+  --card-border: 1px solid var(--line);
+  --card-radius: 12px;
+  --card-shadow: var(--shadow);
+  /* 时钟卡固定深色面：全页唯一深色面，不跟随配色走，四个配色都不改它。 */
+  --clock-bg: #262626;
+  /* 侧边栏上的亮字（品牌名 / 导航选中态 / 用户卡名）：深色 side 上是白字，
+     浅色 side（纸面暖调）上是深字；四个配色在末尾主题块里各给自己的值。 */
+  --side-strong: #ffffff;
   /* 同心圆角（视频3 细节2）：嵌套圆角按“外半径 = 内半径 + 间距”。
      弹窗 16px、内层面板 6px（弹窗内边距 20px 远大于半径，内层取小值才同心）；
      KPI 卡 12px、图标角标 10px——按公式外层应是 24px，但密集 CRM 里 24px 太圆，
@@ -219,7 +232,7 @@ img.brand-mark { background: transparent; object-fit: contain; transition: filte
 img.brand-mark.logo-blur { filter: blur(14px); }
 img.brand-mark.logo-clear { filter: blur(0); }
 /* 深色侧边栏上 logo 图是白底 webp，显示为白色圆角方块 + 蓝色轨道标志，和石墨底配（logo 图本身不动）。 */
-.brand-name { font-size: var(--fs-section); font-weight: 600; color: #ffffff; letter-spacing: -0.01em; }
+.brand-name { font-size: var(--fs-section); font-weight: 600; color: var(--side-strong); letter-spacing: -0.01em; }
 .brand-sub { font-size: var(--fs-caption); color: var(--side-dim); margin-top: 1px; }
 .nav {
   display: flex; flex-direction: column; gap: var(--nav-gap-group); flex: 1;
@@ -243,9 +256,9 @@ img.brand-mark.logo-clear { filter: blur(0); }
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-item:hover { background: var(--side-2); color: #ffffff; }
+.nav-item:hover { background: var(--side-2); color: var(--side-strong); }
 /* V2 方向 2：选中态是更亮的灰面 #404040 + 白字 600，不用品牌色、不用蓝 */
-.nav-item.active { background: var(--side-active); color: #ffffff; font-weight: 600; }
+.nav-item.active { background: var(--side-active); color: var(--side-strong); font-weight: 600; }
 /* 二级分组导航：分组头与页面项同高同圆角，二级项缩进 26px，
    图标正好对齐分组头的文字（10px 内边距 + 16px 图标框 + 10px 间距）。 */
 .nav-group { display: flex; flex-direction: column; gap: var(--nav-gap-item); }
@@ -257,8 +270,8 @@ img.brand-mark.logo-clear { filter: blur(0); }
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-group-header:hover { background: var(--side-2); color: #ffffff; }
-.nav-group-header.active-group { color: #ffffff; font-weight: 600; }
+.nav-group-header:hover { background: var(--side-2); color: var(--side-strong); }
+.nav-group-header.active-group { color: var(--side-strong); font-weight: 600; }
 /* V2 方向 2：分组小字 11px、#78716C、letter-spacing .08em */
 .nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.08em; }
 .nav-chevron {
@@ -275,7 +288,7 @@ img.brand-mark.logo-clear { filter: blur(0); }
    选中态 #525252 底 + 白字。当前 Layout.tsx 没有渲染计数 pill 的地方，
    样式先按样张备好，后续页面要用直接挂 class 就行。 */
 .nav-count { margin-left: auto; font-size: 11px; color: var(--side-dim); background: var(--side-2); border-radius: 999px; padding: 1px 7px; }
-.nav-item.active .nav-count { background: var(--side-count-active); color: #fafaf9; }
+.nav-item.active .nav-count { background: var(--side-count-active); color: var(--side-strong); }
 /* 图标 13px 略小于 14px 正文；图标框保持 16px，二级缩进 26px 的对齐算法不变，图标在框内居中。 */
 .nav-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; }
 .nav-icon svg { width: 13px; height: 13px; }
@@ -285,7 +298,7 @@ img.brand-mark.logo-clear { filter: blur(0); }
    样式先按样张备好，不改结构。 */
 .user-card { border-top: 1px solid var(--side-line); padding: 14px 10px 0; display: flex; align-items: center; gap: 10px; }
 .user-card .avatar { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
-.user-card .user-name { font-size: 13px; font-weight: 600; color: #fafaf9; }
+.user-card .user-name { font-size: 13px; font-weight: 600; color: var(--side-strong); }
 .user-card .user-role { font-size: 11px; color: var(--side-dim); }
 .legacy-link { font-size: var(--fs-meta); color: var(--muted); }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -337,14 +350,14 @@ img.brand-mark.logo-clear { filter: blur(0); }
 
 /* ============ Cards（V2 方向 2：白底 + 1px var(--line) + 圆角 12px + 柔和双层阴影；
    卡片内边距 18px 20px 走 card-head（上 18、左右 20）+ card-body（左右 20、下 18）） ============ */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); }
+.card { background: var(--card-bg); border: var(--card-border); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
 .card-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 18px 20px 0;
 }
 .card-head h3 { font-size: var(--fs-section); line-height: var(--lh-section); letter-spacing: -0.01em; text-wrap: balance; }
 .card-body { padding: 14px 20px 18px; }
-.stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 18px 20px; box-shadow: var(--shadow); transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
+.stat-card { background: var(--card-bg); border: var(--card-border); border-radius: var(--card-radius); padding: 18px 20px; box-shadow: var(--card-shadow); transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
 /* 视频1 Hover Lift：只给 KPI 这种重点卡片，悬停轻抬 2px，其余卡片不动 */
 .stat-card:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 12px 32px rgba(0, 0, 0, 0.08); }
 .stat-label { font-size: var(--fs-caption); font-weight: 500; color: var(--muted); letter-spacing: 0.02em; }
@@ -358,8 +371,9 @@ img.brand-mark.logo-clear { filter: blur(0); }
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .kpi-ico svg { width: 18px; height: 18px; }
-/* V2 方向 2：世界时间深色卡（石墨底），呼应石墨侧边栏；页面里唯一的深色面 */
-.clock-card { background: var(--side); border: 0; box-shadow: var(--shadow); }
+/* V2 方向 2：世界时间深色卡（固定深色面，见 --clock-bg），呼应石墨侧边栏；页面里唯一的
+   深色面，不跟随配色走 */
+.clock-card { background: var(--clock-bg); border: 0; box-shadow: var(--shadow); }
 .clock-card .card-head { box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06); }
 .clock-card .card-head h3 { color: #ffffff; }
 .clock-hint { font-size: 13px; color: var(--side-dim); margin: 0 0 12px; }
@@ -714,7 +728,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   font-size: var(--fs-body); text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.sidebar-collapse-btn:hover { background: var(--side-2); color: #ffffff; }
+.sidebar-collapse-btn:hover { background: var(--side-2); color: var(--side-strong); }
 .sidebar-collapse-btn .collapse-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 769px) and (pointer: fine) {
   /* 宽、内外边距都 280ms 一起走，不延迟；边距也过渡，不然收起瞬间图标会跳 4px */
@@ -930,3 +944,178 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   transition: transform 150ms var(--ease-standard), background-color var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
+
+/* ============ 主题系统（模块化配置 A 批） ============
+   事实来源是 frontend/src/app/modules/themes.ts，这里的选择器只按它定的
+   id 来：data-palette / data-card-style / data-trend-kind / data-bar-style /
+   data-line-style（main.tsx 开机时同步写到 <html> 上）。
+   每个变体都用 `:root[data-*="X"], [data-*="X"]` 并列写法：同一套规则既在
+   :root 上全局生效，也能在配置页的预览容器上局部生效（预览容器自己挂
+   data-* 属性即可单独显示该配色/卡片样式，不影响整页）。
+   四个配色都写显式块（包括 graphite-amber，用当前 :root 的 V2 值），
+   不能只靠 :root 默认值，否则预览容器里显示不出它。
+   海军蓝全站禁用：本节任何变量都不许用它。
+   green / amber / rose / danger 语义色四个配色都沿用 V2 当前值，不动。
+   --info（唯一保留的蓝色，只作信息语义色）四个配色都保持 #1d4ed8 不动。
+   --chart-* 是图表 token，给 C 批的图表组件用。
+   时钟卡固定深色面（--clock-bg）：四个配色都不改它，本节不出现它。 */
+
+/* ---- 配色：石墨琥珀（V2 当前值，默认） ---- */
+:root[data-palette="graphite-amber"], [data-palette="graphite-amber"] {
+  --bg: #f5f5f4;
+  --surface: #ffffff;
+  --ink: #1c1917;
+  --text: #44403c;
+  --muted: #78716c;
+  --faint: #a8a29e;
+  --line: #e7e5e4;
+  --line-strong: #d1d5db;
+  --brand: #b45309;
+  --brand-strong: #92400e;
+  --brand-active: #92400e;
+  --brand-tint: #fffbeb;
+  --brand-ring: rgba(180, 83, 9, 0.18);
+  --side: #262626;
+  --side-2: #333333;
+  --side-text: #d6d3d1;
+  --side-dim: #a8a29e;
+  --side-active: #404040;
+  --side-count-active: #525252;
+  --side-line: #3f3f3f;
+  --side-strong: #ffffff;
+  --info: #1d4ed8;
+  --info-tint: #eff6ff;
+  --chart-bar: #b45309;
+  --chart-bar-dim: #fde68a;
+  --chart-line: #b45309;
+  --chart-area: rgba(180, 83, 9, 0.12);
+}
+
+/* ---- 配色：深海蓝 ---- */
+:root[data-palette="deep-sea"], [data-palette="deep-sea"] {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --text: #334155;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-active: #1e40af;
+  --brand-tint: #eff6ff;
+  --brand-ring: rgba(37, 99, 235, 0.18);
+  --side: #1f2937;
+  --side-2: #374151;
+  --side-text: #e5e7eb;
+  --side-dim: #9ca3af;
+  --side-active: #374151;
+  --side-count-active: #4b5563;
+  --side-line: #374151;
+  --side-strong: #ffffff;
+  --info: #1d4ed8;
+  --info-tint: #eff6ff;
+  --chart-bar: #2563eb;
+  --chart-bar-dim: #bfdbfe;
+  --chart-line: #2563eb;
+  --chart-area: rgba(37, 99, 235, 0.12);
+}
+
+/* ---- 配色：纸面暖调（--line-strong 任务未给值，取暖灰石色 #d6d3d1，与暖色阶一致） ---- */
+:root[data-palette="warm-paper"], [data-palette="warm-paper"] {
+  --bg: #f7f5f2;
+  --surface: #ffffff;
+  --ink: #1c1917;
+  --text: #44403c;
+  --muted: #78716c;
+  --faint: #a8a29e;
+  --line: #e7e5e4;
+  --line-strong: #d6d3d1;
+  --brand: #0f766e;
+  --brand-strong: #0f766e;
+  --brand-active: #115e59;
+  --brand-tint: #f0fdf9;
+  --brand-ring: rgba(15, 118, 110, 0.18);
+  --side: #fdfcfa;
+  --side-2: #f5f5f4;
+  --side-text: #44403c;
+  --side-dim: #a8a29e;
+  --side-active: #e7e5e4;
+  --side-count-active: #d6d3d1;
+  --side-line: #e7e5e4;
+  --side-strong: #1c1917;
+  --info: #1d4ed8;
+  --info-tint: #eff6ff;
+  --chart-bar: #0f766e;
+  --chart-bar-dim: #99f6e4;
+  --chart-line: #0f766e;
+  --chart-area: rgba(15, 118, 110, 0.12);
+}
+
+/* ---- 配色：航线蓝 ---- */
+:root[data-palette="route-blue"], [data-palette="route-blue"] {
+  --bg: #f5f8ff;
+  --surface: #ffffff;
+  --ink: #1e293b;
+  --text: #334155;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: #dbeafe;
+  --line-strong: #bfdbfe;
+  --brand: #1d4ed8;
+  --brand-strong: #1e40af;
+  --brand-active: #1e3a8a;
+  --brand-tint: #dbeafe;
+  --brand-ring: rgba(29, 78, 216, 0.18);
+  --side: #1d4ed8;
+  --side-2: #2563eb;
+  --side-text: #ffffff;
+  --side-dim: #bfdbfe;
+  --side-active: #1e40af;
+  --side-count-active: #1e3a8a;
+  --side-line: rgba(255, 255, 255, 0.15);
+  --side-strong: #ffffff;
+  --info: #1d4ed8;
+  --info-tint: #eff6ff;
+  --chart-bar: #1d4ed8;
+  --chart-bar-dim: #93c5fd;
+  --chart-line: #1d4ed8;
+  --chart-area: rgba(29, 78, 216, 0.12);
+}
+
+/* ---- 卡片样式（只覆盖 --card-* 四个变量，.card / .stat-card 据此变） ---- */
+:root[data-card-style="hairline"], [data-card-style="hairline"] {
+  --card-bg: #ffffff;
+  --card-border: 1px solid var(--line);
+  --card-radius: 12px;
+  --card-shadow: var(--shadow);
+}
+:root[data-card-style="flat"], [data-card-style="flat"] {
+  --card-bg: #ffffff;
+  --card-border: 1px solid transparent;
+  --card-radius: 8px;
+  --card-shadow: none;
+}
+:root[data-card-style="strong"], [data-card-style="strong"] {
+  --card-bg: #ffffff;
+  --card-border: 2px solid var(--line-strong);
+  --card-radius: 10px;
+  --card-shadow: none;
+}
+/* large-radius 的 20px 是本批规格定值（高于费纸张第 6 集的 16px 上限，刻意保留） */
+:root[data-card-style="large-radius"], [data-card-style="large-radius"] {
+  --card-bg: #ffffff;
+  --card-border: 1px solid var(--line);
+  --card-radius: 20px;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 16px 40px rgba(0, 0, 0, 0.08);
+}
+
+/* ============ B 批：漏斗条跟随柱状样式（data-bar-style 驱动，纯 CSS） ============ */
+/* rounded = 现在的样子（圆角 5px 纯色）；flat = 圆角 0 纯色；
+   gradient = 横向渐变填充；horizontal = 圆角 0、轨道条加高一档（更像横向条形）。 */
+html[data-bar-style="rounded"] .funnel-fill { background: var(--brand); border-radius: 5px; }
+html[data-bar-style="flat"] .funnel-fill { background: var(--brand); border-radius: 0; }
+html[data-bar-style="gradient"] .funnel-fill { background: linear-gradient(90deg, var(--chart-bar), var(--chart-bar-dim)); border-radius: 5px; }
+html[data-bar-style="horizontal"] .funnel-fill { background: var(--brand); border-radius: 0; }
+html[data-bar-style="horizontal"] .funnel-track { height: 14px; }

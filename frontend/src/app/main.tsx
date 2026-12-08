@@ -5,6 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
+import { applyModuleConfig, loadModuleConfig } from "./modules/themes";
 import { AuthProvider, useAuth } from "./store";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/Confirm";
@@ -67,6 +68,7 @@ import { AgentSkills } from "./pages/AgentSkills";
 import { Profile } from "./pages/Profile";
 import { MaintenanceCenter } from "./pages/MaintenanceCenter";
 import { SalesDistillation } from "./pages/SalesDistillation";
+import { ModuleConfig } from "./pages/ModuleConfig";
 
 function AppInner() {
   const route = useRoute();
@@ -132,6 +134,7 @@ function AppInner() {
       {route.name === "profile" && <Profile />}
       {route.name === "maintenance-center" && <MaintenanceCenter />}
       {route.name === "sales-distillation" && <SalesDistillation />}
+      {route.name === "module-config" && <ModuleConfig />}
     </Layout>
   );
 }
@@ -147,6 +150,9 @@ function App() {
     </AuthProvider>
   );
 }
+
+// 模块化配置 A 批：开机同步应用已保存的主题，避免刷新后先闪默认再跳配置。
+applyModuleConfig(loadModuleConfig());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

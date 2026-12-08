@@ -77,7 +77,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "system",
     label: "系统管理",
     icon: "wrench",
-    items: ["plan-tasks", "db-maintenance", "logs", "ui-access", "maintenance-center", "profile", "tools"],
+    items: ["plan-tasks", "db-maintenance", "logs", "ui-access", "maintenance-center", "profile", "tools", "module-config"],
   },
 ];
 

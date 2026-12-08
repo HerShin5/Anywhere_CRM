@@ -1,0 +1,218 @@
+/* 模块化配置页样式（C 批）。
+   只用 app.css 的 token（--text / --muted / --line / --brand / --brand-ring /
+   --on-brand / --bg / --surface / --side / --side-text / --chart-bar 等），不写死色值。
+   预览容器上的 data-* 属性只影响容器内部，不会让全站跟着闪。 */
+
+.mc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ---- 分类区块 ---- */
+.mc-section-head h2 {
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+}
+.mc-section-head p {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.mc-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+/* 曲线图 / 柱状图预览比较宽，两列放得下，窄屏再回一列 */
+.mc-options:has(.trend-chart) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- 选项卡片 ---- */
+.mc-option {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px 16px;
+  cursor: pointer;
+}
+.mc-option:hover {
+  border-color: var(--line-strong);
+}
+.mc-option.is-selected {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+.mc-option-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mc-option-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mc-option-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.5;
+}
+.mc-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* ---- 预览区通用 ---- */
+.mc-preview {
+  border-radius: 8px;
+}
+.mc-mini-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mc-mini-num {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.mc-mini-kpi .card-body {
+  padding: 12px 16px 14px;
+}
+
+/* ---- 网页配色预览：上方色板条 + 下方迷你预览 ---- */
+.mc-swatches {
+  display: flex;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.mc-swatches span {
+  flex: 1;
+}
+.mc-palette-mini {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.mc-mini-side {
+  flex: 0 0 44px;
+  background: var(--side);
+  border-radius: 6px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mc-mini-side-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.mc-mini-side-line {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--side-text);
+  opacity: 0.45;
+}
+.mc-mini-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.mc-mini-card {
+  width: 100%;
+}
+.mc-mini-card .card-body {
+  padding: 10px 12px 12px;
+}
+
+/* ---- 风格预览：小侧边栏 + 小卡片 + 小柱条 ---- */
+.mc-preset-mini {
+  display: flex;
+  gap: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.mc-preset-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mc-mini-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 56px;
+  padding: 0 4px;
+}
+.mc-mini-bars span {
+  flex: 1;
+  background: var(--chart-bar);
+  border-radius: 3px 3px 0 0;
+}
+
+/* ---- 柱状图预览里的迷你漏斗条 ----
+   注意：app.css 的漏斗规则只认 html[data-bar-style]（B 批），预览容器上的
+   data-bar-style 本身带不动它，所以这里按 app.css 的值镜像四条规则，
+   作用域只限 .mc-funnel 内部；特异度 (0,3,0) 高于 app.css 的 (0,2,1)，
+   预览显示的是该选项自己的样式，不会被全站当前值盖掉。 */
+.mc-funnel {
+  margin-top: 4px;
+}
+.mc-funnel[data-bar-style="rounded"] .funnel-fill {
+  background: var(--brand);
+  border-radius: 5px;
+}
+.mc-funnel[data-bar-style="flat"] .funnel-fill {
+  background: var(--brand);
+  border-radius: 0;
+}
+.mc-funnel[data-bar-style="gradient"] .funnel-fill {
+  background: linear-gradient(90deg, var(--chart-bar), var(--chart-bar-dim));
+  border-radius: 5px;
+}
+.mc-funnel[data-bar-style="horizontal"] .funnel-fill {
+  background: var(--brand);
+  border-radius: 0;
+}
+.mc-funnel[data-bar-style="horizontal"] .funnel-track {
+  height: 14px;
+}
+
+/* ---- 窄屏 ---- */
+@media (max-width: 720px) {
+  .mc-options,
+  .mc-options:has(.trend-chart) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
