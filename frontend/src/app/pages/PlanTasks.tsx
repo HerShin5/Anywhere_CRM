@@ -232,7 +232,7 @@ export function PlanTasks() {
             </label>
             {formError && <ErrorState error={new Error(formError)} />}
             <div style={{ display: "flex", gap: 8 }}>
-              <Button magnetic disabled={busyId === activeTask.id} onClick={runAction}>确认</Button>
+              <Button disabled={busyId === activeTask.id} onClick={runAction}>确认</Button>
               <Button variant="subtle" onClick={() => { setActionId(""); setActionKind(""); }}>取消</Button>
             </div>
           </div>
@@ -334,7 +334,7 @@ export function PlanTasks() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

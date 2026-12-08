@@ -1,13 +1,13 @@
 /**
  * 客户：表格视图 + 详情抽屉 + 新建。范围切换（我的 / 团队 / 公共池）。
  */
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, prefersReducedMotion, Select, Table, TableSkeleton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
@@ -86,6 +86,32 @@ export function Customers() {
     );
   }, [q.data, keyword]);
   const selected = rows.find((c) => c.id === selectedId) || null;
+  /** 抽屉离场：点 ✕ 先加 is-closing 跑 150ms 离场动画，再 navigate 卸载；减动效时 0ms 直接关；快速连点只认第一次。 */
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const drawerTimer = useRef<number | null>(null);
+  const closeDrawer = useCallback(() => {
+    if (drawerClosing) return;
+    if (prefersReducedMotion()) {
+      navigate("/customers");
+      return;
+    }
+    setDrawerClosing(true);
+    drawerTimer.current = window.setTimeout(() => navigate("/customers"), 150);
+  }, [drawerClosing]);
+  // 切到另一个客户（或关抽屉后）复位离场态，免得新抽屉带着 is-closing 出现。
+  useEffect(() => {
+    setDrawerClosing(false);
+    if (drawerTimer.current !== null) {
+      window.clearTimeout(drawerTimer.current);
+      drawerTimer.current = null;
+    }
+  }, [selectedId]);
+  useEffect(
+    () => () => {
+      if (drawerTimer.current !== null) window.clearTimeout(drawerTimer.current);
+    },
+    [],
+  );
   // 签页过滤叠在范围 + 关键词之上；页头计数、count-pill、分页脚都跟着这份过滤后的列表变。
   const filtered = useMemo(() => rows.filter((c) => tabMatches(tab, c)), [rows, tab]);
 
@@ -303,7 +329,7 @@ export function Customers() {
       </Card>
 
       {selected && (
-        <div className="drawer">
+        <div className={`drawer${drawerClosing ? " is-closing" : ""}`}>
           <div className="drawer-head">
             <div>
               <h2 style={{ fontSize: 18, margin: 0 }}>{selected.company}</h2>
@@ -323,7 +349,7 @@ export function Customers() {
                 <span>负责人：{!selected.ownerId ? "公池" : selected.ownerId === user?.id ? "我" : "同事"}</span>
               </p>
             </div>
-            <Button variant="ghost" onClick={() => navigate("/customers")}>
+            <Button variant="ghost" onClick={closeDrawer}>
               ✕
             </Button>
           </div>
@@ -509,7 +535,7 @@ export function Customers() {
             <Button variant="subtle" onClick={() => { setShowCreate(false); setEditing(null); }}>
               取消
             </Button>
-            <Button magnetic onClick={create} disabled={saving}>
+            <Button onClick={create} disabled={saving}>
               {saving ? "保存中…" : "保存"}
             </Button>
           </div>
@@ -531,7 +557,6 @@ export function Customers() {
               取消
             </Button>
             <Button
-              magnetic
               disabled={releasing}
               onClick={async () => {
                 const text = releaseReason.trim() || "释放回公池";

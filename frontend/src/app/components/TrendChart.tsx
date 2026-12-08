@@ -5,6 +5,7 @@
  */
 import "./TrendChart.css";
 import type { BarStyleId, LineStyleId, TrendKind } from "../modules/themes";
+import { EmptyState } from "./ui";
 
 export interface TrendPoint {
   label: string;
@@ -28,11 +29,17 @@ export const SAMPLE_TREND: TrendPoint[] = [
   { label: "12月", value: 8 },
 ];
 
+/** Y 轴刻度：0/25/50/75/100% 五档，去重（全 0 数据时只剩 0）。 */
+function yTicks(max: number): number[] {
+  return [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f)))];
+}
+
 /* ================= 柱状 ================= */
 
 function BarChart({ data, barStyle }: { data: TrendPoint[]; barStyle: BarStyleId }) {
   const max = Math.max(0, ...data.map((d) => d.value));
   const maxIdx = data.findIndex((d) => d.value === max);
+  const ticks = yTicks(max);
 
   if (barStyle === "horizontal") {
     return (
@@ -55,6 +62,19 @@ function BarChart({ data, barStyle }: { data: TrendPoint[]; barStyle: BarStyleId
 
   return (
     <div className="trend-bars" role="img" aria-label="柱状趋势图">
+      {/* Y 轴刻度线与网格线：与柱子共用同一绘图区（top 26px / bottom 22px 对齐数值行与月份行，见 TrendChart.css）。 */}
+      <div className="trend-gridlines" aria-hidden="true">
+        {ticks.map((t) => (
+          <div key={t} className="trend-gridline" style={{ bottom: `${max > 0 ? (t / max) * 100 : 0}%` }} />
+        ))}
+      </div>
+      <div className="trend-yaxis" aria-hidden="true">
+        {ticks.map((t) => (
+          <span key={t} className="trend-ylabel" style={{ bottom: `${max > 0 ? (t / max) * 100 : 0}%` }}>
+            {t}
+          </span>
+        ))}
+      </div>
       {data.map((d, i) => (
         <div key={d.label} className="trend-bar-col">
           <span className="trend-bar-val num">{d.value}</span>
@@ -73,7 +93,7 @@ function BarChart({ data, barStyle }: { data: TrendPoint[]; barStyle: BarStyleId
 
 const SVG_W = 560;
 const SVG_H = 200;
-const PAD_L = 24;
+const PAD_L = 36;
 const PAD_R = 24;
 const PAD_T = 26;
 const PAD_B = 26;
@@ -125,7 +145,10 @@ function stepPath(pts: { x: number; y: number }[]): string {
 
 function LineChart({ data, lineStyle }: { data: TrendPoint[]; lineStyle: LineStyleId }) {
   const pts = points(data);
-  const baseY = PAD_T + (SVG_H - PAD_T - PAD_B);
+  const max = Math.max(0, ...data.map((d) => d.value));
+  const ticks = yTicks(max);
+  const plotH = SVG_H - PAD_T - PAD_B;
+  const baseY = PAD_T + plotH;
   const linePath =
     lineStyle === "smooth-area"
       ? smoothPath(pts)
@@ -145,9 +168,20 @@ function LineChart({ data, lineStyle }: { data: TrendPoint[]; lineStyle: LineSty
       viewBox={`0 0 ${SVG_W} ${SVG_H}`}
       role="img"
       aria-label="曲线趋势图"
-      preserveAspectRatio="none"
     >
       {areaPath ? <path d={areaPath} className="trend-area" /> : null}
+      {/* Y 轴刻度线与网格线（0/25/50/75/100% 五档）。 */}
+      {ticks.map((t) => {
+        const y = max > 0 ? baseY - (t / max) * plotH : baseY;
+        return (
+          <g key={t}>
+            <line x1={PAD_L} y1={y} x2={SVG_W - PAD_R} y2={y} className="trend-grid" />
+            <text x={PAD_L - 6} y={y + 4} textAnchor="end" className="trend-grid-label">
+              {t}
+            </text>
+          </g>
+        );
+      })}
       <line x1={PAD_L} y1={baseY} x2={SVG_W - PAD_R} y2={baseY} className="trend-axis" />
       <path d={linePath} className="trend-line" strokeWidth={strokeWidth} />
       {pts.map((p) => (
@@ -168,7 +202,7 @@ function LineChart({ data, lineStyle }: { data: TrendPoint[]; lineStyle: LineSty
 /* ================= 入口 ================= */
 
 export function TrendChart({ data, kind, barStyle, lineStyle }: TrendChartProps) {
-  if (data.length === 0) return null;
+  if (data.length === 0) return <EmptyState title="暂无趋势数据" hint="有数据后这里会显示趋势图。" />;
   return (
     <div className="trend-chart">
       {kind === "bar" ? (

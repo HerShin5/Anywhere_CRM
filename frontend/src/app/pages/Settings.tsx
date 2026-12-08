@@ -142,7 +142,7 @@ export function Settings() {
               <Button variant="ghost" onClick={() => { setEditing(false); setProfileMsg(null); }}>
                 取消
               </Button>
-              <Button magnetic onClick={saveProfile} disabled={saving}>
+              <Button onClick={saveProfile} disabled={saving}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>
@@ -219,7 +219,7 @@ export function Settings() {
           </p>
         )}
         <div style={{ marginTop: 12 }}>
-          <Button magnetic onClick={changePassword} disabled={pwdSaving}>
+          <Button onClick={changePassword} disabled={pwdSaving}>
             {pwdSaving ? "修改中…" : "修改密码"}
           </Button>
         </div>

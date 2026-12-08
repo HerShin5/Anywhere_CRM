@@ -9,6 +9,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DatePicker } from "../components/DatePicker";
 
 interface Problem {
   id: string;
@@ -243,7 +244,9 @@ export function Problems() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 截止日期
-                <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 170 }} />
+                <div style={{ width: 170 }}>
+                  <DatePicker value={form.dueAt} onChange={(v) => setForm({ ...form, dueAt: v })} />
+                </div>
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -261,7 +264,7 @@ export function Problems() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

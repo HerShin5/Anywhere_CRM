@@ -404,7 +404,7 @@ export function AutoFlow() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

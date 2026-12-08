@@ -308,7 +308,7 @@ export function Commission() {
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setAdjusting(null)}>取消</Button>
-              <Button magnetic onClick={saveAdjust} disabled={adjustSaving}>
+              <Button onClick={saveAdjust} disabled={adjustSaving}>
                 {adjustSaving ? "保存中…" : "保存调整"}
               </Button>
             </div>

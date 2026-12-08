@@ -15,6 +15,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DatePicker } from "../components/DatePicker";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -317,7 +318,7 @@ export function Documents() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 出单日期 *
-                <Input type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} />
+                <DatePicker value={form.issueDate} onChange={(v) => setForm({ ...form, issueDate: v })} />
               </label>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
@@ -348,7 +349,7 @@ export function Documents() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

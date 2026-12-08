@@ -4,8 +4,12 @@
  * 值格式 yyyy-MM-dd；琥珀色标今天/选中日；中文星期头（一二三四五六日）；带 今天/清除。
  * 不依赖任何页面：商机弹窗先用，以后订单、待办等页面要用直接引它。
  * 浮层用 position: fixed + 翻转（下方空间不够就弹到输入框上方），不怕被弹窗的滚动区裁掉。
+ * 日历网格用 react-day-picker v9（锁定 9.12.0，不追 v10），classNames 映射到自家 .dp-* 样式，
+ * 壳（输入框、定位翻转、今天/清除、yyyy-MM-dd 接口）全部保留。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DayPicker } from "react-day-picker";
+import { zhCN } from "react-day-picker/locale";
 import "./DatePicker.css";
 
 interface DatePickerProps {
@@ -15,7 +19,6 @@ interface DatePickerProps {
   disabled?: boolean;
 }
 
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const PANEL_WIDTH = 288;
 const PANEL_HEIGHT = 332;
 
@@ -25,6 +28,10 @@ function pad(n: number): string {
 
 function formatDate(y: number, m: number, d: number): string {
   return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+function formatDateObj(date: Date): string {
+  return formatDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
 }
 
 /** 只认 yyyy-MM-dd；非法值返回 null（视图回退到今天）。 */
@@ -42,7 +49,9 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
   const [open, setOpen] = useState(false);
   const parsed = parseValue(value);
   const now = new Date();
-  const [view, setView] = useState({ y: parsed?.y ?? now.getFullYear(), m: parsed?.m ?? now.getMonth() + 1 });
+  const [view, setView] = useState<Date>(
+    () => (parsed ? new Date(parsed.y, parsed.m - 1, parsed.d) : new Date()),
+  );
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +72,7 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
 
   const openPicker = () => {
     if (disabled) return;
-    if (parsed) setView({ y: parsed.y, m: parsed.m });
+    if (parsed) setView(new Date(parsed.y, parsed.m - 1, parsed.d));
     setOpen(true);
   };
 
@@ -78,7 +87,7 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
       window.removeEventListener("resize", updatePosition);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, view.y, view.m]);
+  }, [open, view]);
 
   // 点外面 / 按 Esc 关掉
   useEffect(() => {
@@ -97,46 +106,10 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
     };
   }, [open ]);
 
-  const shiftMonth = (delta: number) => {
-    setView((v) => {
-      const m = v.m + delta;
-      if (m < 1) return { y: v.y - 1, m: 12 };
-      if (m > 12) return { y: v.y + 1, m: 1 };
-      return { y: v.y, m };
-    });
-  };
-
-  const pick = (y: number, m: number, d: number) => {
-    onChange(formatDate(y, m, d));
+  const pick = (date: Date) => {
+    onChange(formatDateObj(date));
     setOpen(false);
   };
-
-  // 当月日历格：周一起始，固定 6 行 × 7 列，面板高度不抖
-  const first = new Date(view.y, view.m - 1, 1);
-  const startOffset = (first.getDay() + 6) % 7;
-  const daysInMonth = new Date(view.y, view.m, 0).getDate();
-  const daysInPrevMonth = new Date(view.y, view.m - 1, 0).getDate();
-  const cells: { y: number; m: number; d: number; other: boolean }[] = [];
-  for (let i = 0; i < 42; i++) {
-    const dayNum = i - startOffset + 1;
-    if (dayNum < 1) {
-      cells.push({
-        y: view.m === 1 ? view.y - 1 : view.y,
-        m: view.m === 1 ? 12 : view.m - 1,
-        d: daysInPrevMonth + dayNum,
-        other: true,
-      });
-    } else if (dayNum > daysInMonth) {
-      cells.push({
-        y: view.m === 12 ? view.y + 1 : view.y,
-        m: view.m === 12 ? 1 : view.m + 1,
-        d: dayNum - daysInMonth,
-        other: true,
-      });
-    } else {
-      cells.push({ y: view.y, m: view.m, d: dayNum, other: false });
-    }
-  }
 
   return (
     <div className="dp-wrap" ref={wrapRef}>
@@ -162,40 +135,41 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
       </span>
       {open && (
         <div className="dp-panel" role="dialog" aria-label="选择日期" style={{ top: pos.top, left: pos.left }}>
-          <div className="dp-head">
-            <button type="button" className="dp-nav" onClick={() => shiftMonth(-1)} aria-label="上个月">
-              ‹
-            </button>
-            <span className="dp-title">
-              {view.y}年{view.m}月
-            </span>
-            <button type="button" className="dp-nav" onClick={() => shiftMonth(1)} aria-label="下个月">
-              ›
-            </button>
-          </div>
-          <div className="dp-week">
-            {WEEKDAYS.map((w) => (
-              <span key={w}>{w}</span>
-            ))}
-          </div>
-          <div className="dp-grid">
-            {cells.map((c, i) => {
-              const isToday =
-                c.y === now.getFullYear() && c.m === now.getMonth() + 1 && c.d === now.getDate();
-              const isSelected =
-                !!parsed && c.y === parsed.y && c.m === parsed.m && c.d === parsed.d;
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  className={`dp-day${c.other ? " other" : ""}${isToday ? " today" : ""}${isSelected ? " selected" : ""}`}
-                  onClick={() => pick(c.y, c.m, c.d)}
-                >
-                  {c.d}
-                </button>
-              );
-            })}
-          </div>
+          <DayPicker
+            locale={zhCN}
+            mode="single"
+            weekStartsOn={1}
+            showOutsideDays
+            fixedWeeks
+            month={view}
+            onMonthChange={setView}
+            selected={parsed ? new Date(parsed.y, parsed.m - 1, parsed.d) : undefined}
+            onSelect={(date) => {
+              if (date) pick(date);
+            }}
+            classNames={{
+              root: "dp-rdp",
+              months: "dp-months",
+              month: "dp-month",
+              nav: "dp-nav-row",
+              button_previous: "dp-nav dp-nav-prev",
+              button_next: "dp-nav dp-nav-next",
+              chevron: "dp-chevron",
+              month_caption: "dp-caption",
+              caption_label: "dp-title",
+              month_grid: "dp-grid",
+              weekdays: "dp-week",
+              weekday: "dp-weekday",
+              weeks: "dp-weeks",
+              week: "dp-week-row",
+              day: "dp-day",
+              day_button: "dp-day-btn",
+              today: "today",
+              selected: "selected",
+              outside: "other",
+              disabled: "disabled",
+            }}
+          />
           <div className="dp-foot">
             <button
               type="button"
@@ -206,10 +180,7 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
             >
               清除
             </button>
-            <button
-              type="button"
-              onClick={() => pick(now.getFullYear(), now.getMonth() + 1, now.getDate())}
-            >
+            <button type="button" onClick={() => pick(new Date())}>
               今天
             </button>
           </div>

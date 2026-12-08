@@ -13,6 +13,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DatePicker } from "../components/DatePicker";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
 
@@ -276,17 +277,17 @@ export function Shipments() {
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 发货时间
-                <Input type="date" value={form.shippedAt} onChange={(e) => setForm({ ...form, shippedAt: e.target.value })} />
+                <DatePicker value={form.shippedAt} onChange={(v) => setForm({ ...form, shippedAt: v })} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 预计到达
-                <Input type="date" value={form.estimatedArrival} onChange={(e) => setForm({ ...form, estimatedArrival: e.target.value })} />
+                <DatePicker value={form.estimatedArrival} onChange={(v) => setForm({ ...form, estimatedArrival: v })} />
               </label>
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { DatePicker } from "../components/DatePicker";
 
 interface DailyReport {
   id: string;
@@ -206,7 +207,9 @@ export function DailyReports() {
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               日期 *
-              <Input type="date" value={form.reportDate} onChange={(e) => setForm({ ...form, reportDate: e.target.value })} style={{ width: 180 }} />
+              <div style={{ width: 180 }}>
+                <DatePicker value={form.reportDate} onChange={(v) => setForm({ ...form, reportDate: v })} />
+              </div>
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               今日完成工作 *
@@ -282,7 +285,7 @@ export function DailyReports() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={submit} disabled={saving || !form.completedWork.trim()}>
+              <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
                 {saving ? "提交中…" : "提交日报"}
               </Button>
             </div>

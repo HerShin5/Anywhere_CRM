@@ -9,6 +9,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DatePicker } from "../components/DatePicker";
 
 export interface Todo {
   id: string;
@@ -334,7 +335,7 @@ export function Todo() {
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               截止时间
-              <Input type="date" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} />
+              <DatePicker value={form.dueAt} onChange={(v) => setForm({ ...form, dueAt: v })} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               关联内容
@@ -343,7 +344,7 @@ export function Todo() {
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

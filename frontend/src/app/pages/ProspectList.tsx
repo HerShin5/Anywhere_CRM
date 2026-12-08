@@ -331,7 +331,7 @@ export function ProspectList() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={() => setEditing(null)}>取消</Button>
-              <Button magnetic onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

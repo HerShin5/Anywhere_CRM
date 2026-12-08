@@ -2,7 +2,7 @@
  * 基础组件库（仿 Twenty 的 twenty-ui 定位：全应用共用的小组件）。
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 /** 视频1 原则：系统开了减动效时，所有数字动画/打字机直接出最终结果。 */
@@ -231,13 +231,28 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 
 /** 币种自由输入（2026-12-08 桌面反馈第 3a 项）：可手输任意币种代码，不做校验拦截；
  * 常用四种 USD/CNY/EUR/AED 只做 datalist 候选提示。datalist id 用 useId 生成，
- * 同一页多个币种框也不会撞 id。用法与 Input 完全一致，直接替换原来的四选一 Select。 */
+ * 同一页多个币种框也不会撞 id。用法与 Input 完全一致，直接替换原来的四选一 Select。
+ * 失焦时只做无损归一化（转大写、去空格），不拦截、不报错。 */
 export const CURRENCY_SUGGESTIONS = ["USD", "CNY", "EUR", "AED"] as const;
 export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
   const listId = useId();
   return (
     <>
-      <Input {...props} list={listId} placeholder={props.placeholder ?? "USD"} />
+      <Input
+        {...props}
+        list={listId}
+        placeholder={props.placeholder ?? "USD"}
+        onBlur={(e) => {
+          // 失焦归一化：转大写、去空格；只做无损格式整理，不做校验拦截（2026-12-08 已定）。
+          const normalized = e.currentTarget.value.toUpperCase().replace(/\s+/g, "");
+          if (normalized !== e.currentTarget.value) {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+            setter?.call(e.currentTarget, normalized);
+            e.currentTarget.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          props.onBlur?.(e);
+        }}
+      />
       <datalist id={listId}>
         {CURRENCY_SUGGESTIONS.map((c) => (
           <option key={c} value={c} />
@@ -329,6 +344,17 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
   );
 }
 
+/** 焦点陷阱用的可聚焦元素选择器（弹窗自身的 tabIndex=-1 不在其中）。 */
+const FOCUSABLE_SELECTOR = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Modal（无障碍行为层，2026-12-09 补齐）：
+ * - 按 Esc 关闭；Tab 焦点锁在弹窗内，不跑到弹窗后面的页面上；
+ * - role="dialog" + aria-modal + aria-labelledby；打开时焦点进弹窗，关闭后焦点还原到打开前的位置；
+ * - 离场：点关闭/Esc/遮罩先加 is-closing 跑 150ms 离场动画，再调 onClose 让调用方卸载；
+ *   减动效时 0ms 直接关；快速连点只认第一次，卸载时清定时器。
+ * 调用方 API 不变（title/onClose/children），47 处调用点一个都不动。
+ */
 export function Modal({
   title,
   onClose,
@@ -338,12 +364,80 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const closeTimer = useRef<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const titleId = useId();
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (prefersReducedMotion()) {
+      onCloseRef.current();
+      return;
+    }
+    closingRef.current = true;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => onCloseRef.current(), 150);
+  }, []);
+
+  useEffect(() => {
+    previouslyFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    if (dialog) {
+      const first = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (first ?? dialog).focus();
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        requestClose();
+        return;
+      }
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => !el.hasAttribute("disabled") && el.getClientRects().length > 0,
+      );
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+      const prev = previouslyFocusedRef.current;
+      if (prev && document.contains(prev)) prev.focus();
+    };
+  }, [requestClose]);
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div className={`modal-backdrop${closing ? " is-closing" : ""}`} onClick={requestClose}>
+      <div
+        ref={dialogRef}
+        className={`modal${closing ? " is-closing" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <header className="modal-head">
-          <h3>{title}</h3>
-          <button className="btn btn-ghost" onClick={onClose} aria-label="关闭">
+          <h3 id={titleId}>{title}</h3>
+          <button className="btn btn-ghost" onClick={requestClose} aria-label="关闭">
             ✕
           </button>
         </header>

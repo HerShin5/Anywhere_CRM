@@ -363,7 +363,7 @@ export function AiConfig() {
               </label>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <Button magnetic onClick={save} disabled={saving || !q.data?.canManage}>
+              <Button onClick={save} disabled={saving || !q.data?.canManage}>
                 保存设置
               </Button>
               <Button variant="subtle" onClick={fillFromLoaded}>
@@ -491,7 +491,7 @@ export function AiConfig() {
             {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModelForm}>取消</Button>
-              <Button magnetic onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

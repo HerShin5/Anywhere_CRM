@@ -249,7 +249,7 @@ export function Memos() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={closeModal}>取消</Button>
-              <Button magnetic onClick={save} disabled={saving || !form.title.trim()}>
+              <Button onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

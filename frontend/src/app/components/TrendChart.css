@@ -3,29 +3,41 @@
 
 .trend-chart { width: 100%; }
 
-/* ---- 柱状：竖条（复用仪表盘原来 .bars 的样子：高 180px，柱顶写数字） ---- */
-.trend-bars { display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
-.trend-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
-.trend-bar-val { font-size: 12px; font-weight: 700; }
-.trend-bar { width: 100%; max-width: 44px; background: var(--chart-bar-dim); }
+/* ---- 柱状：竖条（复用仪表盘原来 .bars 的样子：高 180px，柱顶写数字） ----
+   绘图区几何：容器高 180px，padding-top 8px；每列是 grid 三行——数值行 18px / 柱子行 1fr（132px）/
+   月份行 22px；柱子高度 % 以 132px 的柱子行为准（以前是 flex 列整高，含数值/月份行，小值会被垫高）。
+   网格线与 Y 轴刻度共用同一绘图区：top 26px（8 + 18）/ bottom 22px，线与柱子严格对齐。 */
+.trend-bars { position: relative; display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0 36px; border-bottom: 1px solid var(--line); }
+.trend-bar-col { flex: 1; display: grid; grid-template-rows: 18px 1fr 22px; height: 100%; }
+.trend-bar-val { font-size: 12px; font-weight: 700; justify-self: center; align-self: end; line-height: 18px; }
+.trend-bar { width: 100%; max-width: 44px; background: var(--chart-bar-dim); justify-self: center; align-self: end; }
 .trend-bar.is-max { background: var(--chart-bar); }
 .trend-bar--rounded { border-radius: 6px 6px 0 0; }
 .trend-bar--flat { border-radius: 0; background: var(--chart-bar); }
 .trend-bar--flat.is-max { background: var(--chart-bar); }
 .trend-bar--gradient { border-radius: 6px 6px 0 0; background: linear-gradient(180deg, var(--chart-bar), var(--chart-bar-dim)); }
-.trend-bar-label { font-size: 12px; color: var(--muted); padding-top: 8px; }
+.trend-bar-label { font-size: 12px; color: var(--muted); justify-self: center; align-self: start; line-height: 22px; }
+
+/* ---- Y 轴刻度线与网格线（柱状竖条用；曲线用 SVG 里的 .trend-grid，同一口径） ---- */
+.trend-gridlines { position: absolute; left: 36px; right: 4px; top: 26px; bottom: 22px; pointer-events: none; }
+.trend-gridline { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.trend-yaxis { position: absolute; left: 0; top: 26px; bottom: 22px; width: 30px; pointer-events: none; }
+.trend-ylabel { position: absolute; right: 6px; transform: translateY(50%); font-size: 11px; color: var(--muted); }
 
 /* ---- 柱状：横向条形（每行：左侧月份标签 + 横向条 + 右侧数字） ---- */
 .trend-hbars { display: flex; flex-direction: column; gap: 12px; padding: 12px 4px; }
 .trend-hbar-row { display: flex; align-items: center; gap: 10px; }
 .trend-hbar-label { font-size: 12px; color: var(--muted); width: 28px; flex: 0 0 28px; }
-.trend-hbar-track { flex: 1; height: 18px; background: transparent; }
+.trend-hbar-track { flex: 1; height: 18px; background-color: transparent; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; }
 .trend-hbar-fill { height: 100%; background: var(--chart-bar-dim); border-radius: 0 4px 4px 0; }
 .trend-hbar-fill.is-max { background: var(--chart-bar); }
 .trend-hbar-val { font-size: 12px; font-weight: 700; width: 24px; text-align: right; }
 
-/* ---- 曲线（SVG）：线 / 面积 / 圆点 / 数值 / 月份标签 ---- */
-.trend-line-svg { display: block; width: 100%; height: auto; }
+/* ---- 曲线（SVG）：线 / 面积 / 圆点 / 数值 / 月份标签 ----
+   等比缩放：不定 preserveAspectRatio="none"，默认 xMidYMid meet；响应式宽度 + 固定高 200px，宽卡片上不再横向拉伸。 */
+.trend-line-svg { display: block; width: 100%; height: 200px; }
+.trend-grid { stroke: var(--line); stroke-width: 1; }
+.trend-grid-label { font-size: 11px; fill: var(--muted); }
 .trend-axis { stroke: var(--line); stroke-width: 1; }
 .trend-line { fill: none; stroke: var(--chart-line); stroke-linecap: round; stroke-linejoin: round; }
 .trend-area { fill: var(--chart-area); stroke: none; }

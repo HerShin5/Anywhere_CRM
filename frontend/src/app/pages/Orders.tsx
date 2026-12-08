@@ -16,6 +16,7 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DatePicker } from "../components/DatePicker";
 
 export type OrderStatus =
   | "pending"
@@ -582,7 +583,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setShowCreate(false)}>取消</Button>
-              <Button magnetic onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
@@ -630,7 +631,7 @@ export function Orders() {
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               预计发货日
-              <Input type="date" value={editForm.expectedShipAt} onChange={(e) => setEditForm({ ...editForm, expectedShipAt: e.target.value })} />
+              <DatePicker value={editForm.expectedShipAt} onChange={(v) => setEditForm({ ...editForm, expectedShipAt: v })} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               备注
@@ -705,7 +706,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setEditing(null)}>取消</Button>
-              <Button magnetic onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
@@ -740,7 +741,7 @@ export function Orders() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 银行到账日期 *
-                <Input type="date" value={payForm.receivedAt} onChange={(e) => setPayForm({ ...payForm, receivedAt: e.target.value })} />
+                <DatePicker value={payForm.receivedAt} onChange={(v) => setPayForm({ ...payForm, receivedAt: v })} />
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -750,7 +751,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button onClick={() => setPaying(null)}>取消</Button>
-              <Button magnetic onClick={savePayment} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={savePayment} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
