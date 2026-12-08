@@ -8,7 +8,7 @@
  * 权限：router/main 没有集中拦截 adminOnly 的逻辑，Layout 只负责隐藏菜单，
  * 所以这里用 useAuth 再加一道守卫，非 admin / super_admin 只看无权限提示。
  *
- * 第 6 分类“仪表盘模块”：开关 / 顺序 / 宽度改了立刻 apply + save 全站生效
+ * 第 6 分类“仪表盘模块”：开关 / 顺序 / 列归属改了立刻 apply + save 全站生效
  * （dashboard-layout.ts 的 applyDashboardLayout + saveDashboardLayout），
  * 刷新、重新登录后还保持（useDashboardLayout 订阅事件 + storage 同步）。
  */
@@ -29,7 +29,7 @@ import {
 import type {
   DashboardLayout,
   DashboardModuleId,
-  DashboardWidth,
+  DashboardColumn,
 } from "../modules/dashboard-layout";
 import {
   applyModuleConfig,
@@ -52,16 +52,22 @@ const PRESET_META: { id: PresetId; label: string; hint: string }[] = [
   { id: "route-map", label: "航线图", hint: "航线蓝 + 发丝线白卡 + 渐变填充" },
 ];
 
-/** 仪表盘模块四档宽度的中文名（dashboard-layout.ts 的 DashboardWidth）。 */
-const WIDTH_META: { id: DashboardWidth; label: string }[] = [
-  { id: "full", label: "整行" },
-  { id: "two-thirds", label: "三分之二" },
-  { id: "half", label: "半行" },
-  { id: "third", label: "三分之一" },
+/** 仪表盘模块三档列归属的中文名（dashboard-layout.ts 的 DashboardColumn）。 */
+const COL_META: { id: DashboardColumn; label: string }[] = [
+  { id: "full", label: "占整行" },
+  { id: "left", label: "放左列" },
+  { id: "right", label: "放右列" },
 ];
 
-function widthLabel(width: DashboardWidth): string {
-  return WIDTH_META.find((w) => w.id === width)?.label ?? width;
+function colLabel(col: DashboardColumn): string {
+  return COL_META.find((c) => c.id === col)?.label ?? col;
+}
+
+/** 列归属改动时的 toast 文案（“已把 XX 放到左列”这类）。 */
+function colToast(col: DashboardColumn): string {
+  if (col === "left") return "放到左列";
+  if (col === "right") return "放到右列";
+  return "放到整行";
 }
 
 export function ModuleConfig() {
@@ -121,12 +127,12 @@ export function ModuleConfig() {
     applyLayoutChange({ modules }, direction < 0 ? `已把${label}上移` : `已把${label}下移`);
   }
 
-  function setModuleWidth(id: DashboardModuleId, width: DashboardWidth) {
+  function setModuleCol(id: DashboardModuleId, col: DashboardColumn) {
     const label = MODULES.find((m) => m.id === id)?.label ?? id;
     const next: DashboardLayout = {
-      modules: layout.modules.map((m) => (m.id === id ? { ...m, width } : m)),
+      modules: layout.modules.map((m) => (m.id === id ? { ...m, col } : m)),
     };
-    applyLayoutChange(next, `${label}宽度已改为${widthLabel(width)}`);
+    applyLayoutChange(next, `已把${label}${colToast(col)}`);
   }
 
   function handleResetLayout() {
@@ -327,37 +333,91 @@ export function ModuleConfig() {
       {/* ---- 6. 仪表盘模块 ---- */}
       <ConfigSection
         title="仪表盘模块"
-        hint="仪表盘上显示哪些模块、按什么顺序排、每个占多宽，改了立刻全站生效，刷新、重新登录后还保持"
+        hint="仪表盘上显示哪些模块、按什么顺序排、每个放在哪一列，改了立刻全站生效，刷新、重新登录后还保持"
       >
-        {/* 当前布局预览：按当前顺序列出已开启的模块，隐藏的列在后面置灰 */}
+        {/* 当前布局预览：按列归属分组列出已开启的模块（占整行的在上、左列 / 右列并排在下，
+            每组内按配置顺序排），隐藏的模块单独一组置灰标“已隐藏”，改开关 / 顺序 /
+            列归属时实时跟随 */}
         <div className="mc-layout-preview" aria-live="polite">
           <div className="mc-layout-preview-title">当前布局预览</div>
-          <ol className="mc-layout-list">
-            {layout.modules
-              .filter((m) => m.enabled)
-              .map((m, i) => {
-                const meta = MODULES.find((x) => x.id === m.id);
-                return (
-                  <li key={m.id} className="mc-layout-item">
-                    <span className="mc-layout-order">{i + 1}</span>
-                    <span className="mc-layout-name">{meta?.label ?? m.id}</span>
-                    <span className="mc-layout-width">{widthLabel(m.width)}</span>
-                  </li>
-                );
-              })}
-            {layout.modules
-              .filter((m) => !m.enabled)
-              .map((m) => {
-                const meta = MODULES.find((x) => x.id === m.id);
-                return (
-                  <li key={m.id} className="mc-layout-item is-hidden">
-                    <span className="mc-layout-order">–</span>
-                    <span className="mc-layout-name">{meta?.label ?? m.id}</span>
-                    <span className="mc-layout-hidden">已隐藏</span>
-                  </li>
-                );
-              })}
-          </ol>
+          <div className="mc-layout-group">
+            <div className="mc-layout-col-title">占整行</div>
+            <ol className="mc-layout-list">
+              {layout.modules
+                .filter((m) => m.enabled && m.col === "full")
+                .map((m, i) => {
+                  const meta = MODULES.find((x) => x.id === m.id);
+                  return (
+                    <li key={m.id} className="mc-layout-item">
+                      <span className="mc-layout-order">{i + 1}</span>
+                      <span className="mc-layout-name">{meta?.label ?? m.id}</span>
+                    </li>
+                  );
+                })}
+              {layout.modules.filter((m) => m.enabled && m.col === "full").length === 0 && (
+                <li className="mc-layout-empty">暂无模块</li>
+              )}
+            </ol>
+          </div>
+          <div className="mc-layout-cols">
+            <div className="mc-layout-group">
+              <div className="mc-layout-col-title">左列</div>
+              <ol className="mc-layout-list">
+                {layout.modules
+                  .filter((m) => m.enabled && m.col === "left")
+                  .map((m, i) => {
+                    const meta = MODULES.find((x) => x.id === m.id);
+                    return (
+                      <li key={m.id} className="mc-layout-item">
+                        <span className="mc-layout-order">{i + 1}</span>
+                        <span className="mc-layout-name">{meta?.label ?? m.id}</span>
+                      </li>
+                    );
+                  })}
+                {layout.modules.filter((m) => m.enabled && m.col === "left").length === 0 && (
+                  <li className="mc-layout-empty">暂无模块</li>
+                )}
+              </ol>
+            </div>
+            <div className="mc-layout-group">
+              <div className="mc-layout-col-title">右列</div>
+              <ol className="mc-layout-list">
+                {layout.modules
+                  .filter((m) => m.enabled && m.col === "right")
+                  .map((m, i) => {
+                    const meta = MODULES.find((x) => x.id === m.id);
+                    return (
+                      <li key={m.id} className="mc-layout-item">
+                        <span className="mc-layout-order">{i + 1}</span>
+                        <span className="mc-layout-name">{meta?.label ?? m.id}</span>
+                      </li>
+                    );
+                  })}
+                {layout.modules.filter((m) => m.enabled && m.col === "right").length === 0 && (
+                  <li className="mc-layout-empty">暂无模块</li>
+                )}
+              </ol>
+            </div>
+          </div>
+          {layout.modules.filter((m) => !m.enabled).length > 0 && (
+            <div className="mc-layout-group">
+              <div className="mc-layout-col-title">已隐藏</div>
+              <ol className="mc-layout-list">
+                {layout.modules
+                  .filter((m) => !m.enabled)
+                  .map((m) => {
+                    const meta = MODULES.find((x) => x.id === m.id);
+                    return (
+                      <li key={m.id} className="mc-layout-item is-hidden">
+                        <span className="mc-layout-order">–</span>
+                        <span className="mc-layout-name">{meta?.label ?? m.id}</span>
+                        <span className="mc-layout-hidden">已隐藏</span>
+                      </li>
+                    );
+                  })}
+              </ol>
+            </div>
+          )}
         </div>
 
         {layout.modules.map((entry, index) => {
@@ -424,20 +484,20 @@ export function ModuleConfig() {
                   </span>
                 </div>
                 <div className="mc-dash-row">
-                  <span className="mc-dash-label">宽度</span>
-                  <span className="mc-dash-btns" role="group" aria-label={`${meta.label}宽度`}>
-                    {WIDTH_META.map((w) => (
+                  <span className="mc-dash-label">列归属</span>
+                  <span className="mc-dash-btns" role="group" aria-label={`${meta.label}列归属`}>
+                    {COL_META.map((c) => (
                       <button
-                        key={w.id}
+                        key={c.id}
                         type="button"
-                        className={`mc-mini-btn${entry.width === w.id ? " is-active" : ""}`}
-                        aria-pressed={entry.width === w.id}
+                        className={`mc-mini-btn${entry.col === c.id ? " is-active" : ""}`}
+                        aria-pressed={entry.col === c.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setModuleWidth(entry.id, w.id);
+                          setModuleCol(entry.id, c.id);
                         }}
                       >
-                        {w.label}
+                        {c.label}
                       </button>
                     ))}
                   </span>
@@ -447,12 +507,12 @@ export function ModuleConfig() {
           );
         })}
 
-        {/* 恢复默认布局：只恢复仪表盘模块的开关 / 顺序 / 宽度，别和页顶“恢复默认”（5 类样式）混淆 */}
+        {/* 恢复默认布局：只恢复仪表盘模块的开关 / 顺序 / 列归属，别和页顶“恢复默认”（5 类样式）混淆 */}
         <div className="mc-dash-actions">
           <Button variant="subtle" onClick={handleResetLayout}>
             恢复默认布局
           </Button>
-          <span className="mc-dash-actions-hint">回到 V2 默认排法：KPI 整行、趋势三分之二 + 时间三分之一、漏斗 / 动态半行、待办 / 新线索关闭</span>
+          <span className="mc-dash-actions-hint">回到 V2 默认排法：KPI 占整行、左列趋势 / 漏斗 / 待办、右列时间 / 动态 / 新线索，待办 / 新线索关闭</span>
         </div>
       </ConfigSection>
     </div>

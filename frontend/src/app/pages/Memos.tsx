@@ -9,7 +9,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
-interface Memo {
+export interface Memo {
   id: string;
   title: string;
   content: string;

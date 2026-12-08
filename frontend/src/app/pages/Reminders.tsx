@@ -11,7 +11,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
-interface Reminder {
+export interface Reminder {
   id: string;
   title: string;
   rule: string;

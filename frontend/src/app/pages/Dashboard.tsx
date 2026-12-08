@@ -13,7 +13,7 @@
  *   已成交商机（老数据缺 closedAt 时退到“成交”阶段变更事件）。商机本身没有
  *   createdAt/updatedAt，所以不用“本月新建商机”以外的口径冒充当月数。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { useQuery } from "../store";
 import { Card, EmptyState, ErrorState, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
@@ -21,9 +21,11 @@ import { WorldClock } from "../components/WorldClock";
 import { TrendChart } from "../components/TrendChart";
 import { TodayTodos } from "../components/TodayTodos";
 import { MonthLeads } from "../components/MonthLeads";
+import { FollowupReminders } from "../components/FollowupReminders";
+import { MemosModule } from "../components/MemosModule";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
-import type { DashboardModuleId, DashboardWidth } from "../modules/dashboard-layout";
+import type { DashboardModuleId } from "../modules/dashboard-layout";
 import { ICONS } from "../components/icons";
 
 type DealEventRow = {
@@ -161,18 +163,11 @@ export function Dashboard() {
     return Array.from({ length: 5 }, (_, i) => stats.feedEvents[(feedRot + i) % stats.feedEvents.length]);
   }, [rotating, stats.feedEvents, feedRot]);
 
-  /** 宽度 → 12 栏网格 span 类（与 app.css 的 .dash-span-* 一致）。 */
-  const SPAN_CLASS: Record<DashboardWidth, string> = {
-    full: "dash-span-12",
-    "two-thirds": "dash-span-8",
-    half: "dash-span-6",
-    third: "dash-span-4",
-  };
-
   /**
    * 按模块 id 渲染一张卡。数据聚合、KPI、漏斗、趋势的计算代码原样不动，
    * 只是把原来两行写死的卡片搬进各自的模块里。
-   * todos / leads 的内容由 B 批实现（TodayTodos / MonthLeads 组件，默认关闭）。
+   * todos / leads 的内容由 B 批实现（TodayTodos / MonthLeads 组件，默认关闭）；
+   * followups / memos 的内容由 B 批“一起做”实现（FollowupReminders / MemosModule 组件，默认关闭）。
    */
   const renderModule = (id: DashboardModuleId) => {
     switch (id) {
@@ -296,10 +291,55 @@ export function Dashboard() {
         return <TodayTodos />;
       case "leads":
         return <MonthLeads />;
+      case "followups":
+        return <FollowupReminders />;
+      case "memos":
+        return <MemosModule />;
       default:
         return null;
     }
   };
+
+  /**
+   * 两列瀑布排布（2026-12-08）：按配置顺序依次放，遇到 col=full 的模块就先把
+   * 当前一对左右列收口、full 模块自己占一行、再开新的一对左右列；左列和右列
+   * 各自往下摞自己的模块（列内纵向 flex，gap --s4），卡短了下面那张直接顶上去，
+   * 不再按行对齐——行网格时代一行里最长那张卡定行高，短的卡下面就空一大块。
+   * KPI 默认就是 full，所以仍占整行置顶；其余模块的内部内容、数据口径、
+   * TrendChart 接线一个字不动，只动外层排布。
+   */
+  type DashSegment =
+    | { kind: "full"; id: DashboardModuleId; node: ReactNode }
+    | {
+        kind: "pair";
+        left: { id: DashboardModuleId; node: ReactNode }[];
+        right: { id: DashboardModuleId; node: ReactNode }[];
+      };
+
+  const segments: DashSegment[] = [];
+  {
+    let left: { id: DashboardModuleId; node: ReactNode }[] = [];
+    let right: { id: DashboardModuleId; node: ReactNode }[] = [];
+    const flushPair = () => {
+      if (left.length === 0 && right.length === 0) return;
+      segments.push({ kind: "pair", left, right });
+      left = [];
+      right = [];
+    };
+    for (const m of layout.modules.filter((entry) => entry.enabled)) {
+      const node = renderModule(m.id);
+      if (!node) continue;
+      if (m.col === "full") {
+        flushPair();
+        segments.push({ kind: "full", id: m.id, node });
+      } else if (m.col === "left") {
+        left.push({ id: m.id, node });
+      } else {
+        right.push({ id: m.id, node });
+      }
+    }
+    flushPair();
+  }
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -320,26 +360,32 @@ export function Dashboard() {
             </div>
           ))}
         </div>
-        <div className="dash-grid">
-          <div className="dash-span-8">
-            <Card title="新增线索趋势">
-              <Skeleton width="100%" height={180} />
-            </Card>
-          </div>
-          <div className="dash-span-4">
-            <Card title="世界时间" className="clock-card">
-              <Skeleton width="100%" height={180} />
-            </Card>
-          </div>
-          <div className="dash-span-6">
-            <Card title="本月获客漏斗">
-              <TableSkeleton rows={5} />
-            </Card>
-          </div>
-          <div className="dash-span-6">
-            <Card title="最新动态">
-              <TableSkeleton rows={5} />
-            </Card>
+        <div className="dash-columns">
+          <div className="dash-pair">
+            <div className="dash-col dash-col-left">
+              <div className="dash-item">
+                <Card title="新增线索趋势">
+                  <Skeleton width="100%" height={180} />
+                </Card>
+              </div>
+              <div className="dash-item">
+                <Card title="本月获客漏斗">
+                  <TableSkeleton rows={5} />
+                </Card>
+              </div>
+            </div>
+            <div className="dash-col dash-col-right">
+              <div className="dash-item">
+                <Card title="世界时间" className="clock-card">
+                  <Skeleton width="100%" height={180} />
+                </Card>
+              </div>
+              <div className="dash-item">
+                <Card title="最新动态">
+                  <TableSkeleton rows={5} />
+                </Card>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -355,21 +401,34 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，宽度按配置走。
-          默认布局下排出来的样子与原来 V2 一模一样（KPI 整行、趋势 8 栏 + 时间 4 栏、
-          漏斗 6 栏 + 动态 6 栏）；卡片高度由内容定，不拉齐。 */}
-      <div className="dash-grid">
-        {layout.modules
-          .filter((m) => m.enabled)
-          .map((m) => {
-            const node = renderModule(m.id);
-            if (!node) return null;
-            return (
-              <div key={m.id} className={SPAN_CLASS[m.width]}>
-                {node}
+      {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，列归属按配置走。
+          默认布局下排出来的样子与原来 V2 一模一样（KPI 整行置顶、左列趋势→漏斗、
+          右列时间→动态）；两列各自往下摞，卡片高度由内容定，不拉齐。 */}
+      <div className="dash-columns">
+        {segments.map((seg, i) =>
+          seg.kind === "full" ? (
+            <div key={`full-${seg.id}`} className="dash-full">
+              {seg.node}
+            </div>
+          ) : (
+            <div key={`pair-${i}`} className="dash-pair">
+              <div className="dash-col dash-col-left">
+                {seg.left.map((item) => (
+                  <div key={item.id} className="dash-item">
+                    {item.node}
+                  </div>
+                ))}
               </div>
-            );
-          })}
+              <div className="dash-col dash-col-right">
+                {seg.right.map((item) => (
+                  <div key={item.id} className="dash-item">
+                    {item.node}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

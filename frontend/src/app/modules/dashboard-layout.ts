@@ -1,9 +1,19 @@
 /**
  * 仪表盘布局 · 模块注册表（A 批）
  * ---------------------------------------------------------------
- * 仪表盘有哪些模块、每个模块默认开不开、默认占几栏、中文名和说明，
+ * 仪表盘有哪些模块、每个模块默认开不开、默认放哪一列、中文名和说明，
  * 以及 localStorage 读写 + 实时跟随事件，都定在这里。
  * B 批（配置页）与 C 批（待办 / 线索模块内容）按这里的 id 与函数名来，不许擅自改名。
+ *
+ * 布局模型（2026-12-08 两列瀑布）：每个模块归属一列，col = "full"（占整行）
+ * | "left"（左列，宽约 2/3）| "right"（右列，窄约 1/3）。左列和右列各自往下摞
+ * 自己的模块，卡短了下面那张直接顶上去，不再按行对齐——上一轮 12 栏行网格
+ * 是按行排，一行里最长那张卡定行高，短的卡下面就空一大块。
+ * 渲染见 Dashboard.tsx（.dash-columns / .dash-pair / .dash-col），样式见 app.css。
+ *
+ * 旧宽度迁移（只影响已存的老布局）：localStorage 里还存着旧 width 字段时，
+ * full→full，two-thirds→left，third→right，half→按存的顺序在左右轮流
+ * （默认布局下 funnel→左、feed→右、todos→左、leads→右，与旧默认排法一致）。
  *
  * 写法复用 modules/themes.ts 的配置机制与持久化思路（读不到 / JSON 坏了 /
  * 某个 id 或宽度不合法时按项回落默认值，不抛错；localStorage 不可用时同样回落），
@@ -16,15 +26,15 @@
  */
 
 /* ============ id 类型 ============ */
-export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads";
+export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos";
 
-/** 宽度对应 12 栏网格的栏数：full 12 / two-thirds 8 / half 6 / third 4。 */
-export type DashboardWidth = "full" | "two-thirds" | "half" | "third";
+/** 列归属：full 占整行 / left 左列（宽约 2/3）/ right 右列（窄约 1/3）。 */
+export type DashboardColumn = "full" | "left" | "right";
 
 export interface DashboardModuleEntry {
   id: DashboardModuleId;
   enabled: boolean;
-  width: DashboardWidth;
+  col: DashboardColumn;
 }
 
 export interface DashboardLayout {
@@ -50,18 +60,22 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条" },
   { id: "todos", label: "今日待办", hint: "今天到期或已逾期的待办，按截止日排序，最多 5 行" },
   { id: "leads", label: "最新线索", hint: "本月新线索按智能评分取前 5 条，公司名 + 分数" },
+  { id: "followups", label: "跟进提醒", hint: "今天到期或已逾期的跟进提醒，按到期日排序，最多 5 行" },
+  { id: "memos", label: "备忘录", hint: "最近的备忘，置顶优先，再按更新时间倒序，最多 5 条" },
 ];
 
 /* ============ 默认布局（= 现在 V2 的样子） ============ */
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
   modules: [
-    { id: "kpi", enabled: true, width: "full" },
-    { id: "trend", enabled: true, width: "two-thirds" },
-    { id: "clock", enabled: true, width: "third" },
-    { id: "funnel", enabled: true, width: "half" },
-    { id: "feed", enabled: true, width: "half" },
-    { id: "todos", enabled: false, width: "half" },
-    { id: "leads", enabled: false, width: "half" },
+    { id: "kpi", enabled: true, col: "full" },
+    { id: "trend", enabled: true, col: "left" },
+    { id: "clock", enabled: true, col: "right" },
+    { id: "funnel", enabled: true, col: "left" },
+    { id: "feed", enabled: true, col: "right" },
+    { id: "todos", enabled: false, col: "left" },
+    { id: "leads", enabled: false, col: "right" },
+    { id: "followups", enabled: false, col: "left" },
+    { id: "memos", enabled: false, col: "right" },
   ],
 };
 
@@ -69,22 +83,45 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
 export const DASHBOARD_LAYOUT_STORAGE_KEY = "anywhere-dashboard-layout";
 export const DASHBOARD_LAYOUT_CHANGED_EVENT = "anywhere-dashboard-layout-changed";
 
-const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads"];
-const WIDTHS: readonly DashboardWidth[] = ["full", "two-thirds", "half", "third"];
+const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos"];
+const COLUMNS: readonly DashboardColumn[] = ["full", "left", "right"];
 
 function isModuleId(value: unknown): value is DashboardModuleId {
   return typeof value === "string" && (MODULE_IDS as readonly string[]).includes(value);
 }
 
-function isWidth(value: unknown): value is DashboardWidth {
-  return typeof value === "string" && (WIDTHS as readonly string[]).includes(value);
+function isColumn(value: unknown): value is DashboardColumn {
+  return typeof value === "string" && (COLUMNS as readonly string[]).includes(value);
+}
+
+/** 旧宽度值（2026-12-08 之前的 12 栏行网格）到列归属的映射。 */
+type LegacyWidth = "full" | "two-thirds" | "half" | "third";
+
+function isLegacyWidth(value: unknown): value is LegacyWidth {
+  return (
+    typeof value === "string" &&
+    (["full", "two-thirds", "half", "third"] as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * 旧 width 映射成 col：full→full，two-thirds→left，third→right；
+ * half 按存的顺序在左右轮流（调用方传进来的 nextHalfCol 是这次该给的，
+ * 调完再翻到另一边；默认布局下 funnel→左、feed→右、todos→左、leads→右）。
+ */
+function migrateLegacyWidth(width: LegacyWidth, nextHalfCol: DashboardColumn): DashboardColumn {
+  if (width === "full") return "full";
+  if (width === "two-thirds") return "left";
+  if (width === "third") return "right";
+  return nextHalfCol;
 }
 
 /**
  * 读布局：读不到 / JSON 坏了 / modules 不是数组时回落整份默认值；
- * 某个模块的 id 不合法、宽度不合法或 enabled 不是布尔值时，该项回落默认值，
+ * 某个模块的 id 不合法、列归属不合法或 enabled 不是布尔值时，该项回落默认值，
  * 其余项照常用；顺序按存的顺序走（存里没有的模块按默认顺序补在后面），
  * 未知 id 直接丢弃，不抛错。（localStorage 不可用时同样回落默认值。）
+ * 旧布局只有 width 没有 col 时按 migrateLegacyWidth 映射，不丢用户的老排法。
  */
 export function loadDashboardLayout(): DashboardLayout {
   try {
@@ -98,18 +135,29 @@ export function loadDashboardLayout(): DashboardLayout {
     const defaults = new Map(DEFAULT_DASHBOARD_LAYOUT.modules.map((m) => [m.id, m]));
     // 存里的合法项（同 id 只取第一次出现），顺序即用户排的顺序。
     const seen = new Map<DashboardModuleId, DashboardModuleEntry>();
+    // 旧 half 宽度轮流分左右的游标：第一个 half 给左列，下一个给右列，依此类推。
+    let nextHalfCol: DashboardColumn = "left";
     for (const item of stored) {
       if (typeof item !== "object" || item === null) continue;
-      const entry = item as Partial<DashboardModuleEntry>;
+      const entry = item as Partial<DashboardModuleEntry> & { width?: unknown };
       if (!isModuleId(entry.id) || seen.has(entry.id)) continue;
       const fallback = defaults.get(entry.id) as DashboardModuleEntry;
+      let col: DashboardColumn;
+      if (isColumn(entry.col)) {
+        col = entry.col;
+      } else if (isLegacyWidth(entry.width)) {
+        col = migrateLegacyWidth(entry.width, nextHalfCol);
+        if (entry.width === "half") nextHalfCol = nextHalfCol === "left" ? "right" : "left";
+      } else {
+        col = fallback.col;
+      }
       seen.set(entry.id, {
         id: entry.id,
         enabled: typeof entry.enabled === "boolean" ? entry.enabled : fallback.enabled,
-        width: isWidth(entry.width) ? entry.width : fallback.width,
+        col,
       });
     }
-    // 存里没有的模块按默认顺序补在后面，保证 7 个模块一个不少。
+    // 存里没有的模块按默认顺序补在后面，保证 9 个模块一个不少。
     const modules = [...seen.values()];
     for (const fallback of DEFAULT_DASHBOARD_LAYOUT.modules) {
       if (!seen.has(fallback.id)) modules.push({ ...fallback });
