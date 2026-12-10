@@ -600,7 +600,9 @@ export function ModuleConfig() {
         title="世界时间"
         hint="仪表盘时钟的样式与地区：样式点选即生效；地区改完点“保存地区”生效，仪表盘实时跟随，不用刷新"
       >
-        {/* 样式选择：4 种，一个卡片一种样式，点选即生效 */}
+        {/* 样式选择：4 种，一个卡片一种样式，点选即生效。独立一行网格，
+            不与下方地区管理共用行高，避免卡片被拉高留白 */}
+        <div className="mc-clock-styles">
         {CLOCK_STYLES.map((opt) => (
           <ConfigOptionCard
             key={opt.id}
@@ -618,7 +620,10 @@ export function ModuleConfig() {
             </div>
           </ConfigOptionCard>
         ))}
+        </div>
 
+        {/* 地区管理独立成块，整行宽度 */}
+        <div className="mc-clock-regions">
         {/* 数字样式的两个开关：只在数字样式时显示 */}
         {config.clock.style === "digital" && (
           <div className="mc-dash-controls">
@@ -675,7 +680,7 @@ export function ModuleConfig() {
         ) : (
           <div className="mc-dash-controls">
             {draftZones.map((zone, index) => (
-              <div className="mc-dash-row" key={`${zone.tz}-${index}`}>
+              <div className="mc-dash-row mc-clock-zone-row" key={`${zone.tz}-${index}`}>
                 <span className="mc-dash-label">
                   {zone.name} · <span style={{ color: "var(--muted)" }}>{zone.tz}</span>
                 </span>
@@ -707,9 +712,9 @@ export function ModuleConfig() {
 
         {/* 添加地区：预设城市点选 + 自定义时区下拉 + 名字输入框 + 添加按钮 */}
         <div className="mc-dash-controls">
-          <div className="mc-dash-row">
+          <div className="mc-clock-add-row">
             <span className="mc-dash-label">预设城市</span>
-            <span className="mc-dash-btns">
+            <span className="mc-dash-btns mc-clock-presets">
               {PRESET_CLOCK_ZONES.map((zone) => (
                 <button
                   key={zone.tz}
@@ -723,9 +728,9 @@ export function ModuleConfig() {
               ))}
             </span>
           </div>
-          <div className="mc-dash-row">
+          <div className="mc-clock-add-row">
             <span className="mc-dash-label">自定义时区</span>
-            <span className="mc-dash-btns">
+            <span className="mc-dash-btns mc-clock-custom">
               <select
                 value={customTz}
                 aria-label="自定义时区"
@@ -737,7 +742,7 @@ export function ModuleConfig() {
                   border: "1px solid var(--line)",
                   background: "var(--surface)",
                   color: "var(--text)",
-                  maxWidth: 220,
+                  minWidth: 0,
                 }}
                 onChange={(e) => {
                   const tz = e.target.value;
@@ -763,7 +768,7 @@ export function ModuleConfig() {
                   border: "1px solid var(--line)",
                   background: "var(--surface)",
                   color: "var(--text)",
-                  width: 120,
+                  minWidth: 0,
                 }}
                 onChange={(e) => {
                   setCustomName(e.target.value);
@@ -795,6 +800,7 @@ export function ModuleConfig() {
             </button>
           )}
           <span className="mc-dash-actions-hint">{zonesDirty ? "地区有未保存的更改" : "地区与已保存的一致"}</span>
+        </div>
         </div>
       </ConfigSection>
     </div>
