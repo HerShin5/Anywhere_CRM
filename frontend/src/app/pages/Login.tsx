@@ -142,7 +142,7 @@ export function Login() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
+                  placeholder="请输入密码"
                   {...form.register("password")}
                   className="h-12 pr-10"
                 />
