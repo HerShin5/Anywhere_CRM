@@ -1,6 +1,40 @@
-# Anywhere_CRM 外贸客户管理软件
+# Anywhere_CRM
 
-> Based on GoodJob (Apache 2.0) — 二次开发版本。
+面向外贸销售团队的自托管 CRM：把客户、商机、跟进和 WhatsApp 沟通收在一个工作台里，每天打开就知道先跟谁。
+
+> Based on GoodJob (Apache 2.0) — 二次开发版本，上游归属与许可证声明保留，见文末「开源许可证」。
+
+## 核心功能
+
+- **客户管理**：客户列表按跟进优先级排序（逾期 → 今天 → 无下一步 → 未来），闲置天数变色提醒；客户公池领取。
+- **商机管道**：看板按阶段展示，卡片可拖拽改阶段，支持搜索筛选。
+- **仪表盘**：自由画布 + 模块库，按角色过滤；白天 / 黑天 / 跟随系统三种颜色模式。
+- **WhatsApp 集成**：仓库内独立服务 `whatsapp-plugin/`，在 CRM 内处理 WhatsApp 会话。
+- **团队与权限**：成员角色授权、按角色的数据范围与模块可见性。
+- **导入导出与报表**：客户数据导入导出、经营报表（详见下方产品说明）。
+
+## 快速开始
+
+```bash
+npm install
+npm --prefix whatsapp-plugin install --workspaces=false
+npm run dev
+```
+
+本地开发细节（数据库档位、端口、验证命令）见下方「本地开发与验证」；生产部署入口见 `deploy/docker-compose/` 与 `deploy-ubuntu.sh`，WhatsApp 插件生产部署见 `whatsapp-plugin/docs/PRODUCTION_DEPLOYMENT.md`。部署前请先通读对应文档并准备好自己的环境变量，密钥不要提交进仓库。
+
+## 技术栈
+
+- 前端：React + TypeScript + Vite + Tailwind CSS，ECharts 图表
+- 后端：Node.js + Express + TypeScript，MySQL 存储，BullMQ / Redis 可选队列
+- WhatsApp 服务：Baileys / Meta Provider，Socket.IO 实时会话
+- 部署：Docker Compose
+
+## 许可证
+
+Apache-2.0。Anywhere_CRM 基于 GoodJob 二次开发，上游归属、LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
+
+---
 
 ## WhatsApp 集成
 
