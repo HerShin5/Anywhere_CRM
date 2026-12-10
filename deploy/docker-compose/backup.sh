@@ -56,7 +56,21 @@ chmod -R go-rwx "$target"
   | LC_ALL=C sort \
   | while IFS= read -r file; do sha256sum "$file"; done \
   > SHA256SUMS)
-log "备份完成：$target"
+# 备份加密（可选，需大哥先定密钥保管方案）：设置 SERVICE_CRM_BACKUP_GPG_RECIPIENT
+# 后整包用 GPG 公钥加密并删除明文目录；未设置时备份是明文（含 secrets 副本），
+# 只有 0700 目录权限保护，必须当密钥文件保管、不要异地明文存放。
+if [[ -n "${SERVICE_CRM_BACKUP_GPG_RECIPIENT:-}" ]]; then
+  command -v gpg >/dev/null || die "已配置备份加密但服务器没有 gpg"
+  tar -C "$BACKUP_DIR" -czf - "$timestamp" \
+    | gpg --batch --yes --trust-model always --encrypt \
+        --recipient "$SERVICE_CRM_BACKUP_GPG_RECIPIENT" \
+        --output "$BACKUP_DIR/$timestamp.tar.gz.gpg"
+  find "$target" -depth -delete
+  log "备份完成（GPG 加密）：$BACKUP_DIR/$timestamp.tar.gz.gpg"
+else
+  warn "备份未加密（含 secrets 明文副本）：$target；配置 SERVICE_CRM_BACKUP_GPG_RECIPIENT 可启用 GPG 加密"
+  log "备份完成：$target"
+fi
 
 retention="${SERVICE_CRM_BACKUP_RETENTION_COUNT:-10}"
 [[ "$retention" =~ ^[0-9]+$ ]] && (( retention >= 2 && retention <= 100 )) \

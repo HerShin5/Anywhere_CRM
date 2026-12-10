@@ -7,8 +7,23 @@ import fontkit from "@pdf-lib/fontkit";
 // Previously, cookie was SHA256(passwordHash|token) which could be forged
 // by anyone with database read access. Now uses HMAC with FILE_SHARE_SECRET
 // (or JWT_SECRET as fallback) and binds expiry time.
+let ephemeralDevShareSecret = "";
 function getShareSecret() {
-    return process.env.FILE_SHARE_SECRET || process.env.JWT_SECRET || "dev-only-share-secret-change-me";
+    const configured = (process.env.FILE_SHARE_SECRET || process.env.JWT_SECRET || "").trim();
+    if (configured) {
+        if (process.env.NODE_ENV === "production" && configured.length < 32) {
+            throw new Error("生产环境 FILE_SHARE_SECRET / JWT_SECRET 必须至少 32 个字符");
+        }
+        return configured;
+    }
+    if (process.env.NODE_ENV === "production") {
+        // fail-closed：生产无密钥直接抛错，绝不用硬编码兜底（否则任何人可伪造分享 cookie）。
+        throw new Error("生产环境必须配置 FILE_SHARE_SECRET 或 JWT_SECRET");
+    }
+    // 开发/测试：进程内随机生成，重启后旧分享 cookie 失效（可接受）。
+    if (!ephemeralDevShareSecret)
+        ephemeralDevShareSecret = randomBytes(32).toString("base64url");
+    return ephemeralDevShareSecret;
 }
 // ---------------------------------------------------------------------------
 // 分享链接 + 水印（M3）

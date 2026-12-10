@@ -80,6 +80,8 @@ interface TokenClaims {
   jti?: string;
   purpose?: string;
   mfa?: boolean;
+  /** "plugin" = WhatsApp 扩展长令牌，作用域受限（见 requireAuth 拒绝清单） */
+  scope?: string;
 }
 
 declare global {
@@ -131,9 +133,9 @@ export function publicUser(user: ReturnType<typeof getStore>["users"][number]): 
   };
 }
 
-export function signToken(user: SessionUser, context: { mfaVerified?: boolean; ttlSeconds?: number } = {}): string {
+export function signToken(user: SessionUser, context: { mfaVerified?: boolean; ttlSeconds?: number; scope?: string } = {}): string {
   return jwt.sign(
-    { ver: user.authVersion, mfa: context.mfaVerified === true },
+    { ver: user.authVersion, mfa: context.mfaVerified === true, ...(context.scope ? { scope: context.scope } : {}) },
     jwtSecret(),
     {
       subject: user.id,
@@ -410,6 +412,23 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   if (claims.purpose) {
     res.status(401).json({ message: "该临时凭证不能用于访问系统" });
     return;
+  }
+  // 插件长令牌（7 天）作用域：扩展只需要读客户/待办/WhatsApp 相关接口，
+  // 账号管理、系统设置、对接密钥、备份、改密等敏感面一律拒绝，
+  // 令牌被盗也不能拿去改账号或导出全库。
+  if (claims.scope === "plugin") {
+    const path = req.path || "";
+    const denied = [
+      "/api/iam", "/api/v1/iam", "/api/v1/members", "/api/v1/roles", "/api/v1/access", "/api/v1/organization-units", "/api/v1/member-temporary-grants", "/api/access-control", "/api/admin", "/api/platform",
+      "/api/system", "/api/exchange", "/api/mcp", "/api/integrations",
+      "/api/database", "/api/backup", "/api/import-export", "/api/accounts",
+      "/api/organizations", "/api/organization-", "/api/profile/password",
+      "/api/auth/password", "/api/auth/mfa", "/api/ai-integration", "/api/email-tracking"
+    ];
+    if (denied.some((prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(prefix))) {
+      res.status(403).json({ message: "插件令牌无权访问此接口" });
+      return;
+    }
   }
   const user = getStore().users.find((item) => item.id === claims.sub);
   if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) {

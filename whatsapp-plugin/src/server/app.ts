@@ -756,6 +756,26 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     allowTestAuth: config.nodeEnv === "test"
       && (config.allowTestAuth === true || process.env.WHATSAPP_ALLOW_TEST_AUTH === "1")
   }));
+  // 令牌撤销校验：签名有效不等于没被撤销。生产共享 MySQL 时按 users 表比对
+  // status 与 auth_version（停用/改密/提权后旧令牌立即失效，与 CRM requireAuth 同口径）。
+  // 独立部署（PGlite/Postgres 无 users 表）跳过，避免本地形态被锁死。
+  app.use("/api/v1", asyncRoute(async (request, response, next) => {
+    if (database.kind !== "mysql" || !request.crmIdentity) {
+      next();
+      return;
+    }
+    let state: { status: string; authVersion: number } | null = null;
+    try {
+      state = await repository.getCrmUserAuthState(request.crmIdentity.userId);
+    } catch {
+      state = null;
+    }
+    if (!state || state.status !== "active" || state.authVersion !== request.crmIdentity.authVersion) {
+      response.status(401).json({ error: "CRM login required", code: "CRM_AUTH_REVOKED" });
+      return;
+    }
+    next();
+  }));
 
   /**
    * 当前登录用户的 CRM 角色（前端按角色藏标签用）。

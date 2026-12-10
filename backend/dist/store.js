@@ -82,6 +82,7 @@ export const memoryStore = {
     orderItems: [],
     orderEvents: [],
     orderFiles: [],
+    paymentRecords: [],
     logs: [],
     agentRunSteps: [],
     agentRunEvents: [],

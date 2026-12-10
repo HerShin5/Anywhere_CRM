@@ -20,6 +20,17 @@ function resolveAccountExpiry(expiresInDays, expiresAt) {
         throw Object.assign(new Error("有效期格式无效"), { status: 400 });
     return new Date(ts).toISOString();
 }
+/** 错误回显口径：4xx 业务错误保留原文案；5xx 只回通用文案，细节记服务端日志（防 SQL/内部结构泄露）。 */
+function sendIamError(res, error, fallback) {
+    const rawStatus = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
+    const status = Number.isFinite(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+    if (status >= 500) {
+        console.error("[iam] 操作失败：", error);
+        res.status(status).json({ message: fallback });
+        return;
+    }
+    res.status(status).json({ message: error instanceof Error ? error.message : fallback });
+}
 function iamServiceOrFail(res) {
     const service = getStore().iamManagement;
     if (!service)
@@ -45,8 +56,7 @@ async function sendIamMutation(req, res, operation, payload) {
         res.json(result);
     }
     catch (error) {
-        const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
-        res.status(Number.isFinite(status) ? status : 500).json({ message: error instanceof Error ? error.message : "权限管理操作失败" });
+        sendIamError(res, error, "权限管理操作失败");
     }
 }
 function platformServiceOrFail(res) {
@@ -64,8 +74,7 @@ async function sendPlatformAction(res, action, fallback) {
         res.json(await action());
     }
     catch (error) {
-        const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
-        res.status(Number.isFinite(status) ? status : 500).json({ message: error instanceof Error ? error.message : fallback });
+        sendIamError(res, error, fallback);
     }
 }
 function approvalServiceOrFail(res) {
@@ -167,7 +176,7 @@ export function registerIamRoutes(app) {
         }
         catch (error) {
             if (error instanceof AccessControlOverviewError) {
-                res.status(error.status).json({ message: error.message });
+                sendIamError(res, error, "权限概览读取失败");
                 return;
             }
             throw error;
@@ -265,8 +274,7 @@ export function registerIamRoutes(app) {
             res.json(await service.listAudit(req.user, { tenantId: String(req.query.tenantId || "") || undefined, limit: Number(req.query.limit || 50), targetType: String(req.query.targetType || "") }));
         }
         catch (error) {
-            const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
-            res.status(status).json({ message: error instanceof Error ? error.message : "审计日志读取失败" });
+            sendIamError(res, error, "审计日志读取失败");
         }
     }));
     app.post("/api/v1/access/evaluate-preview", requireAuth, asyncRoute(async (req, res) => {
@@ -577,7 +585,9 @@ export function registerIamRoutes(app) {
             role: body.role,
             teamId,
             avatar: body.name.slice(0, 2).toUpperCase(),
-            status: "active",
+            // 4B-2 成员审批（2026-12-08，大哥拍板）：所有新成员默认待审核，批了才能登录。
+            // 登录只认 active（auth.ts），pending 天生登不进，不用另写拦截。
+            status: "pending",
             username: body.username || "",
             managerId: body.managerId || "",
             department: body.department || "",
@@ -657,6 +667,13 @@ export function registerIamRoutes(app) {
             res.status(400).json({ message: "不能停用当前登录账号" });
             return;
         }
+        // 4B-2 成员审批（2026-12-08）：待审核成员只能走 POST /api/accounts/:id/approve 批准，
+        // PATCH 不得把 pending 改成 active，否则 admin 能绕过审批权（把待审核的 admin 直接改成在用）。
+        // 方案 A 的提醒：approve/reject 与 PATCH 二选一，别两套并存——这里选 approve/reject。
+        if (body.status === "active" && user.status === "pending") {
+            res.status(400).json({ message: "待审核成员请通过审批通过，不能直接改成在用" });
+            return;
+        }
         if (body.name !== undefined) {
             user.name = body.name;
             user.avatar = body.name.slice(0, 2).toUpperCase();
@@ -677,6 +694,62 @@ export function registerIamRoutes(app) {
         }
         await store.persist();
         res.json({ account: accountUser(user) });
+    }));
+    /** 4B-2 成员审批（2026-12-08，大哥拍板）：批准待审核成员 pending → active。
+     * 审批权与“谁能建 admin”对齐：super_admin 批全部；admin 只能批销售/主管
+     * （复用 canManageRole 的角色口径，admin 批待审核的 admin 会 403）。 */
+    app.post("/api/accounts/:id/approve", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageAccounts(req.user)) {
+            res.status(403).json({ message: "无账号管理权限" });
+            return;
+        }
+        const store = getStore();
+        const user = store.users.find((item) => item.id === req.params.id);
+        if (!user) {
+            res.status(404).json({ message: "账号不存在" });
+            return;
+        }
+        if (!canManageAccount(req.user, publicUser(user)) || !canManageRole(req.user, user.role)) {
+            res.status(403).json({ message: "无权审批该角色账号" });
+            return;
+        }
+        if (user.status !== "pending") {
+            res.status(409).json({ message: "该账号不是待审核状态" });
+            return;
+        }
+        user.status = "active";
+        user.authVersion = (user.authVersion || 1) + 1;
+        await store.persist();
+        res.json({ account: accountUser(user) });
+    }));
+    /** 4B-2 成员审批（2026-12-08，大哥拍板）：驳回待审核成员，驳回后账号直接删除。审批权同 approve。 */
+    app.post("/api/accounts/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageAccounts(req.user)) {
+            res.status(403).json({ message: "无账号管理权限" });
+            return;
+        }
+        const store = getStore();
+        const index = store.users.findIndex((item) => item.id === req.params.id);
+        const user = index >= 0 ? store.users[index] : null;
+        if (!user) {
+            res.status(404).json({ message: "账号不存在" });
+            return;
+        }
+        if (!canManageAccount(req.user, publicUser(user)) || !canManageRole(req.user, user.role)) {
+            res.status(403).json({ message: "无权审批该角色账号" });
+            return;
+        }
+        if (user.status !== "pending") {
+            res.status(409).json({ message: "该账号不是待审核状态" });
+            return;
+        }
+        if (user.id === req.user.id) {
+            res.status(400).json({ message: "不能驳回当前登录账号" });
+            return;
+        }
+        store.users.splice(index, 1);
+        await store.persist();
+        res.json({ ok: true, id: user.id });
     }));
     /** 批量生成带有效期的临时账号：明文密码只在本响应出现一次，库中只存哈希 */
     app.post("/api/accounts/generate", requireAuth, asyncRoute(async (req, res) => {

@@ -4,9 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anywhere</title>
-  <script type="module" crossorigin src="/assets/app-DNrxV3Kn.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/shared-1zpvlIKH.js">
-  <link rel="stylesheet" crossorigin href="/assets/app-TG3cIMZH.css">
+  <script>
+    // 首屏前先定明暗，避免黑天用户先闪一下白屏；正式应用仍由 themes.ts 负责。
+    try {
+      var cfg = JSON.parse(localStorage.getItem("anywhere-module-config") || "{}");
+      var mode = ["light", "dark", "system"].includes(cfg.colorMode) ? cfg.colorMode : "system";
+      var scheme = mode === "system"
+        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : mode;
+      document.documentElement.dataset.colorMode = mode;
+      document.documentElement.dataset.colorScheme = scheme;
+      document.documentElement.classList.toggle("dark", scheme === "dark");
+      document.documentElement.style.colorScheme = scheme;
+    } catch (e) { /* 存储不可用时由 themes.ts 回落到跟随系统 */ }
+  </script>
+  <script type="module" crossorigin src="/assets/app-BZXzMY_P.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/safe-url-CeGDGSge.js">
+  <link rel="stylesheet" crossorigin href="/assets/app-q-9VLCad.css">
 </head>
 <body>
   <div id="root"></div>

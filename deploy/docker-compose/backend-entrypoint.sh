@@ -10,7 +10,10 @@ read_secret() {
 export $(cat /run/secrets/crm_runtime_env | xargs)
 
 export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"
-export INITIAL_ADMIN_PASSWORD="$(read_secret /run/secrets/initial_admin_password)"
+# 常驻 backend 不再挂载初始管理员口令/凭据表（最小权限）；仅 migrate/首次播种时存在。
+if [ -f /run/secrets/initial_admin_password ]; then
+  export INITIAL_ADMIN_PASSWORD="$(read_secret /run/secrets/initial_admin_password)"
+fi
 if [ -f /run/secrets/admin_credentials ]; then
   export SERVICE_CRM_ADMIN_CREDENTIALS_FILE=/run/secrets/admin_credentials
 fi

@@ -17,7 +17,7 @@ const loginSchema = z.object({
 function sendLoginSession(res, sessionUser, mfaVerified = false, options = {}) {
     const pluginClient = options.client === "plugin";
     const token = pluginClient
-        ? signToken(sessionUser, { mfaVerified, ttlSeconds: PLUGIN_TOKEN_TTL_SECONDS })
+        ? signToken(sessionUser, { mfaVerified, ttlSeconds: PLUGIN_TOKEN_TTL_SECONDS, scope: "plugin" })
         : signToken(sessionUser, { mfaVerified });
     res.setHeader("Cache-Control", "no-store");
     if (pluginClient) {
@@ -74,11 +74,6 @@ export function registerAuthRoutes(app) {
     });
     app.post("/api/auth/login", loginLimiter, asyncRoute(async (req, res) => {
         const body = loginSchema.parse(req.body);
-        const lock = loginFailures.get(body.email);
-        if (lock && lock.lockedUntil > Date.now()) {
-            res.status(429).json({ message: "账号已锁定，请 15 分钟后再试" });
-            return;
-        }
         const store = getStore();
         // 二开改动 2026-12-06/07：登录标识可以是邮箱、用户名（username 列）或姓名（name）。
         // 先按邮箱查，再按独立用户名字段查，最后按姓名查。
@@ -86,15 +81,24 @@ export function registerAuthRoutes(app) {
             ?? store.users.find((item) => (item.username || "").toLowerCase() === body.email && item.status === "active")
             // 姓名比较时去掉末尾的句号/空格：种子账号名字是 "An925200."，用户输 "An925200" 也要能登。
             ?? store.users.find((item) => item.name.toLowerCase().replace(/[.。\s]+$/u, "") === body.email && item.status === "active");
+        // 锁定计数按账号 id，不按提交的标识字符串：同一账号可用邮箱/用户名/姓名
+        // 三种标识登录，按字符串计数等于给攻击者三倍猜测额度。查不到用户时
+        // 按标识计数（防枚举爆破），且标识先做与姓名查法一致的归一化。
+        const lockKey = user ? `user:${user.id}` : `id:${body.email.replace(/[.。\s]+$/u, "")}`;
+        const lock = loginFailures.get(lockKey);
+        if (lock && lock.lockedUntil > Date.now()) {
+            res.status(429).json({ message: "账号已锁定，请 15 分钟后再试" });
+            return;
+        }
         // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
         // matches a real password check — email existence is no longer observable.
         const passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
         if (!user || !passwordCheck.valid) {
-            recordLoginFailure(body.email);
+            recordLoginFailure(lockKey);
             res.status(401).json({ message: "账号或密码错误" });
             return;
         }
-        loginFailures.delete(body.email);
+        loginFailures.delete(lockKey);
         if (passwordCheck.needsUpgrade) {
             user.password = await hashPassword(body.password);
             user.authVersion = user.authVersion || 1;

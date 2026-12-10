@@ -800,7 +800,19 @@ export function registerToolsRoutes(app) {
     // Previously, /uploads was served without authentication, allowing anyone
     // to enumerate files by guessing predictable filenames (e.g., ship_ocr_ timestamps).
     // Now users must be logged in to access uploaded files.
-    app.use("/uploads", requireAuth, express.static(uploadsDir));
+    // 只 serve uploads 根目录的扁平文件：子目录（customer-intake 暂存、
+    // .ocr-private、.trade-document-imports）是内部暂存区，绝不能经静态目录读到。
+    // 文件名本身是 randomUUID 不可枚举；跨团队归属校验缺文件元数据表，见报告隔离项。
+    app.use("/uploads", requireAuth, (req, res, next) => {
+        const name = decodeURIComponent(req.path.replace(/^\//, ""));
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes("..")) {
+            res.status(404).json({ message: "文件不存在" });
+            return;
+        }
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, max-age=300");
+        next();
+    }, express.static(uploadsDir, { dotfiles: "deny", index: false, fallthrough: true }));
     app.get("/api/tools/shipments", requireAuth, (req, res) => {
         const store = getStore();
         const shipments = store.shipments

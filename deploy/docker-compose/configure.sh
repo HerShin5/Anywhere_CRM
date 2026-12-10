@@ -98,6 +98,9 @@ MYSQL_DATA_IMPORT_TOKEN=$(generate_hex)
 TRACKING_PROVIDER=17track
 TRACKING_17TRACK_TOKEN=$TRACKING_17TRACK_TOKEN
 EOF
+# 最小权限拆分：communication 只需要 JWT_SECRET，不给它完整 crm_runtime_env。
+grep '^JWT_SECRET=' "$SECRETS_DIR/crm_runtime_env" > "$SECRETS_DIR/communication_runtime_env"
+
 # Official Node images run as uid/gid 1000. Keep secrets root-owned while
 # granting the application containers group-read access to bind-mounted files.
 chown 0:1000 "$SECRETS_DIR"/*

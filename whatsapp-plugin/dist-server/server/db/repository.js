@@ -332,6 +332,17 @@ export class Repository {
         const role = result.rows[0]?.role;
         return typeof role === "string" && role.trim() ? role.trim() : null;
     }
+    /**
+     * 读 CRM users 表的账号状态与 auth_version，用于校验插件令牌是否已被撤销
+     * （停用账号 / 改密 / 提权都会 bump auth_version）。只读。
+     */
+    async getCrmUserAuthState(userId) {
+        const result = await this.database.query("SELECT status, auth_version FROM users WHERE id = $1 LIMIT 1", [userId]);
+        const row = result.rows[0];
+        if (!row)
+            return null;
+        return { status: String(row.status || ""), authVersion: Number(row.auth_version || 1) };
+    }
     async listAccounts(ownerUserId) {
         const result = await this.database.query("SELECT * FROM channel_accounts WHERE ($1::text IS NULL OR owner_user_id=$1) ORDER BY priority, created_at", [ownerUserId ?? null]);
         return result.rows.map(mapAccount);

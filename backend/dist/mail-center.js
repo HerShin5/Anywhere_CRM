@@ -2,6 +2,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
 import { decryptMailCredential } from "./credential-security.js";
+import { assertPublicHost } from "./outbound-security.js";
 import { bumpMailboxSyncCache, getMailboxSyncEpoch } from "./sender-mailbox.js";
 export const MAIL_FOLDER_KINDS = ["inbox", "sent", "trash", "junk", "drafts", "other"];
 const MAIL_BODY_LIMIT = 20_000;
@@ -162,14 +163,15 @@ export function mailProbeTarget(input) {
     if (!smtpHost)
         throw new Error("请填写 SMTP 主机");
     const smtpPort = Number(input.smtpPort || 465);
-    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535)
-        throw new Error("SMTP 端口不合法");
+    // 端口白名单：测试连接只许打标准邮件端口，防拿服务器当内网端口扫描器。
+    if (![465, 587].includes(smtpPort))
+        throw new Error("SMTP 端口不合法：只允许 465 / 587");
     const imapHost = String(input.imapHost || "").trim() || deriveImapHost(smtpHost, email);
     if (!imapHost)
         throw new Error("无法确定 IMAP 主机，请手动填写");
     const imapPort = Number(input.imapPort || 993);
-    if (!Number.isInteger(imapPort) || imapPort < 1 || imapPort > 65535)
-        throw new Error("IMAP 端口不合法");
+    if (![993, 143].includes(imapPort))
+        throw new Error("IMAP 端口不合法：只允许 993 / 143");
     return {
         email,
         password,
@@ -1377,11 +1379,28 @@ export class MailCenterSyncService {
      */
     async probeAccount(input) {
         let password = String(input.password || "");
+        let effective = { ...input };
         if (!password && input.mailboxId && input.teamId) {
-            // 编辑态：授权码留空表示沿用库里那份
+            // 编辑态：授权码留空表示沿用库里那份。已存密码只能连已保存的主机/端口，
+            // 忽略请求里自带的主机——否则可把库里的授权码带到攻击者服务器上登录收割。
+            const [rows] = await this.pool.query("SELECT email, smtp_host, smtp_port, imap_host, imap_port FROM sender_mailboxes WHERE id = ? AND team_id = ?", [input.mailboxId, input.teamId]);
+            const row = rows[0];
+            if (!row)
+                throw new Error("邮箱不存在或无权访问");
             password = await this.resolvePassword(input.mailboxId, input.teamId);
+            effective = {
+                ...input,
+                email: String(row.email || input.email),
+                smtpHost: String(row.smtp_host || ""),
+                smtpPort: Number(row.smtp_port || 465),
+                imapHost: String(row.imap_host || ""),
+                imapPort: Number(row.imap_port || 993)
+            };
         }
-        const target = mailProbeTarget({ ...input, password });
+        const target = mailProbeTarget({ ...effective, password });
+        // SSRF：主机必须解析为公网地址（与 outbound-security 同口径），内网/本机一律拒绝。
+        await assertPublicHost(target.smtp.host);
+        await assertPublicHost(target.imap.host);
         const [smtp, imap] = await Promise.all([this.probeSmtp(target), this.probeImap(target)]);
         return { ok: smtp.ok && imap.ok, email: target.email, smtp, imap };
     }

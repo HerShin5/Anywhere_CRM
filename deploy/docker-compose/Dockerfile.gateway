@@ -1,4 +1,6 @@
-FROM nginx:1.26-alpine
+# unprivileged 变体：master/worker 均非 root（uid 101），默认监听 8080，
+# pid 与临时目录在 /tmp，配合 compose 的 read_only + cap_drop ALL。
+FROM nginxinc/nginx-unprivileged:1.26-alpine
 
 COPY frontend/dist /usr/share/nginx/html
 # 新前端 v2.0（app.html，含 CareerCompass 移植登录页）当默认首页；

@@ -1,6 +1,6 @@
 import { timingSafeEqual} from "node:crypto";
 import { getAppSetting, setAppSetting} from "./app-settings.js";
-import { assertPublicHttpUrl} from "./outbound-security.js";
+import { fetchPublicPinned} from "./outbound-security.js";
 
 // ---------------------------------------------------------------------------
 // 飞书对接（2026-12-07，大哥要求：新客户 / 新线索 / 高意向客户自动推飞书；
@@ -74,21 +74,13 @@ export async function sendFeishuText(
 webhookUrl: string,
 text: string
 ): Promise<{ ok: boolean; status: number}> {
-await assertPublicHttpUrl(webhookUrl);
-const controller = new AbortController();
-const timer = setTimeout(() => controller.abort(), 10_000);
-try {
-const response = await fetch(webhookUrl, {
+const response = await fetchPublicPinned(webhookUrl, {
 method: "POST",
 headers: { "Content-Type": "application/json"},
 body: JSON.stringify({ msg_type: "text", content: { text}}),
-redirect: "manual",
-signal: controller.signal
+timeoutMs: 10_000
 });
 return { ok: response.ok, status: response.status};
-} finally {
-clearTimeout(timer);
-}
 }
 
 export interface FeishuEventData {
