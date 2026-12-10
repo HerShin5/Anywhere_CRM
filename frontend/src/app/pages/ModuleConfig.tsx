@@ -2,7 +2,8 @@
  * 模块化配置页（C 批）。
  * 点一下就全站换上，刷新、重新登录后还保持（localStorage + 开机应用，见 themes.ts）。
  *
- * 6 个分类区块：卡片样式、网页配色、风格、曲线图、柱状图、仪表盘模块。
+ * 三标签整理：外观（风格预设在前，卡片/配色/曲线/柱状收进高级自定义）/
+ * 仪表盘模块（显示中/已隐藏分组 + 名称搜索）/ 世界时间。
  * 另有一个“世界时间”区（时钟样式设计 §3.1）：样式与地区是个人口味，
  * 所有角色可见，不放在 5 类仅 admin/super 可见的样式区里。
  * 每个选项都是活的真组件预览（不是截图）：预览容器上的 data-* 属性只影响
@@ -118,6 +119,12 @@ export function ModuleConfig() {
   const [customName, setCustomName] = useState("东京");
   const [nameEdited, setNameEdited] = useState(false);
 
+  // 三标签整理：外观 / 仪表盘模块 / 世界时间，一次只显示一个分区。
+  const [activeTab, setActiveTab] = useState<"appearance" | "modules" | "clock">("appearance");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [moduleSearch, setModuleSearch] = useState("");
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+
   // H1 按分类守卫（2026-12-08）：未登录仍看无权限提示；登录用户总能进页，
   // 5 类样式区与页顶“恢复默认”再由 canManageStyles 单独控制。
   if (!user) {
@@ -131,6 +138,8 @@ export function ModuleConfig() {
   // 5 类样式（卡片 / 配色 / 风格 / 曲线图 / 柱状图）仍仅 admin / super_admin 可见；
   // 非管理员只管自己的仪表盘模块。
   const canManageStyles = user.role === "admin" || user.role === "super_admin";
+  // 非管理员没有外观标签，落到仪表盘模块。
+  const effectiveTab = !canManageStyles && activeTab === "appearance" ? "modules" : activeTab;
 
   // H1：第 6 分类只列当前角色可见的模块（顺序即 layout.items 里的顺序，
   // 不可见模块不在这个列表里，开关 / 顺序 / 恢复默认都碰不到它们）。
@@ -255,263 +264,21 @@ export function ModuleConfig() {
 
   const zonesDirty = JSON.stringify(draftZones) !== JSON.stringify(config.clock.zones);
 
-  return (
-    <div className="page-grid mc-page">
-      <div className="page-head">
-        <div>
-          <h1>模块化配置</h1>
-          <p>点一下就全站换上，刷新、重新登录后还保持</p>
-          {/* H1：非管理员只管自己的仪表盘模块，样式区隐藏时给一句说明 */}
-          {!canManageStyles && (
-            <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>
-              样式由管理员统一设置，这里只管理你自己的仪表盘模块。
-            </p>
-          )}
-        </div>
-        {/* 页顶“恢复默认”是 5 类样式那个，随样式区一起仅 admin / super 可见；
-            仪表盘布局的恢复默认在第 6 分类底部，所有角色都有。 */}
-        {canManageStyles && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <Button variant="subtle" onClick={handleReset}>
-              恢复默认
-            </Button>
-          </div>
-        )}
-      </div>
+  // 仪表盘模块分组 + 名称搜索：只影响本页展示，不改布局数据。
+  const moduleQuery = moduleSearch.trim().toLowerCase();
+  const matchesModule = (entry: (typeof visibleItems)[number]) => {
+    if (!moduleQuery) return true;
+    const meta = MODULES.find((x) => x.id === entry.id);
+    return [meta?.label ?? "", meta?.hint ?? "", entry.id].some((t) =>
+      t.toLowerCase().includes(moduleQuery),
+    );
+  };
+  const shownItems = visibleItems.filter((m) => m.enabled && matchesModule(m));
+  const hiddenItems = visibleItems.filter((m) => !m.enabled && matchesModule(m));
+  const showHidden = hiddenOpen || moduleQuery.length > 0;
 
-      {/* ---- 1–5. 样式区：仅 admin / super_admin 可见 ---- */}
-      {canManageStyles && (
-        <>
-      {/* ---- 1. 卡片样式 ---- */}
-      <ConfigSection title="卡片样式" hint="卡片底色、描边、圆角和阴影，点一下全站卡片一起换">
-        {CARD_STYLES.map((opt) => (
-          <ConfigOptionCard
-            key={opt.id}
-            title={opt.label}
-            hint={opt.hint}
-            selected={config.cardStyle === opt.id}
-            onSelect={() =>
-              applyChange({ ...config, cardStyle: opt.id as CardStyleId }, `已切换为${opt.label}`)
-            }
-          >
-            <div className="mc-preview" data-card-style={opt.id}>
-              <div className="card mc-mini-kpi">
-                <div className="card-body">
-                  <div className="mc-mini-label">本月新增客户</div>
-                  <div className="mc-mini-num num">128</div>
-                </div>
-              </div>
-            </div>
-          </ConfigOptionCard>
-        ))}
-      </ConfigSection>
-
-      {/* ---- 2. 网页配色 ---- */}
-      <ConfigSection title="网页配色" hint="品牌色、侧边栏和页面底色，点一下全站一起换">
-        {(Object.entries(PALETTES) as [PaletteId, (typeof PALETTES)[PaletteId]][]).map(([id, meta]) => (
-          <ConfigOptionCard
-            key={id}
-            title={meta.label}
-            hint={meta.hint}
-            selected={config.palette === id}
-            onSelect={() => applyChange({ ...config, palette: id }, `已切换为${meta.label}`)}
-          >
-            <div className="mc-preview" data-palette={id}>
-              <div className="mc-swatches">
-                {meta.swatches.map((color) => (
-                  <span key={color} style={{ background: color }} />
-                ))}
-              </div>
-              <div className="mc-palette-mini">
-                <div className="mc-mini-side">
-                  <span className="mc-mini-side-dot" />
-                  <span className="mc-mini-side-line" />
-                  <span className="mc-mini-side-line" />
-                  <span className="mc-mini-side-line" />
-                </div>
-                <div className="mc-mini-main">
-                  <span className="btn btn-primary btn-sm">新建客户</span>
-                  <div className="card mc-mini-card">
-                    <div className="card-body">
-                      <div className="mc-mini-label">本月新增客户</div>
-                      <div className="mc-mini-num num">128</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </ConfigOptionCard>
-        ))}
-      </ConfigSection>
-
-      {/* ---- 3. 风格（整套预设） ---- */}
-      <ConfigSection
-        title="风格"
-        hint={
-          currentPreset === "custom"
-            ? "三套整套预设，点一下配色、卡片、图表整站一起换 · 当前为自定义组合"
-            : "三套整套预设，点一下配色、卡片、图表整站一起换"
-        }
-      >
-        {PRESET_META.map((meta) => {
-          const preset = PRESETS[meta.id];
-          return (
-            <ConfigOptionCard
-              key={meta.id}
-              title={meta.label}
-              hint={meta.hint}
-              selected={currentPreset === meta.id}
-              onSelect={() => {
-                applyPreset(meta.id);
-                toast.success(`已切换为${meta.label}`);
-              }}
-            >
-              <div
-                className="mc-preview"
-                data-palette={preset.palette}
-                data-card-style={preset.cardStyle}
-                data-bar-style={preset.barStyle}
-              >
-                <div className="mc-preset-mini">
-                  <div className="mc-mini-side">
-                    <span className="mc-mini-side-dot" />
-                    <span className="mc-mini-side-line" />
-                    <span className="mc-mini-side-line" />
-                  </div>
-                  <div className="mc-preset-main">
-                    <div className="card mc-mini-card">
-                      <div className="card-body">
-                        <div className="mc-mini-label">本月新增客户</div>
-                        <div className="mc-mini-num num">128</div>
-                      </div>
-                    </div>
-                    <div className="mc-mini-bars">
-                      {[45, 70, 55, 90].map((h, i) => (
-                        <span key={i} style={{ height: `${h}%` }} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </ConfigOptionCard>
-          );
-        })}
-      </ConfigSection>
-
-      {/* ---- 4. 曲线图 ---- */}
-      <ConfigSection title="曲线图" hint="仪表盘趋势图用曲线显示时的线型，点选后趋势图切到曲线">
-        {LINE_STYLES.map((opt) => (
-          <ConfigOptionCard
-            key={opt.id}
-            title={opt.label}
-            hint={opt.hint}
-            selected={config.trendKind === "line" && config.lineStyle === opt.id}
-            onSelect={() =>
-              applyChange(
-                { ...config, lineStyle: opt.id as LineStyleId, trendKind: "line" },
-                `已切换为${opt.label}`,
-              )
-            }
-          >
-            <div className="mc-preview">
-              <TrendChart data={SAMPLE_TREND} kind="line" lineStyle={opt.id} barStyle={config.barStyle} />
-            </div>
-          </ConfigOptionCard>
-        ))}
-      </ConfigSection>
-
-      {/* ---- 5. 柱状图 ---- */}
-      <ConfigSection
-        title="柱状图"
-        hint="仪表盘趋势图用柱状显示时的条形，漏斗条跟随一起变，点选后趋势图切到柱状"
-      >
-        {BAR_STYLES.map((opt) => (
-          <ConfigOptionCard
-            key={opt.id}
-            title={opt.label}
-            hint={opt.hint}
-            selected={config.trendKind === "bar" && config.barStyle === opt.id}
-            onSelect={() =>
-              applyChange(
-                { ...config, barStyle: opt.id as BarStyleId, trendKind: "bar" },
-                `已切换为${opt.label}`,
-              )
-            }
-          >
-            <div className="mc-preview">
-              <TrendChart data={SAMPLE_TREND} kind="bar" barStyle={opt.id} lineStyle={config.lineStyle} />
-              {/* 漏斗条迷你预览：复用仪表盘 .funnel-* 结构；容器带 data-bar-style，
-                  样式见 ModuleConfig.css 的 .mc-funnel 镜像规则（app.css 的漏斗规则只认
-                  html[data-bar-style]，容器属性本身带不动它）。 */}
-              <div className="mc-funnel" data-bar-style={opt.id}>
-                <div className="funnel-step">
-                  <span className="funnel-dot" />
-                  <span className="funnel-name">线索</span>
-                  <div className="funnel-track">
-                    <div className="funnel-fill" style={{ width: "80%" }} />
-                  </div>
-                  <span className="funnel-num num">32</span>
-                </div>
-              </div>
-            </div>
-          </ConfigOptionCard>
-        ))}
-      </ConfigSection>
-        </>
-      )}
-      {/* ---- 6. 仪表盘模块 ---- */}
-      <ConfigSection
-        title="仪表盘模块"
-        hint="仪表盘上显示哪些模块、按什么顺序排（顺序即手机单列堆叠顺序），改了立刻全站生效，刷新、重新登录后还保持；位置与大小去仪表盘点“编辑布局”调"
-      >
-        {/* 当前布局预览：12 列画布缩小画出各已开启模块的矩形位置与尺寸，
-            已隐藏的单独一组置灰标“已隐藏”；改开关 / 顺序 / 编辑模式拖动后
-            实时跟随（同一 layout 事件 + 同一存储键）。 */}
-        <div className="mc-layout-preview" aria-live="polite">
-          <div className="mc-layout-preview-title">当前布局预览 · 12 列画布</div>
-          {visibleItems.filter((m) => m.enabled).length === 0 ? (
-            <div className="mc-grid-empty">暂无已开启模块</div>
-          ) : (
-            <div className="mc-grid-preview">
-              {visibleItems
-                .filter((m) => m.enabled)
-                .map((m) => {
-                  const meta = MODULES.find((x) => x.id === m.id);
-                  const { x, y, w, h } = m.rect;
-                  return (
-                    <div
-                      key={m.id}
-                      className="mc-grid-cell"
-                      style={{ gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}
-                      title={`${meta?.label ?? m.id} · 第 ${y + 1} 行第 ${x + 1} 列 · ${w}×${h}`}
-                    >
-                      <span className="mc-grid-cell-label">{meta?.label ?? m.id}</span>
-                      <span className="mc-grid-cell-size">
-                        {w}×{h}
-                      </span>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-          {visibleItems.filter((m) => !m.enabled).length > 0 && (
-            <div className="mc-grid-hidden">
-              <span className="mc-grid-hidden-title">已隐藏</span>
-              {visibleItems
-                .filter((m) => !m.enabled)
-                .map((m) => {
-                  const meta = MODULES.find((x) => x.id === m.id);
-                  return (
-                    <span key={m.id} className="mc-grid-hidden-pill">
-                      {meta?.label ?? m.id} · 已隐藏
-                    </span>
-                  );
-                })}
-            </div>
-          )}
-        </div>
-
-        {visibleItems.map((entry, index) => {
+  function renderModuleCard(entry: (typeof visibleItems)[number]) {
+    const index = visibleItems.indexOf(entry);
           const meta = MODULES.find((x) => x.id === entry.id);
           if (!meta) return null;
           const isFirst = index === 0;
@@ -584,7 +351,349 @@ export function ModuleConfig() {
               </div>
             </ConfigOptionCard>
           );
+  }
+
+  return (
+    <div className="page-grid mc-page">
+      <div className="page-head">
+        <div>
+          <h1>模块化配置</h1>
+          <p>点一下就全站换上，刷新、重新登录后还保持</p>
+          {/* H1：非管理员只管自己的仪表盘模块，样式区隐藏时给一句说明 */}
+          {!canManageStyles && (
+            <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>
+              样式由管理员统一设置，这里只管理你自己的仪表盘模块。
+            </p>
+          )}
+        </div>
+        {/* 页顶“恢复默认”是 5 类样式那个，随样式区一起仅 admin / super 可见；
+            仪表盘布局的恢复默认在第 6 分类底部，所有角色都有。 */}
+        {canManageStyles && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button variant="subtle" onClick={handleReset}>
+              恢复默认
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="mc-tabs" role="tablist" aria-label="模块化配置分区">
+        {canManageStyles && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveTab === "appearance"}
+            className={`mc-tab${effectiveTab === "appearance" ? " is-active" : ""}`}
+            onClick={() => setActiveTab("appearance")}
+          >
+            外观
+          </button>
+        )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveTab === "modules"}
+          className={`mc-tab${effectiveTab === "modules" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("modules")}
+        >
+          仪表盘模块
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveTab === "clock"}
+          className={`mc-tab${effectiveTab === "clock" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("clock")}
+        >
+          世界时间
+        </button>
+      </div>
+
+      {effectiveTab === "appearance" && canManageStyles && (
+        <>
+      {/* ---- 3. 风格（整套预设） ---- */}
+      <ConfigSection
+        title="风格"
+        hint={
+          currentPreset === "custom"
+            ? "三套整套预设，点一下配色、卡片、图表整站一起换 · 当前为自定义组合"
+            : "三套整套预设，点一下配色、卡片、图表整站一起换"
+        }
+      >
+        {PRESET_META.map((meta) => {
+          const preset = PRESETS[meta.id];
+          return (
+            <ConfigOptionCard
+              key={meta.id}
+              title={meta.label}
+              hint={meta.hint}
+              selected={currentPreset === meta.id}
+              onSelect={() => {
+                applyPreset(meta.id);
+                toast.success(`已切换为${meta.label}`);
+              }}
+            >
+              <div
+                className="mc-preview"
+                data-palette={preset.palette}
+                data-card-style={preset.cardStyle}
+                data-bar-style={preset.barStyle}
+              >
+                <div className="mc-preset-mini">
+                  <div className="mc-mini-side">
+                    <span className="mc-mini-side-dot" />
+                    <span className="mc-mini-side-line" />
+                    <span className="mc-mini-side-line" />
+                  </div>
+                  <div className="mc-preset-main">
+                    <div className="card mc-mini-card">
+                      <div className="card-body">
+                        <div className="mc-mini-label">本月新增客户</div>
+                        <div className="mc-mini-num num">128</div>
+                      </div>
+                    </div>
+                    <div className="mc-mini-bars">
+                      {[45, 70, 55, 90].map((h, i) => (
+                        <span key={i} style={{ height: `${h}%` }} />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ConfigOptionCard>
+          );
         })}
+      </ConfigSection>
+
+      <div className="mc-advanced">
+        <button
+          type="button"
+          className="mc-advanced-toggle"
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((v) => !v)}
+        >
+          <span>高级自定义</span>
+          <span className="mc-advanced-hint">卡片样式 / 网页配色 / 曲线图 / 柱状图，单项调整会变成自定义组合</span>
+          <span aria-hidden="true">{advancedOpen ? "▾" : "▸"}</span>
+        </button>
+        {advancedOpen && (
+          <div className="mc-advanced-body">
+      {/* ---- 1. 卡片样式 ---- */}
+      <ConfigSection title="卡片样式" hint="卡片底色、描边、圆角和阴影，点一下全站卡片一起换">
+        {CARD_STYLES.map((opt) => (
+          <ConfigOptionCard
+            key={opt.id}
+            title={opt.label}
+            hint={opt.hint}
+            selected={config.cardStyle === opt.id}
+            onSelect={() =>
+              applyChange({ ...config, cardStyle: opt.id as CardStyleId }, `已切换为${opt.label}`)
+            }
+          >
+            <div className="mc-preview" data-card-style={opt.id}>
+              <div className="card mc-mini-kpi">
+                <div className="card-body">
+                  <div className="mc-mini-label">本月新增客户</div>
+                  <div className="mc-mini-num num">128</div>
+                </div>
+              </div>
+            </div>
+          </ConfigOptionCard>
+        ))}
+      </ConfigSection>
+
+      {/* ---- 2. 网页配色 ---- */}
+      <ConfigSection title="网页配色" hint="品牌色、侧边栏和页面底色，点一下全站一起换">
+        {(Object.entries(PALETTES) as [PaletteId, (typeof PALETTES)[PaletteId]][]).map(([id, meta]) => (
+          <ConfigOptionCard
+            key={id}
+            title={meta.label}
+            hint={meta.hint}
+            selected={config.palette === id}
+            onSelect={() => applyChange({ ...config, palette: id }, `已切换为${meta.label}`)}
+          >
+            <div className="mc-preview" data-palette={id}>
+              <div className="mc-swatches">
+                {meta.swatches.map((color) => (
+                  <span key={color} style={{ background: color }} />
+                ))}
+              </div>
+              <div className="mc-palette-mini">
+                <div className="mc-mini-side">
+                  <span className="mc-mini-side-dot" />
+                  <span className="mc-mini-side-line" />
+                  <span className="mc-mini-side-line" />
+                  <span className="mc-mini-side-line" />
+                </div>
+                <div className="mc-mini-main">
+                  <span className="btn btn-primary btn-sm">新建客户</span>
+                  <div className="card mc-mini-card">
+                    <div className="card-body">
+                      <div className="mc-mini-label">本月新增客户</div>
+                      <div className="mc-mini-num num">128</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ConfigOptionCard>
+        ))}
+      </ConfigSection>
+
+      {/* ---- 4. 曲线图 ---- */}
+      <ConfigSection title="曲线图" hint="仪表盘趋势图用曲线显示时的线型，点选后趋势图切到曲线">
+        {LINE_STYLES.map((opt) => (
+          <ConfigOptionCard
+            key={opt.id}
+            title={opt.label}
+            hint={opt.hint}
+            selected={config.trendKind === "line" && config.lineStyle === opt.id}
+            onSelect={() =>
+              applyChange(
+                { ...config, lineStyle: opt.id as LineStyleId, trendKind: "line" },
+                `已切换为${opt.label}`,
+              )
+            }
+          >
+            <div className="mc-preview">
+              <TrendChart data={SAMPLE_TREND} kind="line" lineStyle={opt.id} barStyle={config.barStyle} />
+            </div>
+          </ConfigOptionCard>
+        ))}
+      </ConfigSection>
+
+      {/* ---- 5. 柱状图 ---- */}
+      <ConfigSection
+        title="柱状图"
+        hint="仪表盘趋势图用柱状显示时的条形，漏斗条跟随一起变，点选后趋势图切到柱状"
+      >
+        {BAR_STYLES.map((opt) => (
+          <ConfigOptionCard
+            key={opt.id}
+            title={opt.label}
+            hint={opt.hint}
+            selected={config.trendKind === "bar" && config.barStyle === opt.id}
+            onSelect={() =>
+              applyChange(
+                { ...config, barStyle: opt.id as BarStyleId, trendKind: "bar" },
+                `已切换为${opt.label}`,
+              )
+            }
+          >
+            <div className="mc-preview">
+              <TrendChart data={SAMPLE_TREND} kind="bar" barStyle={opt.id} lineStyle={config.lineStyle} />
+              {/* 漏斗条迷你预览：复用仪表盘 .funnel-* 结构；容器带 data-bar-style，
+                  样式见 ModuleConfig.css 的 .mc-funnel 镜像规则（app.css 的漏斗规则只认
+                  html[data-bar-style]，容器属性本身带不动它）。 */}
+              <div className="mc-funnel" data-bar-style={opt.id}>
+                <div className="funnel-step">
+                  <span className="funnel-dot" />
+                  <span className="funnel-name">线索</span>
+                  <div className="funnel-track">
+                    <div className="funnel-fill" style={{ width: "80%" }} />
+                  </div>
+                  <span className="funnel-num num">32</span>
+                </div>
+              </div>
+            </div>
+          </ConfigOptionCard>
+        ))}
+      </ConfigSection>
+          </div>
+        )}
+      </div>
+        </>
+      )}
+      {/* ---- 仪表盘模块 ---- */}
+      {effectiveTab === "modules" && (
+      <ConfigSection
+        title="仪表盘模块"
+        hint="仪表盘上显示哪些模块、按什么顺序排（顺序即手机单列堆叠顺序），改了立刻全站生效，刷新、重新登录后还保持；位置与大小去仪表盘点“编辑布局”调"
+      >
+        {/* 当前布局预览：12 列画布缩小画出各已开启模块的矩形位置与尺寸，
+            已隐藏的单独一组置灰标“已隐藏”；改开关 / 顺序 / 编辑模式拖动后
+            实时跟随（同一 layout 事件 + 同一存储键）。 */}
+        <div className="mc-layout-preview" aria-live="polite">
+          <div className="mc-layout-preview-title">当前布局预览 · 12 列画布</div>
+          {visibleItems.filter((m) => m.enabled).length === 0 ? (
+            <div className="mc-grid-empty">暂无已开启模块</div>
+          ) : (
+            <div className="mc-grid-preview">
+              {visibleItems
+                .filter((m) => m.enabled)
+                .map((m) => {
+                  const meta = MODULES.find((x) => x.id === m.id);
+                  const { x, y, w, h } = m.rect;
+                  return (
+                    <div
+                      key={m.id}
+                      className="mc-grid-cell"
+                      style={{ gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` }}
+                      title={`${meta?.label ?? m.id} · 第 ${y + 1} 行第 ${x + 1} 列 · ${w}×${h}`}
+                    >
+                      <span className="mc-grid-cell-label">{meta?.label ?? m.id}</span>
+                      <span className="mc-grid-cell-size">
+                        {w}×{h}
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+          {visibleItems.filter((m) => !m.enabled).length > 0 && (
+            <div className="mc-grid-hidden">
+              <span className="mc-grid-hidden-title">已隐藏</span>
+              {visibleItems
+                .filter((m) => !m.enabled)
+                .map((m) => {
+                  const meta = MODULES.find((x) => x.id === m.id);
+                  return (
+                    <span key={m.id} className="mc-grid-hidden-pill">
+                      {meta?.label ?? m.id} · 已隐藏
+                    </span>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+
+        <div className="mc-module-tools">
+          <input
+            className="mc-module-search"
+            type="search"
+            value={moduleSearch}
+            placeholder="搜索模块名称…"
+            aria-label="搜索模块名称"
+            onChange={(e) => setModuleSearch(e.target.value)}
+          />
+          <span className="mc-module-count">
+            显示中 {visibleItems.filter((m) => m.enabled).length} · 已隐藏 {visibleItems.filter((m) => !m.enabled).length}
+          </span>
+        </div>
+
+        <div className="mc-module-group-head">显示中（{shownItems.length}）</div>
+        {shownItems.length === 0 ? (
+          <p className="mc-module-empty">{moduleQuery ? "没有匹配的显示中模块" : "暂无显示中模块"}</p>
+        ) : (
+          shownItems.map((entry) => renderModuleCard(entry))
+        )}
+
+        <div className="mc-module-group-head">
+          <button
+            type="button"
+            className="mc-module-group-toggle"
+            aria-expanded={showHidden}
+            onClick={() => setHiddenOpen((v) => !v)}
+          >
+            已隐藏（{hiddenItems.length}）{showHidden ? " ▾" : " ▸"}
+          </button>
+        </div>
+        {showHidden &&
+          (hiddenItems.length === 0 ? (
+            <p className="mc-module-empty">{moduleQuery ? "没有匹配的已隐藏模块" : "暂无已隐藏模块"}</p>
+          ) : (
+            hiddenItems.map((entry) => renderModuleCard(entry))
+          ))}
 
         {/* 恢复默认布局：只恢复仪表盘模块的开关 / 顺序 / 网格位置，别和页顶“恢复默认”（5 类样式）混淆 */}
         <div className="mc-dash-actions">
@@ -594,8 +703,10 @@ export function ModuleConfig() {
           <span className="mc-dash-actions-hint">回到默认网格：KPI 第 1 行占整行，趋势 / 漏斗在左、时间 / 动态在右，待办 / 新线索 / 跟进提醒 / 备忘录关闭</span>
         </div>
       </ConfigSection>
+      )}
 
-      {/* ---- 7. 世界时间：所有角色可见（时钟是个人口味，不进 5 类样式区） ---- */}
+      {/* ---- 世界时间：所有角色可见（时钟是个人口味，不进 5 类样式区） ---- */}
+      {effectiveTab === "clock" && (
       <ConfigSection
         title="世界时间"
         hint="仪表盘时钟的样式与地区：样式点选即生效；地区改完点“保存地区”生效，仪表盘实时跟随，不用刷新"
@@ -803,6 +914,7 @@ export function ModuleConfig() {
         </div>
         </div>
       </ConfigSection>
+      )}
     </div>
   );
 }
