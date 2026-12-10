@@ -1,5 +1,5 @@
 import { getAppSetting, setAppSetting } from "./app-settings.js";
-import { assertPublicHttpUrl } from "./outbound-security.js";
+import { fetchPublicPinned } from "./outbound-security.js";
 
 // ---------------------------------------------------------------------------
 // AI 接入口子（2026-12-07，大哥要求：AI 先不完整实现，但口子要留好，
@@ -92,25 +92,18 @@ function requireConfigured(config: AiProviderConfig): void {
 
 async function aiFetch(url: string, apiKey: string, body: unknown, timeoutMs = 30_000): Promise<Record<string, unknown>> {
   // SSRF：调用前校验目标为公网 HTTP/HTTPS（保存时也校验，这里兜住历史已存的内网 baseUrl）。
-  await assertPublicHttpUrl(url);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(body),
-      redirect: "manual",
-      signal: controller.signal
-    });
-    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok) {
-      throw new Error(`AI Provider 返回 HTTP ${response.status}：${String((data as { message?: unknown }).message || (data as { error?: unknown }).error || "")}`);
-    }
-    return data;
-  } finally {
-    clearTimeout(timer);
+  // DNS rebinding 防护：解析一次、校验公网、连接钉 IP（带 apiKey 出站尤其要防）。
+  const response = await fetchPublicPinned(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify(body),
+    timeoutMs
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(`AI Provider 返回 HTTP ${response.status}：${String((data as { message?: unknown }).message || (data as { error?: unknown }).error || "")}`);
   }
+  return data;
 }
 
 /** 通用对话（Dify 应用对话 / OpenAI 兼容 chat completions），返回纯文本回答。 */

@@ -7,7 +7,13 @@ read_secret() {
   printf '%s' "$value"
 }
 
-export $(cat /run/secrets/crm_runtime_env | xargs)
+# 最小权限：communication 只需要 JWT_SECRET，优先读拆分后的 communication_runtime_env；
+# 旧部署未拆分时回落到完整 crm_runtime_env，避免升级即锁死。
+if [ -f /run/secrets/communication_runtime_env ]; then
+  export $(cat /run/secrets/communication_runtime_env | xargs)
+else
+  export $(cat /run/secrets/crm_runtime_env | xargs)
+fi
 
 export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"
 export SESSION_MASTER_KEY="$(read_secret /run/secrets/communication_session_key)"

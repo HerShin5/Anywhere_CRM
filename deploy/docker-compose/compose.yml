@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mysql:
     image: mysql:8.4.6
@@ -42,6 +48,8 @@ services:
     cpus: ${MYSQL_CPU_LIMIT:-1.0}
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    pids_limit: 512
 
   postgres:
     image: postgres:16.9-alpine
@@ -76,6 +84,8 @@ services:
     cpus: ${POSTGRES_CPU_LIMIT:-0.75}
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    pids_limit: 256
 
   backend-migrate:
     image: ${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}:${SERVICE_CRM_RELEASE_ID}
@@ -143,6 +153,10 @@ services:
     cpus: 1.0
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    cap_drop:
+      - ALL
+    pids_limit: 256
 
   communication-migrate:
     image: ${SERVICE_CRM_COMMUNICATION_IMAGE:-service-crm-communication}:${SERVICE_CRM_RELEASE_ID}
@@ -174,7 +188,7 @@ services:
       - mysql_password
       - postgres_password
       - communication_session_key
-      - crm_runtime_env
+      - communication_runtime_env
     networks:
       - private
     depends_on:
@@ -187,6 +201,10 @@ services:
     cpus: 0.75
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    cap_drop:
+      - ALL
+    pids_limit: 256
 
   backend:
     image: ${SERVICE_CRM_BACKEND_IMAGE:-service-crm-backend}:${SERVICE_CRM_RELEASE_ID}
@@ -195,9 +213,12 @@ services:
       dockerfile: deploy/docker-compose/Dockerfile.backend
     restart: unless-stopped
     environment: *backend_environment
-    secrets: *backend_secrets
+    secrets:
+      - mysql_password
+      - crm_runtime_env
     networks:
       - private
+      - edge
     volumes:
       - uploads_data:/app/uploads
       - /opt/service-crm/shared/backend-data:/app/backend/.data
@@ -218,6 +239,10 @@ services:
     cpus: ${BACKEND_CPU_LIMIT:-1.5}
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    cap_drop:
+      - ALL
+    pids_limit: 512
 
   communication:
     image: ${SERVICE_CRM_COMMUNICATION_IMAGE:-service-crm-communication}:${SERVICE_CRM_RELEASE_ID}
@@ -226,11 +251,12 @@ services:
     secrets:
       - mysql_password
       - communication_session_key
-      - crm_runtime_env
+      - communication_runtime_env
     volumes:
       - communication_media:/data/media
     networks:
       - private
+      - edge
     expose:
       - "3100"
     depends_on:
@@ -246,6 +272,10 @@ services:
     cpus: ${COMMUNICATION_CPU_LIMIT:-1.0}
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    cap_drop:
+      - ALL
+    pids_limit: 256
 
   gateway:
     image: ${SERVICE_CRM_GATEWAY_IMAGE:-service-crm-gateway}:${SERVICE_CRM_RELEASE_ID}
@@ -255,8 +285,12 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${SERVICE_CRM_HTTP_PORT:-4188}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
     networks:
-      - private
+      - edge
     depends_on:
       backend:
         condition: service_healthy
@@ -272,6 +306,10 @@ services:
     cpus: 0.5
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
+    cap_drop:
+      - ALL
+    pids_limit: 128
 
 secrets:
   mysql_password:
@@ -288,6 +326,8 @@ secrets:
     file: ${SERVICE_CRM_SHARED_DIR}/secrets/communication_session_key
   crm_runtime_env:
     file: ${SERVICE_CRM_SHARED_DIR}/secrets/crm_runtime_env
+  communication_runtime_env:
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/communication_runtime_env
 
 volumes:
   mysql_data:
@@ -302,4 +342,7 @@ volumes:
 networks:
   private:
     name: goodjobcrm_private
+    driver: bridge
+  edge:
+    name: goodjobcrm_edge
     driver: bridge

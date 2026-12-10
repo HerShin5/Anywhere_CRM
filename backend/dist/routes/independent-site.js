@@ -18,7 +18,7 @@
  * - 自定义域名校验禁止 IP 字面量与内网后缀；本文件不做 outbound fetch（无 SSRF 面）。
  * - 询盘转线索复用 createLeadFromSource 的去重逻辑，避免重复建线索。
  */
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
 import { getStore } from "../store.js";
@@ -163,6 +163,7 @@ export function registerIndependentSiteRoutes(app) {
             status: "draft",
             productIds: validProductIds,
             publicKey: generateSitePublicKey(),
+            webhookSecret: `whsec_${randomBytes(32).toString("hex")}`,
             inquiryEnabled: body.inquiryEnabled,
             analyticsEnabled: body.analyticsEnabled,
             ownerId: req.user.id,
@@ -467,6 +468,19 @@ export function registerIndependentSiteRoutes(app) {
             orderSyncs: store.siteOrderSyncs.filter((o) => o.siteId === site.id).length,
         });
     }));
+    // ---- 生成/轮换订单同步 HMAC 密钥（仅本团队；旧站点无密钥时靠这个补） ----
+    app.post("/api/independent-sites/:id/webhook-secret", requireAuth, asyncRoute(async (req, res) => {
+        const store = ensureSiteCollections(getStore());
+        const site = findSiteForTeam(store, req.user.teamId, req.params.id);
+        if (!site) {
+            res.status(404).json({ message: "站点不存在" });
+            return;
+        }
+        site.webhookSecret = `whsec_${randomBytes(32).toString("hex")}`;
+        site.updatedAt = new Date().toISOString();
+        await getStore().persist();
+        res.json({ webhookSecret: site.webhookSecret });
+    }));
     // ---- 订单同步记录列表 ----
     app.get("/api/independent-sites/:id/order-syncs", requireAuth, asyncRoute(async (req, res) => {
         const store = ensureSiteCollections(getStore());
@@ -660,6 +674,26 @@ export function registerIndependentSiteRoutes(app) {
         }
         if (body.siteKey !== site.publicKey) {
             res.status(403).json({ message: "站点密钥不正确" });
+            return;
+        }
+        // publicKey 嵌在公开页面里、人人可得，不能证明订单是真的。
+        // 订单同步是服务端对服务端：必须用 webhookSecret 对
+        // `${timestamp}.${externalOrderId}.${buyerEmail}.${amount}.${currency}` 做 HMAC-SHA256，
+        // 时间戳 5 分钟窗口防重放。无密钥的旧站点一律拒绝，先调 rotate 接口生成。
+        const timestamp = String(req.headers["x-site-timestamp"] || "");
+        const signature = String(req.headers["x-site-signature"] || "");
+        const ts = Number(timestamp);
+        if (!site.webhookSecret || !Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300 || !signature) {
+            res.status(403).json({ message: "订单同步签名缺失或已过期" });
+            return;
+        }
+        const expected = createHmac("sha256", site.webhookSecret)
+            .update(`${timestamp}.${body.externalOrderId}.${body.buyerEmail}.${body.amount}.${body.currency}`)
+            .digest("hex");
+        const sigBuf = Buffer.from(signature, "utf8");
+        const expBuf = Buffer.from(expected, "utf8");
+        if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+            res.status(403).json({ message: "订单同步签名不正确" });
             return;
         }
         // 幂等：同一站点 + 同一外部订单号只同步一次。

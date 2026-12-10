@@ -1554,8 +1554,15 @@ export interface IndependentSite {
   status: IndependentSiteStatus;
   /** 关联产品 ID 列表（从产品档案取数生成页面） */
   productIds: string[];
-  /** 公开访问密钥：询盘/访客上报/订单同步接口的鉴权凭证，创建时随机生成，不可修改 */
+  /** 公开访问密钥：询盘/访客上报的鉴权凭证，会嵌在公开页面里，只能当防滥用标识，不能当秘密 */
   publicKey: string;
+  /**
+   * 订单同步 webhook 的 HMAC 密钥（服务端对服务端，绝不进公开页面）。
+   * publicKey 人人可从页面源码拿到，只靠它鉴权等于任何人都能伪造订单；
+   * order-sync 必须带 x-site-timestamp + x-site-signature（HMAC-SHA256）。
+   * 旧站点可能为空：为空时 order-sync 一律拒绝，负责人调 rotate 接口生成。
+   */
+  webhookSecret?: string;
   /** 询盘表单是否开启 */
   inquiryEnabled: boolean;
   /** 访客统计是否开启 */

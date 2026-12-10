@@ -1,11 +1,11 @@
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { requireAuth } from "../auth.js";
+import { hasIamPermission, requireAuth } from "../auth.js";
 import { getExchangeRepository } from "../exchange/exchange-repository.js";
 import { getStore } from "../store.js";
 import { asyncRoute, createLeadFromSource, findDuplicateLead } from "../server-core.js";
 // P0-3 FIX (2026-12-06): Import SSRF protection to validate outbound URLs
-import { assertPublicHttpUrl } from "../outbound-security.js";
+import { assertPublicHttpUrl, fetchPublicPinned } from "../outbound-security.js";
 // ---------------------------------------------------------------------------
 // 系统对接模块：对接方管理 + 报文收发 + 报文日志
 // ---------------------------------------------------------------------------
@@ -24,6 +24,45 @@ function exchangeRepositoryOr500(res) {
     }
     return repository;
 }
+/** 对接中心全部接口（含读）都要 integration.manage：配置里有密钥、报文里有业务数据。 */
+function canManageExchange(req) {
+    return Boolean(req.user) && hasIamPermission(req.user, "integration.manage");
+}
+function denyExchange(res) {
+    res.status(403).json({ message: "无权管理对接中心" });
+}
+/** 对外视图：authSecret 永不回显，只给 hasSecret；inboundKey 仅 integration.manage 可见（配置接收地址要用）。 */
+function publicExchangeEndpoint(endpoint) {
+    const { authSecret, ...rest } = endpoint;
+    return { ...rest, authSecret: "", hasSecret: Boolean(authSecret) };
+}
+const SENSITIVE_HEADER = /authorization|cookie|api[-_]?key|token|secret|password|passwd|credential/i;
+/** 报文日志落库/回显前脱敏请求与响应头：敏感头名、鉴权头名、以及值恰为 authSecret 的头一律打码。 */
+function redactHeaders(headers, secretValues = []) {
+    const secrets = secretValues.filter(Boolean);
+    return Object.fromEntries(Object.entries(headers).map(([name, value]) => [
+        name,
+        SENSITIVE_HEADER.test(name) || secrets.includes(value) ? "[REDACTED]" : value
+    ]));
+}
+function redactHeadersJson(raw) {
+    try {
+        const parsed = JSON.parse(raw || "{}");
+        const headers = Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, String(v ?? "")]));
+        return JSON.stringify(redactHeaders(headers));
+    }
+    catch {
+        return "{}";
+    }
+}
+/** 历史报文里可能已落了明文头，回显时再脱敏一遍（库内旧数据需另行清理）。 */
+function publicExchangeMessage(message) {
+    return {
+        ...message,
+        requestHeadersJson: redactHeadersJson(message.requestHeadersJson),
+        responseHeadersJson: redactHeadersJson(message.responseHeadersJson)
+    };
+}
 function exchangeEndpointPayload(body) {
     const schema = z.object({
         name: z.string().trim().min(1).max(120),
@@ -35,7 +74,11 @@ function exchangeEndpointPayload(body) {
         extraHeaders: z.record(z.string().max(500)).default({}),
         description: z.string().trim().max(500).default(""),
         onReceive: z.enum(["log", "create_lead"]).default("log"),
-        enabled: z.boolean().default(true)
+        enabled: z.boolean().default(true),
+        // PATCH 时 authSecret 留空 = 保留原密钥（列表不回显密钥，编辑保存不能把密钥清空）；
+        // 确要清空密钥显式传 clearAuthSecret: true。
+        clearAuthSecret: z.boolean().default(false),
+        clearExtraHeaders: z.boolean().default(false)
     });
     const parsed = schema.parse(body);
     let extraHeadersJson = "{}";
@@ -107,12 +150,21 @@ function exchangeInboundLeadFields(raw) {
 }
 export function registerExchangeRoutes(app) {
     app.get("/api/exchange/endpoints", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
-        res.json({ endpoints: await repository.listEndpoints(req.user.teamId) });
+        const endpoints = await repository.listEndpoints(req.user.teamId);
+        res.json({ endpoints: endpoints.map(publicExchangeEndpoint) });
     }));
     app.post("/api/exchange/endpoints", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -142,9 +194,13 @@ export function registerExchangeRoutes(app) {
             onReceive: input.onReceive,
             enabled: input.enabled
         });
-        res.json({ endpoint });
+        res.json({ endpoint: publicExchangeEndpoint(endpoint) });
     }));
     app.patch("/api/exchange/endpoints/:id", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -160,14 +216,23 @@ export function registerExchangeRoutes(app) {
                 return;
             }
         }
-        const endpoint = await repository.updateEndpoint(req.params.id, req.user.teamId, input);
+        const endpoint = await repository.updateEndpoint(req.params.id, req.user.teamId, {
+            ...input,
+            authSecret: input.clearAuthSecret ? "" : input.authSecret || undefined,
+            // 同理：不传/传空 extraHeaders = 保留原附加头（React 编辑表单不带这个字段），清空需显式标记。
+            extraHeadersJson: input.clearExtraHeaders ? "{}" : Object.keys(input.extraHeaders).length ? input.extraHeadersJson : undefined
+        });
         if (!endpoint) {
             res.status(404).json({ message: "对接方不存在或无权访问" });
             return;
         }
-        res.json({ endpoint });
+        res.json({ endpoint: publicExchangeEndpoint(endpoint) });
     }));
     app.delete("/api/exchange/endpoints/:id", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -180,6 +245,10 @@ export function registerExchangeRoutes(app) {
     }));
     /** 向对接方推送报文：真实发起 HTTP 请求，并把完整报文（请求/响应）落日志 */
     app.post("/api/exchange/endpoints/:id/send", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -232,23 +301,20 @@ export function registerExchangeRoutes(app) {
             // Blocks private IPs, localhost, and cloud metadata endpoints (169.254.169.254).
             // Without this, any logged-in user could make the server fetch internal URLs
             // and read the response, potentially accessing internal services or cloud metadata.
-            await assertPublicHttpUrl(endpoint.baseUrl);
-            // N3 FIX (2026-12-06): Set redirect to manual to prevent SSRF via redirect.
-            // Previously, fetch followed redirects automatically (up to 20), allowing
-            // attacker to return 302 to http://169.254.169.254/ and bypass URL validation.
-            const response = await fetch(endpoint.baseUrl, {
+            // DNS rebinding 防护：fetchPublicPinned 解析一次、校验公网、连接钉 IP，
+            // 不跟随重定向（N3）。校验与连接之间无第二次解析可被切到内网。
+            const response = await fetchPublicPinned(endpoint.baseUrl, {
                 method: input.method,
                 headers,
                 body: bodyText,
-                signal: AbortSignal.timeout(30_000),
-                redirect: "manual"
+                timeoutMs: 30_000
             });
             // If response is a redirect, treat it as failed - do not follow to avoid SSRF.
             if (response.status >= 300 && response.status < 400) {
                 throw new Error(`不允许重定向 (HTTP ${response.status})，请使用最终 URL`);
             }
             httpStatus = response.status;
-            responseHeaders = JSON.stringify(Object.fromEntries(response.headers.entries()));
+            responseHeaders = JSON.stringify(redactHeaders(Object.fromEntries(response.headers.entries())));
             responseBody = (await response.text()).slice(0, 200_000);
             if (!response.ok)
                 status = "failed";
@@ -265,7 +331,8 @@ export function registerExchangeRoutes(app) {
             topic: input.topic,
             method: input.method,
             url: endpoint.baseUrl,
-            requestHeadersJson: JSON.stringify(headers),
+            // 落库的是脱敏后的头：Authorization / 自定义鉴权头 / extraHeaders 里的密钥都不进日志。
+            requestHeadersJson: JSON.stringify(redactHeaders(headers, [endpoint.authSecret, `Bearer ${endpoint.authSecret}`, ...Object.values(extraHeaders)])),
             requestBody: bodyText,
             status,
             httpStatus,
@@ -275,7 +342,7 @@ export function registerExchangeRoutes(app) {
             errorMessage,
             leadId: ""
         });
-        res.json({ message });
+        res.json({ message: publicExchangeMessage(message) });
     }));
     /** 对接方推送报文给我方：公开接收端点，按 inbound_key 识别对接方，完整留痕 */
     app.post("/api/exchange/in/:inboundKey", exchangeInboundLimiter, asyncRoute(async (req, res) => {
@@ -329,7 +396,7 @@ export function registerExchangeRoutes(app) {
             topic,
             method: req.method,
             url: req.originalUrl.split("?")[0] || "/api/exchange/in",
-            requestHeadersJson: JSON.stringify(Object.fromEntries(Object.entries(req.headers).slice(0, 40))),
+            requestHeadersJson: JSON.stringify(redactHeaders(Object.fromEntries(Object.entries(req.headers).slice(0, 40)))),
             requestBody,
             status: "received",
             httpStatus: 200,
@@ -342,6 +409,10 @@ export function registerExchangeRoutes(app) {
         res.json({ ...responsePayload, messageId: message.id });
     }));
     app.get("/api/exchange/messages", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -352,9 +423,13 @@ export function registerExchangeRoutes(app) {
             onlyFailed: req.query.onlyFailed === "1" || req.query.onlyFailed === "true",
             limit
         });
-        res.json({ messages });
+        res.json({ messages: messages.map(publicExchangeMessage) });
     }));
     app.get("/api/exchange/messages/:id", requireAuth, asyncRoute(async (req, res) => {
+        if (!canManageExchange(req)) {
+            denyExchange(res);
+            return;
+        }
         const repository = exchangeRepositoryOr500(res);
         if (!repository)
             return;
@@ -363,6 +438,6 @@ export function registerExchangeRoutes(app) {
             res.status(404).json({ message: "报文记录不存在或无权访问" });
             return;
         }
-        res.json({ message });
+        res.json({ message: publicExchangeMessage(message) });
     }));
 }

@@ -14,7 +14,7 @@ import { getExchangeRepository, type ExchangeEndpoint, type ExchangeMessage } fr
 import { getStore } from "../store.js";
 import { type LeadIntake, asyncRoute, createLeadFromSource, findDuplicateLead } from "../server-core.js";
 // P0-3 FIX (2026-12-06): Import SSRF protection to validate outbound URLs
-import { assertPublicHttpUrl } from "../outbound-security.js";
+import { assertPublicHttpUrl, fetchPublicPinned } from "../outbound-security.js";
 
 // ---------------------------------------------------------------------------
 // 系统对接模块：对接方管理 + 报文收发 + 报文日志
@@ -297,16 +297,13 @@ export function registerExchangeRoutes(app: Express) {
       // Blocks private IPs, localhost, and cloud metadata endpoints (169.254.169.254).
       // Without this, any logged-in user could make the server fetch internal URLs
       // and read the response, potentially accessing internal services or cloud metadata.
-      await assertPublicHttpUrl(endpoint.baseUrl);
-      // N3 FIX (2026-12-06): Set redirect to manual to prevent SSRF via redirect.
-      // Previously, fetch followed redirects automatically (up to 20), allowing
-      // attacker to return 302 to http://169.254.169.254/ and bypass URL validation.
-      const response = await fetch(endpoint.baseUrl, {
+      // DNS rebinding 防护：fetchPublicPinned 解析一次、校验公网、连接钉 IP，
+      // 不跟随重定向（N3）。校验与连接之间无第二次解析可被切到内网。
+      const response = await fetchPublicPinned(endpoint.baseUrl, {
         method: input.method,
         headers,
         body: bodyText,
-        signal: AbortSignal.timeout(30_000),
-        redirect: "manual"
+        timeoutMs: 30_000
       });
       // If response is a redirect, treat it as failed - do not follow to avoid SSRF.
       if (response.status >= 300 && response.status < 400) {

@@ -139,8 +139,14 @@ install -d -m 0700 "$APP_ROOT/ops" "$runtime_dir"
 cp -a "$PACKAGE_ROOT/deploy/docker-compose/." "$runtime_dir/"
 chmod +x "$runtime_dir"/*.sh
 ln -sfn "$runtime_dir" "$APP_ROOT/ops/runtime"
-install -m 0700 "$PACKAGE_ROOT/deploy/docker-compose/baota-update.sh" \
-  "$APP_ROOT/ops/baota-update.sh"
+# baota-update.sh 不在仓库内（宝塔侧另行提供）；缺失时跳过，不能让已成功的部署
+# 因拷贝失败触发 EXIT trap 回滚到上一版。
+if [[ -f "$PACKAGE_ROOT/deploy/docker-compose/baota-update.sh" ]]; then
+  install -m 0700 "$PACKAGE_ROOT/deploy/docker-compose/baota-update.sh" \
+    "$APP_ROOT/ops/baota-update.sh"
+else
+  warn "未找到 baota-update.sh，跳过宝塔一键更新入口安装"
+fi
 
 log "清理旧应用镜像，仅保留当前版和上一版"
 for service in backend communication gateway; do
