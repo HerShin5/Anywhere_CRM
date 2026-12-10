@@ -21,8 +21,11 @@ export type PresetId = "command" | "paper-desk" | "route-map";
 export type LineStyleId = "smooth-area" | "line-dots" | "step" | "thin";
 export type BarStyleId = "rounded" | "flat" | "horizontal" | "gradient";
 export type TrendKind = "bar" | "line";
+export type ColorMode = "light" | "dark" | "system";
 
 export interface ModuleConfig {
+  /** 全局明暗：浅色 / 深色 / 跟随系统（默认跟随系统）。 */
+  colorMode: ColorMode;
   palette: PaletteId;
   cardStyle: CardStyleId;
   preset: PresetId | "custom";
@@ -34,6 +37,7 @@ export interface ModuleConfig {
 }
 
 export const DEFAULT_CONFIG: ModuleConfig = {
+  colorMode: "system",
   palette: "graphite-amber",
   cardStyle: "hairline",
   preset: "command",
@@ -101,6 +105,12 @@ export const PALETTES: Record<PaletteId, PaletteMeta> = {
   },
 };
 
+export const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [
+  { id: "light", label: "白天", hint: "浅色" },
+  { id: "dark", label: "黑天", hint: "深色" },
+  { id: "system", label: "系统", hint: "跟随电脑" },
+];
+
 export interface StyleOption<Id extends string> {
   id: Id;
   label: string;
@@ -135,6 +145,7 @@ function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value
   return typeof value === "string" && (allowed as readonly string[]).includes(value);
 }
 
+const COLOR_MODE_IDS: readonly ColorMode[] = ["light", "dark", "system"];
 const PALETTE_IDS: readonly PaletteId[] = ["graphite-amber", "deep-sea", "warm-paper", "route-blue"];
 const CARD_STYLE_IDS: readonly CardStyleId[] = ["hairline", "flat", "strong", "large-radius"];
 const PRESET_IDS: readonly PresetId[] = ["command", "paper-desk", "route-map"];
@@ -154,6 +165,7 @@ export function loadModuleConfig(): ModuleConfig {
     if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_CONFIG };
     const p = parsed as Partial<Record<keyof ModuleConfig, unknown>>;
     return {
+      colorMode: isOneOf(p.colorMode, COLOR_MODE_IDS) ? p.colorMode : DEFAULT_CONFIG.colorMode,
       palette: isOneOf(p.palette, PALETTE_IDS) ? p.palette : DEFAULT_CONFIG.palette,
       cardStyle: isOneOf(p.cardStyle, CARD_STYLE_IDS) ? p.cardStyle : DEFAULT_CONFIG.cardStyle,
       preset:
@@ -183,13 +195,40 @@ export function saveModuleConfig(config: ModuleConfig): void {
  * 应用配置：往 document.documentElement 的 dataset 写五个 data 属性，
  * app.css 里 `:root[data-*], [data-*]` 的并列选择器据此切换变量。
  */
+let systemColorListenerBound = false;
+
+function resolveColorScheme(mode: ColorMode): "light" | "dark" {
+  if (mode !== "system") return mode;
+  try {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
 export function applyModuleConfig(config: ModuleConfig): void {
   const root = document.documentElement;
+  const scheme = resolveColorScheme(config.colorMode);
+  root.dataset.colorMode = config.colorMode;
+  root.dataset.colorScheme = scheme;
+  root.classList.toggle("dark", scheme === "dark");
+  root.style.colorScheme = scheme;
   root.dataset.palette = config.palette;
   root.dataset.cardStyle = config.cardStyle;
   root.dataset.trendKind = config.trendKind;
   root.dataset.barStyle = config.barStyle;
   root.dataset.lineStyle = config.lineStyle;
+  if (!systemColorListenerBound) {
+    systemColorListenerBound = true;
+    try {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        const current = loadModuleConfig();
+        if (current.colorMode === "system") applyModuleConfig(current);
+      });
+    } catch {
+      // 老浏览器不支持监听时，刷新后仍会按系统重新解析。
+    }
+  }
   window.dispatchEvent(new CustomEvent("anywhere-module-config-changed", { detail: config }));
 }
 
@@ -218,7 +257,8 @@ export function matchPreset(config: ModuleConfig): PresetId | "custom" {
  * （配色 / 卡片 / 图表），时钟是个人偏好，沿用当前值、不随预设重置，
  * 否则点一下“纸面工作台”就会丢掉用户自己选的地区。 */
 export function applyPreset(id: PresetId): ModuleConfig {
-  const config: ModuleConfig = { ...PRESETS[id], clock: loadModuleConfig().clock };
+  const current = loadModuleConfig();
+  const config: ModuleConfig = { ...PRESETS[id], colorMode: current.colorMode, clock: current.clock };
   applyModuleConfig(config);
   saveModuleConfig(config);
   return config;
