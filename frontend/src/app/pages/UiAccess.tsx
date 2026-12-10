@@ -158,7 +158,8 @@ export function UiAccess() {
           <EmptyState title="没有可配置的模块" hint="权限目录为空，请联系系统管理员。" />
         </Card>
       ) : (
-        grouped.map(([moduleName, perms]) => {
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12, alignItems: "start" }}>
+        {grouped.map(([moduleName, perms]) => {
           const st = selected ? moduleStatus(perms, selected.id) : "closed";
           const granted = selected ? perms.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length : 0;
           return (
@@ -198,7 +199,8 @@ export function UiAccess() {
               </div>
             </Card>
           );
-        })
+        })}
+        </div>
       )}
     </div>
   );

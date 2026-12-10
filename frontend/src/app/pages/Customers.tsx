@@ -46,6 +46,27 @@ function stageBadge(c: Customer): { tone: "green" | "amber" | "muted" | "info"; 
   return { tone: "info", label: "跟进中" };
 }
 
+
+/** 先跟谁（学 Pipedrive）：按客户名下最近一条未关闭商机的下一步时间分档：
+ * 0 逾期（红）→ 1 今天（绿）→ 2 无下一步（黄警告）→ 3 未来；同档按时间升序，
+ * 无下一步的按闲置天数降序。闲置天数 = 距 updatedAt 的天数。 */
+function startOfDay(d: Date): number { const x = new Date(d); x.setHours(0,0,0,0); return x.getTime(); }
+function idleDays(c: Customer): number | null {
+  if (!c.updatedAt) return null;
+  const t = new Date(c.updatedAt).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((startOfDay(new Date()) - startOfDay(new Date(t))) / 86400000));
+}
+function followRank(nextAt: string | undefined): number {
+  if (!nextAt) return 2;
+  const t = new Date(nextAt).getTime();
+  if (Number.isNaN(t)) return 2;
+  const today = startOfDay(new Date());
+  if (t < today) return 0;
+  if (t < today + 86400000) return 1;
+  return 3;
+}
+
 export function Customers() {
   const route = useRoute();
   const toast = useToast();
@@ -76,6 +97,16 @@ export function Customers() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const q = useQuery(`customers-${scope}`, () => api.customers.list(scope));
+  const dealsQ = useQuery("deals", () => api.deals.list());
+  const nextAtByCustomer = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of dealsQ.data?.deals ?? []) {
+      if (d.stage === "成交" || d.stage === "丢单" || !d.nextActionAt) continue;
+      const prev = map.get(d.customerId);
+      if (!prev || d.nextActionAt < prev) map.set(d.customerId, d.nextActionAt);
+    }
+    return map;
+  }, [dealsQ.data]);
   const selectedId = route.query.get("id") || null;
   const rows = useMemo(() => {
     const list = q.data?.customers ?? [];
@@ -113,7 +144,16 @@ export function Customers() {
     [],
   );
   // 签页过滤叠在范围 + 关键词之上；页头计数、count-pill、分页脚都跟着这份过滤后的列表变。
-  const filtered = useMemo(() => rows.filter((c) => tabMatches(tab, c)), [rows, tab]);
+  const filtered = useMemo(() => {
+    const list = rows.filter((c) => tabMatches(tab, c));
+    return [...list].sort((a, b) => {
+      const na = nextAtByCustomer.get(a.id); const nb = nextAtByCustomer.get(b.id);
+      const ra = followRank(na); const rb = followRank(nb);
+      if (ra !== rb) return ra - rb;
+      if (na && nb) return na < nb ? -1 : na > nb ? 1 : 0;
+      return (idleDays(b) ?? -1) - (idleDays(a) ?? -1);
+    });
+  }, [rows, tab, nextAtByCustomer]);
 
   const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
 
@@ -275,6 +315,25 @@ export function Customers() {
                     <Badge tone={s.tone} dot>
                       {s.label}
                     </Badge>
+                  );
+                },
+              },
+              {
+                key: "follow",
+                label: "下一步 / 闲置",
+                render: (r) => {
+                  const nextAt = nextAtByCustomer.get(r.id);
+                  const rank = followRank(nextAt);
+                  const idle = idleDays(r);
+                  const color = rank === 0 ? "var(--rose)" : rank === 1 ? "var(--green, #16a34a)" : rank === 2 ? "#B45309" : "var(--muted)";
+                  const idleColor = idle === null ? "var(--muted)" : idle >= 14 ? "var(--rose)" : idle >= 7 ? "#B45309" : "var(--muted)";
+                  return (
+                    <span style={{ display: "grid", gap: 2, fontSize: 12 }}>
+                      <span style={{ color, fontWeight: rank <= 1 ? 600 : 400 }}>
+                        {rank === 0 ? `逾期 ${nextAt?.slice(0, 10)}` : rank === 1 ? "今天跟进" : rank === 2 ? "无下一步" : nextAt?.slice(0, 10)}
+                      </span>
+                      <span style={{ color: idleColor }}>{idle === null ? "闲置 —" : idle === 0 ? "今天有更新" : `闲置 ${idle} 天`}</span>
+                    </span>
                   );
                 },
               },

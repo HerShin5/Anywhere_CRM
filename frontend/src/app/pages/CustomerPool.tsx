@@ -182,7 +182,7 @@ export function CustomerPool() {
               { key: "company", label: "公司", render: (r) => <span className="cell-primary">{r.company}</span> },
               { key: "country", label: "国家/地区" },
               { key: "contact", label: "联系人" },
-              { key: "source", label: "来源", render: (r) => <Badge tone="muted">{r.source}</Badge> },
+              { key: "source", label: "来源", render: (r) => (r.source?.trim() ? <Badge tone="muted">{r.source}</Badge> : "—") },
               {
                 key: "claim",
                 label: "操作",

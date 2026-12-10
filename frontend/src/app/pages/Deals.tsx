@@ -1,13 +1,13 @@
 /**
  * 商机：看板视图（学 Twenty 的 Kanban）+ 新建 / 编辑 / 删除。
  * 七个阶段：询盘 → 已联系 → 已报价 → 样品 → 谈判 → 成交 / 丢单。
- * 卡片上的下拉直接改阶段（拖拽后续再加）。
+ * 卡片可拖拽到目标阶段列改阶段，下拉保留作键盘/触屏兜底；顶部可搜索筛选。
  * 后端：GET /api/deals、POST /api/deals、PATCH /api/deals/:id、PATCH /api/deals/:id/stage、
  * DELETE /api/deals/:id（backend/src/routes/deals.ts）。
  * 注意：新建/编辑时客户、标题、产品、数量、单价、下一步、下一步时间都是后端必填；
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useQuery } from "../store";
@@ -48,11 +48,22 @@ export function Deals() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [stageChangingId, setStageChangingId] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState("");
+  const [dragDealId, setDragDealId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const q = useQuery("deals", () => api.deals.list());
   // 新建/编辑商机要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
   const customers: Customer[] = customersQ.data?.customers ?? [];
-  const deals = q.data?.deals ?? [];
+  const allDeals = q.data?.deals ?? [];
+  const companyById = useMemo(() => new Map(customers.map((c) => [c.id, c.company])), [customers]);
+  const deals = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return allDeals;
+    return allDeals.filter((d) =>
+      [d.title, d.product, d.nextAction, companyById.get(d.customerId)].some((v) => (v || "").toLowerCase().includes(kw)),
+    );
+  }, [allDeals, keyword, companyById]);
   const byStage = (stage: string) => deals.filter((d) => d.stage === stage);
 
   const openCreate = () => {
@@ -163,16 +174,21 @@ export function Deals() {
       <div className="page-head">
         <div>
           <h1>商机</h1>
-          <p>{q.data ? `${deals.length} 个商机` : "加载中"} · 按阶段看板，金额为在途合计</p>
+          <p>{q.data ? `${deals.length} / ${allDeals.length} 个商机` : "加载中"} · 按阶段看板，可拖拽卡片改阶段</p>
         </div>
         <Button magnetic onClick={openCreate}>新建商机</Button>
+      </div>
+
+      <div className="toolbar">
+        <Input placeholder="搜索商机、产品、客户、下一步…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 300 }} />
+        {keyword.trim() && deals.length === 0 && !q.loading && <span style={{ color: "var(--muted)", fontSize: 13 }}>没有匹配的商机</span>}
       </div>
 
       {q.loading ? (
         <Spinner />
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : deals.length === 0 ? (
+      ) : allDeals.length === 0 ? (
         <Card>
           <EmptyState title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
         </Card>
@@ -182,7 +198,21 @@ export function Deals() {
             const list = byStage(stage);
             const total = list.reduce((s, d) => s + d.amount, 0);
             return (
-              <div key={stage} className="kanban-col">
+              <div
+                key={stage}
+                className="kanban-col"
+                onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage); }}
+                onDragLeave={() => setDragOverStage((v) => (v === stage ? null : v))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverStage(null);
+                  const id = e.dataTransfer.getData("text/plain") || dragDealId;
+                  const deal = allDeals.find((d) => d.id === id);
+                  setDragDealId(null);
+                  if (deal) void changeStage(deal, stage as DealStage);
+                }}
+                style={dragOverStage === stage ? { outline: "2px dashed var(--accent, #d97706)", outlineOffset: -2 } : undefined}
+              >
                 <div className="kanban-col-head">
                   <span className="kanban-col-title">{stage}</span>
                   <span className="kanban-col-count">
@@ -190,7 +220,14 @@ export function Deals() {
                   </span>
                 </div>
                 {list.map((d: Deal, i: number) => (
-                  <div key={d.id} className="kanban-card kanban-card-enter" style={{ "--i": i } as React.CSSProperties}>
+                  <div
+                    key={d.id}
+                    className="kanban-card kanban-card-enter"
+                    style={{ "--i": i, cursor: "grab", opacity: dragDealId === d.id ? 0.5 : 1 } as React.CSSProperties}
+                    draggable={stageChangingId !== d.id}
+                    onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
+                    onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}
+                  >
                     <div className="kanban-card-title">{d.title}</div>
                     <div className="kanban-card-meta">
                       {d.product || "—"} · {d.quantity} × ¥{d.unitPrice.toLocaleString()}

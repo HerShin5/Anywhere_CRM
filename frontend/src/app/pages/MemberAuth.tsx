@@ -26,6 +26,7 @@ const ROLE_LABEL: Record<string, string> = {
   admin: "公司管理员",
   manager: "销售主管",
   sales: "业务员",
+  finance: "财务",
 };
 
 const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "info"> = {
@@ -33,6 +34,7 @@ const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "info"> =
   admin: "info",
   manager: "amber",
   sales: "muted",
+  finance: "green",
 };
 
 /** 角色对应的数据权限范围（与后端 legacy 权限表一致）。 */
@@ -41,6 +43,7 @@ const ROLE_SCOPE: Record<string, string> = {
   admin: "全公司数据",
   manager: "本团队数据",
   sales: "本人数据",
+  finance: "财务数据",
 };
 
 export function MemberAuth() {
@@ -148,11 +151,12 @@ export function MemberAuth() {
                 key: "actions",
                 label: "改角色",
                 render: (m) =>
-                  m.roleCode === "super_admin" ? (
-                    "—"
+                  m.roleCode === "super_admin" || !MEMBER_ROLES.some((r) => r.value === m.roleCode) ? (
+                    // 未知/自定义角色不兜底成“业务员”，避免误判误改。
+                    <span style={{ color: "var(--muted)", fontSize: 13 }}>{m.roleName || ROLE_LABEL[m.roleCode || ""] || m.roleCode || "—"}</span>
                   ) : (
                     <Select
-                      value={m.roleCode || "sales"}
+                      value={m.roleCode}
                       disabled={savingId === m.id}
                       onChange={(e) => void changeRole(m, e.target.value)}
                       style={{ width: 140 }}

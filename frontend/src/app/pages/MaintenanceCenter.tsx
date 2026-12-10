@@ -116,10 +116,10 @@ export function MaintenanceCenter() {
   const [formOk, setFormOk] = useState("");
 
   const health = useQuery("maint-health", () => apiClient<Health>("/api/health"));
-  const maintStatus = useQuery("maint-db-status", () =>
+  const maintStatus = useQuery("db-maintenance-status", () =>
     apiClient<MaintStatus>("/api/system/database-maintenance/status"),
   );
-  const maintJobs = useQuery("maint-db-jobs", () =>
+  const maintJobs = useQuery("db-maintenance-jobs", () =>
     apiClient<{ jobs: MaintJob[] }>("/api/system/database-maintenance/jobs?limit=20"),
   );
   const watches = useQuery("maint-watches", () =>
@@ -158,8 +158,7 @@ export function MaintenanceCenter() {
         body: "{}",
       });
       setFormOk(`备份任务已创建：${result.job?.id || ""}`);
-      invalidateQueries("maint-db-jobs");
-      invalidateQueries("maint-db-status");
+      invalidateQueries("db-maintenance");
       await Promise.all([maintJobs.refetch(), maintStatus.refetch()]);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "创建备份失败");
@@ -301,7 +300,7 @@ export function MaintenanceCenter() {
       <Card
         title="数据库维护"
         extra={
-          <Button variant="subtle" onClick={backupNow}>
+          <Button variant="subtle" onClick={backupNow} disabled={!maintStatus.data?.backup.enabled}>
             立即备份
           </Button>
         }
@@ -324,7 +323,7 @@ export function MaintenanceCenter() {
                 : "无"}
             </p>
             {(maintJobs.data?.jobs.length ?? 0) === 0 ? (
-              <EmptyState title="暂无维护任务" hint="点右上角“立即备份”创建一次数据库备份。" />
+              <EmptyState title="暂无维护任务" hint={maintStatus.data?.backup.enabled ? "点右上角“立即备份”创建一次数据库备份。" : maintStatus.data?.backup.reason || "当前环境未开启备份。"} />
             ) : (
               <Table<MaintJob>
                 columns={[
