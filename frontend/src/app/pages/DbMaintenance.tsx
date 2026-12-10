@@ -222,7 +222,7 @@ export function DbMaintenance() {
         ) : error ? (
           <ErrorState error={error} onRetry={() => refresh()} />
         ) : jobs.length === 0 ? (
-          <EmptyState title="没有维护任务" hint="点右上角“新建备份”创建一次数据库备份。" />
+          <EmptyState title="没有维护任务" hint={status?.backup.enabled ? "点右上角“新建备份”创建一次数据库备份。" : status?.backup.reason || "当前环境未开启备份。"} />
         ) : (
           <Table<MaintenanceJob>
             columns={[

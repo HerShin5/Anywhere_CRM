@@ -268,11 +268,6 @@ export function AiConfig() {
       </div>
 
       {formError && <ErrorState error={new Error(formError)} />}
-      {formMsg && (
-        <Card>
-          <span>{formMsg}</span>
-        </Card>
-      )}
       {modelError && <ErrorState error={new Error(modelError)} />}
       {modelMsg && (
         <Card>

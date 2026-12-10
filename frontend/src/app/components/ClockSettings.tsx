@@ -233,7 +233,7 @@ export function ClockSettings({ rect, innerWidthPx }: ClockSettingsProps) {
           )}
 
           <p className={`clock-panel-status${overCount > 0 ? " is-warn" : ""}`}>
-            当前卡片 {rect.w}×{rect.h} 可显示 {visibleCount} 个 · 已显示 {effectiveZones.length} 个
+            当前卡片 {rect.w}×{rect.h} 可显示 {visibleCount} 个 · 已选 {effectiveZones.length} 个
             {overCount > 0 && `，超出 ${overCount} 个，只显示前 ${visibleCount} 个`}
           </p>
         </div>

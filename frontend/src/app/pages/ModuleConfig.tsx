@@ -104,6 +104,8 @@ export function ModuleConfig() {
   const clockVisible = clockCapacity(config.clock.style, clockW, clockH);
 
   const [draftZones, setDraftZones] = useState<ClockZone[]>(() => config.clock.zones);
+  // 与仪表盘时钟卡同一口径：只数未隐藏（有效）地区，hidden 的不算已选。
+  const effectiveDraftCount = draftZones.filter((z) => !config.clock.hidden.includes(z.tz)).length;
   // 配置里的地区变了（保存后 / 别的标签页改了），草稿跟上；样式切换不碰
   // zones 引用，不会丢掉没保存的草稿。
   useEffect(() => {
@@ -657,12 +659,12 @@ export function ModuleConfig() {
             margin: "4px 0 0",
             fontSize: 13,
             lineHeight: 1.6,
-            color: draftZones.length > clockVisible ? "#B45309" : "var(--muted)",
+            color: effectiveDraftCount > clockVisible ? "#B45309" : "var(--muted)",
           }}
         >
-          当前卡片 {clockW}×{clockH} 可显示 {clockVisible} 个，已选 {draftZones.length} 个
-          {draftZones.length > clockVisible &&
-            ` · 超出 ${draftZones.length - clockVisible} 个，卡片只显示前 ${clockVisible} 个，放大卡片查看`}
+          当前卡片 {clockW}×{clockH} 可显示 {clockVisible} 个，已选 {effectiveDraftCount} 个
+          {effectiveDraftCount > clockVisible &&
+            ` · 超出 ${effectiveDraftCount - clockVisible} 个，卡片只显示前 ${clockVisible} 个，放大卡片查看`}
         </p>
 
         {/* 已选地区列表：名字 + 时区 + 上移 / 下移 / 删除 */}
