@@ -11,17 +11,22 @@ export class RealtimeHub {
   private readonly accountOwners = new Map<string, string>();
   readonly events = new EventEmitter();
 
-  constructor(server: HttpServer, config: AppConfig) {
+  constructor(server: HttpServer, config: AppConfig, validateIdentity?: (identity: { userId: string; authVersion: number }) => Promise<boolean>) {
     this.socket = new SocketServer(server, {
       cors: { origin: config.webOrigin, credentials: true }
     });
-    this.socket.use((socket, next) => {
+    this.socket.use(async (socket, next) => {
       const header = socket.handshake.headers.authorization;
       const cookie = String(socket.handshake.headers.cookie || "").split(";").find((item) => item.trim().startsWith("gj_session="))?.split("=").slice(1).join("=") || "";
       let token = header?.startsWith("Bearer ") ? header.slice(7) : cookie;
       try { token = decodeURIComponent(token); } catch { token = ""; }
       const identity = verifyCrmToken(config.crmJwtSecret, token);
       if (!identity) {
+        next(new Error("CRM login required"));
+        return;
+      }
+      // 撤销校验：停用/改密后旧令牌 socket 也不能连（与 HTTP /api/v1 同口径）。
+      if (validateIdentity && !(await validateIdentity(identity).catch(() => false))) {
         next(new Error("CRM login required"));
         return;
       }

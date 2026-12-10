@@ -63,6 +63,8 @@ function mfaSetupActor(token: string) {
 const MAX_LOGIN_FAILURES = 5;
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+/** 并发预占：密码校验是 await，并行请求会在锁定生效前全部通过查锁；校验前先占名额。 */
+const loginPending = new Map<string, number>();
 
 function recordLoginFailure(email: string) {
   const entry = loginFailures.get(email) || { count: 0, lockedUntil: 0 };
@@ -98,13 +100,21 @@ export function registerAuthRoutes(app: Express) {
     // 按标识计数（防枚举爆破），且标识先做与姓名查法一致的归一化。
     const lockKey = user ? `user:${user.id}` : `id:${body.email.replace(/[.。\s]+$/u, "")}`;
     const lock = loginFailures.get(lockKey);
-    if (lock && lock.lockedUntil > Date.now()) {
+    if ((lock && lock.lockedUntil > Date.now())
+      || (lock?.count || 0) + (loginPending.get(lockKey) || 0) >= MAX_LOGIN_FAILURES) {
       res.status(429).json({ message: "账号已锁定，请 15 分钟后再试" });
       return;
     }
+    loginPending.set(lockKey, (loginPending.get(lockKey) || 0) + 1);
     // P3-1 FIX (2026-12-06): user-not-found runs a dummy scrypt so the timing
     // matches a real password check — email existence is no longer observable.
-    const passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
+    let passwordCheck;
+    try {
+      passwordCheck = user ? await verifyPassword(user.password, body.password) : await dummyPasswordCheck(body.password);
+    } finally {
+      const pending = (loginPending.get(lockKey) || 1) - 1;
+      if (pending > 0) loginPending.set(lockKey, pending); else loginPending.delete(lockKey);
+    }
     if (!user || !passwordCheck.valid) {
       recordLoginFailure(lockKey);
       res.status(401).json({ message: "账号或密码错误" });

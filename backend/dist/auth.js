@@ -340,7 +340,7 @@ export async function requireAuth(req, res, next) {
     if (claims.scope === "plugin") {
         const path = req.path || "";
         const denied = [
-            "/api/iam", "/api/v1/iam", "/api/access-control", "/api/admin", "/api/platform",
+            "/api/iam", "/api/v1/iam", "/api/v1/members", "/api/v1/roles", "/api/v1/access", "/api/v1/organization-units", "/api/v1/member-temporary-grants", "/api/access-control", "/api/admin", "/api/platform",
             "/api/system", "/api/exchange", "/api/mcp", "/api/integrations",
             "/api/database", "/api/backup", "/api/import-export", "/api/accounts",
             "/api/organizations", "/api/organization-", "/api/profile/password",
