@@ -291,8 +291,9 @@ function redactWhatsappBodies(value) {
         if (key === "body" && typeof item === "string") {
             clone[key] = `【正文 ${item.length} 字 · 略】`;
         }
-        else if (key === "authorization") {
-            clone[key] = "Bearer ***";
+        else if (/authorization|cookie|api[-_]?key|token|secret|password|credential|session|csrf|signature/i.test(key)) {
+            // 会话 cookie 等敏感头绝不明文落报文库
+            clone[key] = "[REDACTED]";
         }
         else {
             clone[key] = redactWhatsappBodies(item);

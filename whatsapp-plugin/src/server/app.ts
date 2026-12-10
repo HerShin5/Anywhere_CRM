@@ -496,7 +496,11 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   const trustProxyHops = config.trustProxyHops ?? (config.nodeEnv === "production" ? 1 : 0);
   app.set("trust proxy", trustProxyHops > 0 ? trustProxyHops : false);
   const server = createServer(app);
-  const realtime = new RealtimeHub(server, config);
+  const realtime = new RealtimeHub(server, config, async (identity) => {
+    if (database.kind !== "mysql") return true;
+    const state = await repository.getCrmUserAuthState(identity.userId).catch(() => null);
+    return Boolean(state && state.status === "active" && state.authVersion === identity.authVersion);
+  });
   const translation = new TranslationService(repository, encryption, realtime, config);
   const intelligence = new ConversationIntelligenceService(repository, realtime, translation);
   const automation = new AutomationRhythmService(repository, intelligence, config.crmBaseUrl ?? "http://127.0.0.1:4188", config.crmJwtSecret);

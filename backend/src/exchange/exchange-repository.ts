@@ -223,6 +223,23 @@ export async function ensureExchangeSchema(pool: Pool): Promise<void> {
   }
 }
 
+
+const SENSITIVE_HEADER_NAME = /authorization|cookie|api[-_]?key|token|secret|password|passwd|credential|session|csrf|signature|private/i;
+/** 落库前最后一道脱敏：所有写入方统一过，敏感头打码、入站密钥段与敏感 query 剥掉。 */
+function redactHeadersJsonForStorage(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw || "{}") as Record<string, unknown>;
+    return JSON.stringify(Object.fromEntries(Object.entries(parsed).map(([k, v]) => [
+      k, SENSITIVE_HEADER_NAME.test(k) ? "[REDACTED]" : String(v ?? "")
+    ])));
+  } catch { return "{}"; }
+}
+function redactUrlForStorage(raw: string): string {
+  return String(raw || "")
+    .replace(/\/api\/exchange\/in\/[^/?#]+/, "/api/exchange/in/[REDACTED]")
+    .replace(/([?&](?:token|secret|key|password|signature|auth)=)[^&#]*/gi, "$1[REDACTED]");
+}
+
 export class MysqlExchangeRepository {
   constructor(private readonly pool: Pool) {}
 
@@ -329,7 +346,10 @@ export class MysqlExchangeRepository {
       id: `exm_${randomUUID().replaceAll("-", "").slice(0, 20)}`,
       createdAt: new Date().toISOString(),
       sourceIp: "",
-      ...input
+      ...input,
+      url: redactUrlForStorage(input.url),
+      requestHeadersJson: redactHeadersJsonForStorage(input.requestHeadersJson),
+      responseHeadersJson: redactHeadersJsonForStorage(input.responseHeadersJson)
     };
     await this.pool.query(
       `INSERT INTO exchange_messages

@@ -298,6 +298,19 @@ function assertSenderMailboxPortMatch(port: number, secure: boolean) {
   }
 }
 
+
+/** 保存邮件配置时就校验公网主机 + 标准端口，不让内网地址存进去再被实际收发连接。 */
+async function assertMailHostsPublic(smtpHost: string, smtpPort: number, imapHost: string, imapPort: number) {
+  if (smtpHost) {
+    if (![465, 587, 25].includes(smtpPort)) throw Object.assign(new Error("SMTP端口只允许 465/587/25"), { statusCode: 400 });
+    await assertPublicHost(smtpHost);
+  }
+  if (imapHost) {
+    if (![993, 143].includes(imapPort)) throw Object.assign(new Error("IMAP端口只允许 993/143"), { statusCode: 400 });
+    await assertPublicHost(imapHost);
+  }
+}
+
 const senderMailboxBaseSchema = {
   label: z.string().trim().max(120).default(""),
   email: z.string().trim().email("发件邮箱格式不正确"),
@@ -701,6 +714,7 @@ export function registerMailRoutes(app: Express) {
       res.status(404).json({ message: "账号不存在" });
       return;
     }
+    await assertMailHostsPublic(body.smtpHost, body.smtpPort, body.imapHost, body.imapPort);
     user.outboundEmail = body.outboundEmail;
     user.emailSenderName = body.emailSenderName;
     user.emailSignature = body.emailSignature;
@@ -779,6 +793,7 @@ export function registerMailRoutes(app: Express) {
     const schema = z.object({ ...senderMailboxBaseSchema, smtpPassword: z.string().min(1, "SMTP授权码不能为空").max(400) });
     const input = schema.parse(req.body || {});
     assertSenderMailboxPortMatch(input.smtpPort, input.smtpSecure);
+    await assertMailHostsPublic(input.smtpHost, input.smtpPort, input.imapHost, input.imapPort);
     const existing = await repository.list(user.id, user.teamId);
     if (existing.length >= 10) {
       res.status(409).json({ message: "发件邮箱池最多登记 10 个邮箱" });
@@ -801,6 +816,7 @@ export function registerMailRoutes(app: Express) {
     const schema = z.object({ ...senderMailboxBaseSchema, smtpPassword: z.string().max(400).optional() });
     const input = schema.parse(req.body || {});
     assertSenderMailboxPortMatch(input.smtpPort, input.smtpSecure);
+    await assertMailHostsPublic(input.smtpHost, input.smtpPort, input.imapHost, input.imapPort);
     const mailbox = await repository.update(user.id, user.teamId, req.params.id, input);
     if (!mailbox) { res.status(404).json({ message: "发件邮箱不存在或无权访问" }); return; }
     res.json({ mailbox: toSenderMailboxView(mailbox) });
