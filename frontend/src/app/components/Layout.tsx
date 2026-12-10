@@ -14,6 +14,9 @@ import type { RouteName } from "../router";
 import { useAuth } from "../store";
 import { apiClient } from "../api";
 import { ICONS } from "./icons";
+import { useModuleConfig } from "../modules/useModuleConfig";
+import { applyModuleConfig, COLOR_MODES, loadModuleConfig, saveModuleConfig } from "../modules/themes";
+import type { ColorMode } from "../modules/themes";
 
 interface NavGroup {
   key: string;
@@ -87,6 +90,12 @@ function groupOfRoute(name: RouteName): NavGroup | undefined {
 
 export function Layout({ children }: { children: ReactNode }) {
   const route = useRoute();
+  const moduleConfig = useModuleConfig();
+  function changeColorMode(colorMode: ColorMode) {
+    const next = { ...loadModuleConfig(), colorMode };
+    applyModuleConfig(next);
+    saveModuleConfig(next);
+  }
   const { user, loading } = useAuth();
   // 仅管理员可见的导航（如成员管理）对普通成员隐藏；带 allowedRoles 的路由按名单放行
   // （成员管理：super_admin / admin / 销售主管可见，销售不可见）。
@@ -316,6 +325,20 @@ export function Layout({ children }: { children: ReactNode }) {
             {ROUTES.find((r) => r.name === route.name)?.label ?? "仪表盘"}
           </div>
           <div className="topbar-user">
+            <div className="color-mode-switch" role="group" aria-label="全局颜色">
+              {COLOR_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  className={moduleConfig.colorMode === mode.id ? "is-on" : ""}
+                  aria-pressed={moduleConfig.colorMode === mode.id}
+                  title={`${mode.label}（${mode.hint}）`}
+                  onClick={() => changeColorMode(mode.id)}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
             <span className="topbar-user-name">{loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}</span>
             {user && (
               <button type="button" onClick={logout} className="btn btn-subtle btn-sm" style={{ marginLeft: 12 }}>
