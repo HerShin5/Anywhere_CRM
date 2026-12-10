@@ -47,15 +47,21 @@
      海军蓝已禁：四个深蓝侧边栏 token 已删。
      --side-active 是选中态更亮的灰面；--side-count-active 是选中态计数 pill 底；
      --side-line 是石墨面上的分隔线。
-     E 批（侧边栏字太淡修复）已废弃：三档灰分层恢复，但比 C 批更亮——正文 #f5f5f4 /
-     次要 #d6d3d1 / 分组 #cbcbcb（C 批是 #f5f5f4 / #d6d3d1 / #b3aca6）。
-     四个配色 × 三档 × 五种底（底/悬停/选中/pill 常态/pill 选中）已用 WCAG 公式逐项验算，
-     全部 ≥4.5:1（最紧是分组 #cbcbcb 在 pill 选中底 #525252 上 4.82:1）；各配色块里的值与此处同步。 */
+     文字分层（2026-12-11，学 GitHub Primer 的 fgColor-default / fgColor-muted 分工
+     与 shadcn/ui sidebar 的 sidebar-foreground / sidebar-accent-foreground /
+     sidebar-primary-foreground token 分层）：未选中是柔和中灰、次要与分组再降一档，
+     悬停介于未选中与选中之间，品牌名和选中项才用最亮的 --side-strong。
+     之前三档全接近白（对比度 9–14:1），层级拉不开、满屏亮字看着累；
+     现在石墨未选中约 7.2:1、次要/分组约 6.0:1，不再往淡里调过头。
+     四套配色 + 深色块都按各自色相给值，文字在实际底色（底/悬停/选中/pill）上
+     已用 WCAG 公式逐项验算，全部 ≥4.5:1；各配色块里的值与此处同步。 */
   --side: #262626;
   --side-2: #333333;
-  --side-text: #f5f5f4;
-  --side-dim: #d6d3d1;
-  --side-label: #cbcbcb;
+  --side-text: #b8b2ad;
+  --side-hover: #d8d2cc;
+  --side-dim: #a8a29e;
+  --side-label: #a8a29e;
+  --side-count: #a8a29e;
   --side-active: #404040;
   --side-count-active: #525252;
   --side-line: #3f3f3f;
@@ -68,7 +74,7 @@
   --surface-hover: #f3f4f6;
 
   /* 文字：三档，按 Apple HIG 的层级
-     V2 方向 2：暖灰字阶（石墨系）。E 批：--side-dim 已提亮到纯白 #ffffff，--faint 仍是 #a8a29e。 */
+     V2 方向 2：暖灰字阶（石墨系）。 */
   --ink: #1c1917;
   --text: #44403c;
   --muted: #78716c;
@@ -231,6 +237,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
   display: flex;
   flex-direction: column;
   padding: var(--s4) var(--sidebar-pad-x);
+  /* 深底浅字抗锯齿平滑，久看不刺眼 */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 18px; border-bottom: 1px solid var(--side-line); }
 .brand-mark {
@@ -265,10 +274,10 @@ img.brand-mark.logo-clear { filter: blur(0); }
   height: 40px; padding: 0 10px;
   border: 0; border-radius: var(--r-btn);
   background: transparent; color: var(--side-text);
-  font-size: var(--fs-body); font-weight: 500; text-align: left; cursor: pointer;
+  font-size: var(--fs-body); font-weight: 500; letter-spacing: 0.01em; text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-item:hover { background: var(--side-2); color: var(--side-strong); }
+.nav-item:hover { background: var(--side-2); color: var(--side-hover); }
 /* V2 方向 2：选中态是更亮的灰面 #404040 + 白字 600，不用品牌色、不用蓝 */
 .nav-item.active { background: var(--side-active); color: var(--side-strong); font-weight: 600; }
 /* 二级分组导航：分组头 32px、页面项 40px（不同高，各按字阶走），二级项缩进 26px，
@@ -282,11 +291,14 @@ img.brand-mark.logo-clear { filter: blur(0); }
   font-size: var(--fs-body); font-weight: 500; text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.nav-group-header:hover { background: var(--side-2); color: var(--side-strong); }
+.nav-group-header:hover { background: var(--side-2); color: var(--side-hover); }
+.nav-group-header:hover .nav-group-label { color: var(--side-hover); }
 .nav-group-header.active-group { color: var(--side-strong); font-weight: 600; }
-/* V2 方向 2：分组小字 12px、letter-spacing 0、行高 16px、行高 32px；颜色分层恢复
-   （三档灰，见 :root 注释；E 批的全白已废弃：分组 #cbcbcb 在石墨底上 9.33:1）。 */
-.nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--side-label); letter-spacing: 0; }
+/* 当前分组标签跟随选中态变亮，不被 .nav-group-label 的固定色盖住 */
+.nav-group-header.active-group .nav-group-label { color: var(--side-strong); }
+/* 分组小字 12px、行高 16px；颜色是次要档 --side-label（见 :root 分层注释），
+   极轻字距让小字不挤。 */
+.nav-group-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--side-label); letter-spacing: 0.02em; transition: color var(--motion-fast) var(--ease-standard); }
 .nav-chevron {
   width: 7px; height: 7px; flex: 0 0 7px; margin-right: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
@@ -297,11 +309,10 @@ img.brand-mark.logo-clear { filter: blur(0); }
 .nav-sub { display: flex; flex-direction: column; gap: var(--nav-gap-item); padding-left: 24px; }
 /* V2 方向 2（样张）：二级项 36px 高、13px 字、行高 20px */
 .nav-sub .nav-item { height: 36px; font-size: 13px; line-height: 20px; }
-/* V2 方向 2（样张）：导航计数 pill，#333333 底 + side-dim 字；字重 600、行高 16px。
-   暖纸配色的 pill 文字改用 --side-label（见暖纸主题块后的例外规则），其余配色仍用 --side-dim。
-   当前 Layout.tsx 没有渲染计数 pill 的地方，
-   样式先按样张备好，后续页面要用直接挂 class 就行。 */
-.nav-count { margin-left: auto; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--side-dim); background: var(--side-2); border-radius: 999px; padding: 1px 7px; }
+/* 导航计数 pill：文字单独用 --side-count（次要档在 pill 底上可能不够 4.5:1，
+   单独给 pill 一档，不为 pill 把整套次要字提亮回去）。当前 Layout.tsx 没有渲染
+   计数 pill 的地方，样式先备好。 */
+.nav-count { margin-left: auto; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--side-count); background: var(--side-2); border-radius: 999px; padding: 1px 7px; }
 .nav-item.active .nav-count { background: var(--side-count-active); color: var(--side-strong); }
 /* 图标 14px（框仍 16px）；图标框保持 16px，二级缩进 26px 不动，图标在框内居中。
    注意：图文 gap 从 10px 收成 8px 后，分组头文字起点 = 12+10+16+8 = 46px，二级图标起点仍是
@@ -758,7 +769,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
-.sidebar-collapse-btn:hover { background: var(--side-2); color: var(--side-strong); }
+.sidebar-collapse-btn:hover { background: var(--side-2); color: var(--side-hover); }
 .sidebar-collapse-btn .collapse-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 769px) and (pointer: fine) {
   /* 宽、内外边距都 280ms 一起走，不延迟；边距也过渡，不然收起瞬间图标会跳 4px */
@@ -1017,7 +1028,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
    --chart-* 是图表 token，给 C 批的图表组件用。
    时钟卡固定深色面（--clock-bg）：四个配色都不改它，本节不出现它。 */
 
-/* ---- 配色：石墨琥珀（V2 当前值，默认；三档灰分层恢复：正文 #f5f5f4 / 次要 #d6d3d1 / 分组 #cbcbcb，E 批全白已废弃） ---- */
+/* ---- 配色：石墨琥珀（默认；侧边栏文字分层见 :root 注释） ---- */
 :root[data-palette="graphite-amber"], [data-palette="graphite-amber"] {
   --bg: #f5f5f4;
   --surface: #ffffff;
@@ -1034,9 +1045,11 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(180, 83, 9, 0.18);
   --side: #262626;
   --side-2: #333333;
-  --side-text: #f5f5f4;
-  --side-dim: #d6d3d1;
-  --side-label: #cbcbcb;
+  --side-text: #b8b2ad;
+  --side-hover: #d8d2cc;
+  --side-dim: #a8a29e;
+  --side-label: #a8a29e;
+  --side-count: #a8a29e;
   --side-active: #404040;
   --side-count-active: #525252;
   --side-line: #3f3f3f;
@@ -1049,7 +1062,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --chart-area: rgba(180, 83, 9, 0.12);
 }
 
-/* ---- 配色：深海蓝（三档灰分层恢复：正文 #f1f5f9 / 次要 #cbd5e1 / 分组 #bfcddd，E 批全白已废弃） ---- */
+/* ---- 配色：深海蓝（侧边栏文字走蓝灰分层，见 :root 注释） ---- */
 :root[data-palette="deep-sea"], [data-palette="deep-sea"] {
   --bg: #f8fafc;
   --surface: #ffffff;
@@ -1066,9 +1079,11 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(37, 99, 235, 0.18);
   --side: #1f2937;
   --side-2: #374151;
-  --side-text: #f1f5f9;
-  --side-dim: #cbd5e1;
-  --side-label: #bfcddd;
+  --side-text: #a7b8cb;
+  --side-hover: #dbe7f3;
+  --side-dim: #98aac0;
+  --side-label: #8fa3b9;
+  --side-count: #a3b5c8;
   --side-active: #374151;
   --side-count-active: #4b5563;
   --side-line: #374151;
@@ -1081,10 +1096,8 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --chart-area: rgba(37, 99, 235, 0.12);
 }
 
-/* ---- 配色：纸面暖调（三档分层整体加深一档：正文 #292524 / 次要 #57534e / 分组 #44403c。
-   链条算法：旧 dim #78716c 在悬停底上只有 4.40:1、在选中 pill 底上 3.22:1，必须加深到 #57534e
-   才全底达标；label 随之加深到 #44403c（旧正文值），正文再加深到 #292524，层级不撞色。
-   --line-strong 任务未给值，取暖灰石色 #d6d3d1，与暖色阶一致） ---- */
+/* ---- 配色：纸面暖调（浅色侧边栏，文字分层反过来：未选中中灰、悬停加深、
+   选中/品牌用最深的 --side-strong） ---- */
 :root[data-palette="warm-paper"], [data-palette="warm-paper"] {
   --bg: #f7f5f2;
   --surface: #ffffff;
@@ -1101,9 +1114,11 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(15, 118, 110, 0.18);
   --side: #fdfcfa;
   --side-2: #f5f5f4;
-  --side-text: #292524;
-  --side-dim: #57534e;
-  --side-label: #44403c;
+  --side-text: #57534e;
+  --side-hover: #292524;
+  --side-dim: #706a64;
+  --side-label: #625d58;
+  --side-count: #625d58;
   --side-active: #e7e5e4;
   --side-count-active: #d6d3d1;
   --side-line: #e7e5e4;
@@ -1116,15 +1131,9 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --chart-area: rgba(15, 118, 110, 0.12);
 }
 
-/* 纸面暖调例外（调研 §4.4）：计数 pill 文字用 --side-label，不用 --side-dim；
-   选中态 pill 仍用 --side-strong（第二条，防被第一条盖掉——两者特异性相同、后者胜出靠更高特异性）。 */
-:root[data-palette="warm-paper"] .nav-count, [data-palette="warm-paper"] .nav-count { color: var(--side-label); }
-:root[data-palette="warm-paper"] .nav-item.active .nav-count, [data-palette="warm-paper"] .nav-item.active .nav-count { color: var(--side-strong); }
 
-/* ---- 配色：航线蓝（三档分层恢复：正文 #ffffff / 次要 #dbeafe / 分组 #bfdbfe，E 批全白已废弃。
-   悬停底加深一档 #2563eb → #1e40af（旧悬停底上 #bfdbfe 只有 3.64:1）；选中底随之加深
-   #1e40af → #1e3a8a、选中 pill 底 #1e3a8a → #172554，整条蓝 ramp 各深一档、互不撞色。
-   底色 #1d4ed8 不动：#bfdbfe 在底上 4.72:1 已达标。 ---- */
+/* ---- 配色：航线蓝（蓝底上文字走浅蓝分层；底色本身偏亮，分层幅度受对比度
+   下限约束，未选中/次要/分组只比纯白柔和一档，选中白字落在更深的选中底上） ---- */
 :root[data-palette="route-blue"], [data-palette="route-blue"] {
   --bg: #f5f8ff;
   --surface: #ffffff;
@@ -1141,9 +1150,11 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   --brand-ring: rgba(29, 78, 216, 0.18);
   --side: #1d4ed8;
   --side-2: #1e40af;
-  --side-text: #ffffff;
-  --side-dim: #dbeafe;
-  --side-label: #bfdbfe;
+  --side-text: #e3efff;
+  --side-hover: #ffffff;
+  --side-dim: #c7ddff;
+  --side-label: #bfd9ff;
+  --side-count: #c7ddff;
   --side-active: #1e3a8a;
   --side-count-active: #172554;
   --side-line: rgba(255, 255, 255, 0.15);
@@ -1495,9 +1506,11 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
   --info-tint: rgba(29, 78, 216, 0.24);
   --side: #1c1917;
   --side-2: #292524;
-  --side-text: #f5f5f4;
-  --side-dim: #d6d3d1;
-  --side-label: #cbcbcb;
+  --side-text: #b8b2ad;
+  --side-hover: #e7e2de;
+  --side-dim: #a8a29e;
+  --side-label: #a8a29e;
+  --side-count: #a8a29e;
   --side-active: #3a3633;
   --side-count-active: #44403c;
   --side-line: #33302d;
