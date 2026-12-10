@@ -13,7 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Lock, User } from "lucide-react";
 
 import { Input } from "../components/login-ui/input";
 import { Label } from "../components/login-ui/label";
@@ -117,16 +117,23 @@ export function Login() {
               <Label htmlFor="email" className="text-sm font-medium">
                 用户名
               </Label>
-              <Input
-                id="email"
-                type="text"
-                placeholder="请输入用户名"
-                autoComplete="off"
-                {...form.register("email")}
-                onFocus={() => setIsTyping(true)}
-                onBlur={() => setIsTyping(false)}
-                className="h-12"
-              />
+              {/* 左侧小图标（Ant Design 登录表单做法）：灰色，聚焦时变品牌琥珀 */}
+              <div className="group relative">
+                <User
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-amber-700"
+                />
+                <Input
+                  id="email"
+                  type="text"
+                  placeholder="请输入用户名"
+                  autoComplete="off"
+                  {...form.register("email")}
+                  onFocus={() => setIsTyping(true)}
+                  onBlur={() => setIsTyping(false)}
+                  className="h-12 pl-11"
+                />
+              </div>
               {form.formState.errors.email && (
                 <p className="text-sm text-destructive">
                   {form.formState.errors.email.message}
@@ -138,18 +145,24 @@ export function Login() {
               <Label htmlFor="password" className="text-sm font-medium">
                 密码
               </Label>
-              <div className="relative">
+              <div className="group relative">
+                <Lock
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-amber-700"
+                />
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="请输入密码"
                   {...form.register("password")}
-                  className="h-12 pr-10"
+                  className="h-12 pl-11 pr-11"
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                  aria-pressed={showPassword}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-900 transition-colors bg-transparent border-0 cursor-pointer p-1"
+                  className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700/30"
                 >
                   {showPassword ? (
                     <EyeOff className="size-5" />
@@ -165,8 +178,10 @@ export function Login() {
               )}
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
+            {/* 记住我整行：框与文字 10px 间距、上下留点击热区，文字不可选中，
+                点文字和点框一样切换（label htmlFor 关联） */}
+            <div className="flex items-center">
+              <div className="flex select-none items-center gap-2.5 py-1">
                 <Checkbox
                   id="remember"
                   checked={remember}
@@ -174,7 +189,7 @@ export function Login() {
                 />
                 <Label
                   htmlFor="remember"
-                  className="text-sm font-normal cursor-pointer"
+                  className="cursor-pointer select-none text-sm font-normal leading-none text-muted-foreground transition-colors hover:text-foreground"
                 >
                   记住我 30 天
                 </Label>

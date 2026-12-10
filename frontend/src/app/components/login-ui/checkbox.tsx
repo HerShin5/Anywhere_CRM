@@ -13,7 +13,11 @@ const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      "peer h-4 w-4 shrink-0 rounded-sm border border-muted-foreground ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+      // 2026-12-11 参考 shadcn/ui / Mantine / Ant Design 的 Checkbox 做法：
+      // 20px 框（原 16px 与 48px 高的输入框/按钮不协调）、6px 圆角、白底浅灰边
+      // + 轻微阴影；hover 边框变品牌琥珀，勾选品牌色填充白勾，
+      // focus 品牌色柔和光环，全程平滑过渡。
+      "peer h-5 w-5 shrink-0 cursor-pointer rounded-md border border-gray-300 bg-white shadow-sm ring-offset-background transition-all duration-150 hover:border-amber-700 focus-visible:outline-none focus-visible:border-amber-700 focus-visible:ring-4 focus-visible:ring-amber-700/20 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
       className
     )}
     {...props}
@@ -21,7 +25,7 @@ const Checkbox = React.forwardRef<
     <CheckboxPrimitive.Indicator
       className={cn("flex items-center justify-center text-current")}
     >
-      <Check className="h-4 w-4" />
+      <Check className="h-3.5 w-3.5" strokeWidth={3} />
     </CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>
 ))
