@@ -12,6 +12,7 @@ import { COURIER_MAP, SHIPMENT_STATUS_LABEL } from "./products";
 import { type ShipIconName, copyToClipboard, formatShipmentDate, renderGlobalMap, shIcon } from "./insights";
 import { courierBadge, recordLog, stepperNodesHtml } from "./logs";
 import { openContainerLoadForShipment } from "./container-load";
+import { safeImageUrl } from "../utils/safe-url";
 
 export let currentShipmentVisibleIds: string[] = [];
 
@@ -184,6 +185,7 @@ export function openShipmentDrawer(s: Shipment) {
   const canTrack = !!s.trackingCode?.trim();
   const latestEvent = [...(s.trackingEvents || [])].sort((a, b) => (a.time < b.time ? 1 : -1))[0];
   const stepper = stepperNodesHtml(s);
+  const trackingImageSrc = safeImageUrl(s.trackingImageUrl);
   const items = (s.items || []).map((it) => `<tr><td>${escapeHtml(it.productName || "—")}</td><td>${escapeHtml(it.model || "—")}</td><td>${escapeHtml(it.hsCode || "—")}</td><td>${it.quantity || 0} ${escapeHtml(it.unit || "")}</td><td>${it.netWeight || 0}/${it.grossWeight || 0}kg</td></tr>`).join("") || `<tr><td colspan="5" class="sh-dim">无货物明细</td></tr>`;
   inner.innerHTML = `
     <header class="sh-drawer-head">
@@ -210,7 +212,7 @@ export function openShipmentDrawer(s: Shipment) {
       ${s.destinationAddress ? `<div class="sh-drawer-sec"><h4>收货地址</h4><p class="pc-desc">${escapeHtml(s.destinationAddress)}</p></div>` : ""}
       ${latestEvent?.location ? `<div class="sh-drawer-sec sh-current-location"><h4>最新扫描位置</h4><p class="pc-desc"><b>${escapeHtml(latestEvent.location)}</b><br><span>${escapeHtml(latestEvent.description)}</span><small>数据时间：${formatSyncTime(latestEvent.time)}</small></p></div>` : ""}
       ${s.syncError ? `<div class="sh-drawer-sec sh-sync-error-panel"><h4>最近一次查询未完成</h4><p class="pc-desc">${escapeHtml(s.syncError)}</p></div>` : ""}
-      ${s.trackingImageUrl ? `<div class="sh-drawer-sec"><h4>运单图片</h4><img class="sh-track-img" src="${s.trackingImageUrl.startsWith("http") ? s.trackingImageUrl : location.origin + s.trackingImageUrl}" alt="运单号图片"></div>` : ""}
+      ${trackingImageSrc ? `<div class="sh-drawer-sec"><h4>运单图片</h4><img class="sh-track-img" src="${escapeHtml(trackingImageSrc)}" alt="运单号图片"></div>` : ""}
       <div class="sh-drawer-sec"><h4>货物明细</h4>
         <table class="sh-items-table"><thead><tr><th>品名</th><th>型号</th><th>HS</th><th>数量</th><th>净重/毛重</th></tr></thead><tbody>${items}</tbody></table>
       </div>

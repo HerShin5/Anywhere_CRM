@@ -216,7 +216,7 @@ if (args.includes("--version")) { process.stdout.write("2.161.4 (fake)\\n"); pro
 const modelIndex = args.indexOf("--model");
 const reportedModel = modelIndex >= 0 ? args[modelIndex + 1] : "glm-5.3";
 const emit = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
-const logFile = process.env.FAKE_CLI_PROMPT_LOG;
+const logFile = require("path").join(require("path").dirname(process.argv[1]), "prompts.log");
 let prompt = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { prompt += chunk; });
@@ -269,7 +269,6 @@ process.stdin.on("end", () => {
     await writeFile(fakeCli, fakeCliSource(process.execPath), { mode: 0o755 });
     await chmod(fakeCli, 0o755);
     promptLog = path.join(directory, "prompts.log");
-    process.env.FAKE_CLI_PROMPT_LOG = promptLog;
 
     crmServer = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -394,7 +393,6 @@ process.stdin.on("end", () => {
   }, 60_000);
 
   afterAll(async () => {
-    delete process.env.FAKE_CLI_PROMPT_LOG;
     await closePersistentTestServer(httpServer);
     await runtime.close();
     if (crmServer) await new Promise<void>((resolve) => crmServer!.close(() => resolve()));

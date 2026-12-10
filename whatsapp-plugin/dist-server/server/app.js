@@ -72,47 +72,104 @@ const mediaRetentionSchema = z.object({
 });
 const MEDIA_UPLOAD_LIMIT = "25mb";
 const MEDIA_UPLOAD_LIMIT_BYTES = 25 * 1024 * 1024;
-function validateMediaUpload(input, sizeBytes) {
+const MEDIA_EXTENSION_MIME_TYPES = {
+    ".jpg": ["image/jpeg"],
+    ".jpeg": ["image/jpeg"],
+    ".png": ["image/png"],
+    ".gif": ["image/gif"],
+    ".webp": ["image/webp"],
+    ".mp4": ["video/mp4"],
+    ".webm": ["video/webm", "audio/webm"],
+    ".mov": ["video/quicktime"],
+    ".mp3": ["audio/mpeg"],
+    ".m4a": ["audio/mp4"],
+    ".wav": ["audio/wav"],
+    ".ogg": ["audio/ogg"],
+    ".pdf": ["application/pdf"],
+    ".txt": ["text/plain"]
+};
+function hasBytes(buffer, offset, bytes) {
+    return buffer.length >= offset + bytes.length && bytes.every((byte, index) => buffer[offset + index] === byte);
+}
+function hasAscii(buffer, offset, text) {
+    return buffer.length >= offset + text.length && buffer.toString("ascii", offset, offset + text.length) === text;
+}
+/** Magic-number check: the declared MIME type must match the actual bytes. */
+function mediaSignatureMatches(mimeType, buffer) {
+    switch (mimeType) {
+        case "image/jpeg":
+            return hasBytes(buffer, 0, [0xff, 0xd8, 0xff]);
+        case "image/png":
+            return hasBytes(buffer, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        case "image/gif":
+            return hasAscii(buffer, 0, "GIF87a") || hasAscii(buffer, 0, "GIF89a");
+        case "image/webp":
+            return hasAscii(buffer, 0, "RIFF") && hasAscii(buffer, 8, "WEBP");
+        case "video/mp4":
+        case "video/quicktime":
+        case "audio/mp4":
+            // ISO-BMFF family: size(4) + "ftyp" + brand.
+            return hasAscii(buffer, 4, "ftyp");
+        case "video/webm":
+        case "audio/webm":
+            return hasBytes(buffer, 0, [0x1a, 0x45, 0xdf, 0xa3]);
+        case "audio/mpeg":
+            return hasAscii(buffer, 0, "ID3") || hasBytes(buffer, 0, [0xff, 0xfb]) || hasBytes(buffer, 0, [0xff, 0xf3]) || hasBytes(buffer, 0, [0xff, 0xf2]);
+        case "audio/wav":
+            return hasAscii(buffer, 0, "RIFF") && hasAscii(buffer, 8, "WAVE");
+        case "audio/ogg":
+            return hasAscii(buffer, 0, "OggS");
+        case "application/pdf":
+            return hasAscii(buffer, 0, "%PDF-");
+        case "text/plain": {
+            // No magic number exists; require decodable UTF-8 without NUL/control bytes
+            // (tab/newline/carriage-return excepted) so binaries cannot pose as text.
+            if (buffer.includes(0))
+                return false;
+            try {
+                const text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+                return ![...text].some((char) => {
+                    const code = char.codePointAt(0) ?? 0;
+                    return (code < 0x20 && ![0x09, 0x0a, 0x0d].includes(code)) || code === 0x7f;
+                });
+            }
+            catch {
+                return false;
+            }
+        }
+        default:
+            return false;
+    }
+}
+export function validateMediaUpload(input, buffer) {
+    const sizeBytes = buffer.byteLength;
     if (sizeBytes < 1 || sizeBytes > MEDIA_UPLOAD_LIMIT_BYTES) {
         throw new DomainError("MEDIA_SIZE_INVALID", 413, "附件大小必须在 1B 到 25MB 之间");
     }
-    // P1-4 FIX (2026-12-06): Changed from blacklist to whitelist for XSS prevention.
-    // Previously, blacklist missed XHTML/XML types, allowing stored XSS via uploaded files.
-    // Now only explicitly allowed safe types are permitted.
-    const ALLOWED_MIME_TYPES = [
-        // Images (excluding SVG which can contain scripts)
-        "image/jpeg", "image/png", "image/gif", "image/webp",
-        // Videos
-        "video/mp4", "video/webm", "video/quicktime",
-        // Audio
-        "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "audio/webm",
-        // Documents (PDF only, no Office macros)
-        "application/pdf",
-        // Plain text (safe)
-        "text/plain"
-    ];
-    const ALLOWED_EXTENSIONS = [
-        ".jpg", ".jpeg", ".png", ".gif", ".webp",
-        ".mp4", ".webm", ".mov",
-        ".mp3", ".m4a", ".wav", ".ogg",
-        ".pdf",
-        ".txt"
-    ];
+    // Allowlist (not blacklist) for XSS prevention; SVG/XML/HTML stay blocked.
     const mimeType = input.mimeType.toLowerCase();
     const fileName = input.fileName.toLowerCase();
     const ext = fileName.slice(fileName.lastIndexOf("."));
-    if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
-        throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件类型不允许发送");
-    }
-    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+    const allowedMimeTypes = MEDIA_EXTENSION_MIME_TYPES[ext];
+    if (!allowedMimeTypes) {
         throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件扩展名不允许发送");
     }
-    // Additional check: kind must match MIME type category
+    if (!Object.values(MEDIA_EXTENSION_MIME_TYPES).flat().includes(mimeType)) {
+        throw new DomainError("MEDIA_TYPE_BLOCKED", 400, "该文件类型不允许发送");
+    }
+    // kind must match MIME type category (checked before pairing/signature so a
+    // kind mismatch keeps its specific error code).
     if (input.kind === "image" && !mimeType.startsWith("image/")) {
         throw new DomainError("MEDIA_TYPE_INVALID", 400, "图片附件的 MIME 类型无效");
     }
     if (input.kind === "video" && !mimeType.startsWith("video/")) {
         throw new DomainError("MEDIA_TYPE_INVALID", 400, "视频附件的 MIME 类型无效");
+    }
+    if (!allowedMimeTypes.includes(mimeType)) {
+        throw new DomainError("MEDIA_TYPE_INVALID", 400, "附件扩展名与 MIME 类型不匹配");
+    }
+    if (!mediaSignatureMatches(mimeType, buffer)) {
+        throw new DomainError("MEDIA_SIGNATURE_INVALID", 400, "附件内容与声明的文件类型不匹配");
     }
 }
 const templateMessageSchema = z.object({
@@ -165,7 +222,7 @@ const metaAppSchema = z.object({
     name: z.string().trim().min(1).max(80),
     appId: z.string().trim().regex(/^\d{4,40}$/u, "Meta App ID must contain only digits"),
     appSecret: z.string().min(8).max(500),
-    verifyToken: z.string().min(8).max(500)
+    verifyToken: z.string().min(16).max(500)
 });
 const metaConfigurationSchema = z.object({
     appConfigId: z.string().uuid(),
@@ -308,7 +365,7 @@ const resourceFeedbackSchema = z.object({
     conversationKey: z.string().trim().max(200).optional()
 });
 const asyncRoute = (handler) => (request, response, next) => {
-    handler(request, response).catch(next);
+    handler(request, response, next).catch(next);
 };
 const routeParam = (value) => (Array.isArray(value) ? value[0] : value);
 const inboundRequestId = (request) => {
@@ -389,6 +446,11 @@ export async function createAppRuntime(config) {
     const mediaStorage = new MediaStorageService(config.mediaStoragePath ?? path.resolve(path.dirname(config.pglitePath), "media"));
     await mediaStorage.initialize();
     const app = express();
+    // Rate-limit client IPs: production sits behind the gateway nginx (1 hop,
+    // 3100 itself is only exposed on the private network). TRUST_PROXY_HOPS
+    // overrides (e.g. 2 with an outer Baota proxy); never trust the whole chain.
+    const trustProxyHops = config.trustProxyHops ?? (config.nodeEnv === "production" ? 1 : 0);
+    app.set("trust proxy", trustProxyHops > 0 ? trustProxyHops : false);
     const server = createServer(app);
     const realtime = new RealtimeHub(server, config);
     const translation = new TranslationService(repository, encryption, realtime, config);
@@ -617,7 +679,12 @@ export async function createAppRuntime(config) {
     app.use(express.json({ limit: "2mb" }));
     // Every plugin API request must carry the signed CRM session. The identity is
     // derived from the token, never from a user id supplied by the browser.
-    app.use("/api/v1", requireCrmAuth(config.crmJwtSecret));
+    app.use("/api/v1", requireCrmAuth(config.crmJwtSecret, {
+        // Test bypass needs every gate: explicit config/env switch (checked again
+        // in crm-auth), NODE_ENV=test, no secret, loopback peer.
+        allowTestAuth: config.nodeEnv === "test"
+            && (config.allowTestAuth === true || process.env.WHATSAPP_ALLOW_TEST_AUTH === "1")
+    }));
     /**
      * 当前登录用户的 CRM 角色（前端按角色藏标签用）。
      * role 从共享 MySQL 的 users 表按 crmIdentity.userId 查；查不到用户、role 不在
@@ -719,19 +786,38 @@ export async function createAppRuntime(config) {
             throw new DomainError("ACCOUNT_NOT_FOUND", 404, "Account not found");
         return account;
     };
-    const healthDetails = () => ({
-        database: database.kind,
-        activeConnections: providers.activeConnectionCount(),
-        demoProviderEnabled,
-        timestamp: new Date().toISOString()
+    const requireRole = (...allowed) => asyncRoute(async (request, response, next) => {
+        let stored = null;
+        try {
+            stored = await repository.getCrmUserRole(request.crmIdentity.userId);
+        }
+        catch {
+            stored = null;
+        }
+        const known = ["super_admin", "admin", "manager", "sales"];
+        if (stored && known.includes(stored)) {
+            if (allowed.includes(stored)) {
+                next();
+                return;
+            }
+        }
+        else if (database.kind !== "mysql") {
+            next();
+            return;
+        }
+        response.status(403).json({ error: "当前角色无权执行此操作", code: "FORBIDDEN_ROLE" });
     });
+    const requireManager = requireRole("manager", "admin", "super_admin");
+    const requireAdmin = requireRole("admin", "super_admin");
+    // Unauthenticated probes get status only — DB kind, connection counts and
+    // demo flags are deployment details, not health.
     // 健康探针降频：Docker 每 15s 戳一次 /api/health/ready，没必要每次都真查库。
     // 60s 内的成功结果直接复用；探活失败不缓存，下一轮（15s 后）立即重试。
     const DATABASE_PROBE_TTL_MS = 60_000;
     let lastDatabaseProbeAt = 0;
     const respondReady = async (response, legacy = false) => {
         if (shuttingDown) {
-            response.status(503).json({ status: "not_ready", ready: false, reason: "shutting_down", ...healthDetails() });
+            response.status(503).json({ status: "not_ready", ready: false, reason: "shutting_down" });
             return;
         }
         try {
@@ -739,7 +825,7 @@ export async function createAppRuntime(config) {
                 await database.query("SELECT 1 AS ready");
                 lastDatabaseProbeAt = Date.now();
             }
-            response.json({ status: legacy ? "ok" : "ready", ready: true, ...healthDetails() });
+            response.json({ status: legacy ? "ok" : "ready", ready: true });
         }
         catch (error) {
             lastDatabaseProbeAt = 0;
@@ -747,11 +833,11 @@ export async function createAppRuntime(config) {
                 requestId: response.locals.requestId,
                 errorType: error instanceof Error ? error.name : typeof error
             }, "database readiness check failed");
-            response.status(503).json({ status: "not_ready", ready: false, reason: "database_unavailable", ...healthDetails() });
+            response.status(503).json({ status: "not_ready", ready: false, reason: "database_unavailable" });
         }
     };
     app.get("/api/health/live", (_request, response) => {
-        response.json({ status: "ok", live: true, shuttingDown, ...healthDetails() });
+        response.json({ status: "ok", live: true });
     });
     app.get("/api/health/ready", asyncRoute(async (request, response) => {
         await respondReady(response);
@@ -770,7 +856,7 @@ export async function createAppRuntime(config) {
             }
         });
     });
-    app.get("/api/v1/commercial-readiness", asyncRoute(async (request, response) => {
+    app.get("/api/v1/commercial-readiness", requireAdmin, asyncRoute(async (request, response) => {
         const ownerUserId = request.crmIdentity.userId;
         const [accounts, apps, configurations, providersList, preference, automationSettings, crm, retention] = await Promise.all([
             repository.listAccounts(ownerUserId),
@@ -822,7 +908,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/integration/preference", asyncRoute(async (request, response) => {
         response.json(await repository.getIntegrationPreference(request.crmIdentity.userId));
     }));
-    app.put("/api/v1/integration/preference", asyncRoute(async (request, response) => {
+    app.put("/api/v1/integration/preference", requireAdmin, asyncRoute(async (request, response) => {
         const input = integrationPreferenceSchema.parse(request.body);
         if (officialOnly && (input.strategy === "free_first" || input.defaultProvider === "baileys")) {
             throw new DomainError("UNOFFICIAL_PROVIDER_DISABLED", 403, "This runtime accepts official WhatsApp channels only; use Meta as the default provider");
@@ -835,7 +921,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/meta/apps", asyncRoute(async (request, response) => {
         response.json(await repository.listMetaApps(request.crmIdentity.userId));
     }));
-    app.post("/api/v1/meta/apps", asyncRoute(async (request, response) => {
+    app.post("/api/v1/meta/apps", requireAdmin, asyncRoute(async (request, response) => {
         const input = metaAppSchema.parse(request.body);
         if (await repository.getMetaAppByAppId(input.appId, request.crmIdentity.userId)) {
             throw new DomainError("META_APP_EXISTS", 409, "A Meta App configuration with this App ID already exists");
@@ -859,7 +945,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/accounts", asyncRoute(async (request, response) => {
         response.json(await repository.listAccounts(request.crmIdentity.userId));
     }));
-    app.post("/api/v1/accounts", asyncRoute(async (request, response) => {
+    app.post("/api/v1/accounts", requireManager, asyncRoute(async (request, response) => {
         const input = accountSchema.parse(request.body);
         if (input.provider === "demo" && !demoProviderEnabled) {
             throw new DomainError("DEMO_PROVIDER_DISABLED", 403, "Demo Provider is disabled in this environment");
@@ -885,7 +971,7 @@ export async function createAppRuntime(config) {
         }
         response.json(configuration);
     }));
-    app.put("/api/v1/accounts/:id/meta", asyncRoute(async (request, response) => {
+    app.put("/api/v1/accounts/:id/meta", requireAdmin, asyncRoute(async (request, response) => {
         const accountId = routeParam(request.params.id);
         const account = await ownedAccount(request, accountId);
         if (account.provider !== "meta") {
@@ -918,20 +1004,20 @@ export async function createAppRuntime(config) {
         });
         response.json(configuration);
     }));
-    app.post("/api/v1/accounts/:id/connect", asyncRoute(async (request, response) => {
+    app.post("/api/v1/accounts/:id/connect", requireManager, asyncRoute(async (request, response) => {
         const accountId = routeParam(request.params.id);
         await ownedAccount(request, accountId);
         await providers.connect(accountId);
         response.status(202).json(await repository.getAccount(accountId));
     }));
-    app.post("/api/v1/accounts/:id/logout", asyncRoute(async (request, response) => {
+    app.post("/api/v1/accounts/:id/logout", requireManager, asyncRoute(async (request, response) => {
         const accountId = routeParam(request.params.id);
         await ownedAccount(request, accountId);
         await providers.disconnect(accountId, true);
         await repository.audit("account.logout", "account", accountId, "success");
         response.json(await repository.getAccount(accountId));
     }));
-    app.delete("/api/v1/accounts/:id", asyncRoute(async (request, response) => {
+    app.delete("/api/v1/accounts/:id", requireManager, asyncRoute(async (request, response) => {
         const account = await ownedAccount(request, routeParam(request.params.id));
         const routingReferences = await repository.countRoutingReferences(account.id);
         if (routingReferences > 0) {
@@ -947,7 +1033,7 @@ export async function createAppRuntime(config) {
         await repository.deleteAccount(account.id);
         response.status(204).end();
     }));
-    app.post("/api/v1/accounts/:id/sync/contacts", asyncRoute(async (request, response) => {
+    app.post("/api/v1/accounts/:id/sync/contacts", requireManager, asyncRoute(async (request, response) => {
         const accountId = routeParam(request.params.id);
         await ownedAccount(request, accountId);
         response.status(202).json(await providers.syncContacts(accountId));
@@ -1066,7 +1152,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/automation/settings", asyncRoute(async (request, response) => {
         response.json(await automation.get(request.crmIdentity.userId));
     }));
-    app.put("/api/v1/automation/settings", asyncRoute(async (request, response) => {
+    app.put("/api/v1/automation/settings", requireManager, asyncRoute(async (request, response) => {
         const input = z.object({
             analysisIntervalHours: z.number().int().min(1).max(168),
             intelligenceMode: z.enum(["rules", "ai"]),
@@ -1085,7 +1171,7 @@ export async function createAppRuntime(config) {
         }
         response.json(await automation.update(request.crmIdentity.userId, input));
     }));
-    app.post("/api/v1/automation/run", asyncRoute(async (request, response) => {
+    app.post("/api/v1/automation/run", requireManager, asyncRoute(async (request, response) => {
         response.json(await automation.runNow(request.crmIdentity.userId));
     }));
     app.get("/api/v1/automation/runs", asyncRoute(async (request, response) => {
@@ -1113,7 +1199,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/automation/followup-sync/preview", asyncRoute(async (request, response) => {
         response.json(await followupSync.preview(request.crmIdentity.userId));
     }));
-    app.put("/api/v1/automation/followup-sync/settings", asyncRoute(async (request, response) => {
+    app.put("/api/v1/automation/followup-sync/settings", requireManager, asyncRoute(async (request, response) => {
         const input = z.object({
             enabled: z.boolean(),
             hour: z.number().int().min(0).max(23),
@@ -1123,7 +1209,7 @@ export async function createAppRuntime(config) {
         const current = await repository.getAutomationSettings(request.crmIdentity.userId);
         response.json(await followupSync.updateSettings(request.crmIdentity.userId, { ...input, timezone: current.timezone }));
     }));
-    app.post("/api/v1/automation/followup-sync/run", asyncRoute(async (request, response) => {
+    app.post("/api/v1/automation/followup-sync/run", requireManager, asyncRoute(async (request, response) => {
         if (!followupSync.configured)
             throw new DomainError("CRM_NOT_CONFIGURED", 409, "CRM 服务签名密钥尚未配置，无法同步客户跟进");
         // 侧边栏勾选后只同步选中的会话；不传（定时任务 / 旧的整批按钮）就是今天全部。
@@ -1154,7 +1240,7 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/training/profiles/:id", asyncRoute(async (request, response) => {
         response.json(await training.get(routeParam(request.params.id), request.crmIdentity.userId));
     }));
-    app.post("/api/v1/training/export", asyncRoute(async (request, response) => {
+    app.post("/api/v1/training/export", requireManager, asyncRoute(async (request, response) => {
         const input = trainingExportSchema.parse(request.body ?? {});
         response.json(await training.exportForClient(request.crmIdentity.userId, input));
     }));
@@ -1273,7 +1359,7 @@ export async function createAppRuntime(config) {
         response.json(await trainingLibrary.resolve(request.crmIdentity.userId, input.body, input.accountId ?? null));
     }));
     // Markdown 导出：把训练库变成一份可交付的知识包（也可直接作为技能素材）。
-    app.get("/api/v1/training/library/export.md", asyncRoute(async (request, response) => {
+    app.get("/api/v1/training/library/export.md", requireManager, asyncRoute(async (request, response) => {
         const markdown = await trainingLibrary.exportMarkdown(request.crmIdentity.userId);
         response.type("text/markdown; charset=utf-8").send(markdown);
     }));
@@ -1300,7 +1386,7 @@ export async function createAppRuntime(config) {
         const accountId = typeof request.query.accountId === "string" && request.query.accountId ? request.query.accountId : undefined;
         response.json(await autoChat.getSettings(request.crmIdentity.userId, accountId));
     }));
-    app.put("/api/v1/auto-chat/settings", asyncRoute(async (request, response) => {
+    app.put("/api/v1/auto-chat/settings", requireManager, asyncRoute(async (request, response) => {
         const input = autoChatSettingsSchema.parse(request.body);
         const settings = await autoChat.updateSettings(request.crmIdentity.userId, input);
         await repository.audit("auto_chat.settings.updated", "auto_chat", request.crmIdentity.userId, "success", {
@@ -1331,7 +1417,7 @@ export async function createAppRuntime(config) {
             await ownedAccount(request, input.accountId);
         response.json(await autoChat.compose(request.crmIdentity.userId, input));
     }));
-    app.post("/api/v1/auto-chat/run", asyncRoute(async (request, response) => {
+    app.post("/api/v1/auto-chat/run", requireManager, asyncRoute(async (request, response) => {
         const input = z.object({ accountId: z.string().uuid().optional() }).parse(request.body ?? {});
         if (input.accountId)
             await ownedAccount(request, input.accountId);
@@ -1548,7 +1634,7 @@ export async function createAppRuntime(config) {
         const conversation = await repository.getConversation(routeParam(request.params.id), request.crmIdentity.userId);
         if (!conversation || conversation.accountId !== input.accountId)
             throw new DomainError("CONVERSATION_NOT_FOUND", 404, "Conversation not found");
-        validateMediaUpload(input, request.body.byteLength);
+        validateMediaUpload(input, request.body);
         let message = await providers.sendMedia({
             ...input,
             conversationId: routeParam(request.params.id),
@@ -1686,7 +1772,7 @@ export async function createAppRuntime(config) {
         response.status(201).json(profile);
     }));
     app.post("/api/v1/ai/providers/:id/test", asyncRoute(async (request, response) => {
-        const result = await translation.testProvider(routeParam(request.params.id));
+        const result = await translation.testProvider(routeParam(request.params.id), request.crmIdentity.userId);
         response.status(result.ok ? 200 : 422).json(result);
     }));
     app.delete("/api/v1/ai/providers/:id", asyncRoute(async (request, response) => {
@@ -1713,14 +1799,14 @@ export async function createAppRuntime(config) {
     app.get("/api/v1/routing/rules", asyncRoute(async (request, response) => {
         response.json(await repository.listRoutingRules(request.crmIdentity.userId));
     }));
-    app.post("/api/v1/routing/rules", asyncRoute(async (request, response) => {
+    app.post("/api/v1/routing/rules", requireManager, asyncRoute(async (request, response) => {
         const input = routingRuleSchema.parse(request.body);
         await assertRoutingAccountsExist(input, request.crmIdentity.userId);
         const rule = await repository.createRoutingRule({ ...input, ownerUserId: request.crmIdentity.userId });
         await repository.audit("routing.rule.created", "routing_rule", rule.id, "success");
         response.status(201).json(rule);
     }));
-    app.put("/api/v1/routing/rules/:id", asyncRoute(async (request, response) => {
+    app.put("/api/v1/routing/rules/:id", requireManager, asyncRoute(async (request, response) => {
         const id = routeParam(request.params.id);
         const input = routingRuleSchema.parse(request.body);
         await assertRoutingAccountsExist(input, request.crmIdentity.userId);
@@ -1733,7 +1819,7 @@ export async function createAppRuntime(config) {
         });
         response.json(rule);
     }));
-    app.delete("/api/v1/routing/rules/:id", asyncRoute(async (request, response) => {
+    app.delete("/api/v1/routing/rules/:id", requireManager, asyncRoute(async (request, response) => {
         const id = routeParam(request.params.id);
         if (!(await repository.deleteRoutingRule(id, request.crmIdentity.userId))) {
             throw new DomainError("ROUTING_RULE_NOT_FOUND", 404, "Routing rule not found");

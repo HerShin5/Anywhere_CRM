@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { safeUrl } from "../../utils/safe-url";
 
 interface Competitor {
   id: string;
@@ -200,8 +201,8 @@ export function Competitors() {
                 <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8 }}>
                   {arResult.items.map((item, i) => (
                     <li key={i}>
-                      {item.url ? (
-                        <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+                      {safeUrl(item.url, "") ? (
+                        <a href={safeUrl(item.url)} target="_blank" rel="noreferrer">{item.title}</a>
                       ) : (
                         <strong>{item.title}</strong>
                       )}

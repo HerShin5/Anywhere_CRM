@@ -34,6 +34,7 @@ import { formatDateTime, openDealModal } from "./deals";
 import { leadFinderValues, openLeadSourceCenter, refreshCandidatesAfterAcquire, renderLeadFinder, renderLeadSourceChips } from "./lead-sources";
 import { localDateTimeValue } from "./plan-tasks";
 import { renderTopbarStats } from "./navigation";
+import { safeUrl } from "../utils/safe-url";
 
 export let prospectRadarController: ProspectRadarController | null = null;
 export let prospectRadarActiveJobId = "";
@@ -101,7 +102,12 @@ export function websiteDomain(value: string) {
 export function normalizeWebsiteLink(value: string) {
   const trimmed = (value || "").trim();
   if (!trimmed) return "#";
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  // 已带 http/https 的直接过白名单；带其它协议（javascript:/data: 等）一律变 "#"，不给它拼 https:// 蒙混过关
+  const direct = safeUrl(trimmed, "");
+  if (direct) return direct;
+  if (/^[a-z][a-z0-9+.-]*:/iu.test(trimmed) && !/^[^/:]+:\d+(?:\/|$)/u.test(trimmed)) return "#";
+  // 裸域名/协议相对地址补 https 后再过白名单（host:port 形式也走这里）
+  return safeUrl(trimmed.startsWith("//") ? `https:${trimmed}` : `https://${trimmed}`);
 }
 
 export function leadFinderScore(item: WebsiteOpportunity) {
@@ -1728,7 +1734,7 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
             ? ` · Retry after ${retryAt.toLocaleString("en-US", { hour12: false })}`
             : source.retryable ? " · Retry later" : "";
           const taskHint = source.taskId ? ` · Task ${source.taskId}` : "";
-          const evidenceLinks = (source.evidenceUrls || []).slice(0, 3).map((url, index) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">Evidence ${index + 1}</a>`).join("");
+          const evidenceLinks = (source.evidenceUrls || []).slice(0, 3).map((url, index) => `<a href="${escapeHtml(safeUrl(url))}" target="_blank" rel="noopener">Evidence ${index + 1}</a>`).join("");
           return `<div><span class="prospect-contact-source-mark ${state.cls}"></span><p><b>${escapeHtml(leadFinderDisplayText(source.sourceLabel))}</b><small>${escapeHtml(leadFinderDisplayText(source.message) + retryHint + taskHint)}</small>${source.suggestion ? `<small class="prospect-contact-source-advice">Next step: ${escapeHtml(source.suggestion)}</small>` : ""}${evidenceLinks ? `<span class="prospect-contact-source-links">${evidenceLinks}</span>` : ""}</p><em class="${state.cls}">${escapeHtml(state.text)}</em></div>`;
         }).join("")}
       </div>` : ""}
@@ -1747,7 +1753,7 @@ export function renderExtractedContactsPanel(item: WebsiteOpportunity) {
               ${c.title ? `<div class="prospect-extracted-title">${escapeHtml(c.title)}</div>` : ""}
               <div class="prospect-extracted-channels">${channelLine(c)}</div>
               ${c.evidenceExcerpt ? `<blockquote class="prospect-contact-evidence-quote">${escapeHtml(c.evidenceExcerpt)}</blockquote>` : ""}
-              <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span><span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(c.evidenceUrl)}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
+              <div class="prospect-extracted-meta"><span>Confidence ${Math.round(c.confidence ?? (c.source === "website_probe" ? 82 : 65))}%</span><span>${(c.corroboratedSources || []).length > 1 ? `${c.corroboratedSources!.length} sources cross-checked` : "Single source"}</span>${c.evidenceUrl ? `<a class="prospect-extracted-src" href="${escapeHtml(safeUrl(c.evidenceUrl))}" target="_blank" rel="noopener">View evidence</a>` : ""}</div>
             </div>`).join("")}
         </div>
       </details>` : ""}
@@ -2137,7 +2143,7 @@ function renderProspectResearchCard(item: WebsiteOpportunity, research: Prospect
         <ul>
           ${research.sources.map((source) => `<li>
             <span>[${escapeHtml(prospectResearchConfidence(source.authority))}]</span>
-            ${/^https?:\/\//i.test(source.url) ? `<a href="${escapeHtml(source.url)}" target="_blank" rel="noreferrer noopener">${escapeHtml(source.title || source.url)}</a>` : `<b>${escapeHtml(source.title)}</b>`}
+            ${safeUrl(source.url, "") ? `<a href="${escapeHtml(safeUrl(source.url))}" target="_blank" rel="noreferrer noopener">${escapeHtml(source.title || source.url)}</a>` : `<b>${escapeHtml(source.title)}</b>`}
             <small>${source.observedAt ? escapeHtml(formatDateTime(source.observedAt)) : ""}${source.detail ? ` · ${escapeHtml(source.detail)}` : ""}</small>
           </li>`).join("") || "<li>无外部来源</li>"}
           ${research.sourceChecks.map((check) => `<li><span>[${escapeHtml(check.providerName || "检查")} · ${escapeHtml(check.status)}]</span><small>${escapeHtml(check.message)}</small></li>`).join("")}

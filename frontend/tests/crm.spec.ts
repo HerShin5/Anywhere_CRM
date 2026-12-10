@@ -3,6 +3,9 @@ import * as XLSX from "xlsx";
 import { readFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 
+// E2E 登录密码只从环境变量读，不再把真实/种子密码写进仓库；未设置时登录类用例会明确失败。
+const E2E_TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
+
 async function loginWithCredentials(page: import("@playwright/test").Page, email: string, password: string, expectedName: string) {
   await page.goto("/");
   await page.locator("#loginEmail").fill(email);
@@ -13,15 +16,15 @@ async function loginWithCredentials(page: import("@playwright/test").Page, email
 }
 
 async function loginAsManager(page: import("@playwright/test").Page) {
-  await loginWithCredentials(page, "alex@service-crm.com", "goodjob123", "Alex");
+  await loginWithCredentials(page, "alex@service-crm.com", E2E_TEST_PASSWORD, "Alex");
 }
 
 async function loginAsSales(page: import("@playwright/test").Page) {
-  await loginWithCredentials(page, "shirley@service-crm.com", "goodjob123", "Shirley");
+  await loginWithCredentials(page, "shirley@service-crm.com", E2E_TEST_PASSWORD, "Shirley");
 }
 
 async function loginAsAdmin(page: import("@playwright/test").Page) {
-  await loginWithCredentials(page, "admin@service-crm.com", "goodjob123", "Admin");
+  await loginWithCredentials(page, "admin@service-crm.com", E2E_TEST_PASSWORD, "Admin");
 }
 
 async function openView(page: import("@playwright/test").Page, view: string) {
@@ -2086,7 +2089,7 @@ test.describe("Service CRM CRM prototype pages", () => {
     await expect(page.locator("#settings .page-head .btn", { hasText: "新增账号" })).toBeDisabled();
 
     await page.locator("#logoutButton").click();
-    await loginWithCredentials(page, "admin@service-crm.com", "goodjob123", "Admin");
+    await loginWithCredentials(page, "admin@service-crm.com", E2E_TEST_PASSWORD, "Admin");
     await openView(page, "settings");
     await expect(page.locator("#settings tbody")).not.toContainText("Super Admin");
     await page.locator("#settings .page-head .btn", { hasText: "新增账号" }).click();
@@ -2105,7 +2108,7 @@ test.describe("Service CRM CRM prototype pages", () => {
     await loginWithCredentials(page, `auto.account.${runId}@service-crm.com`, `newpw${runId}`, accountName);
     await expect(page.locator("#settings tbody")).not.toContainText("Super Admin");
     await page.locator("#logoutButton").click();
-    await loginWithCredentials(page, "admin@service-crm.com", "goodjob123", "Admin");
+    await loginWithCredentials(page, "admin@service-crm.com", E2E_TEST_PASSWORD, "Admin");
     await openView(page, "settings");
     await page.locator("#settings tbody tr", { hasText: accountName }).first().getByRole("button", { name: "停用" }).click();
     await expect(page.locator("#settings tbody tr", { hasText: accountName }).first()).toContainText("停用");
@@ -3896,12 +3899,12 @@ test.describe("Service CRM CRM prototype pages", () => {
     await expect(page.locator("#reportPerformanceRows")).toContainText("Shirley");
     await expect(page.locator("#reportPerformanceRows")).toContainText("Mia");
 
-    const scopedReports = await page.evaluate(async () => {
+    const scopedReports = await page.evaluate(async (password) => {
       const readReport = async (email: string) => {
         const loginResponse = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email, password: "goodjob123" })
+          body: JSON.stringify({ email, password })
         });
         const login = await loginResponse.json();
         const reportResponse = await fetch("/api/reports/executive", {
@@ -3913,17 +3916,17 @@ test.describe("Service CRM CRM prototype pages", () => {
         sales: await readReport("shirley@service-crm.com"),
         admin: await readReport("admin@service-crm.com")
       };
-    });
+    }, E2E_TEST_PASSWORD);
     expect(scopedReports.sales.scope.label).toBe("本人业务");
     expect(scopedReports.sales.performance.every((row: { owner: string }) => row.owner === "Shirley")).toBe(true);
     expect(scopedReports.admin.scope.label).toBe("全公司业务");
-    await page.evaluate(async () => {
+    await page.evaluate(async (password) => {
       await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: "alex@service-crm.com", password: "goodjob123" })
+        body: JSON.stringify({ email: "alex@service-crm.com", password })
       });
-    });
+    }, E2E_TEST_PASSWORD);
 
     await page.locator("#reports .page-head .btn", { hasText: "汇报备注" }).click();
     await page.locator("#reportNoteInput").fill("自动化汇报备注：本周聚焦报价逾期客户");

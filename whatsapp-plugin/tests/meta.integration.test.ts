@@ -557,7 +557,7 @@ describe("Meta Cloud API integration", () => {
           "&kind=image&fileName=cold.png&mimeType=image/png"
       )
       .set("content-type", "application/octet-stream")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
       .expect(409);
     expect(blocked.body).toMatchObject({ code: "TEMPLATE_REQUIRED" });
     // 窗口外必须直接拒绝，不能先上传再失败，否则会留下孤儿媒体。
@@ -575,7 +575,7 @@ describe("Meta Cloud API integration", () => {
           "&kind=image&fileName=broken.png&mimeType=image/png"
       )
       .set("content-type", "application/octet-stream")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
       .expect(422);
     mediaUploadStatus = 200;
     expect(rejected.body).toMatchObject({ code: "META_MEDIA_REJECTED" });
@@ -590,7 +590,7 @@ describe("Meta Cloud API integration", () => {
           "&kind=image&fileName=flaky.png&mimeType=image/png"
       )
       .set("content-type", "application/octet-stream")
-      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      .send(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
       .expect(502);
     mediaUploadStatus = 200;
     expect(uncertain.body).toMatchObject({ code: "META_GRAPH_UNAVAILABLE" });
@@ -707,6 +707,6 @@ describe("Meta Cloud API integration", () => {
     await request(runtime.app)
       .get("/api/health")
       .expect(200)
-      .expect(({ body }) => expect(body.activeConnections).toBe(0));
+      .expect(({ body }) => expect(body).toEqual({ status: "ok", ready: true }));
   });
 });

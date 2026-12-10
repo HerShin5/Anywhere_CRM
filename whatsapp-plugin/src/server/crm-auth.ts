@@ -55,12 +55,33 @@ export function verifyCrmToken(secret: string | undefined, token: string): CrmId
   }
 }
 
+export function isLoopbackAddress(address: string | undefined): boolean {
+  if (!address) return false;
+  const normalized = address.toLowerCase().replace(/^::ffff:/u, "");
+  return normalized === "::1" || normalized === "127.0.0.1" || normalized.startsWith("127.");
+}
+
+export interface CrmAuthOptions {
+  /**
+   * Explicit test-harness bypass (WHATSAPP_ALLOW_TEST_AUTH=1). Even when set it
+   * only applies under NODE_ENV=test, with no configured secret, no credentials
+   * presented, and a loopback peer — never via a reverse proxy.
+   */
+  allowTestAuth?: boolean;
+}
+
 /** Verify the CRM's HS256 session token without trusting a browser-supplied user id. */
-export function requireCrmAuth(secret: string | undefined) {
+export function requireCrmAuth(secret: string | undefined, options: CrmAuthOptions = {}) {
   return (request: Request, response: Response, next: NextFunction): void => {
-    // The legacy unit suite runs an in-memory app without an HTTP session. Keep
-    // that harness usable while production and development always require JWT.
-    if (process.env.NODE_ENV === "test" && !secret && !request.header("authorization") && !request.header("cookie")) {
+    if (
+      options.allowTestAuth === true
+      && process.env.NODE_ENV === "test"
+      && process.env.WHATSAPP_ALLOW_TEST_AUTH === "1"
+      && !secret
+      && !request.header("authorization")
+      && !request.header("cookie")
+      && isLoopbackAddress(request.socket?.remoteAddress)
+    ) {
       request.crmIdentity = { userId: "test-user", authVersion: 1 };
       next();
       return;

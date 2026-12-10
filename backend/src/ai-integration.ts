@@ -1,4 +1,5 @@
 import { getAppSetting, setAppSetting } from "./app-settings.js";
+import { assertPublicHttpUrl } from "./outbound-security.js";
 
 // ---------------------------------------------------------------------------
 // AI 接入口子（2026-12-07，大哥要求：AI 先不完整实现，但口子要留好，
@@ -90,6 +91,8 @@ function requireConfigured(config: AiProviderConfig): void {
 }
 
 async function aiFetch(url: string, apiKey: string, body: unknown, timeoutMs = 30_000): Promise<Record<string, unknown>> {
+  // SSRF：调用前校验目标为公网 HTTP/HTTPS（保存时也校验，这里兜住历史已存的内网 baseUrl）。
+  await assertPublicHttpUrl(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
-import { platform as osPlatform } from "node:os";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { platform as osPlatform, tmpdir } from "node:os";
 import path from "node:path";
 import readline, { type Interface } from "node:readline";
 import { promisify } from "node:util";
@@ -31,91 +31,62 @@ const WARM_IDLE_MS = 30 * 60_000;
 const WARM_READY_MS = 2_500;
 
 /**
- * ⚠️ 这份清单与 `goodjob-runner/src/workbuddy-adapter.ts::STRIPPED_ENVIRONMENT_KEYS` 是同一份知识，
- * 修改时必须两边一起改。它是本机跑 CLI 最容易踩的一坨坑，逐条原因见下：
- *
- * - NODE_OPTIONS：宿主预加载补丁脚本，会破坏 CLI 的全局 fetch。
- * - SERVER__HOST / SERVER__PORT（**最要命**）：宿主把这两个指向桌面网关的变量注入子 shell。
- *   带着它们时 CLI 不去云网关，而是连桌面端宿主网关，`--print` 非交互任务 **0 输出永久挂起**
- *   （最坏挂到 24 小时超时），表现为"任务卡住且什么都不返回"。
- * - CODEBUDDY_CONFIG_DIR：宿主注入 ~/.workbuddy（桌面端登录态，可能已过期）会劫持 CLI 凭据目录，
- *   报 Authentication required。剥掉后 CLI 回落默认的 ~/.codebuddy（终端 /login 写入）。
- * - CODEBUDDY_GATEWAY_* / CODEBUDDY_HOST / CODEBUDDY_API_KEY_HELPER_DISABLED / CODEBUDDY_INTERNET_ENVIRONMENT：
- *   同族，都是把 CLI 绑回宿主网关的开关，且带凭据泄漏风险。
- * - WORKBUDDY_PAC_RPC_SOCKET / WORKBUDDY_PAC_RPC_TOKEN：桌面会话级 PAC 代理 RPC，
- *   socket 随桌面会话存亡，桌面一重启旧 socket 即失效 → CLI 在 ProxyResolver 死等 / ENOENT。
- * - CODEBUDDY_IDE_PORT：在宿主内部启动时会把 CLI 的 IDE 端口顶掉（EADDRINUSE）。
- * - CODEBUDDY_SERVICE_PROXY_URL / CODEBUDDY_MCP_CONFIG：会把 CLI 劫持回宿主会话并把宿主会话级
- *   MCP Bearer 凭据暴露给任务。
- * - ELECTRON_RUN_AS_NODE / CODEBUDDY_FORCE_HEADLESS_BUNDLE / CODEBUDDY_FORCE_LITE_WB_BUNDLE：
- *   宿主进程形态标记，会让 Electron 以纯 Node 形态启动，改变 CLI 启动路径。
- * - BASH_ENV：宿主注入的 shell 前置脚本，会污染 CLI 自己拉起的 bash 子进程。
+ * CLI 子进程环境白名单。宿主/插件进程的环境里有数据库连接、JWT 密钥、桌面端
+ * 会话注入变量（SERVER__* / CODEBUDDY_* 等会把 CLI 劫持回宿主网关导致
+ * --print 永久挂起）——黑名单永远漏，所以只放行 CLI 真正需要的：
+ * PATH/HOME（登录态在 ~/.codebuddy）、语言/时区、临时目录、证书与远程代理。
+ * 其余一切（密钥、会话、宿主注入）默认不进子进程。
+ * CODEBUDDY_SESSION_SKILL_DIRS 由 childEnvironment() 在此之后显式下发。
  */
-export const STRIPPED_ENVIRONMENT_KEYS = [
-  "NODE_OPTIONS",
-  "CODEBUDDY_CONFIG_DIR",
-  "WORKBUDDY_PAC_RPC_SOCKET",
-  "WORKBUDDY_PAC_RPC_TOKEN",
-  "CODEBUDDY_IDE_PORT",
-  "CODEBUDDY_SERVICE_PROXY_URL",
-  "CODEBUDDY_MCP_CONFIG",
-  "CODEBUDDY_SESSION_ID",
-  "CODEBUDDY_TOOL_CALL_ID",
-  "CODEBUDDY_CONVERSATION_REQUEST_ID",
-  "CODEBUDDY_CONVERSATION_MESSAGE_ID",
-  "CODEBUDDY_ROOT_REQUEST_ID",
-  "CLAUDE_SESSION_ID",
-  "SERVER__HOST",
-  "SERVER__PORT",
-  "CODEBUDDY_HOST",
-  "CODEBUDDY_GATEWAY_AUTH",
-  "CODEBUDDY_GATEWAY_PASSWORD",
-  "CODEBUDDY_API_KEY_HELPER_DISABLED",
-  "CODEBUDDY_INTERNET_ENVIRONMENT",
-  "ELECTRON_RUN_AS_NODE",
-  "CODEBUDDY_FORCE_HEADLESS_BUNDLE",
-  "CODEBUDDY_FORCE_LITE_WB_BUNDLE",
-  "CODEBUDDY_ARTIFACTS",
-  "BASH_ENV",
-  "TRACEPARENT",
-  "BAGGAGE",
-  // 桌面端「当前选中模型」。实测 `--print` 下 CLI 不会用它覆盖显式 `--model`（不传模型时
-  // 报的是账号默认，不是这里的值），但它是同一族的会话状态变量：一旦某个版本开始认它，
-  // 插件就会在用户毫不知情的情况下用上桌面端当前选的模型。剥掉更安全。
-  "CODEBUDDY_CURRENT_MODEL_ID"
-];
-
-/** 宿主注入的会话级工具链变量：整族前缀剔除（带会话/进程 id）。 */
-export const STRIPPED_ENVIRONMENT_PREFIXES = [
-  // ⚠️ CODEBUDDY_* 必须整族剥：黑名单剥不干净——实测残留 `CODEBUDDY_CONFIG_DIR`（指向宿主
-  // 桌面端的配置目录）就会让子 CLI `error_during_execution`（= 用户看到的「CLI 生成失败」），
-  // 而宿主注入的该族变量有 70+ 个且随版本增减。子 CLI 需要的目录由我们显式下发
-  // （CODEBUDDY_SESSION_SKILL_DIRS 在 childEnvironment() 里剥离**之后**再设），其余一概不需要。
-  "CODEBUDDY_",
-  "WORKBUDDY_",
-  "SERVER__",
-  "CLAUDE_",
-  "CLIENT_INFO_"
+export const CLI_ENVIRONMENT_ALLOWLIST = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "TZ",
+  "TMPDIR",
+  "XDG_CONFIG_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_DATA_HOME",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "NODE_EXTRA_CA_CERTS",
+  // Windows 形态（桌面端在 Windows 上跑时 CLI 需要）
+  "SystemRoot",
+  "WINDIR",
+  "ComSpec",
+  "PATHEXT",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "USERPROFILE",
+  "TEMP",
+  "TMP"
 ];
 
 /** 指向本机的代理变量：桌面端重启后端口即变，旧端口失联且报错为空，很难查。 */
 export const LOCAL_PROXY_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
 
 /**
- * 构造 CLI 子进程环境。**不要**直接用 `process.env` 去 spawn CLI：
- * 从插件/宿主进程里 fork 出去的 CLI 会继承上面那一整族宿主注入变量。
+ * 构造 CLI 子进程环境。**不要**直接用 `process.env` 去 spawn CLI。
+ * 远程出网代理保留、指向本机的代理剥掉；NO_PROXY 强制 "*" 与既有行为一致
+ * （本机直连可用时不让系统代理兜底把请求带去死端口）。
  */
 export function cliProcessEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { ...source };
-  for (const key of STRIPPED_ENVIRONMENT_KEYS) delete environment[key];
-  for (const key of Object.keys(environment)) {
-    if (STRIPPED_ENVIRONMENT_PREFIXES.some((prefix) => key.startsWith(prefix))) delete environment[key];
+  const environment: NodeJS.ProcessEnv = {};
+  for (const key of CLI_ENVIRONMENT_ALLOWLIST) {
+    if (source[key] !== undefined) environment[key] = source[key];
   }
   for (const key of LOCAL_PROXY_KEYS) {
-    const value = String(environment[key] || "");
-    if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/iu.test(value)) delete environment[key];
+    const value = String(source[key] || "");
+    if (value && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/iu.test(value)) {
+      environment[key] = value;
+    }
   }
-  // 系统代理兜底：macOS 可能残留死端口，本机直连可用时显式 NO_PROXY 让 CLI 直连。
   return { ...environment, NO_COLOR: "1", FORCE_COLOR: "0", NO_PROXY: "*", no_proxy: "*" };
 }
 
@@ -256,7 +227,7 @@ export function listInstalledSkills(skillsDirs: string): string[] {
  * 为了理解一句话去 Glob/Grep/WebFetch 翻整个工作目录（实测同一条提示词：默认 178 秒 / 53 次工具调用）。
  * 自动回复只需要「给一句客人的话 → 回一段话」，用不上任何探索工具。
  */
-export const CLI_DISALLOWED_TOOLS = ["Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "Agent"];
+export const CLI_DISALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "Agent"];
 
 /**
  * 状态类型只保留**一份**：定义在 `shared/types.ts`（界面也要用同一份）。
@@ -961,15 +932,20 @@ export class CliEngine {
   /**
    * CLI 的工作目录。刻意用一个空的专属目录，而不是插件/仓库根：
    * 在仓库里跑会让 CLI 觉得自己是「编码 Agent」去探索代码库（慢且不可预测），
-   * 也避免它读到插件自己的技能与源码。目录不可写时退回系统临时目录，绝不因为建目录失败而拒绝服务。
+   * 也避免它读到插件自己的技能与源码。目录不可写时退回系统临时目录下的空目录，绝不回退到仓库根。
    */
+  private fallbackWorkspace: Promise<string> | null = null;
+
   private async ensureWorkspace(override?: string): Promise<string> {
     const target = override?.trim() || this.options.workspacePath || path.resolve(process.cwd(), ".data", "cli-workspace");
     try {
       await mkdir(target, { recursive: true });
       return target;
     } catch {
-      return process.cwd();
+      // 绝不回退到仓库/插件根目录（CLI 会在那里探索源码与技能）。
+      // 退到系统临时目录下的空专属目录；连这都建不了就如实失败。
+      this.fallbackWorkspace ??= mkdtemp(path.join(tmpdir(), "wa-cli-workspace-"));
+      return this.fallbackWorkspace;
     }
   }
 }

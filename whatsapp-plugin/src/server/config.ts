@@ -56,6 +56,15 @@ export interface AppConfig {
    * 测试环境默认关闭，否则定时器会在用例中途插入草稿，让断言变得不确定。
    */
   autoChatSweep?: boolean;
+  /** Explicit test-only auth bypass; see crm-auth.ts. Never valid in production. */
+  allowTestAuth?: boolean;
+  /**
+   * Number of trusted reverse-proxy hops for rate-limit client IPs.
+   * Production topology is gateway nginx -> plugin (1 hop); set
+   * TRUST_PROXY_HOPS=2 only if another trusted proxy sits in front of the
+   * gateway. Never trust an unbounded X-Forwarded-For chain.
+   */
+  trustProxyHops?: number;
 }
 
 function parseEnum<const Values extends readonly string[]>(
@@ -87,6 +96,13 @@ export function parseInteger(name: string, value: string | undefined, fallback: 
   const parsed = Number(candidate);
   if (parsed < minimum || parsed > maximum) throw new Error(`${name} must be between ${minimum} and ${maximum}`);
   return parsed;
+}
+
+export function parseAllowTestAuth(value: string | undefined): boolean {
+  const candidate = value?.trim();
+  if (!candidate || candidate === "0" || candidate.toLowerCase() === "false") return false;
+  if (candidate === "1") return true;
+  throw new Error("WHATSAPP_ALLOW_TEST_AUTH must be 1, 0, or unset");
 }
 
 export function parsePort(value: string | undefined): number {
@@ -191,6 +207,17 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     nodeEnv === "production"
   );
   const metaGraphBaseUrl = parseMetaGraphBaseUrl(environment.META_GRAPH_BASE_URL);
+  const allowTestAuth = parseAllowTestAuth(environment.WHATSAPP_ALLOW_TEST_AUTH);
+  if (allowTestAuth && nodeEnv !== "test") {
+    throw new Error("WHATSAPP_ALLOW_TEST_AUTH=1 is only allowed when NODE_ENV=test");
+  }
+  const trustProxyHops = parseInteger(
+    "TRUST_PROXY_HOPS",
+    environment.TRUST_PROXY_HOPS,
+    nodeEnv === "production" ? 1 : 0,
+    0,
+    5
+  );
 
   if ((databaseClient === "postgres" || databaseClient === "mysql") && !databaseUrl) {
     throw new Error(`DATABASE_URL is required when DATABASE_CLIENT=${databaseClient}`);
@@ -245,6 +272,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     cliSkillsDirs: environment.SERVICE_CRM_SKILLS_DIRS?.trim() || undefined,
     cliWarm: parseBoolean("SERVICE_CRM_CLI_WARM", environment.SERVICE_CRM_CLI_WARM, nodeEnv !== "test"),
     autoChatCache: parseBoolean("AUTO_CHAT_CACHE", environment.AUTO_CHAT_CACHE, nodeEnv !== "test"),
-    autoChatSweep: parseBoolean("AUTO_CHAT_SWEEP", environment.AUTO_CHAT_SWEEP, nodeEnv !== "test")
+    autoChatSweep: parseBoolean("AUTO_CHAT_SWEEP", environment.AUTO_CHAT_SWEEP, nodeEnv !== "test"),
+    allowTestAuth,
+    trustProxyHops
   };
 }

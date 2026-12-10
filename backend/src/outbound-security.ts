@@ -48,6 +48,29 @@ function isPrivateAddress(address: string) {
   return true;
 }
 
+/**
+ * 校验一个裸主机名（SMTP/IMAP 等非 HTTP 出站目标）解析后全部为公网地址。
+ * 与 assertPublicHttpUrl 同口径：localhost/.local/私网/保留段一律拒绝。
+ * 注意 DNS rebinding 的 TOCTOU 残余风险：校验与实际连接之间解析结果可能变化，
+ * 调用方还应配合端口白名单等约束（见 routes/mail.ts 测试连接）。
+ */
+export async function assertPublicHost(rawHost: string) {
+  const hostname = String(rawHost || "").trim().toLowerCase().replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
+  if (!hostname || /[\s\/?#@\\]/.test(hostname)
+    || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
+    throw new Error("不允许访问本机或内网地址");
+  }
+  const addresses = isIP(hostname)
+    ? [{ address: hostname }]
+    : await lookup(hostname, { all: true, verbatim: true }).catch(() => {
+        throw new Error("主机名解析失败，请检查填写是否正确");
+      });
+  if (!addresses.length || addresses.some((item) => isPrivateAddress(item.address))) {
+    throw new Error("不允许访问本机或内网地址");
+  }
+  return hostname;
+}
+
 export async function assertPublicHttpUrl(rawUrl: string) {
   let url: URL;
   try {
@@ -58,15 +81,6 @@ export async function assertPublicHttpUrl(rawUrl: string) {
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new Error("只允许不含账号密码的 HTTP/HTTPS 公网地址");
   }
-  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
-  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
-    throw new Error("不允许访问本机或内网地址");
-  }
-  const addresses = isIP(hostname)
-    ? [{ address: hostname }]
-    : await lookup(hostname, { all: true, verbatim: true });
-  if (!addresses.length || addresses.some((item) => isPrivateAddress(item.address))) {
-    throw new Error("不允许访问本机或内网地址");
-  }
+  await assertPublicHost(url.hostname);
   return url;
 }

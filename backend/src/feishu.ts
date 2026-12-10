@@ -1,3 +1,4 @@
+import { timingSafeEqual} from "node:crypto";
 import { getAppSetting, setAppSetting} from "./app-settings.js";
 import { assertPublicHttpUrl} from "./outbound-security.js";
 
@@ -137,11 +138,16 @@ return { sent: false, reason: "推送异常"};
 }
 }
 
-/** 入站 webhook token 校验：未配 token 时只接受无 token 的请求（开发期），配了则必须对上。 */
+/**
+ * 入站 webhook token 校验（fail-closed）：未配 verificationToken 时一律拒绝入站，
+ * 不再放行空 token 请求——否则任何人都能伪造审批回写。配了则恒定时间比对。
+ */
 export function verifyFeishuWebhookToken(
 presented: string,
 config: FeishuConfig
 ): boolean {
-if (!config.verificationToken) return presented === "";
-return presented!== "" && presented === config.verificationToken;
+if (!config.verificationToken || !presented) return false;
+const expected = Buffer.from(config.verificationToken);
+const actual = Buffer.from(presented);
+return actual.length === expected.length && timingSafeEqual(actual, expected);
 }

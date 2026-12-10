@@ -2226,10 +2226,10 @@ export class Repository {
     return (await this.getAiProfile(id, input.ownerUserId))!;
   }
 
-  async updateAiProfileTest(id: string, status: "success" | "failed", error: string | null): Promise<void> {
+  async updateAiProfileTest(id: string, status: "success" | "failed", error: string | null, ownerUserId?: string): Promise<void> {
     await this.database.query(
-      "UPDATE ai_provider_profiles SET last_test_status=$2,last_test_error=$3,updated_at=$4 WHERE id=$1",
-      [id, status, error, dbTime(now())]
+      "UPDATE ai_provider_profiles SET last_test_status=$2,last_test_error=$3,updated_at=$4 WHERE id=$1 AND ($5::text IS NULL OR owner_user_id=$5)",
+      [id, status, error, dbTime(now()), ownerUserId ?? null]
     );
   }
 

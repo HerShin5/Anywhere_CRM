@@ -41,3 +41,10 @@ coverage/
 .DS_Store
 *.full.sql
 frontend/dist/
+.env.production
+deploy.env
+*.pem
+!scripts/windows/update-public-key.pem
+.mcp.json
+admin_credentials.tsv
+secrets/

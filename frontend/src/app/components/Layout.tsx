@@ -13,6 +13,7 @@ import { ROUTES, navigate, useRoute } from "../router";
 import type { RouteName } from "../router";
 import { useAuth } from "../store";
 import { apiClient } from "../api";
+import { clearSensitiveLocalStorage } from "../../utils/session-cleanup";
 import { ICONS } from "./icons";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, COLOR_MODES, loadModuleConfig, saveModuleConfig } from "../modules/themes";
@@ -202,7 +203,7 @@ export function Layout({ children }: { children: ReactNode }) {
     } catch {
       // 忽略登出错误，直接回登录页
     }
-    localStorage.removeItem("gj-user");
+    clearSensitiveLocalStorage();
     window.location.hash = "#/login";
     window.location.reload();
   }

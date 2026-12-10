@@ -1376,8 +1376,8 @@ export class Repository {
        VALUES($1,$2,$3,$4,$5,$6,$7,1,'untested',$8,$9,$9)`, [id, input.name, input.kind, input.baseUrl ?? null, input.apiKeyCipher ?? null, input.apiKeyMask ?? null, input.model, input.ownerUserId ?? null, dbTime(timestamp)]);
         return (await this.getAiProfile(id, input.ownerUserId));
     }
-    async updateAiProfileTest(id, status, error) {
-        await this.database.query("UPDATE ai_provider_profiles SET last_test_status=$2,last_test_error=$3,updated_at=$4 WHERE id=$1", [id, status, error, dbTime(now())]);
+    async updateAiProfileTest(id, status, error, ownerUserId) {
+        await this.database.query("UPDATE ai_provider_profiles SET last_test_status=$2,last_test_error=$3,updated_at=$4 WHERE id=$1 AND ($5::text IS NULL OR owner_user_id=$5)", [id, status, error, dbTime(now()), ownerUserId ?? null]);
     }
     async deleteAiProfile(id, ownerUserId) {
         const existing = await this.getAiProfile(id, ownerUserId);

@@ -1,3 +1,5 @@
+import { clearSensitiveLocalStorage } from "../utils/session-cleanup";
+
 /**
  * Service CRM 新前端数据层：仿 Refine 的 dataProvider 契约。
  * 所有后端通信只走这里；页面禁止直接 fetch。
@@ -63,7 +65,7 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: "请求失败" }));
     if (response.status === 401 && path !== "/api/auth/login") {
-      localStorage.removeItem("gj-user");
+      clearSensitiveLocalStorage();
       window.location.hash = "#/login";
     }
     throw new ApiError(response.status, (body as { message?: string }).message || "请求失败");

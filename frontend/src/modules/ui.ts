@@ -5,7 +5,8 @@
  * 加载期执行的代码（顶层语句与依赖其他变量的初始化）都留在入口 prototype-api.ts，按原顺序执行。
  */
 import { state } from "../prototype-api";
-import { cookieValue, escapeHtml, qs, storage } from "./shared";
+import { cookieValue, escapeHtml, qs } from "./shared";
+import { clearSensitiveLocalStorage } from "../utils/session-cleanup";
 import { ensureUiLayer } from "./agent";
 
 export function toast(
@@ -69,7 +70,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: "请求失败" }));
     if (response.status === 401 && path !== "/api/auth/login") {
-      localStorage.removeItem(storage.user);
+      clearSensitiveLocalStorage();
       state.user = null;
       document.body.classList.remove("is-authenticated");
     }

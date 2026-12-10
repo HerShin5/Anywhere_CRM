@@ -1,4 +1,5 @@
 #!/bin/bash
+# SECURITY DEPRECATED: legacy launcher with hardcoded defaults - do not use for production
 # ════════════════════════════════════════════════════════════════
 #  Service CRM CRM Mac 启动器
 #  功能: 启动 MariaDB → 启动 Node.js 后端 → 打开浏览器

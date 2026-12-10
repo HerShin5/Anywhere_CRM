@@ -4,6 +4,7 @@ import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
 import { getStore } from "../store.js";
 import { extractJsonObject } from "../ai-model-runtime.js";
+import { assertPublicHttpUrl } from "../outbound-security.js";
 import {
   AiNotConfiguredError,
   askKnowledgeBase,
@@ -86,6 +87,15 @@ export function registerAiIntegrationRoutes(app: Express) {
       model: body.model,
       enabled: body.enabled
     };
+    // SSRF：保存前校验 baseUrl 为公网地址，内网/本机 AI 端点不再允许配置。
+    if (next.baseUrl) {
+      try {
+        await assertPublicHttpUrl(next.baseUrl);
+      } catch (error) {
+        res.status(400).json({ message: error instanceof Error ? error.message : "baseUrl 不允许访问内网地址" });
+        return;
+      }
+    }
     await saveAiProviderConfig(req.user!.teamId, next);
     res.json({ ok: true });
   }));
@@ -104,6 +114,7 @@ export function registerAiIntegrationRoutes(app: Express) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10_000);
     try {
+      await assertPublicHttpUrl(config.baseUrl);
       const response = await fetch(config.baseUrl, { method: "GET", redirect: "manual", signal: controller.signal });
       res.json({ ok: true, reachable: true, status: response.status });
     } catch {

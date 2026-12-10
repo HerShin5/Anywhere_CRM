@@ -363,7 +363,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
               <label><span>配置名称</span><input name="name" required placeholder="例如：正式环境 Meta App" /></label>
               <label><span>App ID</span><input name="appId" required inputMode="numeric" autoComplete="off" placeholder="Meta App ID" /></label>
               <label><span>App Secret</span><input name="appSecret" type="password" required autoComplete="new-password" placeholder="仅本次提交，不会回显" /></label>
-              <label><span>Webhook Verify Token</span><input name="verifyToken" type="password" required autoComplete="new-password" placeholder="自行生成的高强度随机值" /><small>该值用于 Meta 首次验证回调，不是 Access Token。</small></label>
+              <label><span>Webhook Verify Token</span><input name="verifyToken" type="password" required minLength={16} autoComplete="new-password" placeholder="自行生成的高强度随机值（至少 16 位）" /><small>该值用于 Meta 首次验证回调，不是 Access Token；新建配置至少 16 位。</small></label>
               <button className="button primary" disabled={createMetaApp.isPending}>{createMetaApp.isPending ? <Spinner /> : <Plus size={16} />} 保存 Meta App</button>
             </form>
             <div className="meta-app-list">

@@ -325,6 +325,8 @@ export async function restoreSession() {
   try {
     ({ user } = await api<{ user: User }>("/api/auth/me"));
   } catch {
+    // 401 已在 api() 里统一清理敏感缓存；这里只清 user，
+    // 断网等非 401 失败不要连带删掉邮件/备忘草稿。
     localStorage.removeItem(storage.user);
     return;
   }

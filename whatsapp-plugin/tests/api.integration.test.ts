@@ -47,7 +47,7 @@ describe("WhatsApp CRM Plugin API", () => {
     expect(accounts).toHaveLength(2);
     expect(accounts.every((account) => account.status === "connected")).toBe(true);
     const health = await request(runtime.app).get("/api/health").expect(200);
-    expect(health.body).toMatchObject({ status: "ok", database: "pglite", activeConnections: 2 });
+    expect(health.body).toEqual({ status: "ok", ready: true });
   });
 
   it("records automation runs and exposes progress history", async () => {

@@ -25,7 +25,7 @@
 
 import type { NextFunction, Request, Response } from "express";
 import type { Express } from "express";
-import { requireAuth } from "../auth.js";
+import { hasIamPermission, requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
 import {
   createMcpKeySchema,
@@ -63,16 +63,25 @@ interface RateBucket {
 }
 const rateBuckets = new Map<string, RateBucket>();
 
-function checkMcpRateLimit(keyId: string): boolean {
+function checkMcpRateLimit(keyId: string, cost = 1): boolean {
   const now = Date.now();
   const bucket = rateBuckets.get(keyId);
   if (!bucket || now - bucket.windowStart >= 60_000) {
-    rateBuckets.set(keyId, { windowStart: now, count: 1 });
+    if (cost > MCP_RATE_LIMIT_PER_MINUTE) return false;
+    rateBuckets.set(keyId, { windowStart: now, count: cost });
     return true;
   }
-  if (bucket.count >= MCP_RATE_LIMIT_PER_MINUTE) return false;
-  bucket.count += 1;
+  if (bucket.count + cost > MCP_RATE_LIMIT_PER_MINUTE) return false;
+  bucket.count += cost;
   return true;
+}
+
+/** 批量 JSON-RPC 单请求条数上限，防一条 HTTP 绕过每分钟调用限额。 */
+const MCP_BATCH_MAX_ITEMS = 50;
+
+/** 建钥/看全团队密钥/吊销他人密钥要 integration.manage（主管及以上）。 */
+function canManageMcpKeys(req: { user?: Parameters<typeof hasIamPermission>[0] | null }): boolean {
+  return Boolean(req.user) && hasIamPermission(req.user!, "integration.manage");
 }
 
 /** MCP Bearer 密钥认证中间件。 */
@@ -196,8 +205,17 @@ export function registerMcpRoutes(app: Express): void {
   // MCP JSON-RPC 端点（Bearer MCP API 密钥）。
   app.post("/api/mcp", requireMcpKey, asyncRoute(async (req, res) => {
     const body: unknown = req.body;
-    // 批量请求：逐条处理并打包回包。
+    // 批量请求：逐条处理并打包回包。条数封顶，且每条都计入每分钟限额
+    // （requireMcpKey 已计 1，这里补计其余条数）。
     if (Array.isArray(body)) {
+      if (body.length > MCP_BATCH_MAX_ITEMS) {
+        res.status(400).json(rpcError(null, -32600, `批量请求最多 ${MCP_BATCH_MAX_ITEMS} 条`));
+        return;
+      }
+      if (body.length > 1 && !checkMcpRateLimit(req.mcpKey!.id, body.length - 1)) {
+        res.status(429).json({ ok: false, message: "调用过于频繁，请稍后再试" });
+        return;
+      }
       const results: Record<string, unknown>[] = [];
       for (const item of body) {
         const r = await handleJsonRpc(req, item);
@@ -228,6 +246,10 @@ export function registerMcpRoutes(app: Express): void {
   // ---- 密钥管理（网页登录会话认证，仅本团队） ----
 
   app.post("/api/mcp/keys", requireAuth, asyncRoute(async (req, res) => {
+    if (!canManageMcpKeys(req)) {
+      res.status(403).json({ ok: false, message: "无权创建 MCP API 密钥" });
+      return;
+    }
     const parsed = createMcpKeySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ ok: false, message: "参数无效", errors: parsed.error.issues });
@@ -250,11 +272,18 @@ export function registerMcpRoutes(app: Express): void {
   }));
 
   app.get("/api/mcp/keys", requireAuth, asyncRoute(async (req, res) => {
-    res.json({ ok: true, keys: listMcpApiKeys(req.user!.teamId) });
+    // 管理员看全团队，普通成员只看自己的。
+    const keys = canManageMcpKeys(req)
+      ? listMcpApiKeys(req.user!.teamId)
+      : listMcpApiKeys(req.user!.teamId, req.user!.id);
+    res.json({ ok: true, keys });
   }));
 
   app.delete("/api/mcp/keys/:id", requireAuth, asyncRoute(async (req, res) => {
-    const ok = await revokeMcpApiKey(req.user!.teamId, req.params.id);
+    // 吊销限本人或管理员（integration.manage）。
+    const ok = canManageMcpKeys(req)
+      ? await revokeMcpApiKey(req.user!.teamId, req.params.id)
+      : await revokeMcpApiKey(req.user!.teamId, req.params.id, req.user!.id);
     if (!ok) {
       res.status(404).json({ ok: false, message: "密钥不存在或已吊销" });
       return;

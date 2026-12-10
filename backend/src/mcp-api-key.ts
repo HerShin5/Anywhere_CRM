@@ -16,7 +16,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { hashPassword, verifyPassword } from "./auth.js";
+import { hashPassword, userExpired, verifyPassword } from "./auth.js";
 import { getStore } from "./store.js";
 import type { McpApiKey, McpApiKeyScope, SessionUser } from "./types.js";
 
@@ -74,25 +74,28 @@ export async function generateMcpApiKey(
     keyPrefix: plaintext.slice(0, 12),
     scopes: input.scopes,
     createdAt: new Date().toISOString(),
+    authVersion: Number(user.authVersion || 1),
   };
   store.mcpApiKeys.push(record);
   await store.persist().catch((err) => console.error("mcp api keys persist failed:", err));
   return { record, plaintext };
 }
 
-/** 列出本团队的密钥（已吊销的也在内，供审计）。 */
-export function listMcpApiKeys(teamId: string): McpApiKeyPublic[] {
+/** 列出本团队的密钥（已吊销的也在内，供审计）；传 ownerId 时只列本人的。 */
+export function listMcpApiKeys(teamId: string, ownerId?: string): McpApiKeyPublic[] {
   const store = getStore();
   return store.mcpApiKeys
-    .filter((k) => k.teamId === teamId)
+    .filter((k) => k.teamId === teamId && (!ownerId || k.userId === ownerId))
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .map(toPublicMcpKey);
 }
 
-/** 吊销一枚密钥。只能吊销本团队的。 */
-export async function revokeMcpApiKey(teamId: string, keyId: string): Promise<boolean> {
+/** 吊销一枚密钥。只能吊销本团队的；传 ownerId 时还必须是本人创建的（管理员吊销他人时不传）。 */
+export async function revokeMcpApiKey(teamId: string, keyId: string, ownerId?: string): Promise<boolean> {
   const store = getStore();
-  const key = store.mcpApiKeys.find((k) => k.id === keyId && k.teamId === teamId);
+  const key = store.mcpApiKeys.find(
+    (k) => k.id === keyId && k.teamId === teamId && (!ownerId || k.userId === ownerId)
+  );
   if (!key || key.revokedAt) return false;
   key.revokedAt = new Date().toISOString();
   await store.persist().catch((err) => console.error("mcp api keys persist failed:", err));
@@ -121,6 +124,11 @@ export async function verifyMcpApiKey(plaintext: string): Promise<VerifiedMcpKey
     if (!check.valid) continue;
     const user = store.users.find((u) => u.id === key.userId);
     if (!user) return null;
+    // 与网页会话同口径：停用/待审批/已过期账号的密钥一并失效；
+    // authVersion 快照对不上（改密、提权、停用后恢复等）也失效。无快照的旧钥 fail-closed，需重建。
+    if (user.status !== "active" || userExpired(user)) return null;
+    if (key.authVersion === undefined || Number(key.authVersion) !== Number(user.authVersion || 1)) return null;
+    if (user.teamId !== key.teamId) return null;
     // 密钥的 teamId 是唯一可信的租户归属；即使用户换过团队，也以密钥为准。
     key.lastUsedAt = new Date().toISOString();
     const sessionUser: SessionUser = {
@@ -129,7 +137,7 @@ export async function verifyMcpApiKey(plaintext: string): Promise<VerifiedMcpKey
       email: user.email,
       role: user.role,
       teamId: key.teamId,
-      authVersion: user.authVersion ?? 0,
+      authVersion: Number(user.authVersion || 1),
       avatar: user.avatar ?? "",
     };
     return { key, user: sessionUser };

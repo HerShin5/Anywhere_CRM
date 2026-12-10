@@ -1,3 +1,4 @@
+REM SECURITY DEPRECATED: legacy launcher with hardcoded defaults - do not use for production
 @echo off
 chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion

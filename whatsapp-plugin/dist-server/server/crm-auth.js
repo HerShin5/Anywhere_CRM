@@ -45,12 +45,22 @@ export function verifyCrmToken(secret, token) {
         return null;
     }
 }
+export function isLoopbackAddress(address) {
+    if (!address)
+        return false;
+    const normalized = address.toLowerCase().replace(/^::ffff:/u, "");
+    return normalized === "::1" || normalized === "127.0.0.1" || normalized.startsWith("127.");
+}
 /** Verify the CRM's HS256 session token without trusting a browser-supplied user id. */
-export function requireCrmAuth(secret) {
+export function requireCrmAuth(secret, options = {}) {
     return (request, response, next) => {
-        // The legacy unit suite runs an in-memory app without an HTTP session. Keep
-        // that harness usable while production and development always require JWT.
-        if (process.env.NODE_ENV === "test" && !secret && !request.header("authorization") && !request.header("cookie")) {
+        if (options.allowTestAuth === true
+            && process.env.NODE_ENV === "test"
+            && process.env.WHATSAPP_ALLOW_TEST_AUTH === "1"
+            && !secret
+            && !request.header("authorization")
+            && !request.header("cookie")
+            && isLoopbackAddress(request.socket?.remoteAddress)) {
             request.crmIdentity = { userId: "test-user", authVersion: 1 };
             next();
             return;

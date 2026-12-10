@@ -58,24 +58,29 @@ export function resolveCliBinary(extraPath = ""): string {
   return "codebuddy";
 }
 
-/** 宿主注入的会话级工具链变量：整族前缀剔除。与插件 cli-engine.ts::STRIPPED_ENVIRONMENT_PREFIXES 同源。 */
-const STRIPPED_ENVIRONMENT_PREFIXES = ["CODEBUDDY_", "WORKBUDDY_", "SERVER__", "CLAUDE_", "CLIENT_INFO_"];
-
-/** 点名黑名单（整族之外还要剥的），与插件 cli-engine.ts::STRIPPED_ENVIRONMENT_KEYS 同源。 */
-const STRIPPED_ENVIRONMENT_KEYS = [
-  "NODE_OPTIONS", "BASH_ENV", "TRACEPARENT", "BAGGAGE",
-  "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"
+/**
+ * CLI 子进程环境白名单：只透传 OS/语言/证书类变量与 CLI 自身的鉴权变量，
+ * 服务端的数据库/JWT/各类密钥一律不进子进程（此前是黑名单剥除，漏一个就泄露一个；
+ * Codex 通道此前更是全量透传 process.env）。
+ * 代理变量刻意不透传并强制 NO_PROXY（宿主注入代理会把 CLI 绑回宿主网关，实测教训）。
+ */
+const CLI_ENV_ALLOWLIST = [
+  // OS 基础
+  "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR", "TZ",
+  "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
+  "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+  // Windows
+  "SystemRoot", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PATHEXT", "ComSpec",
+  // 证书
+  "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+  // CLI 自身配置/鉴权（目标程序本就需要；其余服务端密钥不给）
+  "CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"
 ];
 
-/**
- * CLI 子进程环境。**绝不**直接透传 process.env：launchd/宿主注入的一整族变量会把 CLI
- * 绑回宿主网关（--print 永久挂起）或劫持凭据目录（Authentication required）。
- */
 export function cliProcessEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { ...source };
-  for (const key of STRIPPED_ENVIRONMENT_KEYS) delete environment[key];
-  for (const key of Object.keys(environment)) {
-    if (STRIPPED_ENVIRONMENT_PREFIXES.some((prefix) => key.startsWith(prefix))) delete environment[key];
+  const environment: NodeJS.ProcessEnv = {};
+  for (const key of CLI_ENV_ALLOWLIST) {
+    if (source[key] !== undefined) environment[key] = source[key];
   }
   return { ...environment, NO_COLOR: "1", FORCE_COLOR: "0", NO_PROXY: "*", no_proxy: "*" };
 }
@@ -296,7 +301,7 @@ async function runCodexSummary(
     cwd: workspace,
     shell: false,
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, NO_COLOR: "1" }
+    env: cliProcessEnvironment()
   });
   const lines: string[] = [];
   let stderr = "";

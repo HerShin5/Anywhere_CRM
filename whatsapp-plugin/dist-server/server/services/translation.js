@@ -165,20 +165,20 @@ export class TranslationService {
             return failed;
         }
     }
-    async testProvider(profileId) {
-        const profile = await this.repository.getAiProfile(profileId);
+    async testProvider(profileId, ownerUserId) {
+        const profile = await this.repository.getAiProfile(profileId, ownerUserId);
         if (!profile)
-            return { ok: false, error: "AI Provider not found" };
+            throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider not found");
         try {
             const result = profile.kind === "mock"
                 ? this.mockTranslate("Can you send the latest catalog?", "zh-CN")
                 : await this.openAiTranslate(profile.baseUrl, profile.apiKeyCipher, profile.model, "Hello", "en", "zh-CN");
-            await this.repository.updateAiProfileTest(profile.id, "success", null);
+            await this.repository.updateAiProfileTest(profile.id, "success", null, ownerUserId);
             return { ok: true, text: result.text };
         }
         catch (error) {
             const reason = error instanceof Error ? error.message : "Unknown provider error";
-            await this.repository.updateAiProfileTest(profile.id, "failed", reason);
+            await this.repository.updateAiProfileTest(profile.id, "failed", reason, ownerUserId);
             return { ok: false, error: reason };
         }
     }

@@ -96,6 +96,8 @@ npm audit --omit=dev
 | `BAILEYS_PROXY_URL` | 可选 | 只用于 Baileys WSS、媒体和版本请求；含认证信息时按 Secret 管理 |
 | `META_GRAPH_BASE_URL` | 省略或精确使用官方地址 | 生产拒绝非官方 Graph 地址 |
 | `PGLITE_PATH` | 生产不使用 | 仅本机开发有效，不能作为生产数据库 |
+| `TRUST_PROXY_HOPS` | 生产默认 `1` | 限流取客户端 IP 时信任的反向代理跳数（网关 nginx → 插件为 1；网关外还有一层可信代理如宝塔时设 `2`；直连设 `0`）。不要设成无界信任 |
+| `WHATSAPP_ALLOW_TEST_AUTH` | 生产禁止 | 仅 `NODE_ENV=test` + 回环来源的测试鉴权开关，生产设置会拒绝启动 |
 
 AI Provider 和 Meta App/账号凭据通过控制台/API 写入 MySQL，并由 `SESSION_MASTER_KEY` 加密，不通过相应业务环境变量注入。
 
@@ -326,7 +328,7 @@ curl --fail --silent --show-error http://127.0.0.1:3100/api/health/ready
 | `/api/health/ready` | 未进入关闭流程且 MySQL `SELECT 1` 成功 | 不保证任何渠道账号已连接 |
 | `/api/health` | 兼容旧调用的 readiness | 新部署应使用明确的 live/ready 路径 |
 
-健康响应包含数据库类型、活动 Provider 连接总数、Demo Provider 状态和时间戳。这些字段不包含账号级诊断，账号恢复必须通过受保护的诊断/API 和结构化日志检查。
+健康响应只包含状态（`status`/`ready`/`live`），不包含数据库类型、连接数或 Demo 状态。账号恢复必须通过受保护的诊断/API 和结构化日志检查。
 
 ### 9.2 日志
 
@@ -438,7 +440,7 @@ Baileys 服务端会话可能已在备份后失效，即使 AuthState 成功解�
 
 按顺序完成，任何一步失败都先停止扩流：
 
-1. `/api/health/live` 和 `/api/health/ready` 返回成功，数据库类型为 MySQL，Demo Provider 为关闭。
+1. `/api/health/live` 和 `/api/health/ready` 返回成功状态；数据库与 Demo 配置从部署配置核对，不从健康响应读取。
 2. `communication_schema_migrations` 与发布包一致，日志没有启动错误或持续重试风暴。
 3. 页面、REST 和 Socket.IO 只能从受控私网或访问网关访问。
 4. Meta 公网入口只能到达 Webhook 路径，其他管理路径不可公开访问。

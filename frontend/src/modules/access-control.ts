@@ -888,8 +888,9 @@ function renderTrialBatchResult(accounts: Array<{ id: string; name: string; emai
 
 function trialCsvCell(value: unknown) {
   // P2-18 FIX: Use escapeCsvCell to prevent formula injection (=, +, -, @, |, %).
+  // 始终引号包裹：含逗号/换行/tab 的单元格漏包会串列，公式符可能落到新列开头。
   const text = escapeCsvCell(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 function downloadTrialCsv(filename: string, header: string[], rows: Array<Array<string | number>>) {
