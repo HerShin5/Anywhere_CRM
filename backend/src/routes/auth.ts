@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { type Response } from "express";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, dummyPasswordCheck, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, requireAuth, sessionCookieOptions, signMfaSetupToken, signToken, strongPasswordSchema, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
+import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, dummyPasswordCheck, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, REMEMBER_TOKEN_TTL_SECONDS, requireAuth, sessionCookieOptions, signMfaSetupToken, signToken, strongPasswordSchema, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
@@ -20,16 +20,21 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
   /**
    * 谁在登录。`plugin` = WhatsApp 扩展 / 本机插件控制台（跨源、无 cookie、只读 body 里的 token）。
-   * 不传或传 `web` = 网页端，仍是 8 小时。
+   * 不传或传 `web` = 网页端，默认 8 小时；勾选 remember 时 30 天。
    */
-  client: z.enum(["web", "plugin"]).optional()
+  client: z.enum(["web", "plugin"]).optional(),
+  /** 网页端「记住我 30 天」；旧客户端不传 = false。插件客户端忽略此字段。 */
+  remember: z.boolean().optional().default(false)
 });
 
-function sendLoginSession(res: Response, sessionUser: SessionUser, mfaVerified = false, options: { client?: "web" | "plugin" } = {}) {
+function sendLoginSession(res: Response, sessionUser: SessionUser, mfaVerified = false, options: { client?: "web" | "plugin"; remember?: boolean } = {}) {
   const pluginClient = options.client === "plugin";
+  // 网页端 remember=true 时 JWT 与两个 cookie 必须同为 30 天，
+  // 否则 csrf cookie 8 小时先过期，写操作会被 CSRF 校验拦下。
+  const webTtlSeconds = options.remember ? REMEMBER_TOKEN_TTL_SECONDS : undefined;
   const token = pluginClient
     ? signToken(sessionUser, { mfaVerified, ttlSeconds: PLUGIN_TOKEN_TTL_SECONDS, scope: "plugin" })
-    : signToken(sessionUser, { mfaVerified });
+    : signToken(sessionUser, { mfaVerified, ttlSeconds: webTtlSeconds });
   res.setHeader("Cache-Control", "no-store");
   if (pluginClient) {
     // 不种 cookie：扩展从 web.whatsapp.com 调 CRM，跨源 cookie 本来也带不过去、拿不到，
@@ -38,8 +43,8 @@ function sendLoginSession(res: Response, sessionUser: SessionUser, mfaVerified =
     return;
   }
   const csrfToken = createCsrfToken();
-  res.cookie(AUTH_COOKIE_NAME, token, sessionCookieOptions());
-  res.cookie(CSRF_COOKIE_NAME, csrfToken, csrfCookieOptions());
+  res.cookie(AUTH_COOKIE_NAME, token, sessionCookieOptions(webTtlSeconds));
+  res.cookie(CSRF_COOKIE_NAME, csrfToken, csrfCookieOptions(webTtlSeconds));
   // P2-3 FIX (2026-12-06): Do not return token in JSON body for web login.
   // Previously, token was returned in both cookie AND JSON body, exposing it
   // to XSS attacks and log leakage. Now web login only uses HttpOnly cookie.
@@ -148,7 +153,7 @@ export function registerAuthRoutes(app: Express) {
         return;
       }
     }
-    sendLoginSession(res, sessionUser, false, { client: body.client });
+    sendLoginSession(res, sessionUser, false, { client: body.client, remember: body.remember });
   }));
 
   app.post("/api/auth/mfa/enroll", loginLimiter, asyncRoute(async (req, res) => {
