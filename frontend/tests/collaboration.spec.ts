@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// E2E 登录密码只从环境变量读，不再把真实/种子密码写进仓库；未设置时登录类用例会明确失败。
+const E2E_TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
+
 async function login(
   page: import("@playwright/test").Page,
   email: string,
@@ -7,7 +10,7 @@ async function login(
 ) {
   await page.goto("/");
   await page.locator("#loginEmail").fill(email);
-  await page.locator("#loginPassword").fill("goodjob123");
+  await page.locator("#loginPassword").fill(E2E_TEST_PASSWORD);
   await page.locator("#loginButton").click();
   await expect(page.locator("body")).toHaveClass(/is-authenticated/);
   await expect(page.locator("#scopeUser")).toContainText(expectedName);

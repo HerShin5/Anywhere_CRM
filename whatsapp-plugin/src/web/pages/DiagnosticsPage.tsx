@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, CheckCircle2, Clock3, Database, Radio, Server, ShieldAlert, WifiOff } from "lucide-react";
+import { Activity, CheckCircle2, Clock3, Radio, Server, ShieldAlert, WifiOff } from "lucide-react";
 import type { RealtimeEvent } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts } from "../data";
@@ -12,8 +12,8 @@ export function DiagnosticsPage({ lastEvent }: { lastEvent: RealtimeEvent | null
   const accounts = accountsQuery.data ?? [];
   const degraded = accounts.filter((item) => ["degraded", "credential_invalid", "reconnecting"].includes(item.status));
 
-  return <div className="page page-diagnostics"><div className="page-heading"><div><span className="eyebrow">OPERATIONS</span><h1>运行诊断</h1><p>连接、数据库、实时事件和账号异常在此集中检查。</p></div></div>
-    <div className="metric-strip"><div><Database size={19} /><span><small>数据库</small><strong>{health?.database ?? "检测中"}</strong></span></div><div><Radio size={19} /><span><small>活动连接</small><strong>{health?.activeConnections ?? 0}</strong></span></div><div><Server size={19} /><span><small>API 状态</small><strong className={health?.status === "ok" ? "success-text" : "warning-text"}>{health?.status === "ok" ? "正常" : "检测中"}</strong></span></div><div><Clock3 size={19} /><span><small>最后检查</small><strong>{health?.timestamp ? new Date(health.timestamp).toLocaleTimeString("zh-CN") : "--:--"}</strong></span></div></div>
+  return <div className="page page-diagnostics"><div className="page-heading"><div><span className="eyebrow">OPERATIONS</span><h1>运行诊断</h1><p>连接、实时事件和账号异常在此集中检查。</p></div></div>
+    <div className="metric-strip"><div><Radio size={19} /><span><small>账号总数</small><strong>{accounts.length}</strong></span></div><div><Server size={19} /><span><small>API 状态</small><strong className={health?.status === "ok" ? "success-text" : "warning-text"}>{health?.status === "ok" ? "正常" : "检测中"}</strong></span></div><div><Clock3 size={19} /><span><small>就绪状态</small><strong>{health?.ready ? "就绪" : "检测中"}</strong></span></div></div>
     {healthQuery.isLoading && <div className="center-loading"><Spinner /> 正在连接 API</div>}
     {degraded.length > 0 && <div className="notice error-notice"><ShieldAlert size={18} /><div><strong>{degraded.length} 个账号需要处理</strong><span>{degraded.map((item) => `${item.name}: ${item.lastError ?? item.status}`).join("；")}</span></div></div>}
     <div className="diagnostic-grid"><section className="settings-section"><header><Activity size={18} /><div><h2>账号连接</h2><p>单个账号异常不会影响其他账号。</p></div></header><div className="diagnostic-account-list">{accounts.map((account) => <div key={account.id}><span className="avatar">{account.name.slice(0, 2)}</span><span><strong>{account.name}</strong><small>{account.provider} · {account.phone ?? "未获取号码"}</small></span><StatusBadge status={account.status} /><span className="diagnostic-time">{account.lastEventAt ? new Date(account.lastEventAt).toLocaleTimeString("zh-CN") : "暂无事件"}</span></div>)}</div></section>

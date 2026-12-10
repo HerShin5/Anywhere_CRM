@@ -30,6 +30,14 @@ export function parseInteger(name, value, fallback, minimum, maximum) {
         throw new Error(`${name} must be between ${minimum} and ${maximum}`);
     return parsed;
 }
+export function parseAllowTestAuth(value) {
+    const candidate = value?.trim();
+    if (!candidate || candidate === "0" || candidate.toLowerCase() === "false")
+        return false;
+    if (candidate === "1")
+        return true;
+    throw new Error("WHATSAPP_ALLOW_TEST_AUTH must be 1, 0, or unset");
+}
 export function parsePort(value) {
     const candidate = value?.trim() || "3100";
     if (!/^\d+$/u.test(candidate))
@@ -121,6 +129,11 @@ export function loadConfig(environment = process.env) {
     const autoMigrate = parseBoolean("AUTO_MIGRATE", environment.AUTO_MIGRATE, nodeEnv !== "production");
     const officialOnly = parseBoolean("WHATSAPP_OFFICIAL_ONLY", environment.WHATSAPP_OFFICIAL_ONLY, nodeEnv === "production");
     const metaGraphBaseUrl = parseMetaGraphBaseUrl(environment.META_GRAPH_BASE_URL);
+    const allowTestAuth = parseAllowTestAuth(environment.WHATSAPP_ALLOW_TEST_AUTH);
+    if (allowTestAuth && nodeEnv !== "test") {
+        throw new Error("WHATSAPP_ALLOW_TEST_AUTH=1 is only allowed when NODE_ENV=test");
+    }
+    const trustProxyHops = parseInteger("TRUST_PROXY_HOPS", environment.TRUST_PROXY_HOPS, nodeEnv === "production" ? 1 : 0, 0, 5);
     if ((databaseClient === "postgres" || databaseClient === "mysql") && !databaseUrl) {
         throw new Error(`DATABASE_URL is required when DATABASE_CLIENT=${databaseClient}`);
     }
@@ -175,7 +188,9 @@ export function loadConfig(environment = process.env) {
         cliSkillsDirs: environment.SERVICE_CRM_SKILLS_DIRS?.trim() || undefined,
         cliWarm: parseBoolean("SERVICE_CRM_CLI_WARM", environment.SERVICE_CRM_CLI_WARM, nodeEnv !== "test"),
         autoChatCache: parseBoolean("AUTO_CHAT_CACHE", environment.AUTO_CHAT_CACHE, nodeEnv !== "test"),
-        autoChatSweep: parseBoolean("AUTO_CHAT_SWEEP", environment.AUTO_CHAT_SWEEP, nodeEnv !== "test")
+        autoChatSweep: parseBoolean("AUTO_CHAT_SWEEP", environment.AUTO_CHAT_SWEEP, nodeEnv !== "test"),
+        allowTestAuth,
+        trustProxyHops
     };
 }
 //# sourceMappingURL=config.js.map

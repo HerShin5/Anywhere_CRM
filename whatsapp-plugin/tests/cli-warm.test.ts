@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -12,18 +13,21 @@ import { CliEngine } from "../src/server/services/cli-engine";
  *   （这就是常驻进程）；
  * - 老形态：读 stdin 到 EOF，回一轮就退出。
  *
- * 日志写到 `FAKE_WARM_LOG`，用它证明「这一轮到底是哪个 pid 处理的」——
+ * 日志路径写在同目录 fake-cli-config.json 里，用它证明「这一轮到底是哪个 pid 处理的」——
  * 「两次请求不共用进程」是这层最关键的契约（共用 = A 客户的内容进 B 客户的上下文）。
  */
 
 const fakeCliSource = (execPath: string): string => `#!${execPath}
 const fs = require("node:fs");
+const nodePath = require("node:path");
+let fakeConfig = {};
+try { fakeConfig = JSON.parse(fs.readFileSync(nodePath.join(nodePath.dirname(process.argv[1]), "fake-cli-config.json"), "utf8")); } catch {}
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   process.stdout.write("2.161.4 (fake)\\n");
   process.exit(0);
 }
-const log = process.env.FAKE_WARM_LOG || "";
+const log = fakeConfig.log || "";
 const note = (payload) => { if (log) fs.appendFileSync(log, JSON.stringify(payload) + "\\n"); };
 const emit = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
 const flag = (name) => {
@@ -33,12 +37,12 @@ const flag = (name) => {
 const streamInput = flag("--input-format") === "stream-json";
 note({ event: "start", pid: process.pid, args, streamInput });
 
-if (process.env.FAKE_WARM_EXIT === "1") {
+if (fakeConfig.exit) {
   process.exit(3);
 }
 
-const genMs = Number(process.env.FAKE_WARM_GEN_MS || 0);
-const reply = process.env.FAKE_WARM_REPLY || '{"reply":"ok","confidence":0.9,"language":"en"}';
+const genMs = Number(fakeConfig.genMs || 0);
+const reply = fakeConfig.reply || '{"reply":"ok","confidence":0.9,"language":"en"}';
 
 function answer(text) {
   note({ event: "request", pid: process.pid, text });
@@ -91,8 +95,12 @@ beforeAll(async () => {
 }, 30_000);
 
 const engines: CliEngine[] = [];
+function setFakeWarm(config: Record<string, unknown>): void {
+  writeFileSync(path.join(directory, "fake-cli-config.json"), JSON.stringify(config));
+}
 afterEach(() => {
   while (engines.length) engines.pop()!.dispose();
+  setFakeWarm({});
 });
 
 function makeEngine(options: Record<string, unknown> = {}): CliEngine {
@@ -139,7 +147,7 @@ async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 3_000): Pr
 describe("常驻预热池", () => {
   it("预热后第一个请求复用预热进程，而不是现场再起一个", async () => {
     const log = logPath();
-    process.env.FAKE_WARM_LOG = log;
+    setFakeWarm({ log });
     const engine = makeEngine();
     await engine.warmup("deepseek-v4.1-flash", "");
     // 子进程写日志是异步的：warmup 只保证进程已 spawn 且过了就绪等待。
@@ -158,7 +166,7 @@ describe("常驻预热池", () => {
 
   it("用完即弃：两次请求不共用进程（共用就意味着上一轮内容会进下一轮上下文）", async () => {
     const log = logPath();
-    process.env.FAKE_WARM_LOG = log;
+    setFakeWarm({ log });
     const engine = makeEngine();
     await engine.warmup("deepseek-v4.1-flash", "");
 
@@ -180,7 +188,7 @@ describe("常驻预热池", () => {
 
   it("池空也能工作：没预热时现场起一个（等价老行为，不会更慢）", async () => {
     const log = logPath();
-    process.env.FAKE_WARM_LOG = log;
+    setFakeWarm({ log });
     // 不调 warmup：池子就是空的。
     const engine = makeEngine({ warmReadyMs: 0 });
     const result = await engine.run({ prompt: "no-warm", model: "deepseek-v4.1-flash" });
@@ -189,31 +197,31 @@ describe("常驻预热池", () => {
   });
 
   it("进程启动即失败时报可读原因，而不是等到超时", async () => {
-    process.env.FAKE_WARM_EXIT = "1";
+    setFakeWarm({ exit: true });
     try {
       const engine = makeEngine({ warmTarget: 0, warmReadyMs: 0 });
       await expect(engine.run({ prompt: "x" })).rejects.toThrow(/提前退出|无法启动/u);
     } finally {
-      delete process.env.FAKE_WARM_EXIT;
+      setFakeWarm({});
     }
   });
 
   it("warm 关闭时走老路径：参数里没有 --input-format，行为与之前完全一致", async () => {
     const log = logPath();
-    process.env.FAKE_WARM_LOG = log;
+    setFakeWarm({ log });
     const plain = new CliEngine({ binary: fakeCli, workspacePath: directory });
     engines.push(plain);
     const result = await plain.run({ prompt: "cold", model: "deepseek-v4.1-flash" });
     expect(result.text).toContain("ok");
 
-    const started = (await logOf(log)).filter((entry) => entry.event === "start");
+    // 上一个用例后台补位的预热进程可能迟到并写进这份日志，只数老路径的启动。
+    const started = (await logOf(log)).filter((entry) => entry.event === "start" && entry.streamInput === false);
     expect(started.length).toBe(1);
-    expect(started[0]!.streamInput, "老路径不能带流式输入参数").toBe(false);
   });
 
   it("参数不同的请求不会捡走参数不对的预热进程（否则模型会被悄悄换掉）", async () => {
     const log = logPath();
-    process.env.FAKE_WARM_LOG = log;
+    setFakeWarm({ log });
     const engine = makeEngine();
     // 预热的是 glm-5.3，请求的是 flash：必须另起一个，不能拿错的那个凑合。
     await engine.warmup("glm-5.3", "");

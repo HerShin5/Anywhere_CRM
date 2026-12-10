@@ -29,6 +29,18 @@ function resolveAccountExpiry(expiresInDays?: number, expiresAt?: string) {
   return new Date(ts).toISOString();
 }
 
+/** 错误回显口径：4xx 业务错误保留原文案；5xx 只回通用文案，细节记服务端日志（防 SQL/内部结构泄露）。 */
+function sendIamError(res: Response, error: unknown, fallback: string) {
+  const rawStatus = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
+  const status = Number.isFinite(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+  if (status >= 500) {
+    console.error("[iam] 操作失败：", error);
+    res.status(status).json({ message: fallback });
+    return;
+  }
+  res.status(status).json({ message: error instanceof Error ? error.message : fallback });
+}
+
 function iamServiceOrFail(res: Response) {
   const service = getStore().iamManagement;
   if (!service) res.status(503).json({ message: "权限管理写入服务仅在 MySQL 持久化模式可用" });
@@ -52,8 +64,7 @@ async function sendIamMutation(req: Request, res: Response, operation: Parameter
     if (operation === "member.create" || operation === "member.update" || operation === "member.delete") await getStore().reloadIamUsers?.();
     res.json(result);
   } catch (error) {
-    const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
-    res.status(Number.isFinite(status) ? status : 500).json({ message: error instanceof Error ? error.message : "权限管理操作失败" });
+    sendIamError(res, error, "权限管理操作失败");
   }
 }
 
@@ -72,8 +83,7 @@ async function sendPlatformAction(res: Response, action: () => Promise<Record<st
     res.setHeader("Cache-Control", "no-store");
     res.json(await action());
   } catch (error) {
-    const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500;
-    res.status(Number.isFinite(status) ? status : 500).json({ message: error instanceof Error ? error.message : fallback });
+    sendIamError(res, error, fallback);
   }
 }
 
@@ -180,7 +190,7 @@ export function registerIamRoutes(app: Express) {
       }));
     } catch (error) {
       if (error instanceof AccessControlOverviewError) {
-        res.status(error.status).json({ message: error.message });
+        sendIamError(res, error, "权限概览读取失败");
         return;
       }
       throw error;
@@ -285,7 +295,7 @@ export function registerIamRoutes(app: Express) {
   app.get("/api/v1/access-audit-events", requireAuth, asyncRoute(async (req, res) => {
     const service = iamServiceOrFail(res); if (!service) return;
     try { res.json(await service.listAudit(req.user!, { tenantId: String(req.query.tenantId || "") || undefined, limit: Number(req.query.limit || 50), targetType: String(req.query.targetType || "") })); }
-    catch (error) { const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 500; res.status(status).json({ message: error instanceof Error ? error.message : "审计日志读取失败" }); }
+    catch (error) { sendIamError(res, error, "审计日志读取失败"); }
   }));
 
   app.post("/api/v1/access/evaluate-preview", requireAuth, asyncRoute(async (req, res) => {

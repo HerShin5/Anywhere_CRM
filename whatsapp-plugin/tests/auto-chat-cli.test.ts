@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import os from "node:os";
@@ -37,14 +38,18 @@ describe("Auto reply through the local WorkBuddy CLI", () => {
   const SEEDED_REPLY = "我们的最小起订量是每个型号 500 件。";
   const CLI_REPLY = "Thanks for asking — our MOQ is 500 units per model.";
 
-  /** 与 training-auto-chat 里同款假 CLI：行为由 FAKE_CLI_MODE 驱动。 */
+  /** 与 training-auto-chat 里同款假 CLI：行为由同目录 fake-cli-config.json 驱动。 */
   const fakeCliSource = (execPath: string): string => `#!${execPath}
+const fs = require("node:fs");
+const nodePath = require("node:path");
+let fakeConfig = {};
+try { fakeConfig = JSON.parse(fs.readFileSync(nodePath.join(nodePath.dirname(process.argv[1]), "fake-cli-config.json"), "utf8")); } catch {}
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   process.stdout.write("2.161.4 (fake)\\n");
   process.exit(0);
 }
-const mode = process.env.FAKE_CLI_MODE || "ok";
+const mode = fakeConfig.mode || "ok";
 const emit = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
 let prompt = "";
 process.stdin.setEncoding("utf8");
@@ -63,7 +68,7 @@ process.stdin.on("end", () => {
     emit({ type: "result", subtype: "success", is_error: false, result: "I could not produce anything useful." });
     process.exit(0);
   }
-  const reply = process.env.FAKE_CLI_REPLY || '{"reply":"ok","confidence":0.86,"reason":"fake","language":"en"}';
+  const reply = fakeConfig.reply || '{"reply":"ok","confidence":0.86,"reason":"fake","language":"en"}';
   const text = mode === "fenced"
     ? "Here you go:\\n\\u0060\\u0060\\u0060json\\n" + reply + "\\n\\u0060\\u0060\\u0060\\n"
     : mode === "chatty"
@@ -110,14 +115,14 @@ process.stdin.on("end", () => {
   afterAll(async () => {
     await closePersistentTestServer(httpServer);
     await runtime.close();
-    delete process.env.FAKE_CLI_MODE;
-    delete process.env.FAKE_CLI_REPLY;
+    writeFileSync(path.join(directory, "fake-cli-config.json"), "{}");
   });
 
   const setCli = (mode: string, reply?: Record<string, unknown>): void => {
-    process.env.FAKE_CLI_MODE = mode;
-    if (reply) process.env.FAKE_CLI_REPLY = JSON.stringify(reply);
-    else delete process.env.FAKE_CLI_REPLY;
+    writeFileSync(
+      path.join(directory, "fake-cli-config.json"),
+      JSON.stringify({ mode, ...(reply ? { reply: JSON.stringify(reply) } : {}) })
+    );
   };
 
   const putSettings = (body: Record<string, unknown>) =>

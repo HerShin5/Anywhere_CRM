@@ -446,10 +446,10 @@ export interface CrmSandboxContact {
 }
 
 export interface HealthStatus {
-  status: "ok" | "degraded";
-  database: "pglite" | "postgres" | "mysql";
-  activeConnections: number;
-  timestamp: string;
+  // Unauthenticated probe: status only, no deployment details.
+  status: "ok" | "ready" | "not_ready" | "degraded";
+  ready?: boolean;
+  live?: boolean;
 }
 
 export interface RealtimeEvent<T = unknown> {

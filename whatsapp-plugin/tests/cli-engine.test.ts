@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,7 +29,7 @@ let directory = "";
 let fakeCli = "";
 
 /**
- * 假 CLI。行为由 FAKE_CLI_MODE 驱动（CliEngine 会继承除宿主注入变量之外的环境，所以这个变量能传到子进程）：
+ * 假 CLI。行为由同目录 fake-cli-config.json 驱动（子进程环境是白名单，测试变量进不去）：
  * - `ok`（默认）：正常返回 stream-json；
  * - `fenced` / `chatty`：把 JSON 包在围栏里 / 前后夹寒暄；
  * - `fail`：终态事件报错，退出码 1；
@@ -38,12 +39,16 @@ let fakeCli = "";
  * - `env-dump`：回吐子进程看到的技能扫描目录（验证我们真的下发了 `CODEBUDDY_SESSION_SKILL_DIRS`）。
  */
 const fakeCliSource = (execPath: string): string => `#!${execPath}
+const fs = require("node:fs");
+const nodePath = require("node:path");
+let fakeConfig = {};
+try { fakeConfig = JSON.parse(fs.readFileSync(nodePath.join(nodePath.dirname(process.argv[1]), "fake-cli-config.json"), "utf8")); } catch {}
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   process.stdout.write("2.161.4 (fake)\\n");
   process.exit(0);
 }
-const mode = process.env.FAKE_CLI_MODE || "ok";
+const mode = fakeConfig.mode || "ok";
 const emit = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
 let prompt = "";
 process.stdin.setEncoding("utf8");
@@ -73,7 +78,7 @@ process.stdin.on("end", () => {
   if (mode === "empty") {
     process.exit(0);
   }
-  const reply = process.env.FAKE_CLI_REPLY || '{"reply":"Thanks, we will reply shortly.","confidence":0.86,"reason":"fake","language":"en"}';
+  const reply = fakeConfig.reply || '{"reply":"Thanks, we will reply shortly.","confidence":0.86,"reason":"fake","language":"en"}';
   const text = mode === "fenced"
     ? "Sure:\\n\\u0060\\u0060\\u0060json\\n" + reply + "\\n\\u0060\\u0060\\u0060\\n"
     : mode === "chatty"
@@ -92,10 +97,11 @@ beforeAll(async () => {
   await chmod(fakeCli, 0o755);
 }, 30_000);
 
-afterAll(() => {
-  delete process.env.FAKE_CLI_MODE;
-  delete process.env.FAKE_CLI_REPLY;
-});
+function setFakeCli(mode?: string): void {
+  writeFileSync(path.join(directory, "fake-cli-config.json"), JSON.stringify(mode ? { mode } : {}));
+}
+
+afterAll(() => setFakeCli());
 
 describe("CLI 子进程环境", () => {
   it("剥掉宿主注入的网关与会话变量，否则 --print 会 0 输出永久挂起", () => {
@@ -133,7 +139,7 @@ describe("CLI 子进程环境", () => {
     ]) {
       expect(environment[key], `${key} 必须被剥掉`).toBeUndefined();
     }
-    // 无关变量必须原样保留，否则 CLI 读不到自己的登录凭据目录。
+    // 白名单外变量一律不进子进程；PATH/HOME 是 CLI 找二进制与登录态必需的。
     expect(environment.PATH).toBe("/usr/bin");
     expect(environment.HOME).toBe("/Users/someone");
     expect(environment).toMatchObject({ NO_COLOR: "1", FORCE_COLOR: "0", NO_PROXY: "*", no_proxy: "*" });
@@ -252,7 +258,7 @@ describe("CliEngine 探测", () => {
 
 describe("CliEngine 执行", () => {
   it("把提示词写进 stdin，并把模型/档位翻译成 CLI 参数", async () => {
-    process.env.FAKE_CLI_MODE = "echo-args";
+    setFakeCli("echo-args");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory });
       const result = await engine.run({ prompt: "回一句报价", model: "glm-5.3", effort: "low" });
@@ -267,12 +273,12 @@ describe("CliEngine 执行", () => {
       expect(echoed.args.join(" ")).not.toContain("回一句报价");
       expect(result.model).toBe("glm-5.3");
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   });
 
   it("非法模型透传不出去（走白名单回落）", async () => {
-    process.env.FAKE_CLI_MODE = "echo-args";
+    setFakeCli("echo-args");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory });
       const result = await engine.run({ prompt: "hi", model: "gpt-4o", effort: "ludicrous" });
@@ -280,39 +286,39 @@ describe("CliEngine 执行", () => {
       expect(echoed.args.join(" ")).not.toContain("gpt-4o");
       expect(echoed.args.join(" ")).not.toContain("--effort");
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   });
 
   it("失败时抛出 CLI 自报的原因，而不是笼统的退出码", async () => {
-    process.env.FAKE_CLI_MODE = "fail";
+    setFakeCli("fail");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory });
       await expect(engine.run({ prompt: "hi" })).rejects.toThrow("model overloaded");
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   });
 
   it("退出码 0 但没有内容也要当失败（未登录的典型表现）", async () => {
-    process.env.FAKE_CLI_MODE = "empty";
+    setFakeCli("empty");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory });
       await expect(engine.run({ prompt: "hi" })).rejects.toThrow(/没有返回任何内容/u);
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   });
 
   it("超时会杀掉子进程并抛出可读原因，且超时下限被夹到 5 秒", async () => {
-    process.env.FAKE_CLI_MODE = "slow";
+    setFakeCli("slow");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory });
       // 传 1200ms 也会被夹到 5 秒下限：一次 CLI 生成根本来不及在 1 秒内完成，
       // 让它"超时"只会把偶发慢当成故障。
       await expect(engine.run({ prompt: "hi", timeoutMs: 1_200 })).rejects.toThrow(/超过 5 秒/u);
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   }, 20_000);
 });
@@ -359,14 +365,14 @@ describe("自动回复技能装载", () => {
   });
 
   it("把技能扫描目录真的下发给 CLI 子进程", async () => {
-    process.env.FAKE_CLI_MODE = "env-dump";
+    setFakeCli("env-dump");
     try {
       const engine = new CliEngine({ binary: fakeCli, workspacePath: directory, skillsDirs: "/srv/shared-skills" });
       const result = await engine.run({ prompt: "hi" });
       expect(JSON.parse(result.text)).toMatchObject({ skillsDirs: "/srv/shared-skills" });
       expect((await engine.status()).skillsDirs).toBe("/srv/shared-skills");
     } finally {
-      delete process.env.FAKE_CLI_MODE;
+      setFakeCli();
     }
   });
 

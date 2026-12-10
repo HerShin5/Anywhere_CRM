@@ -806,7 +806,7 @@ describe("Chat history training and auto chat", () => {
     });
 
     it("同一个 clientMessageId 重复提交不会重复发送", async () => {
-      const payload = Buffer.from("idempotent-media");
+      const payload = Buffer.from("%PDF-1.7 idempotent-media");
       const query = `accountId=${europe.id}&clientMessageId=verify-idem-0001&kind=file&fileName=spec.pdf&mimeType=application/pdf`;
       const first = (await api()
         .post(`/api/v1/conversations/${sofiaConversation.id}/media?${query}`)

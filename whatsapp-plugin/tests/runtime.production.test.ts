@@ -34,12 +34,12 @@ describe("production runtime boundaries", () => {
   it("reports liveness, real database readiness, and safe capabilities", async () => {
     const live = await request(runtime.app).get("/api/health/live").set("x-request-id", "runtime-live-1").expect(200);
     expect(live.headers["x-request-id"]).toBe("runtime-live-1");
-    expect(live.body).toMatchObject({ status: "ok", live: true, shuttingDown: false, demoProviderEnabled: false });
+    expect(live.body).toEqual({ status: "ok", live: true });
 
     const ready = await request(runtime.app).get("/api/health/ready").expect(200);
-    expect(ready.body).toMatchObject({ status: "ready", ready: true, database: "pglite" });
+    expect(ready.body).toEqual({ status: "ready", ready: true });
     const legacy = await request(runtime.app).get("/api/health").expect(200);
-    expect(legacy.body).toMatchObject({ status: "ok", ready: true, database: "pglite" });
+    expect(legacy.body).toEqual({ status: "ok", ready: true });
 
     const capabilities = await request(runtime.app).get("/api/v1/capabilities").expect(200);
     expect(capabilities.body).toEqual({

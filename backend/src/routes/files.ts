@@ -10,6 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import rateLimit from "express-rate-limit";
 import { hasIamPermission, requireAuth } from "../auth.js";
 import { getSupplierRepository } from "../supplier-repository.js";
 import { contentDisposition, FILE_CHUNK_BYTES, FILE_MAX_BYTES, getFileRepository, isPreviewable, LocalStorageDriver, type MysqlFileRepository, sanitizeOriginalName, sniffFileType, type StoredFile, UPLOAD_SESSION_MAX_OPEN, UPLOAD_SESSION_TTL_MS } from "../file-storage.js";
@@ -28,6 +29,17 @@ import { asyncRoute, enforceIamTenantPermission, fileIsAdmin, loadAccessibleFile
 // ---------------------------------------------------------------------------
 
 const fileDriver = new LocalStorageDriver();
+
+/** 分享密码解锁限流：按 IP+token 计失败次数，防在线爆破分享密码。 */
+const shareUnlockLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: process.env.NODE_ENV === "test" ? 10_000 : 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${req.ip || ""}:${String(req.params.token || "").slice(0, 64)}`,
+  message: { message: "尝试次数过多，请稍后再试" }
+});
 
 function fileClientView(file: StoredFile | null) {
   if (!file) return null;
@@ -1299,7 +1311,7 @@ export function registerFilesRoutes(app: Express) {
       mode: z.enum(["preview", "download"]).default("preview"),
       expiresInHours: z.number().int().min(1).max(24 * 90).optional(),
       maxViews: z.number().int().min(0).max(10000).optional(),
-      password: z.string().trim().max(64).optional().default(""),
+      password: z.string().trim().max(64).refine((v) => v === "" || v.length >= 6, "分享密码至少 6 位").optional().default(""),
       watermarkText: z.string().trim().max(120).optional().default("")
     }).safeParse(req.body || {});
     if (!parsed.success) {
@@ -1705,7 +1717,7 @@ export function registerFilesRoutes(app: Express) {
     }));
   }));
 
-  app.post("/api/share/:token/unlock", express.urlencoded({ extended: false, limit: "8kb" }), asyncRoute(async (req, res) => {
+  app.post("/api/share/:token/unlock", shareUnlockLimiter, express.urlencoded({ extended: false, limit: "8kb" }), asyncRoute(async (req, res) => {
     const token = String(req.params.token || "").slice(0, 64);
     const target = await resolveShareTarget(token);
     if (!target.ok) {

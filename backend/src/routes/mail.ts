@@ -27,6 +27,8 @@ import { parseDeviceType, parseDeviceName, parseMailClient } from "../email-open
 import { buildClickStats, calculateIntentLevel, parseBrowser } from "../email-click-tracking.js";
 import { EMAIL_TRACKING_BASE_URL_KEY, setAppSetting } from "../app-settings.js";
 import { InboundMailWatcher } from "../inbound-mail-watcher.js";
+import { assertPublicHost } from "../outbound-security.js";
+import { deriveImapHost } from "../mail-center.js";
 import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
 import {
   accountUser,
@@ -1107,15 +1109,43 @@ export function registerMailRoutes(app: Express) {
     }).parse(req.body || {});
     const service = activeMailCenterSync || getMailCenterSyncService();
     if (!service) { res.status(503).json({ message: "同步服务未启动" }); return; }
-    // 编辑态允许授权码留空：先确认这个邮箱真在当前用户名下，才允许用库里那份去连通
+    // 编辑态允许授权码留空：先确认这个邮箱真在当前用户名下，才允许用库里那份去连通。
+    // 已存密码只连已保存的主机/端口：留空时以库里配置覆盖请求自带的主机，
+    // 防把库里的授权码带到攻击者服务器（probeAccount 内还有一层同样的覆盖）。
     let mailboxId = "";
+    let effective = { ...body };
     if (body.mailboxId) {
       const mailbox = mailboxRepository ? await mailboxRepository.get(user.id, user.teamId, body.mailboxId) : null;
       if (!mailbox) { res.status(404).json({ message: "邮箱不存在或无权访问" }); return; }
       mailboxId = mailbox.id;
+      if (!body.password) {
+        effective = {
+          ...body,
+          email: mailbox.email,
+          smtpHost: mailbox.smtpHost,
+          smtpPort: mailbox.smtpPort || 465,
+          imapHost: mailbox.imapHost || "",
+          imapPort: mailbox.imapPort || 993
+        };
+      }
+    }
+    // SSRF + 端口白名单：只许连公网标准邮件端口（465/587/993/143）。
+    try {
+      if (effective.smtpPort !== undefined && ![465, 587].includes(effective.smtpPort)) {
+        throw new Error("SMTP 端口不合法：只允许 465 / 587");
+      }
+      if (effective.imapPort !== undefined && ![993, 143].includes(effective.imapPort)) {
+        throw new Error("IMAP 端口不合法：只允许 993 / 143");
+      }
+      if (effective.smtpHost) await assertPublicHost(effective.smtpHost);
+      const imapHost = effective.imapHost || deriveImapHost(effective.smtpHost, effective.email);
+      if (imapHost) await assertPublicHost(imapHost);
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : String(error) });
+      return;
     }
     try {
-      const result = await service.probeAccount({ ...body, mailboxId, teamId: user.teamId });
+      const result = await service.probeAccount({ ...effective, mailboxId, teamId: user.teamId });
       res.json(result);
     } catch (error) {
       res.status(400).json({ message: error instanceof Error ? error.message : String(error) });

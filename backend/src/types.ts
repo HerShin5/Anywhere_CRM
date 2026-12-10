@@ -981,6 +981,8 @@ export interface McpApiKey {
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
+  /** 创建时主人账号的 authVersion 快照；改密/停用等使 authVersion 变化后旧钥失效。旧记录无此字段一律拒绝（需重建）。 */
+  authVersion?: number;
 }
 
 /**

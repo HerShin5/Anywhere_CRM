@@ -27,3 +27,9 @@ whatsapp-plugin/.data
 *.sqlite
 *.sqlite3
 *.log
+deploy-secrets.json
+**/deploy-secrets.json
+*.key
+*.pem
+secrets/
+deploy.env

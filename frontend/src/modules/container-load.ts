@@ -27,7 +27,7 @@ function clProductOptionsHtml(selId?: string): string {
     const dim = p.packLength && p.packWidth && p.packHeight ? ` ${p.packLength}×${p.packWidth}×${p.packHeight}cm` : "";
     const w = p.packWeight != null ? ` / ${p.packWeight}kg` : "";
     const label = `${(p.nameZh || p.nameEn || "未命名")}${dim}${w}`.slice(0, 64);
-    return `<option value="${p.id}"${p.id === selId ? " selected" : ""}>${label}</option>`;
+    return `<option value="${escHtml(String(p.id ?? ""))}"${p.id === selId ? " selected" : ""}>${escHtml(label)}</option>`;
   }).join("");
   return `<option value="">从产品库选择…</option>` + opts;
 }
@@ -477,7 +477,7 @@ function renderMultiCompute(c: ClContainer) {
   for (const it of res.items) {
     if (it.actualQty === 0) continue;
     const sn = it.item.shape === "drum" ? "圆桶" : it.item.shape === "bag" ? "袋装" : "长方体";
-    html += `<tr><td>${it.item.name || "—"}</td><td>${sn}</td><td>${it.item.lCm}×${it.item.wCm}×${it.item.hCm}</td><td>${it.item.unitW}</td><td><b>${it.actualQty}</b></td><td>${(it.actualQty * it.item.unitW / 1000).toFixed(2)}</td></tr>`;
+    html += `<tr><td>${escHtml(it.item.name || "—")}</td><td>${sn}</td><td>${it.item.lCm}×${it.item.wCm}×${it.item.hCm}</td><td>${it.item.unitW}</td><td><b>${it.actualQty}</b></td><td>${(it.actualQty * it.item.unitW / 1000).toFixed(2)}</td></tr>`;
   }
   html += `<tr class="cl-sku-total"><td colspan="4"><b>合计</b></td><td><b>${res.totalCount}</b></td><td><b>${(res.totalWeight / 1000).toFixed(2)}</b></td></tr></tbody></table>`;
   if (!res.safeMargin) html += `<div style="margin-top:10px;padding:10px;border-radius:10px;background:#fdf2ef;border:1px solid #e8806e;color:#c0392b;font-size:12.5px;">⚠ 总重 ${(res.totalWeight / 1000).toFixed(2)}t 已超过限重 ${(c.payloadKg / 1000).toFixed(1)}t，请减少数量或换更大柜型。</div>`;
@@ -490,7 +490,7 @@ function addMultiRow(idx: number, preset?: Partial<MultiItem>) {
   const container = qs<HTMLElement>("#clMultiRows"); if (!container) return;
   const row = document.createElement("div"); row.className = "cl-multi-row"; row.dataset.index = String(idx);
   row.innerHTML = `<button class="cl-rm-row" type="button">×</button><div class="cl-multi-fields">
-    <div class="cl-field"><label>名称</label><input type="text" placeholder="可选" class="cl-m-name" value="${preset?.name || ""}"></div>
+    <div class="cl-field"><label>名称</label><input type="text" placeholder="可选" class="cl-m-name" value="${escHtml(preset?.name || "")}"></div>
     <div class="cl-field cl-field-grow"><label>从产品库</label><select class="cl-m-pick" data-pid="">${clProductOptionsHtml()}</select></div>
     <div class="cl-field"><label>形状</label><select class="cl-m-shape"><option value="box"${preset?.shape === "box" ? " selected" : ""}>长方体</option><option value="drum"${preset?.shape === "drum" ? " selected" : ""}>圆桶</option><option value="bag"${preset?.shape === "bag" ? " selected" : ""}>袋装</option></select></div>
     <div class="cl-field"><label>长(cm)</label><input type="number" min="1" step="1" value="${preset?.lCm || 60}" class="cl-m-l"></div>
@@ -933,7 +933,7 @@ function badgeText(id: string) {
 }
 function weightWarn() { return (qs<HTMLElement>("#clWeightBadge")?.className || "").includes("is-over") ? "warn" : ""; }
 function balanceWarn() { return (qs<HTMLElement>("#clBalanceBadge")?.className || "").includes("is-warn") ? "warn" : ""; }
-function escHtml(s: string) { return String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m] as string)); }
+function escHtml(s: string) { return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m] as string)); }
 
 export interface EmailReturnFlowLog {
   id: string;

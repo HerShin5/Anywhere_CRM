@@ -10,6 +10,7 @@ import { formatTime } from "./dashboard";
 import { badge, escapeHtml, PASSWORD_POLICY_HINT, passwordStrengthError, qs, qsa, roleLabel, setFieldValue, storage } from "./shared";
 import { loadCompanyProfile, renderEmailConfigurationReminders } from "./development-email";
 import { api, setButtonPending, toast } from "./ui";
+import { clearSensitiveLocalStorage } from "../utils/session-cleanup";
 import { applyAuthedUser, roleScopeText, updateProfileSmtpHints } from "./auth";
 
 export function renderProfile(user = state.user) {
@@ -422,7 +423,7 @@ export async function changeProfilePassword(button?: HTMLButtonElement) {
     });
     ["#profileCurrentPassword", "#profileNewPassword", "#profileConfirmPassword"].forEach((selector) => setFieldValue(selector, ""));
     setFieldValue("#loginPassword", "");
-    localStorage.removeItem(storage.user);
+    clearSensitiveLocalStorage();
     state.user = null;
     state.iamCapabilities = null;
     document.body.classList.remove("is-authenticated");

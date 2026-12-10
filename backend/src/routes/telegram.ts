@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { hasIamPermission, requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
@@ -90,7 +91,10 @@ export function registerTelegramRoutes(app: Express) {
     const teamId = String(req.query.teamId || "");
     const config = teamId ? await getTelegramConfig(teamId) : null;
     const presentedSecret = String(req.headers["x-telegram-bot-api-secret-token"] || "");
-    if (config?.webhookSecret && presentedSecret !== config.webhookSecret) {
+    // fail-closed：未配 webhookSecret（或团队不存在）一律拒绝，不再无验签入库。
+    const expected = Buffer.from(config?.webhookSecret || "");
+    const presented = Buffer.from(presentedSecret);
+    if (!expected.length || presented.length !== expected.length || !timingSafeEqual(presented, expected)) {
       res.status(401).json({ message: "Telegram 回调验签失败" });
       return;
     }

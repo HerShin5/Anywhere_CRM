@@ -184,7 +184,7 @@ describeMysql("MySQL Communication persistence", () => {
     });
     try {
       const ready = await request(runtime.app).get("/api/health/ready").expect(200);
-      expect(ready.body).toMatchObject({ status: "ready", ready: true, database: "mysql" });
+      expect(ready.body).toEqual({ status: "ready", ready: true });
     } finally {
       await runtime.close();
     }
