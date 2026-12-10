@@ -1,6 +1,8 @@
 # unprivileged 变体：master/worker 均非 root（uid 101），默认监听 8080，
 # pid 与临时目录在 /tmp，配合 compose 的 read_only + cap_drop ALL。
 FROM nginxinc/nginx-unprivileged:1.26-alpine
+# 构建阶段需要写 html 目录（镜像默认 USER 101 写不了），运行前切回非 root。
+USER root
 
 COPY frontend/dist /usr/share/nginx/html
 # 新前端 v2.0（app.html，含 CareerCompass 移植登录页）当默认首页；
@@ -9,4 +11,5 @@ RUN cp -f /usr/share/nginx/html/app.html /usr/share/nginx/html/index.html
 COPY whatsapp-plugin/dist /usr/share/nginx/html/whatsapp-plugin
 COPY deploy/docker-compose/nginx.conf /etc/nginx/conf.d/default.conf
 
+USER 101
 EXPOSE 8080
