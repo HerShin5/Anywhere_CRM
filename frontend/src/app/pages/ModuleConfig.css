@@ -480,3 +480,119 @@
     max-width: none;
   }
 }
+
+/* ---- 三标签整理 ---- */
+.mc-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.mc-tab {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mc-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.mc-tab.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+/* 外观预览卡缩小、利用右侧空间：更密的网格 + 更矮的预览 */
+.mc-page .mc-options {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+.mc-page .mc-options:has(.trend-chart) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mc-page .mc-option { padding: 12px 14px 14px; }
+.mc-page .mc-option-head { margin-bottom: 8px; }
+.mc-page .mc-mini-num { font-size: 18px; }
+.mc-page .mc-swatches { height: 20px; }
+.mc-page .mc-mini-bars { height: 40px; }
+.mc-page .mc-palette-mini,
+.mc-page .mc-preset-mini { padding: 8px; }
+@media (max-width: 720px) {
+  .mc-page .mc-options,
+  .mc-page .mc-options:has(.trend-chart) { grid-template-columns: minmax(0, 1fr); }
+}
+/* 高级自定义折叠 */
+.mc-advanced {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.mc-advanced-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 14px 16px;
+  cursor: pointer;
+  text-align: left;
+}
+.mc-advanced-hint { font-size: 12px; font-weight: 400; color: var(--muted); flex: 1; }
+.mc-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 4px 16px 18px;
+}
+/* 仪表盘模块搜索与分组 */
+.mc-module-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mc-module-search {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  min-width: 220px;
+  flex: 0 1 320px;
+}
+.mc-module-count { font-size: 12px; color: var(--muted); }
+.mc-module-group-head {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 4px;
+}
+.mc-module-group-toggle {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.mc-module-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
