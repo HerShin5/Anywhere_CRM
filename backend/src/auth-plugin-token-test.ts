@@ -1,11 +1,10 @@
 import { app } from "./server.js";
 
 // ---------------------------------------------------------------------------
-// 「插件登录一个月」自测（2026-10-20）。
+// 登录令牌时长自测：插件 7 天、网页默认 8 小时、网页 remember=true 时 30 天。
 //
-// 背景：WhatsApp 扩展 / 本机插件控制台长期挂在浏览器里，它拿的是 CRM 的 Bearer。
-// 原来所有登录共用一个 8 小时 TTL，用户每天上班都要重新输一次密码（当天实测撞了两次 401）。
-// 现在改成：**只有显式声明 `client: "plugin"` 的登录**发 30 天令牌，网页端仍是 8 小时。
+// 背景：WhatsApp 扩展 / 本机插件控制台长期挂在浏览器里，它拿的是 CRM 的 Bearer；
+// 网页端「记住我 30 天」以前只是摆设（勾选状态没接后端），2026-12-11 做成真的。
 //
 // 纪律：断言的是**实际 HTTP 响应**（响应体里的 JWT、Set-Cookie 头、以及这枚令牌能不能用），
 //       不是内部函数 —— 否则「路由没接上 client 字段」也会全绿。
@@ -53,16 +52,29 @@ async function login(body: Record<string, unknown>) {
     body: JSON.stringify(body)
   });
   const payload = (await response.json().catch(() => ({}))) as { token?: string; user?: { id?: string } };
+  const setCookies = response.headers.getSetCookie();
+  // 网页端令牌只在 HttpOnly cookie 里（不回 JSON body），插件端才在 body 里。
+  const sessionCookie = setCookies.find((value) => value.startsWith("gj_session=")) ?? "";
+  const cookieToken = sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0].slice("gj_session=".length)) : "";
+  const maxAgeOf = (name: string) => {
+    const raw = setCookies.find((value) => value.startsWith(`${name}=`)) ?? "";
+    const match = raw.match(/Max-Age=(\d+)/i);
+    return match ? Number(match[1]) : 0;
+  };
   return {
     status: response.status,
-    token: String(payload.token ?? ""),
+    token: String(payload.token ?? cookieToken),
+    bodyToken: String(payload.token ?? ""),
     user: payload.user,
-    cookies: response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ")
+    cookies: setCookies.map((value) => value.split(";")[0]).join("; "),
+    sessionMaxAge: maxAgeOf("gj_session"),
+    csrfMaxAge: maxAgeOf("gj_csrf")
   };
 }
 
 const EIGHT_HOURS = 8 * 60 * 60;
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
+const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 try {
   /* ---------- 1. 网页端登录：仍是 8 小时，且照常下发会话 cookie ---------- */
@@ -70,11 +82,26 @@ try {
   check("网页端登录成功", web.status === 200 && Boolean(web.token), `${web.status}`);
   check("网页端令牌 TTL = 8 小时", ttlSeconds(web.token) === EIGHT_HOURS, ttlSeconds(web.token));
   check("网页端照常写 gj_session cookie", web.cookies.includes("gj_session="), web.cookies);
+  check("网页端 session cookie Max-Age = 8 小时", web.sessionMaxAge === EIGHT_HOURS, web.sessionMaxAge);
+  check("网页端 csrf cookie Max-Age = 8 小时", web.csrfMaxAge === EIGHT_HOURS, web.csrfMaxAge);
+  check("网页端令牌不回 JSON body", web.bodyToken === "", web.bodyToken ? "present" : "absent");
 
-  /* ---------- 2. 插件登录：一个月，且不写 cookie ---------- */
-  const plugin = await login({ email: "admin@service-crm.com", password: "goodjob123", client: "plugin" });
+  /* ---------- 1b. 网页端 remember=true：JWT 与两个 cookie 同为 30 天 ---------- */
+  const remembered = await login({ email: "admin@service-crm.com", password: "goodjob123", remember: true });
+  check("remember 登录成功", remembered.status === 200 && Boolean(remembered.token), `${remembered.status}`);
+  check("remember 令牌 TTL = 30 天", ttlSeconds(remembered.token) === THIRTY_DAYS, ttlSeconds(remembered.token));
+  check("remember session cookie Max-Age = 30 天", remembered.sessionMaxAge === THIRTY_DAYS, remembered.sessionMaxAge);
+  check("remember csrf cookie Max-Age = 30 天", remembered.csrfMaxAge === THIRTY_DAYS, remembered.csrfMaxAge);
+  check("remember 令牌不回 JSON body", remembered.bodyToken === "", remembered.bodyToken ? "present" : "absent");
+  const notRemembered = await login({ email: "admin@service-crm.com", password: "goodjob123", remember: false });
+  check("remember=false 令牌 TTL = 8 小时", ttlSeconds(notRemembered.token) === EIGHT_HOURS, ttlSeconds(notRemembered.token));
+  check("remember=false session cookie Max-Age = 8 小时", notRemembered.sessionMaxAge === EIGHT_HOURS, notRemembered.sessionMaxAge);
+  check("remember=false csrf cookie Max-Age = 8 小时", notRemembered.csrfMaxAge === EIGHT_HOURS, notRemembered.csrfMaxAge);
+
+  /* ---------- 2. 插件登录：7 天，且不写 cookie（remember 对插件无作用） ---------- */
+  const plugin = await login({ email: "admin@service-crm.com", password: "goodjob123", client: "plugin", remember: true });
   check("插件登录成功", plugin.status === 200 && Boolean(plugin.token), `${plugin.status}`);
-  check("插件令牌 TTL = 30 天", ttlSeconds(plugin.token) === THIRTY_DAYS, ttlSeconds(plugin.token));
+  check("插件令牌 TTL = 7 天（remember 不影响插件）", ttlSeconds(plugin.token) === SEVEN_DAYS, ttlSeconds(plugin.token));
   check("插件令牌仍绑定同一个用户", claimsOf(plugin.token).sub === claimsOf(web.token).sub, {
     plugin: claimsOf(plugin.token).sub,
     web: claimsOf(web.token).sub
@@ -102,7 +129,7 @@ try {
   server.close();
 }
 
-console.log(`\n插件令牌自测：通过 ${passed} 项${failures.length ? `，失败 ${failures.length} 项` : ""}`);
+console.log(`\n登录令牌时长自测：通过 ${passed} 项${failures.length ? `，失败 ${failures.length} 项` : ""}`);
 if (failures.length) {
   for (const failure of failures) console.error(`  ✗ ${failure}`);
   process.exitCode = 1;

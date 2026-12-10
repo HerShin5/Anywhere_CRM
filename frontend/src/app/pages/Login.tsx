@@ -40,6 +40,7 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
 
   const form = useForm<LoginFormValues>({
@@ -58,7 +59,7 @@ export function Login() {
     try {
       await apiClient("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email: values.email, password: values.password }),
+        body: JSON.stringify({ email: values.email, password: values.password, remember }),
       });
       await refresh();
       navigate("/dashboard");
@@ -126,7 +127,6 @@ export function Login() {
                 onBlur={() => setIsTyping(false)}
                 className="h-12"
               />
-              <p className="text-xs text-muted-foreground">也可以用邮箱登录；用户名一旦注册即锁定，全系统唯一。</p>
               {form.formState.errors.email && (
                 <p className="text-sm text-destructive">
                   {form.formState.errors.email.message}
@@ -167,7 +167,11 @@ export function Login() {
 
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
-                <Checkbox id="remember" />
+                <Checkbox
+                  id="remember"
+                  checked={remember}
+                  onCheckedChange={(checked) => setRemember(checked === true)}
+                />
                 <Label
                   htmlFor="remember"
                   className="text-sm font-normal cursor-pointer"

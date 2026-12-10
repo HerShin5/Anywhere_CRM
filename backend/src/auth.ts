@@ -19,6 +19,9 @@ const TOKEN_ISSUER = "goodjob-crm";
 const TOKEN_AUDIENCE = "goodjob-crm-web";
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
 
+/** 网页端勾选「记住我 30 天」时的会话时长；不勾仍是上面的 8 小时。 */
+export const REMEMBER_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+
 /**
  * 插件（WhatsApp 扩展 / 本机插件控制台）专用令牌时长：一个月。
  *
@@ -592,22 +595,22 @@ export const strongPasswordSchema = z.string().max(128, "密码最多 128 位").
   if (error) ctx.addIssue({ code: "custom", message: error });
 });
 
-export function sessionCookieOptions() {
+export function sessionCookieOptions(ttlSeconds: number = TOKEN_TTL_SECONDS) {
   return {
     httpOnly: true,
     secure: secureCookies(),
     sameSite: "strict" as const,
-    maxAge: TOKEN_TTL_SECONDS * 1000,
+    maxAge: ttlSeconds * 1000,
     path: "/"
   };
 }
 
-export function csrfCookieOptions() {
+export function csrfCookieOptions(ttlSeconds: number = TOKEN_TTL_SECONDS) {
   return {
     httpOnly: false,
     secure: secureCookies(),
     sameSite: "strict" as const,
-    maxAge: TOKEN_TTL_SECONDS * 1000,
+    maxAge: ttlSeconds * 1000,
     path: "/"
   };
 }
