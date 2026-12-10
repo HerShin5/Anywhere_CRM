@@ -16,7 +16,7 @@ const InteractiveHoverButton = React.forwardRef<
     <button
       ref={ref}
       className={cn(
-        "group relative w-32 cursor-pointer overflow-hidden rounded-md border bg-background px-6 py-2 text-center font-semibold",
+        "group relative w-32 cursor-pointer overflow-hidden rounded-md border border-primary bg-primary px-6 py-2 text-center font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60",
         className,
       )}
       {...props}
