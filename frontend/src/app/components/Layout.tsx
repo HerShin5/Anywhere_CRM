@@ -215,14 +215,14 @@ export function Layout({ children }: { children: ReactNode }) {
           <img
             className={`brand-mark${logoLoaded ? " logo-clear" : " logo-blur"}`}
             src="/assets/anywhere-logo.webp"
-            alt="Anywhere"
+            alt="Anywhere_CRM"
             onLoad={() => setLogoLoaded(true)}
             ref={(el) => {
               if (el && el.complete) setLogoLoaded(true);
             }}
           />
           <div className="brand-text">
-            <div className="brand-name">Anywhere</div>
+            <div className="brand-name">Anywhere_CRM</div>
             <div className="brand-sub">外贸获客 CRM</div>
           </div>
         </div>

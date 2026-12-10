@@ -1,8 +1,8 @@
-# Service CRM - 多 Agent 协作规范
+# Anywhere_CRM - 多 Agent 协作规范
 
-> **项目：** Service CRM（基于 GoodJob 二次开发）
+> **项目：** Anywhere_CRM（基于 GoodJob 二次开发，保留上游归属与 Apache-2.0 声明）
 > **原始项目：** GoodJob（https://github.com/huangguojia/GoodJob）
-> ** fork 来源：** HerShin5 / Service CRM
+> **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
 ---
@@ -146,6 +146,7 @@
 | 2026-12-11 | 听澜 🌊 | 全面安全审查与修复 | backend/src, frontend/src, whatsapp-plugin, deploy, scripts, .gitignore, AGENTS.md | 五路审查（后端/前端/插件/部署/泄露）后修复确认问题：删前端硬编码默认管理员预填、飞书/Telegram webhook fail-closed、对接中心密钥不回显+权限、邮件测试连接 SSRF 与已存密码外带、MCP 密钥状态校验与批量限流、AI baseUrl SSRF、分享密钥生产强校验、装箱 XSS、CSV 转义、登出清本地敏感数据、插件 IDOR/角色校验/test 鉴权收口/CLI env 白名单、AGENTS 脱敏、部署默认收紧。构建：backend/frontend/whatsapp 通过；前端旧测试 productName 期望不一致仍失败（与本次无关），插件 1 项既有 voice 测试失败。已合并 master 并部署；默认管理员口令按已泄露需轮换。 已合并 master 并部署（前端新包 app-BZXzMY_P.js，首页/插件 200，后端健康 OK，容器 healthy；热补丁部署，正式镜像重建待后续）。 |
 | 2026-12-11 | 听澜 🌊 | 安全未修项跟进 + 容器加固 + 正式镜像重建 | backend/src, whatsapp-plugin/src, deploy/docker-compose, AGENTS.md | 插件令牌撤销校验（users 表 status/auth_version）、独立站订单同步改 HMAC 签名（publicKey 只防滥用）、/uploads 只 serve 扁平文件禁子目录、插件长令牌 scope 拒绝敏感接口、登录锁定按账号 id 计数防标识切换绕过、出站 fetch IP pinning 防 DNS rebinding（对接/飞书/AI）、网关换 unprivileged nginx + 安全响应头、compose cap_drop/pids/日志轮转/网络分层、backend 常驻摘初始管理员凭据、communication 最小 secret 拆分、install.sh 缺失脚本守卫、备份可选 GPG 加密。验证：backend/frontend/whatsapp 构建通过，新增 security-followup-test 15 项全过；security-test 既有失败（web 登录不再回 token 致测试取不到 token）与本次无关。正式镜像重建部署见后续记录；网关 cp -f/构建 USER 修复、敏感路径 404、package-lock 同步、Dockerfile 多阶段源码构建；报文落库统一脱敏、登录并发预占、socket 撤销校验、邮件保存公网校验。 |
 | 2026-12-11 | 听澜 🌊 | 第一批优化：小毛病包 + 客户先跟谁排序 + 商机看板拖拽搜索 | frontend/src/app/pages/Customers.tsx, Deals.tsx, CustomerPool.tsx, MemberAuth.tsx, DbMaintenance.tsx, MaintenanceCenter.tsx, UiAccess.tsx, AiConfig.tsx, ModuleConfig.tsx, frontend/src/app/components/ClockSettings.tsx | 世界时钟计数统一为有效（未隐藏）地区口径；公池空来源显示 —；成员授权补 finance 映射、未知角色不兜底业务员；备份两页统一状态/缓存 key/禁用与空状态文案；界面开通页多列网格；AI 配置成功提示去重。客户列表按商机下一步逾期→今天→无下一步→未来排序，新增下一步/闲置列变色。商机看板 HTML5 拖拽改阶段（下拉保留兜底）+ 搜索筛选。验证：前端构建通过；前端测试仍卡已知旧失败 productName 期望不一致，与本次无关。已合并到 master（9ac4985，含 feature/ux-batch1 的 9c2b033）并部署：网关容器已只读无法 docker cp 热补丁，改为用 master 源码重建网关镜像 service-crm-gateway:9ac4985 并只重建网关容器，后端与数据未动；验证首页 200 引用新包 app-D0qO61yz.js / app-q-9VLCad.css，JS 200，/api/health OK。 |
+| 2026-12-11 | 听澜 🌊 | 项目改名 Anywhere_CRM | frontend/public/product-config.json, frontend/app.html, frontend/index.html, frontend/src/app/components/Layout.tsx, frontend/src/modules/navigation.ts, frontend/src/self-test.ts, README.md, AGENTS.md | 大哥定名 Anywhere_CRM：用户可见产品名统一（productName、浏览器标题、侧边栏品牌、旧前端兜底名、README/AGENTS 介绍），修 productName 旧测试期望。保留 GoodJob 出处与 Apache-2.0 许可证/NOTICE/第三方声明（许可证要求）。不改数据库/容器/域名/localStorage key/GitHub 仓库名。验证：前端构建通过，前端测试通过（174 项）。未合并、未部署。 |
 
 **记录格式：**
 - 日期：YYYY-MM-DD
