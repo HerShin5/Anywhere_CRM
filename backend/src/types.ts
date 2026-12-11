@@ -2,6 +2,17 @@ import type { AgentGoalSpec } from "./agent-goal.js";
 
 export type Role = "sales" | "manager" | "admin" | "finance" | "super_admin";
 
+/** 三方审批票：财务 + 销售主管 + 老板，三个不同账号各对应角色，缺一不可（见 triple-approval.ts）。 */
+export type TripleApprovalRole = "finance" | "manager" | "super_admin";
+export interface TripleApprovalVote {
+  role: TripleApprovalRole;
+  userId: string;
+  userName: string;
+  decision: "approve" | "reject";
+  note: string;
+  votedAt: string;
+}
+
 export type AgentRisk = "read" | "draft" | "write" | "external";
 export type AgentStepStatus = "ready" | "needs_confirmation" | "queued" | "running" | "done" | "failed" | "skipped";
 export type AgentRunStatus = "planning" | "awaiting_confirmation" | "running" | "paused" | "waiting_user" | "completed" | "failed" | "cancelled";
@@ -5100,6 +5111,12 @@ export interface TradeDocument {
   approvalNote?: string;
   approvedAt?: string;
   approvedBy?: string;
+  /** 三方审批票据（财务/主管/老板）；提交审批时清空重投，驳回票也留在这里。 */
+  approvalVotes?: TripleApprovalVote[];
+  /** 提交审批的账号（不能自批）；存量待审单据为空时按 ownerId 兜底。 */
+  submittedBy?: string;
+  submittedByName?: string;
+  submittedAt?: string;
   audits: TradeDocumentAudit[];
   sendRecords: TradeDocumentSendRecord[];
   letterheadId?: string;
@@ -5260,7 +5277,7 @@ export interface CaseStudy {
 
 export type CommissionRuleType = "rate" | "fixed" | "tier" | "gross_profit" | "none";
 export type CommissionRecordStatus = "draft" | "confirmed" | "reviewed" | "locked";
-export type CommissionCalculationStatus = "pending" | "calculated" | "reviewed" | "locked";
+export type CommissionCalculationStatus = "pending" | "calculated" | "rejected" | "reviewed" | "locked";
 
 export interface CommissionProduct {
   id: string;
@@ -5355,6 +5372,8 @@ export interface CommissionCalculation {
   lockedBy: string;
   lockedAt: string;
   unlockReason: string;
+  /** 三方审批票据（财务/主管/老板）；重算/手动调整/改销售记录时清空重投。存量已复核/锁定单为空，不回滚。 */
+  approvalVotes?: TripleApprovalVote[];
 }
 
 export interface CommissionItem {

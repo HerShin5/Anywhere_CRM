@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { app } from "./server.js";
+import { getStore } from "./store.js";
 
 const server = app.listen(0);
 const address = server.address();
@@ -41,6 +42,18 @@ async function login(email: string) {
 
 try {
   const { token, csrf } = await login("admin@service-crm.com");
+  // 三方审批需要财务/主管/老板三个账号：补一个测试财务账号（密码哈希抄 admin 种子）。
+  if (!getStore().users.some((item) => item.id === "u_finance_deepc")) {
+    const adminUser = getStore().users.find((item) => item.id === "u_admin")!;
+    getStore().users.push({ id: "u_finance_deepc", name: "Finance DeepC", email: "finance-deepc@service-crm.com", password: adminUser.password, role: "finance", teamId: "europe", avatar: "FD", status: "active", authVersion: 1 });
+  }
+  const writeAs = async (email: string, path: string, body: unknown = {}) => {
+    const session = await login(email);
+    return request(path, session.token, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { cookie: `gj_session=${encodeURIComponent(session.token)}; gj_csrf=${encodeURIComponent(session.csrf)}`, "x-csrf-token": session.csrf },
+    });
+  };
   const write = (path: string, method: string, body: unknown = {}) =>
     request(path, token, {
       method, body: JSON.stringify(body),
@@ -89,7 +102,12 @@ try {
   const calc = (calcs.json.calculations as Json[]).find((c) => c.ownerId === ownerId);
   assert.ok(calc, "应生成该业务员计算单");
   const calcId = String(calc.id);
-  assert.equal((await write(`/api/commission/calculations/${calcId}/review`, "POST")).status, 200);
+  // 三方审批：admin 不能顶票，财务+主管+老板集齐才 reviewed。
+  assert.equal((await write(`/api/commission/calculations/${calcId}/review`, "POST")).status, 403);
+  assert.equal((await writeAs("finance-deepc@service-crm.com", `/api/commission/calculations/${calcId}/review`)).status, 200);
+  assert.equal((await writeAs("alex@service-crm.com", `/api/commission/calculations/${calcId}/review`)).status, 200);
+  const bossVote = await writeAs("super@service-crm.com", `/api/commission/calculations/${calcId}/review`);
+  assert.equal((bossVote.json.calculation as Json).status, "reviewed");
   assert.equal((await write(`/api/commission/calculations/${calcId}/lock`, "POST")).status, 200);
   const unlockNoReason = await write(`/api/commission/calculations/${calcId}/unlock`, "POST", {});
   assert.ok(unlockNoReason.status >= 400, "解锁无原因应被拒绝");
@@ -132,7 +150,12 @@ try {
   assert.equal((await write(`/api/trade-documents/${docId}/submit-approval`, "POST", { note: "C批测试提交" })).status, 200);
   const rejectNoNote = await write(`/api/trade-documents/${docId}/reject`, "POST", {});
   assert.ok(rejectNoNote.status >= 400, "驳回无原因应被拒绝");
-  assert.equal((await write(`/api/trade-documents/${docId}/approve`, "POST", { note: "C批测试通过" })).status, 200);
+  // 三方审批：提交人是 admin（制单+提交），财务+主管+老板三票集齐才 approved。
+  assert.equal((await writeAs("finance-deepc@service-crm.com", `/api/trade-documents/${docId}/approve`, { note: "财务票" })).status, 200);
+  assert.equal((await writeAs("alex@service-crm.com", `/api/trade-documents/${docId}/approve`, { note: "主管票" })).status, 200);
+  const docBossVote = await writeAs("super@service-crm.com", `/api/trade-documents/${docId}/approve`, { note: "C批测试通过" });
+  assert.equal(docBossVote.status, 200, JSON.stringify(docBossVote.json));
+  assert.equal((docBossVote.json.document as Json).status, "approved");
   const send = await write(`/api/trade-documents/${docId}/send`, "POST", {
     channel: "manual", recipient: "C批测试买方", message: "测试登记",
   });

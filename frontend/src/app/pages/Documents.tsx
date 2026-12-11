@@ -18,6 +18,7 @@ import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 import { DocumentDeep } from "./deep/DocumentDeep";
+import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -36,6 +37,8 @@ interface TradeDocument {
   buyer: string;
   currency: string;
   status: DocumentStatus;
+  approvalVotes?: TripleApprovalVote[];
+  submittedByName?: string;
   issueDate: string;
   updatedAt: string;
   items: TradeDocumentItem[];
@@ -272,6 +275,11 @@ export function Documents() {
                 key: "status",
                 label: "状态",
                 render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
+              },
+              {
+                key: "approval",
+                label: "三方审批",
+                render: (r) => <TripleApprovalProgress votes={r.approvalVotes} />,
               },
               { key: "issueDate", label: "创建时间", render: (r) => (r.issueDate || r.updatedAt || "").slice(0, 10) },
               {
