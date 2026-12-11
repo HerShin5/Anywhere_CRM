@@ -9,6 +9,7 @@ import { useState } from "react";
 import { apiClient } from "../../api";
 import { Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
+import { AccordionSection } from "../../components/Accordion";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
   asArr, asObj, errMsg, fmtTime, s, useLoader, type AnyObj,
@@ -157,8 +158,8 @@ function TenantsTab() {
         </div>
       ))}
       {tenants.length === 0 && q.data && <JsonView title="租户列表返回（原文）" data={q.data} />}
+      <AccordionSection title="创建租户" summary="新建租户公司">
       <div className="deep-item deep-grid">
-        <strong>创建租户</strong>
         <div className="deep-cols">
           <Field label="公司名称 *"><Input value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="租户代码 *（唯一标识）"><Input value={form.code || ""} onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
@@ -184,8 +185,9 @@ function TenantsTab() {
           })}>创建租户</Button>
         </RowActions>
       </div>
+      </AccordionSection>
+      <AccordionSection title="初始化租户管理员" summary="给租户创建第一个管理员">
       <div className="deep-item deep-grid">
-        <strong>初始化租户管理员</strong>
         <div className="deep-cols">
           <Field label="租户">
             <Select value={adminForm.tenantId || ""} onChange={(e) => setAdminForm({ ...adminForm, tenantId: e.target.value })}>
@@ -216,6 +218,7 @@ function TenantsTab() {
           })}>初始化管理员</Button>
         </RowActions>
       </div>
+      </AccordionSection>
     </div>
   );
 }

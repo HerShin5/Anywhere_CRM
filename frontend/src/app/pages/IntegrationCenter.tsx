@@ -16,6 +16,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Tab
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { IntegrationDeep } from "./deep/IntegrationDeep";
+import { AccordionSection } from "../components/Accordion";
 
 interface McpKey {
   id: string;
@@ -362,7 +363,7 @@ export function IntegrationCenter() {
         </p>
       </Card>
 
-      <IntegrationDeep />
+      <AccordionSection title="连接器与外部账号（高级）" summary="授权、工具审批、Google/Microsoft、本地运行器" hideCardHead><IntegrationDeep /></AccordionSection>
     </div>
   );
 }
