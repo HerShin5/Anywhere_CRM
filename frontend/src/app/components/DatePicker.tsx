@@ -6,7 +6,8 @@
  * 不再依赖 react-day-picker/date-fns（原 chunk 79KB）。
  * 值：DatePicker yyyy-MM-dd；DateTimePicker yyyy-MM-ddTHH:mm（同原生格式）。
  * 「今天」按上海时区，全程年月日数字运算，不差一天。
- * 键盘：方向键移日、PageUp/PageDown 翻月、Esc 关闭。浮层 fixed+翻转。
+ * 键盘：方向键移日、PageUp/PageDown 翻月、Enter 选定、Esc 关闭不改值。浮层 fixed+翻转。
+ * 单日版选日/今天/清除后自动关闭并回焦输入框（回焦不重开）；带时分版选日保留面板调时间，确定/今天/清除后关闭。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./DatePicker.css";
@@ -140,20 +141,39 @@ function usePanel(open: boolean, panelHeight: number) {
   return { wrapRef, inputRef, pos };
 }
 
-function useCloseOnOutside(open: boolean, wrapRef: React.RefObject<HTMLDivElement | null>, close: () => void) {
+function useCloseOnOutside(open: boolean, wrapRef: React.RefObject<HTMLDivElement | null>, close: () => void, onEscape: () => void = close) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onEscape(); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, wrapRef, close]);
+  }, [open, wrapRef, close, onEscape]);
+}
+
+/**
+ * 关闭面板并回焦输入框。输入框 onFocus 会打开面板，回焦前置抑制标记，
+ * 否则选完日期面板刚关就被回焦的 focus 事件重新打开（看着像没关）。
+ */
+function useCloseAndRefocus(setOpen: (open: boolean) => void, inputRef: React.RefObject<HTMLInputElement | null>) {
+  const suppressFocusOpen = useRef(false);
+  const closeAndRefocus = () => {
+    setOpen(false);
+    suppressFocusOpen.current = true;
+    inputRef.current?.focus();
+    window.setTimeout(() => { suppressFocusOpen.current = false; }, 0);
+  };
+  const onInputFocus = (openPicker: () => void) => {
+    if (suppressFocusOpen.current) { suppressFocusOpen.current = false; return; }
+    openPicker();
+  };
+  return { closeAndRefocus, onInputFocus };
 }
 
 const CalendarIcon = (
@@ -175,7 +195,8 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
   const [view, setView] = useState({ y: initial.y, m: initial.m });
   const [focusDate, setFocusDate] = useState(value || today);
   const { wrapRef, inputRef, pos } = usePanel(open, 332);
-  useCloseOnOutside(open, wrapRef, () => setOpen(false));
+  const { closeAndRefocus, onInputFocus } = useCloseAndRefocus(setOpen, inputRef);
+  useCloseOnOutside(open, wrapRef, () => setOpen(false), closeAndRefocus);
   const openPicker = () => {
     if (disabled) return;
     const base = parsed || parseDate(today)!;
@@ -183,13 +204,13 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
     setFocusDate(value || today);
     setOpen(true);
   };
-  const pick = (date: string) => { onChange(date); setOpen(false); inputRef.current?.focus(); };
+  const pick = (date: string) => { onChange(date); closeAndRefocus(); };
   return (
     <div className="dp-wrap" ref={wrapRef}>
       <input
         ref={inputRef} className="input dp-input" type="text" readOnly
         value={value} placeholder={placeholder} disabled={disabled}
-        onClick={openPicker} onFocus={openPicker}
+        onClick={openPicker} onFocus={() => onInputFocus(openPicker)}
         aria-label="选择日期" aria-haspopup="dialog" aria-expanded={open}
       />
       {CalendarIcon}
@@ -197,7 +218,7 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
         <div className="dp-panel" role="dialog" aria-label="选择日期" style={{ top: pos.top, left: pos.left }}>
           <Calendar view={view} selected={value} focusDate={focusDate} onViewChange={setView} onPick={pick} onFocusDate={setFocusDate} />
           <div className="dp-foot">
-            <button type="button" onClick={() => { onChange(""); setOpen(false); }}>清除</button>
+            <button type="button" onClick={() => { onChange(""); closeAndRefocus(); }}>清除</button>
             <button type="button" onClick={() => pick(today)}>今天</button>
           </div>
         </div>
@@ -218,7 +239,8 @@ export function DateTimePicker({ value, onChange, placeholder = "年/月/日 时
   const [view, setView] = useState({ y: base.y, m: base.m });
   const [focusDate, setFocusDate] = useState(datePart || today);
   const { wrapRef, inputRef, pos } = usePanel(open, 384);
-  useCloseOnOutside(open, wrapRef, () => setOpen(false));
+  const { closeAndRefocus, onInputFocus } = useCloseAndRefocus(setOpen, inputRef);
+  useCloseOnOutside(open, wrapRef, () => setOpen(false), closeAndRefocus);
   const openPicker = () => {
     if (disabled) return;
     const b = parseDate(datePart) || parseDate(today)!;
@@ -230,15 +252,14 @@ export function DateTimePicker({ value, onChange, placeholder = "年/月/日 时
   };
   const confirm = (date: string, time: string) => {
     onChange(`${date}T${time}`);
-    setOpen(false);
-    inputRef.current?.focus();
+    closeAndRefocus();
   };
   return (
     <div className="dp-wrap" ref={wrapRef}>
       <input
         ref={inputRef} className="input dp-input" type="text" readOnly
         value={value ? value.replace("T", " ") : ""} placeholder={placeholder} disabled={disabled}
-        onClick={openPicker} onFocus={openPicker}
+        onClick={openPicker} onFocus={() => onInputFocus(openPicker)}
         aria-label="选择日期和时间" aria-haspopup="dialog" aria-expanded={open}
       />
       {CalendarIcon}
@@ -255,11 +276,12 @@ export function DateTimePicker({ value, onChange, placeholder = "年/月/日 时
               <input
                 type="time" className="input dp-time" value={draftTime}
                 onChange={(e) => setDraftTime(e.target.value || "09:00")} aria-label="时间"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(draftDate || today, draftTime); } }}
               />
             </label>
           </div>
           <div className="dp-foot">
-            <button type="button" onClick={() => { onChange(""); setOpen(false); }}>清除</button>
+            <button type="button" onClick={() => { onChange(""); closeAndRefocus(); }}>清除</button>
             <span className="dp-foot-right">
               <button type="button" onClick={() => confirm(today, shanghaiNowTime())}>今天</button>
               <button type="button" className="dp-confirm" onClick={() => confirm(draftDate || today, draftTime)}>确定</button>
