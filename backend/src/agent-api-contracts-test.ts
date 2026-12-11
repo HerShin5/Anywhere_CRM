@@ -24,10 +24,10 @@ let registrySchemas = 0;
 let openApiSchemas = 0;
 
 for (const [path, operations] of Object.entries(document.paths || {})) {
-  if (deniedAgentApiReason(path)) continue;
   for (const method of ["get", "post", "put", "patch", "delete"] as const) {
     const operation = operations[method];
     if (!operation) continue;
+    if (deniedAgentApiReason(path, method)) continue;
     const risk = classifyAgentApiRequest(method, path);
     const schema = operation.requestBody?.content?.["application/json"]?.schema;
     const contract = agentApiOperationContract(method, path, schema, risk === "draft" ? "read" : risk);

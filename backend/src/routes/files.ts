@@ -10,7 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { hasIamPermission, requireAuth } from "../auth.js";
 import { getSupplierRepository } from "../supplier-repository.js";
 import { contentDisposition, FILE_CHUNK_BYTES, FILE_MAX_BYTES, getFileRepository, isPreviewable, LocalStorageDriver, type MysqlFileRepository, sanitizeOriginalName, sniffFileType, type StoredFile, UPLOAD_SESSION_MAX_OPEN, UPLOAD_SESSION_TTL_MS } from "../file-storage.js";
@@ -37,7 +37,8 @@ const shareUnlockLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   skipSuccessfulRequests: true,
-  keyGenerator: (req) => `${req.ip || ""}:${String(req.params.token || "").slice(0, 64)}`,
+  // IPv6 必须走 ipKeyGenerator 按 /56 子网归一，否则同一用户换地址即可绕过限流（ERR_ERL_KEY_GEN_IPV6）。
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip || "")}:${String(req.params.token || "").slice(0, 64)}`,
   message: { message: "尝试次数过多，请稍后再试" }
 });
 

@@ -46,12 +46,18 @@ async function request(path: string, token = "", init: RequestInit = {}) {
 }
 
 async function login(email: string) {
-  const result = await request("/api/auth/login", "", {
+  // 网页登录令牌只在 HttpOnly cookie 里（不回 JSON body），从 Set-Cookie 取。
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, password: "goodjob123" })
   });
-  assert.equal(result.response.status, 200, `登录失败：${email}`);
-  return String(result.json.token);
+  const json = (await response.json().catch(() => ({}))) as Record<string, any>;
+  assert.equal(response.status, 200, `登录失败：${email} ${JSON.stringify(json)}`);
+  const sessionCookie = response.headers.getSetCookie().find((value) => value.startsWith("gj_session=")) ?? "";
+  const token = sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0].slice("gj_session=".length)) : "";
+  assert.ok(token, `登录未下发会话 cookie：${email}`);
+  return token;
 }
 
 /** 断言一个字符串是合法的 ISO 时间。 */
