@@ -70,6 +70,7 @@ import { Profile } from "./pages/Profile";
 import { MaintenanceCenter } from "./pages/MaintenanceCenter";
 import { SalesDistillation } from "./pages/SalesDistillation";
 import { ModuleConfig } from "./pages/ModuleConfig";
+import { PlatformDeep } from "./pages/deep/PlatformDeep";
 
 function AppInner() {
   const route = useRoute();
@@ -137,6 +138,7 @@ function AppInner() {
       {route.name === "maintenance-center" && <MaintenanceCenter />}
       {route.name === "sales-distillation" && <SalesDistillation />}
       {route.name === "module-config" && <ModuleConfig />}
+      {route.name === "platform-ops" && <PlatformDeep />}
       </ErrorBoundary>
     </Layout>
   );

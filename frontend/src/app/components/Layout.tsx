@@ -81,7 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "system",
     label: "系统管理",
     icon: "wrench",
-    items: ["plan-tasks", "db-maintenance", "logs", "ui-access", "maintenance-center", "profile", "tools", "module-config"],
+    items: ["plan-tasks", "db-maintenance", "logs", "ui-access", "maintenance-center", "profile", "tools", "module-config", "platform-ops"],
   },
 ];
 
@@ -98,10 +98,22 @@ export function Layout({ children }: { children: ReactNode }) {
     saveModuleConfig(next);
   }
   const { user, loading } = useAuth();
+  // 平台运营入口仅平台账号可见：探活权限能力，source=platform 才显示，
+  // 普通账号（含公司管理员）侧边栏不暴露该入口。探活失败一律隐藏。
+  const [isPlatform, setIsPlatform] = useState(false);
+  useEffect(() => {
+    if (!user || user.role !== "super_admin") { setIsPlatform(false); return; }
+    let cancelled = false;
+    apiClient<{ snapshot?: { source?: string } }>("/api/iam/capabilities")
+      .then((r) => { if (!cancelled) setIsPlatform(r.snapshot?.source === "platform"); })
+      .catch(() => { if (!cancelled) setIsPlatform(false); });
+    return () => { cancelled = true; };
+  }, [user?.id, user?.role]);
   // 仅管理员可见的导航（如成员管理）对普通成员隐藏；带 allowedRoles 的路由按名单放行
   // （成员管理：super_admin / admin / 销售主管可见，销售不可见）。
   const visibleRoutes = ROUTES.filter(
-    (r) => !r.adminOnly || (user && (r.allowedRoles ?? ["admin", "super_admin"]).includes(user.role)),
+    (r) => (!r.platformOnly || isPlatform)
+      && (!r.adminOnly || (user && (r.allowedRoles ?? ["admin", "super_admin"]).includes(user.role))),
   );
   const byName = new Map(visibleRoutes.map((r) => [r.name, r]));
 

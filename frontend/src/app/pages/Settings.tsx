@@ -9,6 +9,7 @@ import { useAuth } from "../store";
 import { apiClient } from "../api";
 import { Badge, Button, Card, EmptyState, Input, Spinner } from "../components/ui";
 import { MfaDeep } from "./deep/MfaDeep";
+import { SystemDeep } from "./deep/SystemDeep";
 
 // 第 5 集：设置行样式走 app.css 的 .setting-row（名称左、控件右，行间细线），
 // 不再用内联 inputRow/labelStyle；校验提示是整行通栏 <p>，不在半列里。
@@ -227,6 +228,8 @@ export function Settings() {
       </Card>
 
       <MfaDeep />
+      <SystemDeep section="inbox" />
+      <SystemDeep section="settings" />
 
       {/* API 接入（MCP / REST）：只给 super_admin 看。密钥等同于创建者本人，
           普通成员看到 curl 示例和密钥说明没有意义，还容易误用/泄露。 */}

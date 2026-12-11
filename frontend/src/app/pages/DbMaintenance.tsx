@@ -11,6 +11,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { SystemDeep } from "./deep/SystemDeep";
 
 interface MaintenanceStatus {
   store: string;
@@ -267,6 +268,8 @@ export function DbMaintenance() {
           />
         )}
       </Card>
+      <SystemDeep section="updates" />
+      <SystemDeep section="db-import" />
     </div>
   );
 }

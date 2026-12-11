@@ -17,6 +17,7 @@ import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Moda
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
+import { DocumentDeep } from "./deep/DocumentDeep";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -352,6 +353,7 @@ export function Documents() {
           </div>
         </Modal>
       )}
+      <DocumentDeep />
     </div>
   );
 }

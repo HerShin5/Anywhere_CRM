@@ -215,7 +215,19 @@ const commissionRuleSchema = commissionRuleBaseSchema.superRefine((value, contex
   if (value.ruleType === "tier") validateCommissionTiers(value.tierJson, context);
 });
 
-const commissionRulePatchSchema = commissionRuleBaseSchema.partial().superRefine((value, context) => {
+// PATCH 专用 schema：不能用 .partial()，zod 的 default 在 partial 后仍会生效，
+// 只传 { enabled } 切换规则时会把 rate 等字段重置成默认值。全部字段可选且无默认值。
+const commissionRulePatchSchema = z.object({
+  ruleType: z.enum(["rate", "fixed", "tier", "gross_profit", "none"]).optional(),
+  rate: z.coerce.number().min(0).max(1).optional(),
+  fixedAmount: z.coerce.number().nonnegative().optional(),
+  tierJson: z.string().optional(),
+  grossProfitRate: z.coerce.number().min(0).max(1).optional(),
+  effectiveFrom: z.string().optional(),
+  effectiveTo: z.string().optional(),
+  enabled: z.coerce.boolean().optional(),
+  remark: z.string().optional()
+}).superRefine((value, context) => {
   if (value.ruleType === "tier") validateCommissionTiers(value.tierJson || "", context);
 });
 
@@ -238,6 +250,39 @@ const salesRecordSchema = z.object({
   basisDate: z.string().optional().default(""),
   status: z.enum(["draft", "confirmed"]).default("draft"),
   editNote: z.string().optional().default("")
+});
+
+// PATCH 专用 schema（同上：无默认值，避免编辑时把未传字段重置成默认币种/状态等）。
+const commissionProductPatchSchema = z.object({
+  name: z.string().min(1).optional(),
+  category: z.string().optional(),
+  model: z.string().optional(),
+  currency: z.string().optional(),
+  defaultPrice: z.coerce.number().nonnegative().optional(),
+  costPrice: z.coerce.number().nonnegative().optional(),
+  status: z.enum(["active", "disabled"]).optional(),
+  remark: z.string().optional()
+});
+
+const salesRecordPatchSchema = z.object({
+  ownerId: z.string().optional(),
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  customerId: z.string().optional(),
+  customerName: z.string().min(1).optional(),
+  productId: z.string().optional(),
+  productName: z.string().min(1).optional(),
+  quantity: z.coerce.number().nonnegative().optional(),
+  unitPrice: z.coerce.number().nonnegative().optional(),
+  salesAmount: z.coerce.number().nonnegative().optional(),
+  currency: z.string().optional(),
+  exchangeRate: z.coerce.number().positive().optional(),
+  exchangeRateDate: z.string().optional(),
+  exchangeRateSource: z.enum(["pending", "manual", "finance"]).optional(),
+  settlementCurrency: z.literal("CNY").optional(),
+  basisType: z.enum(["deal_amount", "receipt"]).optional(),
+  basisDate: z.string().optional(),
+  status: z.enum(["draft", "confirmed"]).optional(),
+  editNote: z.string().min(2)
 });
 
 export function registerCommissionRoutes(app: Express) {
@@ -278,7 +323,7 @@ export function registerCommissionRoutes(app: Express) {
       res.status(403).json({ message: "只有管理员和超级管理员可以维护提成产品" });
       return;
     }
-    const body = commissionProductSchema.partial().parse(req.body);
+    const body = commissionProductPatchSchema.parse(req.body);
     const store = getStore();
     const product = store.commissionProducts.find((item) => item.id === req.params.id);
     if (!product || !canManageCommissionProduct(req.user!, product)) {
@@ -477,7 +522,7 @@ export function registerCommissionRoutes(app: Express) {
   }));
 
   app.patch("/api/commission/sales-records/:id", requireAuth, asyncRoute(async (req, res) => {
-    const body = salesRecordSchema.partial().extend({ editNote: z.string().min(2) }).parse(req.body);
+    const body = salesRecordPatchSchema.parse(req.body);
     const store = getStore();
     const record = store.monthlySalesRecords.find((item) => item.id === req.params.id);
     if (!record || !canAccessCommissionOwner(req.user!, record.ownerId)) {
