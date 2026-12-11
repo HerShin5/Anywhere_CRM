@@ -141,15 +141,21 @@ export function registerAuthRoutes(app: Express) {
     // accounts vulnerable to credential theft. Now admin, manager, and super_admin
     // can all enroll in MFA. Production should set PLATFORM_MFA_ENFORCED=true
     // to require MFA for all admin-level accounts.
-    if (process.env.PLATFORM_MFA_ENFORCED === "true" && ["super_admin", "admin", "manager"].includes(user.role) && store.platformMfa) {
-      const mfa = await store.platformMfa.status(sessionUser);
-      if (mfa.required && !mfa.configured) {
-        res.status(202).json({ mfaRequired: true, mfaSetupRequired: true, setupToken: signMfaSetupToken(sessionUser) });
-        return;
-      }
-      if (mfa.required) {
+    // MFA 登录闸（大修第2件 B批）：已绑定（configured）的账号无论是否强制，
+    // 登录都要过第二步，否则自助绑定形同虚设；被平台要求（required）但还没绑的，
+    // 先走绑定。非平台运维账号 status 会抛 403——那类账号没有 MFA 通道，
+    // 直接放行正常登录，绝不能把普通账号锁在门外。
+    if (store.platformMfa && ["super_admin", "admin", "manager"].includes(user.role)) {
+      let mfa: { required: boolean; configured: boolean } | null = null;
+      try { mfa = await store.platformMfa.status(sessionUser); } catch { mfa = null; }
+      const enforced = process.env.PLATFORM_MFA_ENFORCED === "true";
+      if (mfa && (mfa.configured || (enforced && mfa.required))) {
+        if (!mfa.configured) {
+          res.status(202).json({ mfaRequired: true, mfaSetupRequired: true, setupToken: signMfaSetupToken(sessionUser) });
+          return;
+        }
         const challenge = await store.platformMfa.createChallenge(sessionUser);
-        res.status(202).json({ mfaRequired: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt, email: sessionUser.email });
+        res.status(202).json({ mfaRequired: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt, email: sessionUser.email, remember: body.remember });
         return;
       }
     }
@@ -176,13 +182,66 @@ export function registerAuthRoutes(app: Express) {
   }));
 
   app.post("/api/auth/mfa/verify", loginLimiter, asyncRoute(async (req, res) => {
-    const body = z.object({ email: z.string().trim().email().max(180).transform((value) => value.toLowerCase()), challengeId: z.string().min(20).max(120), code: z.string().trim().min(6).max(64) }).parse(req.body);
+    const body = z.object({ email: z.string().trim().email().max(180).transform((value) => value.toLowerCase()), challengeId: z.string().min(20).max(120), code: z.string().trim().min(6).max(64), remember: z.boolean().optional().default(false) }).parse(req.body);
     const user = getStore().users.find((item) => item.email.toLowerCase() === body.email && item.status === "active");
     const service = getStore().platformMfa;
     if (!user || !service) { res.status(401).json({ message: "MFA 登录挑战无效" }); return; }
     const actor = publicUser(user);
     await service.verifyChallenge(actor, body.challengeId, body.code);
-    sendLoginSession(res, actor, true);
+    sendLoginSession(res, actor, true, { remember: body.remember });
+  }));
+
+  // —— MFA 自助管理（大修第2件 B批）：状态 / 绑定入口 / 解绑 ——
+  // 只管本人账号；绑定与解绑都要先验当前密码，解绑还要过验证码/恢复码，
+  // 被平台要求启用（required）的账号不许自助解绑，防把自己锁死或绕过平台要求。
+  app.get("/api/auth/mfa/status", requireAuth, asyncRoute(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const service = getStore().platformMfa;
+    const enforced = process.env.PLATFORM_MFA_ENFORCED === "true";
+    if (!service) {
+      res.json({ available: false, required: false, configured: false, enforced, reason: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" });
+      return;
+    }
+    try {
+      const mfa = await service.status(req.user!);
+      res.json({ available: true, required: mfa.required, configured: mfa.configured, enforced, reason: "" });
+    } catch {
+      res.json({ available: false, required: false, configured: false, enforced, reason: "当前账号不是平台运维账号，没有 MFA 通道；如需启用，请管理员先把账号登记为平台运维账号" });
+    }
+  }));
+
+  app.post("/api/auth/mfa/setup", requireAuth, loginLimiter, asyncRoute(async (req, res) => {
+    const body = z.object({ password: z.string().min(1).max(200) }).parse(req.body);
+    const store = getStore();
+    const user = store.users.find((item) => item.id === req.user!.id && item.status === "active");
+    if (!user || !(await verifyPassword(user.password, body.password)).valid) {
+      res.status(401).json({ message: "当前密码不正确，未开始绑定" });
+      return;
+    }
+    const service = store.platformMfa;
+    if (!service) { res.status(503).json({ message: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" }); return; }
+    let mfa: { required: boolean; configured: boolean };
+    try { mfa = await service.status(req.user!); } catch {
+      res.status(403).json({ message: "当前账号不是平台运维账号，没有 MFA 通道；请管理员先登记" });
+      return;
+    }
+    if (mfa.configured) { res.status(409).json({ message: "MFA 已启用；如需换设备，先解绑再重新绑定" }); return; }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ setupToken: signMfaSetupToken(publicUser(user)) });
+  }));
+
+  app.post("/api/auth/mfa/disable", requireAuth, loginLimiter, asyncRoute(async (req, res) => {
+    const body = z.object({ password: z.string().min(1).max(200), code: z.string().trim().min(6).max(64) }).parse(req.body);
+    const store = getStore();
+    const user = store.users.find((item) => item.id === req.user!.id && item.status === "active");
+    if (!user || !(await verifyPassword(user.password, body.password)).valid) {
+      res.status(401).json({ message: "当前密码不正确，未解绑" });
+      return;
+    }
+    const service = store.platformMfa;
+    if (!service) { res.status(503).json({ message: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" }); return; }
+    await service.disable(req.user!, body.code);
+    res.json({ configured: false, message: "MFA 已解绑，下次登录不再需要第二步验证" });
   }));
 
   app.post("/api/auth/logout", (req, res) => {
