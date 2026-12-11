@@ -36,7 +36,8 @@ const Files = lazy(() => import("./pages/Files").then((m) => ({ default: m.Files
 const AiSteward = lazy(() => import("./pages/AiSteward").then((m) => ({ default: m.AiSteward })));
 const Members = lazy(() => import("./pages/Members").then((m) => ({ default: m.Members })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
-import { Login } from "./pages/Login";
+// 登录页懒加载：它带 react-hook-form+zod+tailwind-merge，已登录用户首包不该背这几百 KB。
+const Login = lazy(() => import("./pages/Login").then((m) => ({ default: m.Login })));
 const LeadFinder = lazy(() => import("./pages/LeadFinder").then((m) => ({ default: m.LeadFinder })));
 const ProspectList = lazy(() => import("./pages/ProspectList").then((m) => ({ default: m.ProspectList })));
 const AutoFlow = lazy(() => import("./pages/AutoFlow").then((m) => ({ default: m.AutoFlow })));
@@ -74,9 +75,16 @@ const PlatformDeep = lazy(() => import("./pages/deep/PlatformDeep").then((m) => 
 function AppInner() {
   const route = useRoute();
   const { user, loading } = useAuth();
-  if (route.name === "login") return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
+  const loginPage = (
+    <ErrorBoundary key="login" variant="page">
+      <Suspense fallback={<div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>}>
+        <Login />
+      </Suspense>
+    </ErrorBoundary>
+  );
+  if (route.name === "login") return loginPage;
   if (loading) return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>;
-  if (!user) return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
+  if (!user) return loginPage;
   // 直达 hash 也要过角色名单：菜单看不到的页面不渲染（后端接口闸同口径 403 兜底）。
   const routeDef = ROUTES.find((r) => r.name === route.name);
   if (routeDef && !routeDef.allowedRoles.includes(user.role)) {

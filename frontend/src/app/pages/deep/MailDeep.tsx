@@ -10,6 +10,7 @@ import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
+import { DatePicker } from "../../components/DatePicker";
 import {
   CustomerSelect, DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
   Unavailable, asArr, asObj, errMsg, fmtTime, s, splitList, type AnyObj,
@@ -654,7 +655,7 @@ function DevTab() {
           <div className="deep-cols">
             <Field label="收件邮箱 *"><Input value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
             <Field label="主题 *"><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
-            <Field label="下次跟进（选填）"><Input type="date" value={form.nextFollowAt} onChange={(e) => setForm({ ...form, nextFollowAt: e.target.value })} /></Field>
+            <Field label="下次跟进（选填）"><DatePicker value={form.nextFollowAt} onChange={(v) => setForm({ ...form, nextFollowAt: v })} /></Field>
           </div>
           <Field label="正文 *"><textarea className="input" rows={10} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
           <Notice text={notice} error={error} />

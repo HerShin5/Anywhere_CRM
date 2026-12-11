@@ -273,7 +273,22 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function Spinner() {
-  return <div className="spinner" aria-label="加载中" />;
+  // 转超过 3.5 秒给一句人话：是网络慢而不是页面死了（读请求 8 秒超时会自动重试/报错）。
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 3500);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 10, padding: 16 }}>
+      <div className="spinner" aria-hidden="true" />
+      {slow && (
+        <span style={{ color: "var(--muted)", fontSize: 13 }}>
+          加载有点久，可能是网络慢；再等几秒会自动重试，还不行就点页面上的刷新。
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** 视频2 细节1：骨架屏占位块——宽/高按真实布局给，扫光在 CSS 里（1500ms 循环）。 */

@@ -167,11 +167,14 @@ export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true)
 
 /** 客户选择器（巡检 C 批：手填客户 ID 改下拉，选不到就如实说）。 */
 export function CustomerSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const q = useLoader(() => apiClient<{ customers: AnyObj[] }>("/api/customers?scope=team"), []);
+  // 封顶 100：客户上万时下拉全量拉取会拖慢整页；超量时如实提示。
+  const q = useLoader(() => apiClient<{ customers: AnyObj[]; total: number }>("/api/customers?scope=team&page=1&pageSize=100"), []);
   const customers = asArr(q.data?.customers);
+  const truncated = (q.data?.total ?? 0) > customers.length;
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{q.loading ? "客户加载中…" : q.error ? "客户列表读不到（无权限或服务未开通）" : "— 请选择客户 —"}</option>
+      {truncated && <option value="" disabled>客户较多，仅显示前 {customers.length} 个（共 {q.data?.total}）</option>}
       {customers.map((c) => (
         <option key={s(c.id)} value={s(c.id)}>
           {s(c.company) || s(c.name) || "未命名客户"}{s(c.country) ? `（${s(c.country)}）` : ""}

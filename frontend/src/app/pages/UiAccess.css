@@ -218,3 +218,58 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
   .ua-scope-help { margin-left: 0; }
   .ua-scope-help ul { right: auto; left: 0; width: min(300px, 86vw); }
 }
+
+/* 一级/二级手风琴（2026-12-12 大哥：还是很乱，要一级菜单点开才显示二级）。
+   学 Radix Accordion / shadcn / Linear 设置页：一级整行可点、箭头旋转、
+   层级靠缩进+背景+字重，展开用 grid-rows 过渡，扁平无立体阴影。 */
+.ua-accordion {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.ua-group { border-bottom: 1px solid var(--line); }
+.ua-group:last-child { border-bottom: 0; }
+.ua-group-title { margin: 0; font-size: inherit; }
+.ua-group-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px;
+  padding: 10px 16px; border: 0; background: transparent; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.ua-group-head:hover { background: var(--surface-hover); }
+.ua-group-head:focus-visible { outline: 3px solid var(--brand-tint); outline-offset: -3px; }
+.ua-group-head .ua-chev {
+  flex: none; width: 20px; text-align: center; color: var(--muted); font-size: 16px;
+  transition: transform 180ms ease;
+}
+.ua-group-head[aria-expanded="true"] .ua-chev { transform: rotate(90deg); color: var(--brand); }
+.ua-group-head[aria-expanded="true"] { background: var(--surface-2); }
+.ua-group-name { flex: none; font-size: 15px; font-weight: 700; color: var(--ink); line-height: 22px; }
+.ua-group-preview {
+  flex: 1; min-width: 0; color: var(--faint, var(--muted)); font-size: 12px; line-height: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ua-group-counts {
+  flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ua-group-body {
+  display: grid; grid-template-rows: 0fr; visibility: hidden;
+  transition: grid-template-rows 200ms ease, visibility 0s linear 200ms;
+}
+.ua-group-body.is-open {
+  grid-template-rows: 1fr; visibility: visible;
+  transition: grid-template-rows 200ms ease;
+}
+.ua-group-body-inner { min-height: 0; overflow: hidden; }
+.ua-group-body .ua-list { border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: var(--surface-2); }
+.ua-group-body .ua-module-row { padding-left: 48px; }
+.ua-group-body .ua-module-main {
+  border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit;
+}
+.ua-group-body .ua-module-main:focus-visible { outline: 3px solid var(--brand-tint); outline-offset: 2px; border-radius: 6px; }
+.ua-group-body .ua-perms { padding-left: 88px; background: var(--surface); }
+@media (prefers-reduced-motion: reduce) {
+  .ua-group-body, .ua-group-head .ua-chev { transition: none; }
+}
+@media (max-width: 720px) {
+  .ua-group-preview { display: none; }
+  .ua-group-body .ua-module-row { padding-left: 16px; }
+  .ua-group-body .ua-perms { padding-left: 16px; }
+}
