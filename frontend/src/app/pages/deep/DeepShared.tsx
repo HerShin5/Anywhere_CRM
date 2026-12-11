@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from "react";
 import { Badge, Button } from "../../components/ui";
+import { formatShanghaiDateTime } from "../../local-date";
 
 export type AnyObj = Record<string, unknown>;
 
@@ -21,11 +22,9 @@ export function s(v: unknown): string {
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   return "";
 }
+/** 全站时间只换算一次：统一按上海时间显示（后端给 UTC ISO，这里转上海）。 */
 export function fmtTime(v: unknown): string {
-  const t = s(v);
-  if (!t) return "—";
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? t : d.toLocaleString("zh-CN", { hour12: false });
+  return formatShanghaiDateTime(s(v));
 }
 export function splitList(v: string): string[] {
   return v.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean);

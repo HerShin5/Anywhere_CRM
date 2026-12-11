@@ -13,6 +13,7 @@ import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
 import { isPlatformOperatorNotFound } from "../iam/platform-mfa.js";
+import { appendAuditLog } from "../audit-log.js";
 
 const loginSchema = z.object({
   // 登录标识：邮箱或用户名（二开改动 2026-12-06：放宽 .email() 校验，允许用户名登录）。
@@ -123,6 +124,13 @@ export function registerAuthRoutes(app: Express) {
     }
     if (!user || !passwordCheck.valid) {
       recordLoginFailure(lockKey);
+      // 登录失败留痕：只记标识与结果，绝不记密码。查不到账号时
+      // teamId 为空，不会出现在任何团队的日志页（防枚举信息泄露）。
+      await appendAuditLog(store, {
+        level: "warning", category: "auth", action: "login_failed",
+        message: user ? `账号 ${user.name} 登录失败（密码不正确）` : "登录失败（账号不存在或已停用）",
+        actorId: user?.id || "", actorName: user?.name || body.email, teamId: user?.teamId || ""
+      });
       res.status(401).json({ message: "账号或密码错误" });
       return;
     }
@@ -170,6 +178,11 @@ export function registerAuthRoutes(app: Express) {
         return;
       }
     }
+    await appendAuditLog(store, {
+      level: "success", category: "auth", action: "login",
+      message: `${sessionUser.name} 登录成功${body.client === "plugin" ? "（插件）" : ""}`,
+      actorId: sessionUser.id, actorName: sessionUser.name, teamId: sessionUser.teamId
+    });
     sendLoginSession(res, sessionUser, false, { client: body.client, remember: body.remember });
   }));
 
@@ -199,6 +212,11 @@ export function registerAuthRoutes(app: Express) {
     if (!user || !service) { res.status(401).json({ message: "MFA 登录挑战无效" }); return; }
     const actor = publicUser(user);
     await service.verifyChallenge(actor, body.challengeId, body.code);
+    await appendAuditLog(getStore(), {
+      level: "success", category: "auth", action: "login_mfa",
+      message: `${actor.name} 通过两步验证登录成功`,
+      actorId: actor.id, actorName: actor.name, teamId: actor.teamId
+    });
     sendLoginSession(res, actor, true, { remember: body.remember });
   }));
 
@@ -222,7 +240,7 @@ export function registerAuthRoutes(app: Express) {
         return;
       }
       console.error("MFA status check failed:", error);
-      res.status(503).json({ available: false, required: false, configured: false, enforced, reason: "MFA 状态查询暂不可用，请稍后重试" });
+      res.status(503).json({ available: false, required: false, configured: false, enforced, reason: "MFA 状态查询暂不可用，请稍后重试", message: "MFA 状态查询暂不可用，请稍后重试" });
     }
   }));
 

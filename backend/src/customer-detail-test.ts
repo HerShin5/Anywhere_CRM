@@ -111,21 +111,6 @@ try {
     currency: "USD", receivedAt: "2026-12-08", kind: "deposit", note: "订金",
     recordedBy: "u_finance_detail", teamId: "europe", createdAt: "2026-12-08T09:00:00.000Z"
   } as never);
-  const commissionBase = {
-    month: "2026-12", teamId: "europe", dealId: "", productId: "", productName: "Widget",
-    quantity: 10, unitPrice: 100, salesAmount: 1000, currency: "USD", exchangeRate: 1,
-    exchangeRateDate: "", exchangeRateSource: "manual", settlementCurrency: "USD",
-    settlementAmount: 1000, basisType: "deal_amount", dealArchivedAt: "", sourceType: "manual",
-    status: "confirmed", edited: false, editNote: "", lastEditedBy: "", lastEditedAt: "",
-    createdAt: "2026-12-09T09:00:00.000Z", updatedAt: "2026-12-09T09:00:00.000Z"
-  };
-  store.monthlySalesRecords.push(
-    { ...commissionBase, id: "comm_detail_1", ownerId: "u_sales_shirley", customerId: "c_detail_shirley", customerName: "Zzdetail Shirley GmbH", basisDate: "2026-12-09" } as never,
-    // 老记录只有客户名、无 customerId：按公司名匹配
-    { ...commissionBase, id: "comm_detail_2", ownerId: "u_sales_shirley", customerId: "", customerName: "Zzdetail Shirley GmbH", basisDate: "2026-12-02", salesAmount: 500, settlementAmount: 500 } as never,
-    // 同客户但他人名下：sales 不应看到，finance/manager 可见
-    { ...commissionBase, id: "comm_detail_3", ownerId: "u_sales_mia", customerId: "c_detail_shirley", customerName: "Zzdetail Shirley GmbH", basisDate: "2026-12-02", salesAmount: 700, settlementAmount: 700 } as never
-  );
   store.leads.push(
     { id: "lead_detail_shirley", company: "Zzdetail Lead Shirley", contact: "A", country: "德国", email: "", phone: "", wechat: "", source: "", intent: "高", stage: "新线索", status: "new", ownerId: "u_sales_shirley", teamId: "europe", estimatedAmount: 0, nextFollowAt: "", lastActivityAt: "", remark: "", convertedCustomerId: "", convertedDealId: "", sourceType: "manual", sourceChannel: "", sourceCampaign: "", externalId: "", sourceUrl: "", createdAt: "2026-12-01T00:00:00.000Z" } as never,
     { id: "lead_detail_mia", company: "Zzdetail Lead Mia", contact: "B", country: "德国", email: "", phone: "", wechat: "", source: "", intent: "高", stage: "新线索", status: "new", ownerId: "u_sales_mia", teamId: "europe", estimatedAmount: 0, nextFollowAt: "", lastActivityAt: "", remark: "", convertedCustomerId: "", convertedDealId: "", sourceType: "manual", sourceChannel: "", sourceCampaign: "", externalId: "", sourceUrl: "", createdAt: "2026-12-01T00:00:00.000Z" } as never
@@ -143,15 +128,14 @@ try {
   assert.equal(own.json.customer.id, "c_detail_shirley");
   assert.deepEqual(
     own.json.timeline.map((item: any) => item.type),
-    ["commission", "payment", "order", "whatsapp", "deal", "email", "commission", "activity"],
-    "timeline 应按时间倒序合并跟进/邮件/WhatsApp/商机/订单/回款/提成（sales 只见自己提成）"
+    ["payment", "order", "whatsapp", "deal", "email", "activity"],
+    "timeline 应按时间倒序合并跟进/邮件/WhatsApp/商机/订单/回款（提成已删除）"
   );
   assert.equal(own.json.meta.whatsappIncluded, true);
   assert.equal(own.json.meta.whatsappSource, "stored");
   assert.equal(own.json.deals.summary.activeCount, 1);
   assert.equal(own.json.orders.summary.count, 1);
-  assert.equal(own.json.commission.summary.count, 2, "sales 提成含 customerId 命中 + 客户名匹配，不含他人名下");
-  assert.equal(own.json.commission.summary.salesAmountByCurrency.USD, 1500);
+  assert.equal(own.json.commission, undefined, "提成摘要已删除");
 
   // ---- detail：sales 看他人客户 404 不泄露 ----
   const other = await request("/api/customers/c_detail_mia/detail", { headers: auth(shirley) });
@@ -160,23 +144,22 @@ try {
   assert.equal(missing.response.status, 404);
   assert.equal(other.json.message, missing.json.message, "无权与不存在同口径");
 
-  // ---- detail：manager 团队可看，但 WhatsApp 仍只给负责人 ----
+  // ---- detail：manager 团队可看，WhatsApp 按团队范围可见（A 批第 8 项） ----
   const mgr = await request("/api/customers/c_detail_shirley/detail", { headers: auth(manager) });
   assert.equal(mgr.response.status, 200);
-  assert.equal(mgr.json.meta.whatsappIncluded, false, "WhatsApp 沿用负责人独占口径，主管不放宽");
-  assert.ok(!JSON.stringify(mgr.json).includes("WhatsApp secret content"));
+  assert.equal(mgr.json.meta.whatsappIncluded, true, "主管按团队范围看 WhatsApp");
+  assert.ok(JSON.stringify(mgr.json).includes("WhatsApp secret content"), "主管 timeline 含团队 WhatsApp");
   assert.ok(mgr.json.timeline.some((item: any) => item.type === "email"), "主管 timeline 含团队邮件");
-  assert.equal(mgr.json.commission.summary.count, 3, "主管看团队提成");
 
-  // ---- detail：finance 只看客户/订单/提成，timeline 无跟进/邮件/WhatsApp/商机 ----
+  // ---- detail：finance 只看客户/订单，timeline 无跟进/邮件/WhatsApp/商机 ----
   const fin = await request("/api/customers/c_detail_shirley/detail", { headers: auth(finance) });
   assert.equal(fin.response.status, 200, JSON.stringify(fin.json));
   assert.equal(fin.json.meta.financeView, true);
   assert.equal(fin.json.meta.whatsappIncluded, false);
   assert.deepEqual(
     [...new Set(fin.json.timeline.map((item: any) => item.type))].sort(),
-    ["commission", "order", "payment"],
-    "finance timeline 只含订单/回款/提成"
+    ["order", "payment"],
+    "finance timeline 只含订单/回款"
   );
   assert.ok(!JSON.stringify(fin.json).includes("WhatsApp secret content"));
   assert.ok(!JSON.stringify(fin.json).includes("Quotation Zzdetail"), "finance 不见邮件主题");
@@ -184,14 +167,15 @@ try {
   assert.equal(fin.json.deals.items.length, 0, "finance 无商机摘要");
   assert.equal(fin.json.customer.activities, undefined, "finance 的 customer 剥掉 activities");
   assert.equal(fin.json.orders.summary.count, 1);
-  assert.equal(fin.json.commission.summary.count, 3);
+  assert.equal(fin.json.commission, undefined);
 
-  // ---- detail：super_admin 本团队全部可看（WhatsApp 仍负责人独占） ----
+  // ---- detail：super_admin 本团队全部可看（含 WhatsApp，A 批第 8 项） ----
   const sup = await request("/api/customers/c_detail_mia/detail", { headers: auth(superAdmin) });
   assert.equal(sup.response.status, 200);
   const supShirley = await request("/api/customers/c_detail_shirley/detail", { headers: auth(superAdmin) });
   assert.equal(supShirley.response.status, 200);
-  assert.ok(!JSON.stringify(supShirley.json).includes("WhatsApp secret content"));
+  assert.equal(supShirley.json.meta.whatsappIncluded, true, "super_admin 本团队 WhatsApp 可见");
+  assert.ok(JSON.stringify(supShirley.json).includes("WhatsApp secret content"));
 
   // ---- 保存视图：CRUD + 用户隔离 + 校验 ----
   const created = await request("/api/saved-views", {

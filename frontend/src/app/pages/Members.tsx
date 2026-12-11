@@ -87,6 +87,14 @@ export function Members() {
   // 销售等其他角色看不到成员管理内容；外部人员无法注册，只能内部添加。
   const canManageMembers = user && ["super_admin", "admin", "manager"].includes(user.role);
 
+  // 防锁死（与后端 isLastActiveAdmin 同口径）：不能停用/删除自己，
+  // 也不能停用/删除/降级最后一个在用的管理员（admin/super_admin）。
+  const isLastAdmin = (m: Member) =>
+    m.status === "active" && (m.role === "admin" || m.role === "super_admin") &&
+    !members.some((o) => o.id !== m.id && o.teamId === m.teamId && o.status === "active" && (o.role === "admin" || o.role === "super_admin"));
+  const protectReason = (m: Member) =>
+    m.id === user?.id ? "不能停用/删除自己" : isLastAdmin(m) ? "这是最后一个在用的管理员，不能停用/删除/降级" : "";
+
   const openCreate = () => {
     setForm(EMPTY_FORM);
     setSaveError(null);
@@ -200,6 +208,11 @@ export function Members() {
   };
 
   const toggleStatus = async (m: Member) => {
+    if (m.status === "active" && protectReason(m)) {
+      toast.error(protectReason(m));
+      return;
+    }
+    if (m.status === "active" && !await confirmDialog(`确定停用成员「${m.name}」吗？停用后该账号无法登录。`, { danger: true })) return;
     try {
       await api.members.update(m.id, { status: m.status === "active" ? "disabled" : "active" });
       invalidateQueries("members");
@@ -213,8 +226,8 @@ export function Members() {
   };
 
   const remove = async (m: Member) => {
-    if (m.id === user?.id) {
-      toast.error("不能删除当前登录账号。");
+    if (protectReason(m)) {
+      toast.error(protectReason(m));
       return;
     }
     if (!await confirmDialog(`确定删除成员「${m.name}」吗？删除后该账号无法登录。`, { danger: true })) return;
@@ -315,12 +328,17 @@ export function Members() {
                         <button className="btn btn-ghost" onClick={() => reject(m)}>驳回</button>
                       </>
                     ) : (
-                      <button className="btn btn-ghost" onClick={() => toggleStatus(m)}>
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => toggleStatus(m)}
+                        disabled={m.status === "active" && Boolean(protectReason(m))}
+                        title={m.status === "active" ? protectReason(m) || undefined : undefined}
+                      >
                         {m.status === "active" ? "停用" : "启用"}
                       </button>
                     )}
                     <button className="btn btn-ghost" onClick={() => openEdit(m)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => remove(m)} disabled={m.id === user?.id}>
+                    <button className="btn btn-ghost" onClick={() => remove(m)} disabled={Boolean(protectReason(m))} title={protectReason(m) || undefined}>
                       删除
                     </button>
                   </span>
@@ -354,7 +372,7 @@ export function Members() {
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.role === "super_admin"}>
+              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.role === "super_admin" || (editing ? isLastAdmin(editing) : false)}>
                 {MEMBER_ROLES.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
@@ -389,7 +407,7 @@ export function Members() {
                   // 驳回走「驳回」（直接删除）；PATCH 也拒绝 pending → active，防绕过审批权。
                   <span style={{ fontSize: 13, color: "var(--amber, #b45309)" }}>待审核（需在列表里批准或驳回）</span>
                 ) : (
-                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })}>
+                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })} disabled={editing ? Boolean(protectReason(editing)) && editing.status === "active" : false}>
                     <option value="active">在用</option>
                     <option value="disabled">已停用</option>
                   </Select>

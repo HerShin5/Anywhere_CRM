@@ -8,14 +8,12 @@
  *   避免前负责人的跟进/通信随公池暴露）。
  * - 子资源各按自己的权限码数据范围过滤：商机 deal.read（finance 无此码，
  *   商机摘要与商机动态为空）、订单 order.read、邮件 communication.read。
- * - WhatsApp 落库消息沿用既有 findWhatsAppCustomer 口径：只有客户负责人
- *   本人能看（主管/管理员/超管也不放宽，号码本身在 customerWithPipeline
- *   里同样只给负责人）；响应 meta.whatsappIncluded 明示是否包含，
- *   插件实时消息前端另调 GET /api/whatsapp/customers/:id/messages 合并。
- * - finance 的 timeline 只给订单/回款/提成动态，不含跟进/邮件/WhatsApp/
+ * - WhatsApp 落库消息按 communication.read 数据范围：销售只看本人客户，
+ *   主管看团队，管理员/超级管理员看全团队（限本 teamId）；响应
+ *   meta.whatsappIncluded 明示是否包含，插件实时消息前端另调
+ *   GET /api/whatsapp/customers/:id/messages 合并。
+ * - finance 的 timeline 只给订单/回款动态，不含跟进/邮件/WhatsApp/
  *   商机；customer 对象里也剥掉 activities/pendingIntelligence。
- * - 提成记录沿用 commission.ts 的 visibleSalesRecords 口径：
- *   sales 只看自己名下，manager/finance/admin/super 看本团队。
  * - 保存视图按 userId 隔离，只能看/删自己的；落库走
  *   module_state_records collection='saved_views' write-through。
  * - 全局搜索逐组按上述口径过滤；files 复用文件中心 queryFiles 的
@@ -24,7 +22,7 @@
 import type { Express } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { canSeeOwner, hasIamPermission, hasIamScope, requireAuth } from "../auth.js";
+import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { clampScopesToRoleCeiling } from "../iam/iam-foundation.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import { getFileRepository } from "../file-storage.js";
@@ -88,7 +86,7 @@ function sumByCurrency<T>(
 
 interface TimelineItem {
   id: string;
-  type: "activity" | "email" | "whatsapp" | "deal" | "order" | "payment" | "commission";
+  type: "activity" | "email" | "whatsapp" | "deal" | "order" | "payment";
   title: string;
   content: string;
   at: string;
@@ -226,27 +224,9 @@ export function registerCustomerDetailRoutes(app: Express) {
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     const visibleOrderIds = new Set(orders.map((order) => order.id));
 
-    // 提成：customerId 命中，或老记录只有客户名时按公司名/全名匹配（同团队内）；
-    // 归属可见性沿用 commission.ts 口径（sales 本人、其余本团队）。
-    const canReviewCommission = hasIamScope(user, "commission.read", ["org_subtree", "tenant"])
-      || hasIamPermission(user, "commission.manage");
-    const customerNames = new Set([customer.company, customer.companyFullName || ""].filter(Boolean));
-    const commissionRecords = store.monthlySalesRecords
-      .filter((record) => {
-        if (record.teamId !== customer.teamId || record.teamId !== user.teamId) return false;
-        const matched = record.customerId
-          ? record.customerId === customer.id
-          : customerNames.has(record.customerName);
-        if (!matched) return false;
-        return canReviewCommission
-          ? store.users.some((item) => item.id === record.ownerId && item.teamId === user.teamId)
-          : record.ownerId === user.id;
-      })
-      .sort((a, b) => String(b.basisDate || b.createdAt || "").localeCompare(String(a.basisDate || a.createdAt || "")));
-
     // ---- timeline ----
     const timeline: TimelineItem[] = [];
-    const whatsappIncluded = !isFinance && customer.ownerId === user.id;
+    const whatsappIncluded = !isFinance && canSeeCommunication(customer.ownerId, customer.teamId);
 
     if (!isFinance) {
       for (const activity of store.customerActivities) {
@@ -320,7 +300,7 @@ export function registerCustomerDetailRoutes(app: Express) {
       }
     }
 
-    // 订单/回款/提成动态：finance 也可见（其 timeline 只有这三类）
+    // 订单/回款动态：finance 也可见（其 timeline 只有这两类）
     for (const event of store.orderEvents) {
       if (!visibleOrderIds.has(event.orderId)) continue;
       const order = orders.find((item) => item.id === event.orderId);
@@ -346,17 +326,6 @@ export function registerCustomerDetailRoutes(app: Express) {
         meta: { orderId: payment.orderId, kind: payment.kind, amount: payment.amount, currency: payment.currency }
       });
     }
-    for (const record of commissionRecords) {
-      timeline.push({
-        id: `commission:${record.id}`,
-        type: "commission",
-        title: `提成记录 · ${record.month}`,
-        content: `${record.productName || ""} 销售额 ${record.salesAmount} ${record.currency}（${record.status}）`,
-        at: record.basisDate || record.createdAt,
-        meta: { recordId: record.id, status: record.status, ownerId: record.ownerId }
-      });
-    }
-
     timeline.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
     const timelineLimit = Math.min(200, Math.max(1, Number(req.query.timelineLimit) || 100));
 
@@ -412,40 +381,9 @@ export function registerCustomerDetailRoutes(app: Express) {
           amountByCurrency: sumByCurrency(orders.filter((order) => order.status !== "cancelled"), (order) => order)
         }
       },
-      commission: {
-        items: commissionRecords.map((record) => ({
-          id: record.id,
-          month: record.month,
-          ownerId: record.ownerId,
-          ownerName: store.users.find((item) => item.id === record.ownerId)?.name || "",
-          customerName: record.customerName,
-          productName: record.productName,
-          salesAmount: record.salesAmount,
-          currency: record.currency,
-          settlementAmount: record.settlementAmount,
-          settlementCurrency: record.settlementCurrency,
-          status: record.status,
-          basisDate: record.basisDate
-        })),
-        summary: {
-          count: commissionRecords.length,
-          salesAmountByCurrency: sumByCurrency(commissionRecords, (record) => ({
-            amount: record.salesAmount,
-            currency: record.currency
-          })),
-          settlementAmountByCurrency: sumByCurrency(commissionRecords, (record) => ({
-            amount: record.settlementAmount,
-            currency: record.settlementCurrency
-          })),
-          byStatus: commissionRecords.reduce<Record<string, number>>((acc, record) => {
-            acc[record.status] = (acc[record.status] || 0) + 1;
-            return acc;
-          }, {})
-        }
-      },
       meta: {
         // WhatsApp 只含已落库消息；插件实时消息前端另调
-        // GET /api/whatsapp/customers/:customerId/messages 合并（仅负责人）。
+        // GET /api/whatsapp/customers/:customerId/messages 合并。
         whatsappIncluded,
         whatsappSource: "stored",
         timelineTotal: timeline.length,

@@ -102,27 +102,35 @@ function TenantsTab() {
             ["租户", `${s(t.name)} · ${s(t.code)}`],
             ["状态", <StatusBadge key="st" value={s(t.status)} />],
             ["套餐 / 席位", `${s(t.planCode) || "—"} · ${s(t.seatLimit) || "—"}`],
-            ["创建时间", fmtTime(t.createdAt)],
+            ["创建时间（上海）", fmtTime(t.createdAt)],
           ]} />
           <RowActions>
-            <SmallButton disabled={!!busy} onClick={() => void act(`suspend-${s(t.id)}`, async () => {
-              const reason = form[`reason-${s(t.id)}`]?.trim() || "";
-              if (reason.length < 4) throw new Error("暂停/恢复必须填写原因（至少 4 个字，留审计），在下方原因框填写。");
-              if (!await confirmDialog(`暂停租户「${s(t.name)}」吗？该公司成员将无法正常使用。`, { danger: true })) return "已取消。";
-              await apiClient(`/api/platform/v1/tenants/${encodeURIComponent(s(t.id))}/suspend`, {
-                method: "POST", body: JSON.stringify({ reason }),
-              });
-              return "租户已暂停。";
-            })}>暂停租户</SmallButton>
-            <SmallButton disabled={!!busy} onClick={() => void act(`restore-${s(t.id)}`, async () => {
-              const reason = form[`reason-${s(t.id)}`]?.trim() || "";
-              if (reason.length < 4) throw new Error("暂停/恢复必须填写原因（至少 4 个字，留审计），在下方原因框填写。");
-              await apiClient(`/api/platform/v1/tenants/${encodeURIComponent(s(t.id))}/restore`, {
-                method: "POST", body: JSON.stringify({ reason }),
-              });
-              return "租户已恢复。";
-            })}>恢复租户</SmallButton>
-            <Field label="暂停/恢复原因">
+            {(s(t.status) === "active" || s(t.status) === "trial") && (
+              <SmallButton danger disabled={!!busy} onClick={() => void act(`suspend-${s(t.id)}`, async () => {
+                const reason = form[`reason-${s(t.id)}`]?.trim() || "";
+                if (reason.length < 4) throw new Error("暂停必须填写原因（至少 4 个字，留审计），在下方原因框填写。");
+                if (!await confirmDialog(`暂停租户「${s(t.name)}」吗？该公司成员将无法正常使用。`, { danger: true })) return "已取消。";
+                await apiClient(`/api/platform/v1/tenants/${encodeURIComponent(s(t.id))}/suspend`, {
+                  method: "POST", body: JSON.stringify({ reason }),
+                });
+                return "租户已暂停。";
+              })}>暂停租户</SmallButton>
+            )}
+            {s(t.status) === "suspended" && (
+              <SmallButton disabled={!!busy} onClick={() => void act(`restore-${s(t.id)}`, async () => {
+                const reason = form[`reason-${s(t.id)}`]?.trim() || "";
+                if (reason.length < 4) throw new Error("恢复必须填写原因（至少 4 个字，留审计），在下方原因框填写。");
+                if (!await confirmDialog(`恢复租户「${s(t.name)}」吗？该公司成员将恢复正常使用。`)) return "已取消。";
+                await apiClient(`/api/platform/v1/tenants/${encodeURIComponent(s(t.id))}/restore`, {
+                  method: "POST", body: JSON.stringify({ reason }),
+                });
+                return "租户已恢复。";
+              })}>恢复租户</SmallButton>
+            )}
+            {s(t.status) !== "active" && s(t.status) !== "trial" && s(t.status) !== "suspended" && (
+              <span>当前状态（{s(t.status) || "未知"}）不能暂停/恢复</span>
+            )}
+            <Field label={s(t.status) === "suspended" ? "恢复原因" : "暂停原因"}>
               <Input
                 value={form[`reason-${s(t.id)}`] || ""}
                 onChange={(e) => setForm({ ...form, [`reason-${s(t.id)}`]: e.target.value })}
@@ -210,7 +218,7 @@ function OperatorsTab() {
             ["运营商/人员", s(o.name) || s(o.displayName)],
             ["邮箱", s(o.email)],
             ["角色 / 状态", `${s(o.role)} · ${s(o.status)}`],
-            ["最近活跃", fmtTime(o.lastActiveAt || o.updatedAt)],
+            ["最近活跃（上海）", fmtTime(o.lastActiveAt || o.updatedAt)],
           ]} />
         </div>
       ))}
@@ -382,10 +390,25 @@ function SupportTab() {
   );
 }
 
+const AUDIT_ACTION_LABEL: Record<string, string> = {
+  "platform.tenant.create": "创建租户",
+  "platform.tenant.suspend": "暂停租户",
+  "platform.tenant.restore": "恢复租户",
+  "platform.tenant.bootstrap_admin": "初始化租户管理员",
+  "platform.support.request.create": "提交支持申请",
+  "platform.support.request.approve": "批准支持申请",
+  "platform.support.request.reject": "拒绝支持申请",
+  "platform.support.session.start": "开启支持会话",
+  "platform.support.session.terminate": "终止支持会话",
+};
+
 function AuditTab() {
   const overviewQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/overview"), [], false);
   const healthQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/health"), [], false);
   const auditQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/audit?limit=100"), [], false);
+  const metrics = asObj(overviewQ.data?.metrics);
+  const services = asArr(healthQ.data?.services);
+  const events = asArr(auditQ.data?.events);
   return (
     <div className="deep-grid">
       <RowActions>
@@ -393,12 +416,54 @@ function AuditTab() {
         <SmallButton onClick={() => void healthQ.reload()}>加载平台健康</SmallButton>
         <SmallButton onClick={() => void auditQ.reload()}>加载平台审计（100 条）</SmallButton>
       </RowActions>
-      {overviewQ.error && <Notice error={`概览：${overviewQ.error}`} />}
-      {overviewQ.data && <JsonView title="平台概览（原文）" data={overviewQ.data} />}
-      {healthQ.error && <Notice error={`健康：${healthQ.error}`} />}
-      {healthQ.data && <JsonView title="平台健康（原文）" data={healthQ.data} />}
-      {auditQ.error && <Notice error={`审计：${auditQ.error}`} />}
-      {auditQ.data && <JsonView title="平台审计（原文）" data={auditQ.data} />}
+      {overviewQ.loading && <Spinner />}
+      {overviewQ.error && <Notice error={`概览加载失败：${overviewQ.error}（可点上方按钮重试）`} />}
+      {overviewQ.data && (
+        <div className="deep-item deep-grid">
+          <strong>平台概览</strong>
+          <Kv rows={[
+            ["租户总数", s(metrics.tenantCount) || "0"],
+            ["正常使用中（含试用）", s(metrics.activeTenantCount) || "0"],
+            ["已暂停", s(metrics.suspendedTenantCount) || "0"],
+            ["活跃成员", s(metrics.activeMemberCount) || "0"],
+            ["待审批支持申请", s(metrics.pendingSupportCount) || "0"],
+            ["已批准支持申请", s(metrics.activeSupportCount) || "0"],
+            ["今日审计事件", s(metrics.todayAuditCount) || "0"],
+            ["统计时间（上海）", fmtTime(overviewQ.data.generatedAt)],
+          ]} />
+        </div>
+      )}
+      {healthQ.loading && <Spinner />}
+      {healthQ.error && <Notice error={`健康检查失败：${healthQ.error}（可点上方按钮重试）`} />}
+      {healthQ.data && (
+        <div className="deep-item deep-grid">
+          <strong>服务健康</strong>
+          {services.length === 0 ? <EmptyState title="暂无服务状态" /> : services.map((svc, i) => (
+            <Kv key={s(svc.code) || i} rows={[
+              ["服务", s(svc.name) || s(svc.code)],
+              ["状态", s(svc.status) === "healthy" ? "正常" : s(svc.status) || "未知"],
+              ["响应耗时", `${s(svc.latencyMs) || "0"} 毫秒`],
+            ]} />
+          ))}
+          <p className="deep-notice">检查时间（上海）：{fmtTime(healthQ.data.generatedAt)}</p>
+        </div>
+      )}
+      {auditQ.loading && <Spinner />}
+      {auditQ.error && <Notice error={`审计加载失败：${auditQ.error}（可点上方按钮重试）`} />}
+      {auditQ.data && (
+        <div className="deep-item deep-grid">
+          <strong>平台审计（最近 {events.length} 条，上海时间）</strong>
+          {events.length === 0 ? <EmptyState title="暂无审计事件" hint="平台动作（建租户、暂停/恢复、支持会话）会自动记录。" /> : events.map((ev, i) => (
+            <Kv key={s(ev.id) || i} rows={[
+              ["时间（上海）", fmtTime(ev.createdAt)],
+              ["操作人", s(ev.actorName) || "—"],
+              ["动作", AUDIT_ACTION_LABEL[s(ev.actionCode)] || (s(ev.actionCode).startsWith("platform.support.read.") ? "支持会话读取数据" : s(ev.actionCode) || "—")],
+              ["结果", s(ev.resultStatus) === "success" ? "成功" : s(ev.resultStatus) || "—"],
+              ["原因", s(ev.reason) || "—"],
+            ]} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

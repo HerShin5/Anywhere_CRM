@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { formatShanghaiDateTime } from "../local-date";
 
 type LogLevel = "info" | "success" | "warning" | "error";
 type LogCategory = "auth" | "product" | "shipment" | "system";
@@ -32,11 +33,21 @@ const LEVEL_TONE: Record<LogLevel, "muted" | "green" | "amber" | "rose"> = {
 };
 const CATEGORY_LABEL: Record<LogCategory, string> = { auth: "认证", product: "产品", shipment: "发货", system: "系统" };
 
-function fmt(iso: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
-}
+const ACTION_LABEL: Record<string, string> = {
+  login: "登录成功",
+  login_failed: "登录失败",
+  login_mfa: "二次验证登录",
+  backup_create: "创建备份",
+  backup_cancel: "取消备份",
+  backup_download: "下载备份",
+  backup_delete: "删除备份",
+  member_create: "创建成员",
+  member_approve: "通过成员申请",
+  member_reject: "驳回成员申请",
+  member_disable: "停用成员",
+  member_delete: "删除成员",
+  member_permission_change: "成员角色/状态变更",
+};
 
 export function Logs() {
   const [level, setLevel] = useState("");
@@ -103,13 +114,13 @@ export function Logs() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有符合条件的日志" hint="换个筛选条件试试，或稍后再来查看。" />
+          <EmptyState title="没有符合条件的日志" hint="登录、备份、成员与权限变更会自动记录到这里；换个筛选条件试试，或稍后再来查看。" />
         ) : (
           <Table<LogEntry>
             columns={[
               { key: "level", label: "级别", render: (l) => <Badge tone={LEVEL_TONE[l.level]} dot>{LEVEL_LABEL[l.level] || l.level}</Badge> },
               { key: "category", label: "分类", render: (l) => CATEGORY_LABEL[l.category] || l.category },
-              { key: "action", label: "动作", render: (l) => l.action || "—" },
+              { key: "action", label: "动作", render: (l) => ACTION_LABEL[l.action] || (l.action.startsWith("iam_") ? "权限变更" : l.action || "—") },
               {
                 key: "message",
                 label: "内容",
@@ -119,7 +130,7 @@ export function Logs() {
                 },
               },
               { key: "actorName", label: "操作人", render: (l) => l.actorName || "—" },
-              { key: "createdAt", label: "时间", render: (l) => fmt(l.createdAt) },
+              { key: "createdAt", label: "时间（上海）", render: (l) => formatShanghaiDateTime(l.createdAt) },
             ]}
             rows={rows}
           />

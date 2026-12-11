@@ -61,7 +61,7 @@ const KIND_TONE: Record<PaymentKind, "amber" | "green" | "muted"> = {
   other: "muted",
 };
 
-/** 本月 YYYY-MM（Commission.tsx 的 currentMonth 同写法）。 */
+/** 本月 YYYY-MM。 */
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;

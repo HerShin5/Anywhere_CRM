@@ -1,5 +1,5 @@
 /**
- * 大修第2件 C批接口验证（提成/单据/文件/系统/平台/零散深水）。
+ * 大修第2件 C批接口验证（单据/文件/系统/平台/零散深水；提成已删除）。
  * 只用内存演示数据 + 本测试新建的测试记录；文件存储/平台服务无 MySQL 时
  * 应明确 503；在线更新与数据库导入只验证权限/状态拒绝，绝不真触发。
  */
@@ -46,6 +46,7 @@ try {
   if (!getStore().users.some((item) => item.id === "u_finance_deepc")) {
     const adminUser = getStore().users.find((item) => item.id === "u_admin")!;
     getStore().users.push({ id: "u_finance_deepc", name: "Finance DeepC", email: "finance-deepc@service-crm.com", password: adminUser.password, role: "finance", teamId: "europe", avatar: "FD", status: "active", authVersion: 1 });
+    getStore().users.push({ id: "u_super_deepc", name: "Super DeepC", email: "super-deepc@service-crm.com", password: adminUser.password, role: "super_admin", teamId: "europe", avatar: "SD", status: "active", authVersion: 1 });
   }
   const writeAs = async (email: string, path: string, body: unknown = {}) => {
     const session = await login(email);
@@ -61,83 +62,29 @@ try {
     });
   const month = new Date().toISOString().slice(0, 7);
 
-  /* ---- 1. 提成：产品/规则/销售记录/确认/审计/计算锁定解锁/导出 ---- */
-  const productRes = await write("/api/commission/products", "POST", {
-    name: "C批测试产品", currency: "CNY", defaultPrice: 100, costPrice: 60, status: "active",
-  });
-  assert.equal(productRes.status, 200, JSON.stringify(productRes.json));
-  const productId = String((productRes.json.product as Json).id);
-  const ruleRes = await write(`/api/commission/products/${productId}/rules`, "POST", {
-    ruleType: "rate", rate: 0.05, effectiveFrom: month, enabled: true,
-  });
-  assert.equal(ruleRes.status, 200, JSON.stringify(ruleRes.json));
-
-  const products = await request("/api/commission/products", token);
-  const owners = products.json.owners as Json[];
-  assert.ok(owners.length > 0, "应有可选业务员");
-  const ownerId = String(owners[0].id);
-
-  const recordRes = await write("/api/commission/sales-records", "POST", {
-    ownerId, month, customerName: "C批测试客户", productId, productName: "C批测试产品",
-    quantity: 10, unitPrice: 100, currency: "CNY", exchangeRate: 1,
-    exchangeRateSource: "finance", basisType: "receipt", basisDate: `${month}-15`, status: "draft",
-  });
-  assert.equal(recordRes.status, 200, JSON.stringify(recordRes.json));
-  const recordId = String((recordRes.json.record as Json).id);
-
-  const patchRes = await write(`/api/commission/sales-records/${recordId}`, "PATCH", {
-    unitPrice: 110, editNote: "C批测试修正单价",
-  });
-  assert.equal(patchRes.status, 200, JSON.stringify(patchRes.json));
-  const audits = await request(`/api/commission/sales-records/${recordId}/audits`, token);
-  assert.ok((audits.json.audits as Json[]).length >= 1, "编辑应留审计");
-
-  const confirmRes = await write(`/api/commission/sales-records/${recordId}/confirm`, "POST");
-  assert.equal(confirmRes.status, 200, JSON.stringify(confirmRes.json));
-  assert.equal((confirmRes.json.record as Json).status, "confirmed");
-
-  const recalc = await write("/api/commission/calculations/recalculate", "POST", { month });
-  assert.equal(recalc.status, 200, JSON.stringify(recalc.json));
-  const calcs = await request(`/api/commission/calculations?month=${month}`, token);
-  const calc = (calcs.json.calculations as Json[]).find((c) => c.ownerId === ownerId);
-  assert.ok(calc, "应生成该业务员计算单");
-  const calcId = String(calc.id);
-  // 三方审批：admin 不能顶票，财务+主管+老板集齐才 reviewed。
-  assert.equal((await write(`/api/commission/calculations/${calcId}/review`, "POST")).status, 403);
-  assert.equal((await writeAs("finance-deepc@service-crm.com", `/api/commission/calculations/${calcId}/review`)).status, 200);
-  assert.equal((await writeAs("alex@service-crm.com", `/api/commission/calculations/${calcId}/review`)).status, 200);
-  const bossVote = await writeAs("super@service-crm.com", `/api/commission/calculations/${calcId}/review`);
-  assert.equal((bossVote.json.calculation as Json).status, "reviewed");
-  assert.equal((await write(`/api/commission/calculations/${calcId}/lock`, "POST")).status, 200);
-  const unlockNoReason = await write(`/api/commission/calculations/${calcId}/unlock`, "POST", {});
-  assert.ok(unlockNoReason.status >= 400, "解锁无原因应被拒绝");
-  const unlock = await write(`/api/commission/calculations/${calcId}/unlock`, "POST", { reason: "C批测试解锁验证" });
-  assert.equal(unlock.status, 200, JSON.stringify(unlock.json));
-
-  const exportJson = await write("/api/commission/export", "POST", { month, scopeType: "all", fileType: "xlsx", download: false });
-  assert.equal(exportJson.status, 200);
-  assert.ok(Array.isArray(exportJson.json.rows));
-  const exportFile = await fetch(`${baseUrl}/api/commission/export`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      cookie: `gj_session=${encodeURIComponent(token)}; gj_csrf=${encodeURIComponent(csrf)}`,
-      "x-csrf-token": csrf,
-    },
-    body: JSON.stringify({ month, scopeType: "all", fileType: "xlsx", download: true }),
-  });
-  assert.equal(exportFile.status, 200);
-  assert.match(exportFile.headers.get("content-type") || "", /spreadsheetml/);
-  assert.ok((await exportFile.arrayBuffer()).byteLength > 1000, "导出应是真 xlsx");
+  /* ---- 1. 提成接口已删除 ---- */
+  assert.equal((await request("/api/commission/products", token)).status, 404, "提成接口应已删除");
 
   /* ---- 2. 单据：建单/审批/发送/转换/修订/导出/素材/默认/导入 ---- */
   const defaults = await request("/api/document-defaults", token);
   assert.equal(defaults.status, 200);
-  const putDefaults = await write("/api/document-defaults", "PUT", {
+  // 单据默认设置属 system.settings.manage（仅 super_admin）：admin 应 403，本团队 super 可写。
+  const defaultsBody = {
     seller: "C批测试卖方公司", currency: "USD", incoterm: "DAP",
     paymentTerm: "T/T 100% in advance", shippingMethod: "Sea freight", language: "EN", templateStyle: "rose",
+  };
+  assert.equal((await write("/api/document-defaults", "PUT", defaultsBody)).status, 403, "admin 不应改单据默认设置");
+  const superSession = await login("super-deepc@service-crm.com");
+  const putDefaults = await request("/api/document-defaults", superSession.token, {
+    method: "PUT", body: JSON.stringify(defaultsBody),
+    headers: { cookie: `gj_session=${encodeURIComponent(superSession.token)}; gj_csrf=${encodeURIComponent(superSession.csrf)}`, "x-csrf-token": superSession.csrf },
   });
   assert.equal(putDefaults.status, 200, JSON.stringify(putDefaults.json));
+  const writeSuper = (path: string, method: string, body: unknown = {}) =>
+    request(path, superSession.token, {
+      method, body: JSON.stringify(body),
+      headers: { cookie: `gj_session=${encodeURIComponent(superSession.token)}; gj_csrf=${encodeURIComponent(superSession.csrf)}`, "x-csrf-token": superSession.csrf },
+    });
 
   const docRes = await write("/api/trade-documents", "POST", {
     type: "PI", title: "C批测试形式发票", number: `PI-C-${Date.now()}`,
@@ -194,18 +141,18 @@ try {
 
   // 素材：1x1 PNG 上传 → 建印章 → 删除
   const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
-  const upload = await write("/api/document-assets/upload", "POST", {
+  const upload = await writeSuper("/api/document-assets/upload", "POST", {
     image: `data:image/png;base64,${pngBase64}`, mime: "image/png", kind: "stamp",
   });
   assert.equal(upload.status, 200, JSON.stringify(upload.json));
-  const stamp = await write("/api/document-assets/stamps", "POST", {
+  const stamp = await writeSuper("/api/document-assets/stamps", "POST", {
     name: "C批测试印章", imageUrl: upload.json.imageUrl, isDefault: false, enabled: true,
   });
   assert.equal(stamp.status, 200, JSON.stringify(stamp.json));
   const stampId = String((stamp.json.asset as Json).id);
   const assets = await request("/api/document-assets", token);
   assert.ok((assets.json.stamps as Json[]).some((a) => a.id === stampId));
-  assert.equal((await write(`/api/document-assets/stamps/${stampId}`, "DELETE")).status, 200);
+  assert.equal((await writeSuper(`/api/document-assets/stamps/${stampId}`, "DELETE")).status, 200);
 
   // 导入：OCR 非法图片明确 400；导入列表可读；历史/报价可读
   const badOcr = await write("/api/trade-document-imports/analyze-ocr", "POST", {
@@ -242,10 +189,10 @@ try {
     const apply = await write("/api/admin/updates/apply", "POST");
     assert.equal(apply.status, 403, "无平台发布权限应用更新应 403");
   }
-  const importStatus = await request("/api/system/database-import/status", token);
+  const importStatus = await request("/api/system/database-import/status", superSession.token);
   assert.equal(importStatus.status, 200);
   assert.equal(importStatus.json.store, "memory");
-  const importSchema = await request("/api/system/database-import/schema", token);
+  const importSchema = await request("/api/system/database-import/schema", superSession.token);
   assert.ok(importSchema.status >= 400, "内存模式数据库导入 schema 应明确拒绝，绝不真导入");
 
   const customerImport = await write("/api/import-export/customers/import", "POST", {

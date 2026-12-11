@@ -22,14 +22,13 @@
  *   todos / leads / followups / memos 默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }
  *   （启用时由模块库放进第一个空位，此处只给默认值）。
  *   H2 批 8 个新模块（today-followups / whatsapp-pending / my-deals /
- *   pending-shipments / my-performance / today-leads / finder-leads /
+ *   pending-shipments / today-leads / finder-leads /
  *   form-leads）同样默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }。
- *   H3 批 6 个新模块（perf-ranking / pool-pending / approval-tasks /
+ *   H3 批新模块（pool-pending / approval-tasks /
  *   today-reports / month-customers / s-customers）同样默认关闭、默认
  *   rect { x: 0, y: 0, w: 4, h: 2 }，只对 manager / admin / super_admin 可见。
- *   H4 批 2 个新模块（commission-pending / system-status）同样默认关闭、
- *   默认 rect { x: 0, y: 0, w: 4, h: 2 }：commission-pending 只对
- *   finance / admin / super_admin 可见，system-status 只对 super_admin 可见。
+ *   H4 批 system-status 默认关闭、默认 rect { x: 0, y: 0, w: 4, h: 2 }，
+ *   只对 super_admin 可见。
  *   4B-1 批 1 个新模块（month-collections）同样默认关闭、默认
  *   rect { x: 0, y: 0, w: 4, h: 2 }，只对 finance / admin / super_admin 可见。
  *   4B-2 批 1 个新模块（pending-members）同样默认关闭、默认
@@ -75,7 +74,7 @@
 import { repairNarrowRects } from "./dashboard-grid-drag";
 
 /* ============ id 类型 ============ */
-export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos" | "today-followups" | "whatsapp-pending" | "my-deals" | "pending-shipments" | "my-performance" | "today-leads" | "finder-leads" | "form-leads" | "perf-ranking" | "pool-pending" | "approval-tasks" | "today-reports" | "month-customers" | "s-customers" | "commission-pending" | "system-status" | "month-collections" | "pending-members";
+export type DashboardModuleId = "kpi" | "trend" | "clock" | "funnel" | "feed" | "todos" | "leads" | "followups" | "memos" | "today-followups" | "whatsapp-pending" | "my-deals" | "pending-shipments" | "today-leads" | "finder-leads" | "form-leads" | "pool-pending" | "approval-tasks" | "today-reports" | "month-customers" | "s-customers" | "system-status" | "month-collections" | "pending-members";
 
 /** 网格格子：格子数，x / y 从 0 起；x + w ≤ 12，w / h 在 1..12。 */
 export interface GridRect {
@@ -144,26 +143,24 @@ export interface DashboardModuleMeta {
    * 可见角色（H1，2026-12-08）：角色决定能看到哪些模块，是唯一事实来源。
    * - 通用（全部 5 个角色）：kpi、clock、todos、memos、feed。
    * - 销售（sales / manager / admin / super_admin，不含 finance）：
-   *   trend、funnel、leads、followups，以及 H2 批 6 个新模块
+   *   trend、funnel、leads、followups，以及 H2 批新模块
    *   today-followups、whatsapp-pending、my-deals、pending-shipments、
-   *   my-performance、today-leads。
+   *   today-leads。
    *   （H2 另 2 个 finder-leads、form-leads 在 2B 后改成仅 super_admin，见下。）
    * - 销售主管（manager / admin / super_admin，不含 sales / finance）：
-   *   H3 批 6 个新模块 perf-ranking、pool-pending、approval-tasks、
+   *   H3 批新模块 pool-pending、approval-tasks、
    *   today-reports、month-customers、s-customers。
    * - 财务（finance / admin / super_admin，不含 sales / manager）：
-   *   H4 批 commission-pending（佣金待结算）；4B-1 批 month-collections
-   *   （本月回款 / 待收款）。
+   *   4B-1 批 month-collections（本月回款 / 待收款）。
    * - 管理员（admin / super_admin，不含 sales / manager / finance）：
    *   4B-2 批 pending-members（待审核成员）。
    * - 超级管理员专属（super_admin）：H4 批 system-status（系统状态），
    *   2B 批 finder-leads（搜客新线索）、form-leads（表单线索）。
    *   这是第一个 super 专属模块；H1 行里“admin 暂见全部”的暂定假设到此
-   *   结束——admin 见除 3 个 super 专属模块外的全部 24 个，super_admin 见全部 27 个。
+   *   结束——admin 见除 3 个 super 专属模块外的全部，super_admin 见全部。
    * - admin 的范围：大哥 2026-12-08 拍板 1A——就按暂定（除 super 专属模块
-   *   之外全部模块）。2B 后 super 专属模块有 3 个（system-status、
-   *   finder-leads、form-leads），4B-2 后模块总数 27 个，所以 admin 见 24 个，
-   *   super_admin 见全部 27 个。
+   *   之外全部模块）。super 专属模块有 3 个（system-status、
+   *   finder-leads、form-leads）。
    * super_admin 见全部是 roles 里含 super_admin 实现的，没有特殊分支。
    */
   roles: DashboardRole[];
@@ -183,17 +180,14 @@ export const MODULES: DashboardModuleMeta[] = [
   { id: "whatsapp-pending", label: "WhatsApp 待回复", hint: "未读的 WhatsApp 会话，按最后消息时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "my-deals", label: "我的进行中商机", hint: "我名下未成交未丢单的商机，按金额倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "pending-shipments", label: "待发货订单", hint: "里程碑未到发货步且未取消未完成的订单，按预计发货日排序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
-  { id: "my-performance", label: "本月我的业绩", hint: "本月我名下的提成单：成交额与提成", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "today-leads", label: "今日新增线索", hint: "今天新增的线索，按创建时间倒序，最多 5 条", minW: 4, roles: ["sales", "manager", "admin", "super_admin"] },
   { id: "finder-leads", label: "搜客新线索", hint: "本月搜客发现的新线索，按发现时间倒序，最多 5 条", minW: 4, roles: ["super_admin"] },
   { id: "form-leads", label: "表单线索", hint: "表单提交的线索，按提交时间倒序，最多 5 条", minW: 4, roles: ["super_admin"] },
-  { id: "perf-ranking", label: "本月业绩排行", hint: "本月各业务员按成交额排前 5 名，名次 + 人名 + 成交额", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "pool-pending", label: "公池待认领", hint: "公池里待认领的客户，按进入公池时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "approval-tasks", label: "审批待办", hint: "待审批的事项，按提交时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "today-reports", label: "今日日报", hint: "今天提交的日报，按提交时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "month-customers", label: "本月新增客户", hint: "本月新认领的客户（Customer 无 createdAt，以认领时间为准），按认领时间倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
   { id: "s-customers", label: "S 级客户", hint: "等级为 S 的客户，按最近更新倒序，最多 5 条", minW: 4, roles: ["manager", "admin", "super_admin"] },
-  { id: "commission-pending", label: "佣金待结算", hint: "本月未锁定的提成单，按提成金额倒序，最多 5 条", minW: 4, roles: ["finance", "admin", "super_admin"] },
   { id: "system-status", label: "系统状态", hint: "后端服务、存储模式与获客队列状态（无 MySQL 单独连通性字段，不编造）", minW: 4, roles: ["super_admin"] },
   { id: "month-collections", label: "本月回款 / 待收款", hint: "本月银行到账的回款与未取消订单的待收款，按币种分列，最多 5 行", minW: 4, roles: ["finance", "admin", "super_admin"] },
   { id: "pending-members", label: "待审核成员", hint: "待审核的新成员，按申请时间倒序，最多 5 行", minW: 4, roles: ["admin", "super_admin"] },
@@ -242,17 +236,14 @@ const DEFAULT_ITEMS: DashboardModuleEntry[] = [
   { id: "whatsapp-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "my-deals", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "pending-shipments", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
-  { id: "my-performance", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "today-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "finder-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "form-leads", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
-  { id: "perf-ranking", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "pool-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "approval-tasks", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "today-reports", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "month-customers", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "s-customers", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
-  { id: "commission-pending", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "system-status", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "month-collections", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
   { id: "pending-members", enabled: false, rect: { x: 0, y: 0, w: 4, h: 2 } },
@@ -267,7 +258,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
 export const DASHBOARD_LAYOUT_STORAGE_KEY = "anywhere-dashboard-layout";
 export const DASHBOARD_LAYOUT_CHANGED_EVENT = "anywhere-dashboard-layout-changed";
 
-const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos", "today-followups", "whatsapp-pending", "my-deals", "pending-shipments", "my-performance", "today-leads", "finder-leads", "form-leads", "perf-ranking", "pool-pending", "approval-tasks", "today-reports", "month-customers", "s-customers", "commission-pending", "system-status", "month-collections", "pending-members"];
+const MODULE_IDS: readonly DashboardModuleId[] = ["kpi", "trend", "clock", "funnel", "feed", "todos", "leads", "followups", "memos", "today-followups", "whatsapp-pending", "my-deals", "pending-shipments", "today-leads", "finder-leads", "form-leads", "pool-pending", "approval-tasks", "today-reports", "month-customers", "s-customers", "system-status", "month-collections", "pending-members"];
 
 function isModuleId(value: unknown): value is DashboardModuleId {
   return typeof value === "string" && (MODULE_IDS as readonly string[]).includes(value);

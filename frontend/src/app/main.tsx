@@ -20,7 +20,6 @@ import { CustomerPool } from "./pages/CustomerPool";
 import { Suppliers } from "./pages/Suppliers";
 import { Products } from "./pages/Products";
 import { Orders } from "./pages/Orders";
-import { Commission } from "./pages/Commission";
 import { Reports } from "./pages/Reports";
 import { Documents } from "./pages/Documents";
 import { Shipments } from "./pages/Shipments";
@@ -102,7 +101,6 @@ function AppInner() {
       {route.name === "suppliers" && <Suppliers />}
       {route.name === "products" && <Products />}
       {route.name === "orders" && <Orders />}
-      {route.name === "commission" && <Commission />}
       {route.name === "reports" && <Reports />}
       {route.name === "documents" && <Documents />}
       {route.name === "shipments" && <Shipments />}

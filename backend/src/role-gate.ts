@@ -112,7 +112,6 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
   { prefix: "/api/competitors", roles: SUPER, exceptMethods: READ, note: "竞争公司写入仅超管" },
   { prefix: "/api/case-studies", roles: SALES_TEAM, methods: READ, note: "成功案例只读（销售团队）" },
   { prefix: "/api/case-studies", roles: SUPER, exceptMethods: READ, note: "成功案例写入仅超管" },
-  { prefix: "/api/commission/export", roles: ["super_admin", "admin", "manager", "finance"], note: "提成导出（销售不导出）" },
   { prefix: "/api/problems", roles: SUPER, note: "问题清单（归属待大哥定，暂与菜单一致）" },
   { prefix: "/api/peers", roles: SUPER, note: "同行管理（归属待大哥定，暂与菜单一致）" },
   { prefix: "/api/docs", roles: SUPER, note: "接口文档" },
@@ -171,7 +170,7 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
   { prefix: "/api/profile/email-binding", roles: SALES_TEAM, note: "个人邮箱绑定" },
   { prefix: "/api/profile/email-domain-authentication", roles: SALES_TEAM, note: "个人邮箱域名认证" },
 
-  // ---- 全角色（财务相关与通用；写权限再由权限码闸细分，如提成写入要 commission.manage）----
+  // ---- 全角色（财务相关与通用；写权限再由权限码闸细分）----
   { prefix: "/api/dashboard", roles: ALL_ROLES, note: "仪表盘" },
   { prefix: "/api/saved-views", roles: ALL_ROLES, note: "保存视图（个人隔离，leads 范围路由内另查 lead.read，财务不进）" },
   { prefix: "/api/global-search", roles: ALL_ROLES, note: "全局搜索（逐组按权限码数据范围过滤，财务无线索/商机）" },
@@ -185,7 +184,6 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
   { prefix: "/api/orders", roles: ALL_ROLES, note: "订单（销售只看自己数据的既有逻辑不变）" },
   { prefix: "/api/payments", roles: ALL_ROLES, note: "回款" },
   { prefix: "/api/collections", roles: ALL_ROLES, note: "应收汇总" },
-  { prefix: "/api/commission", roles: ALL_ROLES, note: "提成（写入要 commission.manage）" },
   { prefix: "/api/reports", roles: ALL_ROLES, note: "报表（导出要 report.export）" },
   { prefix: "/api/trade-documents", roles: ALL_ROLES, note: "单据" },
   { prefix: "/api/trade-document-imports", roles: ALL_ROLES, note: "单据导入" },

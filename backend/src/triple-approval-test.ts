@@ -1,5 +1,5 @@
 /**
- * 三方审批专项测试（提成计算单 + 外贸单据）。
+ * 三方审批专项测试（外贸单据；提成已删除）。
  * 口径：财务+销售主管+老板三票集齐（三个不同账号）才通过；缺票不通过；
  * 自批拒绝、同人顶票拒绝、admin 顶票拒绝、错角色拒绝；任一票驳回即驳回。
  * 只用内存演示数据 + 本测试新建的测试账号/记录。
@@ -79,79 +79,9 @@ try {
   const manager2 = await login("manager2-test@service-crm.com");
   const finance = await login("finance-test@service-crm.com");
   const boss = await login("super@service-crm.com");
-  const month = "2026-12";
 
-  /* ================= 提成 ================= */
-  const product = await admin("/api/commission/products", "POST", { name: "三方审批测试产品", currency: "CNY", defaultPrice: 100, costPrice: 60, status: "active" });
-  assert.equal(product.status, 200, JSON.stringify(product.json));
-  const productId = product.json.product.id;
-  assert.equal((await admin(`/api/commission/products/${productId}/rules`, "POST", { ruleType: "rate", rate: 0.05, effectiveFrom: month, enabled: true })).status, 200);
-
-  async function makeCalculation(ownerId: string, calcMonth: string) {
-    const record = await admin("/api/commission/sales-records", "POST", {
-      ownerId, month: calcMonth, customerName: "三方审批测试客户", productId, productName: "三方审批测试产品",
-      quantity: 10, unitPrice: 100, currency: "CNY", exchangeRate: 1, exchangeRateSource: "finance",
-      basisType: "receipt", basisDate: `${calcMonth}-15`, status: "confirmed"
-    });
-    assert.equal(record.status, 200, JSON.stringify(record.json));
-    assert.equal(record.json.record.status, "draft", "新建销售记录不能直达 confirmed（旁路）");
-    const recordId = record.json.record.id;
-    const patchBypass = await admin(`/api/commission/sales-records/${recordId}`, "PATCH", { status: "confirmed", editNote: "试图绕过确认校验" });
-    assert.equal(patchBypass.status, 400, "PATCH 改 status 绕 confirm 应被拒绝");
-    assert.equal((await admin(`/api/commission/sales-records/${recordId}/confirm`, "POST")).status, 200);
-    assert.equal((await admin("/api/commission/calculations/recalculate", "POST", { month: calcMonth, ownerId })).status, 200);
-    const calcs = await admin(`/api/commission/calculations?month=${calcMonth}&ownerId=${ownerId}`);
-    const calc = calcs.json.calculations.find((c: Json) => c.ownerId === ownerId);
-    assert.ok(calc, "应生成计算单");
-    assert.equal(calc.status, "calculated");
-    return calc.id as string;
-  }
-
-  // 主路径：缺票不通过，集齐三票才 reviewed
-  const calcId = await makeCalculation("u_sales_shirley", month);
-  assert.equal((await admin(`/api/commission/calculations/${calcId}/review`, "POST")).status, 403, "admin 顶票应拒绝");
-  assert.equal((await sales(`/api/commission/calculations/${calcId}/review`, "POST")).status, 403, "sales 错角色应拒绝");
-  let vote = await finance(`/api/commission/calculations/${calcId}/review`, "POST", { note: "财务核对无误" });
-  assert.equal(vote.status, 200, JSON.stringify(vote.json));
-  assert.equal(vote.json.calculation.status, "calculated", "只有财务一票不能通过");
-  assert.equal(vote.json.approval.complete, false);
-  assert.equal((await finance(`/api/commission/calculations/${calcId}/review`, "POST")).status, 409, "财务票重复投应拒绝");
-  vote = await manager(`/api/commission/calculations/${calcId}/review`, "POST");
-  assert.equal(vote.json.calculation.status, "calculated", "两票仍不能通过");
-  assert.equal((await admin(`/api/commission/calculations/${calcId}/lock`, "POST")).status, 400, "缺老板票不能锁定结算");
-  vote = await boss(`/api/commission/calculations/${calcId}/review`, "POST", { note: "同意" });
-  assert.equal(vote.status, 200, JSON.stringify(vote.json));
-  assert.equal(vote.json.calculation.status, "reviewed", "三票集齐才通过");
-  assert.equal(vote.json.approval.complete, true);
-  assert.equal(vote.json.calculation.approvalVotes.length, 3);
-  assert.equal(new Set(vote.json.calculation.approvalVotes.map((v: Json) => v.userId)).size, 3, "三票须三个不同账号");
-  assert.equal((await admin(`/api/commission/calculations/${calcId}/manual-item`, "POST", { itemType: "bonus", manualAmount: 100, remark: "通过后改金额" })).status, 400, "已通过单不能再调整金额绕过三票");
-  assert.equal((await admin(`/api/commission/calculations/${calcId}/lock`, "POST")).status, 200, "三票通过后可锁定");
-
-  // 自批：受益人是主管本人，主管不能投自己的单，换另一主管投
-  const selfCalcId = await makeCalculation("u_manager_alex", "2026-10");
-  assert.equal((await manager(`/api/commission/calculations/${selfCalcId}/review`, "POST")).status, 403, "受益人自批应拒绝");
-  assert.equal((await finance(`/api/commission/calculations/${selfCalcId}/review`, "POST")).status, 200);
-  assert.equal((await manager2(`/api/commission/calculations/${selfCalcId}/review`, "POST")).status, 200);
-  vote = await boss(`/api/commission/calculations/${selfCalcId}/review`, "POST");
-  assert.equal(vote.json.calculation.status, "reviewed");
-
-  // 驳回：任一票驳回即 rejected；无原因拒绝；重算清票后可重新集票
-  const rejectCalcId = await makeCalculation("u_sales_mia", "2026-11");
-  assert.equal((await finance(`/api/commission/calculations/${rejectCalcId}/review`, "POST")).status, 200);
-  assert.ok((await manager(`/api/commission/calculations/${rejectCalcId}/reject`, "POST", {})).status >= 400, "驳回无原因应拒绝");
-  vote = await manager(`/api/commission/calculations/${rejectCalcId}/reject`, "POST", { note: "金额与回款对不上" });
-  assert.equal(vote.json.calculation.status, "rejected", "一票驳回即整体驳回");
-  assert.equal((await boss(`/api/commission/calculations/${rejectCalcId}/review`, "POST")).status, 400, "已驳回不能继续投票");
-  assert.equal((await admin("/api/commission/calculations/recalculate", "POST", { month: "2026-11", ownerId: "u_sales_mia" })).status, 200);
-  const recalced = await admin(`/api/commission/calculations?month=2026-11&ownerId=u_sales_mia`);
-  const recalcedCalc = recalced.json.calculations.find((c: Json) => c.id === rejectCalcId);
-  assert.equal(recalcedCalc.status, "calculated", "重算后回到待审批");
-  assert.deepEqual(recalcedCalc.approvalVotes, [], "重算清票重投");
-  await finance(`/api/commission/calculations/${rejectCalcId}/review`, "POST");
-  await manager(`/api/commission/calculations/${rejectCalcId}/review`, "POST");
-  vote = await boss(`/api/commission/calculations/${rejectCalcId}/review`, "POST");
-  assert.equal(vote.json.calculation.status, "reviewed", "驳回修正重投三票可通过");
+  /* 提成接口已删除：应 404（单据三方审批保留） */
+  assert.equal((await admin("/api/commission/products")).status, 404, "提成接口应已删除");
 
   /* ================= 单据 ================= */
   async function makeDocument(who: Awaited<ReturnType<typeof login>>, number: string) {

@@ -58,6 +58,36 @@ export function shanghaiDateKeyPlusDays(days: number, now: Date = new Date()): s
   return addDaysToDateKey(shanghaiToday(now), days);
 }
 
+const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+/**
+ * 时间戳 → 上海时间显示（YYYY/MM/DD HH:mm:ss），全站唯一显示口径。
+ * 后端返回 UTC ISO，这里只换算一次；不依赖浏览者机器时区。
+ * 无时区的墙钟文本按字面显示（后端已保证带时区，兜底不二次换算）。
+ * 空/无效返回 "—"。
+ */
+export function formatShanghaiDateTime(value: string | number | Date | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+      return text.replace("T", " ").slice(0, 19);
+    }
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return typeof value === "string" ? value : "—";
+  return dateTimeFormatter.format(date);
+}
+
 /** 日期键所在月的最后一天（如月报 periodEnd）；无效键返回 ""。 */
 export function monthEndDateKey(dateKey: string): string {
   const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateKey);

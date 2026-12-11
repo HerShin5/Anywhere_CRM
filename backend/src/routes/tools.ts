@@ -1085,7 +1085,11 @@ export function registerToolsRoutes(app: Express) {
       res.status(403).json({ message: "当前账号没有操作审计查看权限" });
       return;
     }
-    if (store.resolveIamDataScope) {
+    if (u.role === "super_admin" && u.teamId) {
+      // owner 全团队日志（仍按 teamId 过滤）；平台快照无 audit.read 绑定，
+      // 走 resolveIamDataScope 只会得到空范围，日志页永远 0 条。
+      u.iamDataScope = { permissionCode: "audit.read", tenantWide: true, ownerIds: [] };
+    } else if (store.resolveIamDataScope) {
       u.iamDataScope = { permissionCode: "audit.read", ...await store.resolveIamDataScope(u, "audit.read") };
     }
     let logs = store.logs;

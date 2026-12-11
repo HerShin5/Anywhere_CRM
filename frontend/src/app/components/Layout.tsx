@@ -40,7 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "sales",
     label: "销售管理",
     icon: "deals",
-    items: ["products", "orders", "commission", "reports", "documents", "shipments"],
+    items: ["products", "orders", "reports", "documents", "shipments"],
   },
   {
     key: "org",

@@ -2,13 +2,13 @@
  * 客户详情时间线降噪（2026-12-11 大哥截图指出：18 条同一订单
  * 「更新订单条款/明细」刷屏、中栏无限拉长）。
  * 学 HubSpot 活动流的同类动态聚合：连续出现的同类系统动态
- * （订单/商机/回款/提成，标题+内容完全相同）折叠成一条带次数，
+ * （订单/商机/回款，标题+内容完全相同）折叠成一条带次数，
  * 可展开看每条；跟进/邮件/WhatsApp 是重要动态，永不折叠。
  */
 import type { TimelineItem, TimelineType } from "../api";
 
 /** 可折叠的系统动态类型；activity/email/whatsapp 不在此列。 */
-export const FOLDABLE_TYPES: TimelineType[] = ["order", "deal", "payment", "commission"];
+export const FOLDABLE_TYPES: TimelineType[] = ["order", "deal", "payment"];
 
 export interface TimelineGroup {
   /** 组内第一条（最新）的 id，作渲染 key 与展开状态键。 */

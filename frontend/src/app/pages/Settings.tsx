@@ -167,12 +167,12 @@ export function Settings() {
             <div className="setting-row">
               <span className="setting-row-label">角色</span>
               <span>
-                <Badge tone="muted">{user.role}</Badge>
+                <Badge tone="muted">{{ super_admin: "超级管理员", admin: "管理员", manager: "销售主管", sales: "销售", finance: "财务" }[user.role] || user.role}</Badge>
               </span>
             </div>
             <div className="setting-row">
               <span className="setting-row-label">团队</span>
-              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.teamId}</span>
+              <span style={{ fontSize: 14, color: "var(--ink)" }}>{user.teamId === "all" ? "全部团队（平台）" : "本团队"}</span>
             </div>
             {profileMsg && (
               <p style={{ fontSize: 13, color: profileMsg.ok ? "var(--green)" : "var(--rose)", margin: "8px 0 0" }}>
@@ -235,7 +235,9 @@ export function Settings() {
           普通成员看到 curl 示例和密钥说明没有意义，还容易误用/泄露。 */}
       {user?.role === "super_admin" && (
       <Card title="API 接入（MCP / REST）">
-        <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--text)" }}>
+        <details>
+          <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--muted)" }}>展开接入说明（仅超级管理员可见，含密钥用法）</summary>
+        <p style={{ margin: "8px 0", fontSize: 14, color: "var(--text)" }}>
           同一枚密钥（gj_mcp_ 开头）两种用法：Claude Code / Codex 走 MCP；
           n8n 等外部系统直接调 REST API 读写业务数据，不用网页登录。
         </p>
@@ -248,10 +250,10 @@ export function Settings() {
         </p>
         <pre style={{ margin: 0, fontSize: 12, color: "var(--text)", background: "var(--surface-muted)", padding: 10, borderRadius: 6, overflowX: "auto" }}>
 {`# 查客户（n8n 示例）
-curl http://38.76.191.196:4188/api/customers \\
+curl https://你的CRM域名/api/customers \\
   -H "Authorization: Bearer gj_mcp_你的密钥"
 # 新建线索
-curl -X POST http://38.76.191.196:4188/api/leads \\
+curl -X POST https://你的CRM域名/api/leads \\
   -H "Authorization: Bearer gj_mcp_你的密钥" \\
   -H "Content-Type: application/json" -d '{"name":"张三"}'`}
         </pre>
@@ -259,6 +261,7 @@ curl -X POST http://38.76.191.196:4188/api/leads \\
           密钥明文只在创建时显示一次；发邮件每天每密钥上限 50 封。
           创建与吊销请用 CLI（cli/crm.mjs）或旧版界面的密钥管理。
         </p>
+        </details>
       </Card>
       )}
     </div>

@@ -56,7 +56,7 @@ check(productConfig.productName === "Anywhere_CRM", "product-config 产品名应
 // 路由：菜单层面的页面一个不少（旧版 56 入口已由新版路由覆盖）。
 const router = read("./app/router.tsx");
 for (const route of [
-  "dashboard", "customers", "leads", "deals", "pool", "orders", "commission",
+  "dashboard", "customers", "leads", "deals", "pool", "orders",
   "documents", "mail", "files", "whatsapp-plugin", "integration-center",
   "module-config", "ai-agent", "exams", "db-maintenance", "permission-audit"
 ]) {

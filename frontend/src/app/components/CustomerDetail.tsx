@@ -1,8 +1,8 @@
 /**
  * 客户详情三栏（优化第二批，学 HubSpot：左属性 / 中时间线 / 右关联卡）。
  * 数据走 GET /api/customers/:id/detail 聚合接口，深链 ?id= 不在当前分页也能打开。
- * WhatsApp：detail 只含落库消息（meta.whatsappIncluded 明示，仅负责人本人）；
- * 负责人时再调插件实时接口合并去重，失败不假装——明示只显示落库部分。
+ * WhatsApp：detail 只含落库消息（meta.whatsappIncluded 明示，按团队数据范围）；
+ * 包含时再调插件实时接口合并去重，失败不假装——明示只显示落库部分。
  * finance 视图（meta.financeView）隐藏通信相关（邮件/WhatsApp/跟进筛选与账号行）。
  * 公池/无权客户 detail 返回 404：有列表行兜底时显示基本信息+认领入口，否则错误态。
  */
@@ -23,11 +23,10 @@ const TYPE_META: Record<TimelineType, { label: string; icon: string; tone: "mute
   deal: { label: "商机", icon: "trending", tone: "amber" },
   order: { label: "订单", icon: "package", tone: "info" },
   payment: { label: "回款", icon: "money", tone: "green" },
-  commission: { label: "提成", icon: "money", tone: "muted" },
 };
 
 type TimelineFilter = "all" | "activity" | "email" | "whatsapp" | "biz";
-const BIZ_TYPES: TimelineType[] = ["deal", "order", "payment", "commission"];
+const BIZ_TYPES: TimelineType[] = ["deal", "order", "payment"];
 
 /** 默认收起（大哥 2026-12-11 定）：最近若干组直接显示，更早按日期分组收起。 */
 const RECENT_GROUP_COUNT = 5;
@@ -102,7 +101,7 @@ export function CustomerDetailView({
   const [waLiveError, setWaLiveError] = useState<string | null>(null);
   const [waLiveLoading, setWaLiveLoading] = useState(false);
 
-  // 插件实时 WhatsApp 合并：仅 meta.whatsappIncluded（负责人本人）才调，
+  // 插件实时 WhatsApp 合并：仅 meta.whatsappIncluded 才调，
   // 无权不显示入口、不泄露；失败保留落库部分并明示。
   const whatsappIncluded = Boolean(detail?.meta.whatsappIncluded);
   useEffect(() => {
@@ -264,7 +263,7 @@ export function CustomerDetailView({
     : c.contactMethod === "email" ? c.email
     : c.whatsapp;
   const filters: { key: TimelineFilter; label: string }[] = financeView
-    ? [{ key: "all", label: "全部" }, { key: "biz", label: "订单 / 回款 / 提成" }]
+    ? [{ key: "all", label: "全部" }, { key: "biz", label: "订单 / 回款" }]
     : [
         { key: "all", label: "全部" },
         { key: "activity", label: "跟进" },
@@ -436,7 +435,7 @@ export function CustomerDetailView({
           </Card>
         </div>
 
-        {/* 右：关联卡（商机 / 订单 / 提成） */}
+        {/* 右：关联卡（商机 / 订单） */}
         <div className="cust-detail-col">
           {!financeView && (
             <Card title={<>商机 <span className="count-pill">{detail.deals.summary.count}</span></>} extra={<Button variant="ghost" onClick={() => navigate("/deals")}>去商机页</Button>}>
@@ -473,26 +472,6 @@ export function CustomerDetailView({
                       <Badge tone="muted">{o.status}</Badge>
                       <span className="num">{fmtMoney(o.amount, o.currency)}</span>
                       {o.createdAt && <span>{o.createdAt.slice(0, 10)}</span>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card title={<>提成 <span className="count-pill">{detail.commission.summary.count}</span></>} extra={<Button variant="ghost" onClick={() => navigate("/commission")}>去提成页</Button>}>
-            <p className="cust-sum">销售额 {moneyByCurrency(detail.commission.summary.salesAmountByCurrency)}</p>
-            <p className="cust-sum">结算 {moneyByCurrency(detail.commission.summary.settlementAmountByCurrency)}</p>
-            {detail.commission.items.length === 0 ? (
-              <EmptyState title="暂无提成记录" />
-            ) : (
-              <ul className="cust-rel-list">
-                {detail.commission.items.slice(0, 6).map((r) => (
-                  <li key={r.id}>
-                    <div className="cust-rel-title">{r.month} · {r.productName || "—"}</div>
-                    <div className="cust-rel-meta">
-                      <Badge tone="muted">{r.status}</Badge>
-                      <span className="num">{fmtMoney(r.salesAmount, r.currency)}</span>
-                      {r.ownerName && <span>{r.ownerName}</span>}
                     </div>
                   </li>
                 ))}

@@ -262,7 +262,7 @@ export interface AgentReachResult {
 
 /* ---- 优化第二批：客户详情 / 保存视图 / 全局搜索（后端 customer-detail.ts） ---- */
 
-export type TimelineType = "activity" | "email" | "whatsapp" | "deal" | "order" | "payment" | "commission";
+export type TimelineType = "activity" | "email" | "whatsapp" | "deal" | "order" | "payment";
 export interface TimelineItem {
   id: string;
   type: TimelineType;
@@ -283,10 +283,7 @@ export interface CustomerDetail {
     items: { id: string; orderNo: string; companyOrderNo?: string; status: string; amount: number; currency: string; createdAt?: string; expectedShipAt?: string }[];
     summary: { count: number; activeCount: number; amountByCurrency: Record<string, number> };
   };
-  commission: {
-    items: { id: string; month: string; ownerName?: string; productName?: string; salesAmount: number; currency: string; settlementAmount: number; settlementCurrency: string; status: string; basisDate?: string }[];
-    summary: { count: number; salesAmountByCurrency: Record<string, number>; settlementAmountByCurrency: Record<string, number>; byStatus: Record<string, number> };
-  };
+
   meta: { whatsappIncluded: boolean; whatsappSource: "stored"; timelineTotal: number; timelineLimit?: number; financeView: boolean };
 }
 export type SavedViewFilters = Record<string, string | boolean | string[]>;

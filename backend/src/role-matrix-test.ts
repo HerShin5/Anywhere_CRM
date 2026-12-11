@@ -47,7 +47,7 @@ for (const role of ROLES) {
   for (const code of SUPER_ONLY) assert.ok(!codes[role].has(code), `${role} 不应有 ${code}`);
 }
 // sales 本职与边界
-for (const code of ["lead.read", "customer.read", "deal.read", "communication.send", "agent.use", "commission.read", "document.manage", "approval.read"]) {
+for (const code of ["lead.read", "customer.read", "deal.read", "communication.send", "agent.use", "document.manage", "approval.read"]) {
   assert.ok(codes.sales.has(code), `sales 应有 ${code}`);
 }
 for (const code of ["member.manage", "member.read", "document.approve", "approval.task.act", "report.export", "training.manage", "product.manage"]) {
@@ -55,7 +55,7 @@ for (const code of ["member.manage", "member.read", "document.approve", "approva
   assert.ok(codes.manager.has(code), `manager 应有 ${code}`);
 }
 // finance 只管钱 + 三方审批
-for (const code of ["order.manage", "document.approve", "commission.manage", "report.export", "approval.read", "approval.task.act", "message.read", "message.send", "customer.read"]) {
+for (const code of ["order.manage", "document.approve", "report.export", "approval.read", "approval.task.act", "message.read", "message.send", "customer.read"]) {
   assert.ok(codes.finance.has(code), `finance 应有 ${code}`);
 }
 for (const code of ["lead.read", "deal.read", "customer.create", "customer.update", "communication.send", "daily_report.create", "training.read", "agent.use", "member.read"]) {
@@ -86,12 +86,12 @@ function actor(role: SessionUser["role"], iamPermissions?: SessionUser["iamPermi
 // 自定义角色给 sales 塞主管/集成权限：不生效
 const inflatedSales = actor("sales", {
   "customer.read": ["tenant"], "member.manage": ["tenant"],
-  "integration.manage": ["tenant"], "prospect.execute": ["tenant"], "commission.manage": ["tenant"]
+  "integration.manage": ["tenant"], "prospect.execute": ["tenant"]
 });
 assert.equal(hasIamPermission(inflatedSales, "member.manage"), false);
 assert.equal(hasIamPermission(inflatedSales, "integration.manage"), false);
 assert.equal(hasIamPermission(inflatedSales, "prospect.execute"), false);
-assert.equal(hasIamPermission(inflatedSales, "commission.manage"), false);
+assert.equal(hasIamPermission(inflatedSales, "commission.manage"), false, "提成权限已删除，任何角色都不应再有");
 assert.equal(hasIamPermission(inflatedSales, "customer.read"), true);
 // 范围放大不生效：sales customer.read 只有 self
 assert.equal(hasIamScope(inflatedSales, "customer.read", ["tenant"]), false);
@@ -126,10 +126,7 @@ for (const code of ["customer.export", "customer.delete", "deal.delete"]) {
   assert.ok(!codes.finance.has(code), `finance 不应有 ${code}`);
 }
 assert.ok(codes.sales.has("lead.delete"), "sales 线索软删除保留（进垃圾箱）");
-assert.ok(!codes.manager.has("commission.manage"), "manager 不维护提成计算/规则，只投票+看团队");
-assert.ok(codes.finance.has("commission.manage") && codes.admin.has("commission.manage"), "finance/admin 维护提成");
-assert.equal(legacyPermissionScope("manager", "commission.read"), "org_subtree");
-assert.equal(legacyPermissionScope("sales", "commission.read"), "self");
+for (const [role, set] of Object.entries(codes)) assert.ok(!set.has("commission.read") && !set.has("commission.manage"), `${role} 不应再有提成权限（功能已删除）`);
 
 // ---- 3) 中央接口闸 ----
 const gate = (method: string, pathName: string, role: string) => evaluateRoleGate(method, pathName, role).allowed;
@@ -147,7 +144,7 @@ for (const pathName of [
   }
   assert.equal(gate("GET", pathName, "super_admin"), true, `super_admin 应可达 ${pathName}`);
 }
-// 财务边界：线索/商机全禁，客户只读，订单/提成/单据/报表可达
+// 财务边界：线索/商机全禁，客户只读，订单/单据/报表可达
 assert.equal(gate("GET", "/api/leads", "finance"), false);
 assert.equal(gate("GET", "/api/deals", "finance"), false);
 assert.equal(gate("GET", "/api/customers", "finance"), true);
@@ -155,7 +152,7 @@ assert.equal(gate("POST", "/api/customers", "finance"), false);
 assert.equal(gate("PATCH", "/api/customers/123", "finance"), false);
 assert.equal(gate("GET", "/api/orders", "finance"), true);
 assert.equal(gate("POST", "/api/orders", "finance"), true);
-assert.equal(gate("GET", "/api/commission/calculations", "finance"), true);
+assert.equal(evaluateRoleGate("GET", "/api/commission/calculations", "finance").rule, undefined, "提成接口已删除，不应再有角色闸规则");
 assert.equal(gate("GET", "/api/trade-documents", "finance"), true);
 assert.equal(gate("GET", "/api/reports/executive", "finance"), true);
 assert.equal(gate("GET", "/api/dashboard/summary", "finance"), true);
@@ -173,7 +170,6 @@ assert.equal(gate("POST", "/api/ai-integration/kb/ask", "sales"), true);
 assert.equal(gate("POST", "/api/agent/plan", "sales"), true);
 // admin = 三者并集，但系统类仍禁
 assert.equal(gate("GET", "/api/leads", "admin"), true);
-assert.equal(gate("GET", "/api/commission/calculations", "admin"), true);
 assert.equal(gate("GET", "/api/accounts", "admin"), true);
 assert.equal(gate("PUT", "/api/system-settings", "admin"), false);
 assert.equal(gate("GET", "/api/system-settings", "admin"), true);
@@ -193,8 +189,6 @@ for (const role of ["sales", "manager", "admin", "finance"]) {
   assert.equal(gate("PATCH", "/api/case-studies/x/publish", role), false, `${role} 不应发布案例`);
 }
 assert.equal(gate("POST", "/api/competitors", "super_admin"), true);
-assert.equal(gate("POST", "/api/commission/export", "sales"), false);
-assert.equal(gate("POST", "/api/commission/export", "manager"), true);
 // 公开/机器通道豁免（无角色也放行给各自的签名校验）
 for (const pathName of [
   "/api/health", "/api/auth/login", "/api/public/sites/x/inquiry", "/api/share/abc",
@@ -219,12 +213,13 @@ const routerSource = readFileSync(path.join(here, "../../frontend/src/app/router
 assert.ok(!routerSource.includes("adminOnly"), "router 不应再有 adminOnly 缺省口径");
 const routeEntries = [...routerSource.matchAll(/\{ name: "([^"]+)", path: "[^"]+", label: "[^"]+", icon: "[^"]+", allowedRoles: \[([^\]]*)\]/gu)]
   .map((match) => ({ name: match[1], roles: [...match[2].matchAll(/"([^"]+)"/gu)].map((item) => item[1]) }));
-assert.equal(routeEntries.length, 58, `前端路由应 58 条全显式，实际 ${routeEntries.length}`);
+assert.equal(routeEntries.length, 57, `前端路由应 57 条全显式（提成路由已删），实际 ${routeEntries.length}`);
 const byName = new Map(routeEntries.map((entry) => [entry.name, entry.roles]));
+assert.ok(!byName.has("commission"), "提成路由应已删除");
 for (const name of ["platform-ops", "maintenance-center", "ui-access", "logs", "db-maintenance", "member-auth", "org", "lead-finder", "integration-center", "ai-agent", "roles", "permission-audit", "approval-workflows", "ai-config", "exchange"]) {
   assert.deepEqual(byName.get(name), ["super_admin"], `${name} 应仅 super_admin`);
 }
-for (const name of ["dashboard", "todo", "approvals", "files", "settings", "profile", "module-config", "orders", "commission", "documents", "reports"]) {
+for (const name of ["dashboard", "todo", "approvals", "files", "settings", "profile", "module-config", "orders", "documents", "reports"]) {
   assert.ok(byName.get(name)?.includes("finance"), `${name} 财务应可见`);
 }
 for (const name of ["leads", "deals", "pool", "mail", "ai", "daily-reports", "reminders"]) {

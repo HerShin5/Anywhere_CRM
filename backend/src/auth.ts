@@ -276,7 +276,6 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/reminders",
   // n8n 跟进待办：创建/完成待办是跟进流程的一部分，API 密钥可调（仍受 crm:write + 本人权限约束）。
   "/api/todos",
-  "/api/commission",
   "/api/prospect-list",
   "/api/prospect-runs",
   "/api/prospect-super-search",
@@ -530,7 +529,7 @@ export function hasIamScope(
   // 单租户自用：owner super_admin 永远有所有权限范围（与 hasIamPermission 同口径）。
   // 必须放最前面：平台快照里没有业务权限码，iamPermissions 是平台码集合，
   // 否则下面的 `user.iamPermissions || super_admin → false` 会让 owner 连指派线索、
-  // 跨阶段推进商机、看提成等操作全被拒绝。只放行有 teamId 的 owner，不管 iamSource。
+  // 跨阶段推进商机等操作全被拒绝。只放行有 teamId 的 owner，不管 iamSource。
   if (user.role === "super_admin" && user.teamId) return true;
   if (user.role !== "super_admin" && !isWithinRoleCeiling(user.role, permissionCode)) return false;
   const rawScopes = user.iamPermissions?.[permissionCode];

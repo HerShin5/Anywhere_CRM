@@ -146,12 +146,12 @@ import {
   isEncryptedAiModelApiKey,
   validateProviderCredentialSecurity
 } from "./credential-security.js";
-import { agentJobIdempotencyAliases, agentJobs, aiModelConfigs, caseStudies, commissionCalculations, commissionExports, commissionItems, commissionProducts, commissionRules, competitors, customerActivities, customerIntelligenceSuggestions, customers, dailyReportComments, dailyReports, dealEvents, deals, documentLetterheads, documentStamps, examAssignments, examAttempts, examQuestionLinks, examQuestions, examSnapshots, exams, importExportJobs, internalMessages, knowledgeAssets, leadActivities, leadSourceConfigs, leadSourceEvents, leads, marketOpportunityBatches, marketOpportunityCalculationEvents, marketOpportunitySnapshots, marketTradeObservations, memos, monthlySalesRecords, ocrJobs, planTasks, planTemplates, problems, prospectCampaignEvents, prospectCampaigns, prospectCampaignVersions, prospectRunQueueChildBindings, prospectRunQueueParentBindings, prospectTouchpoints, providerCatalog as defaultProviderCatalog, providerConnections, providerRequestLogs, providerResponseCache, reminders, salesRecordAudits, skillResources, todos, tradeDocuments, users, wecomCommandEndpoints, wecomCommandReceipts, wecomMemberBindings, wecomMessages, websiteOpportunities, whatsappBindings, whatsappMessages } from "./data.js";
+import { agentJobIdempotencyAliases, agentJobs, aiModelConfigs, caseStudies, competitors, customerActivities, customerIntelligenceSuggestions, customers, dailyReportComments, dailyReports, dealEvents, deals, documentLetterheads, documentStamps, examAssignments, examAttempts, examQuestionLinks, examQuestions, examSnapshots, exams, importExportJobs, internalMessages, knowledgeAssets, leadActivities, leadSourceConfigs, leadSourceEvents, leads, marketOpportunityBatches, marketOpportunityCalculationEvents, marketOpportunitySnapshots, marketTradeObservations, memos, ocrJobs, planTasks, planTemplates, problems, prospectCampaignEvents, prospectCampaigns, prospectCampaignVersions, prospectRunQueueChildBindings, prospectRunQueueParentBindings, prospectTouchpoints, providerCatalog as defaultProviderCatalog, providerConnections, providerRequestLogs, providerResponseCache, reminders, skillResources, todos, tradeDocuments, users, wecomCommandEndpoints, wecomCommandReceipts, wecomMemberBindings, wecomMessages, websiteOpportunities, whatsappBindings, whatsappMessages } from "./data.js";
 import { companyProfiles } from "./data.js";
 import type { CrmStore, PersistedStoreMutation } from "./store.js";
 import type { LogEntry, OutboundEmailLog, WhatsAppBinding, WhatsAppMessage } from "./types.js";
 import type { DailyReport, DailyReportComment, InternalMessage } from "./types.js";
-import type { AcquisitionOutcomeFeedback, AgentJob, AgentJobIdempotencyAlias, AiModelConfig, CaseStudy, CommissionCalculation, CommissionExport, CommissionItem, CommissionProduct, CommissionRule, Competitor, Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerIntelligenceSuggestion, CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult, Deal, DealEvent, DealRecommendation, Exam, ExamAssignment, ExamAttempt, ExamQuestion, ExamQuestionLink, ExamSnapshot, ImportExportJob, KnowledgeAsset, Lead, LeadActivity, LeadSourceConfig, LeadSourceEvent, MarketOpportunityBatch, MarketOpportunityCalculationEvent, MarketOpportunitySnapshot, MarketTradeObservation, Memo, MonthlySalesRecord, OcrJob, Peer, PlanTask, PlanTemplate, ProblemItem, ProcurementSignal, ProspectCampaign, ProspectCampaignEvent, ProspectCampaignVersion, ProspectCandidateProcessingState, ProspectExecutionAttempt, ProspectExecutionCheckpoint, ProspectExecutionEvent, ProspectExecutionKernelState, ProspectExecutionLease, ProspectExecutionPage, ProspectExecutionThrottleBucket, ProspectProviderRequestAccountingEvidence, ProspectProviderRequestAttemptBinding, ProspectProviderRequestDispatch, ProspectProviderRequestEvent, ProspectProviderRequestLedger, ProspectRunEvent, ProspectRunQueueChildBinding, ProspectRunQueueParentBinding, ProspectRunShard, ProspectSchedule, ProspectSearchRun, ProspectSourceRawBatch, ProspectSourceRawHit, ProspectSourceRawRecord, ProspectStrategy, ProspectStrategyEvent, ProspectStrategySourcePosition, ProspectStrategySuggestion, ProspectSuperSearchEvent, ProspectSuperSearchMission, ProspectSuperSearchRound, ProspectTouchpoint, ProviderCatalogItem, ProviderConnection, ProviderRequestLog, ProviderResponseCache, QuoteHistoryRecord, Reminder, SalesRecordAudit, SkillResource, Todo, TradeDocument, TradeDocumentImportAnalysis, User, WecomCommandEndpoint, WecomCommandReceipt, WecomMemberBinding, WecomMessage, WebsiteOpportunity } from "./types.js";
+import type { AcquisitionOutcomeFeedback, AgentJob, AgentJobIdempotencyAlias, AiModelConfig, CaseStudy, Competitor, Customer, CustomerAcquisitionSourceEvent, CustomerActivity, CustomerIntelligenceSuggestion, CustomerOwnershipEvent, CustomerOwnershipMutationInput, CustomerOwnershipMutationResult, Deal, DealEvent, DealRecommendation, Exam, ExamAssignment, ExamAttempt, ExamQuestion, ExamQuestionLink, ExamSnapshot, ImportExportJob, KnowledgeAsset, Lead, LeadActivity, LeadSourceConfig, LeadSourceEvent, MarketOpportunityBatch, MarketOpportunityCalculationEvent, MarketOpportunitySnapshot, MarketTradeObservation, Memo, OcrJob, Peer, PlanTask, PlanTemplate, ProblemItem, ProcurementSignal, ProspectCampaign, ProspectCampaignEvent, ProspectCampaignVersion, ProspectCandidateProcessingState, ProspectExecutionAttempt, ProspectExecutionCheckpoint, ProspectExecutionEvent, ProspectExecutionKernelState, ProspectExecutionLease, ProspectExecutionPage, ProspectExecutionThrottleBucket, ProspectProviderRequestAccountingEvidence, ProspectProviderRequestAttemptBinding, ProspectProviderRequestDispatch, ProspectProviderRequestEvent, ProspectProviderRequestLedger, ProspectRunEvent, ProspectRunQueueChildBinding, ProspectRunQueueParentBinding, ProspectRunShard, ProspectSchedule, ProspectSearchRun, ProspectSourceRawBatch, ProspectSourceRawHit, ProspectSourceRawRecord, ProspectStrategy, ProspectStrategyEvent, ProspectStrategySourcePosition, ProspectStrategySuggestion, ProspectSuperSearchEvent, ProspectSuperSearchMission, ProspectSuperSearchRound, ProspectTouchpoint, ProviderCatalogItem, ProviderConnection, ProviderRequestLog, ProviderResponseCache, QuoteHistoryRecord, Reminder, SkillResource, Todo, TradeDocument, TradeDocumentImportAnalysis, User, WecomCommandEndpoint, WecomCommandReceipt, WecomMemberBinding, WecomMessage, WebsiteOpportunity } from "./types.js";
 import { normalizeDocumentAssetPlacement, normalizeDocumentLogoPlacements } from "./types.js";
 import type { CompanyProfile, DocumentAssetPlacement, DocumentDefaultProfile, DocumentLetterhead, DocumentSignature, DocumentStamp, Order, OrderEvent, OrderFile, OrderItem, PaymentRecord, Product, Shipment, ShipmentItem, TeamSystemSettings } from "./types.js";
 import type { AgentMemoryRecord, AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStepRecord, CustomerMaintenanceWatch, OutreachSequence, ProspectOutreachBatch, ProspectOutreachPlan } from "./types.js";
@@ -2108,13 +2108,6 @@ export async function createMysqlStore(
 	    competitors: await loadCompetitors(pool),
 	    peers: await loadPeers(pool),
 	    caseStudies: await loadCaseStudies(pool),
-		    commissionProducts: await loadCommissionProducts(pool),
-		    commissionRules: await loadCommissionRules(pool),
-		    monthlySalesRecords: await loadMonthlySalesRecords(pool),
-		    salesRecordAudits: await loadSalesRecordAudits(pool),
-		    commissionCalculations: await loadCommissionCalculations(pool),
-		    commissionItems: await loadCommissionItems(pool),
-		    commissionExports: await loadCommissionExports(pool),
 		    whatsappBindings: await loadWhatsAppBindings(pool),
 		    whatsappMessages: await loadWhatsAppMessages(pool),
         persist,
@@ -2268,13 +2261,6 @@ export async function createMysqlStore(
       store.memos.push(...memos);
       store.competitors.push(...competitors);
       store.caseStudies.push(...caseStudies);
-      store.commissionProducts.push(...commissionProducts);
-      store.commissionRules.push(...commissionRules);
-      store.monthlySalesRecords.push(...monthlySalesRecords);
-      store.salesRecordAudits.push(...salesRecordAudits);
-      store.commissionCalculations.push(...commissionCalculations);
-      store.commissionItems.push(...commissionItems);
-      store.commissionExports.push(...commissionExports);
       store.whatsappBindings.push(...whatsappBindings);
       store.whatsappMessages.push(...whatsappMessages);
     }
@@ -2294,11 +2280,6 @@ export async function createMysqlStore(
   }
   if (seedDevelopmentData && !store.caseStudies.length) {
     store.caseStudies.push(...caseStudies);
-    await store.persist();
-  }
-  if (seedDevelopmentData && !store.commissionProducts.length) {
-    store.commissionProducts.push(...commissionProducts);
-    store.commissionRules.push(...commissionRules);
     await store.persist();
   }
   if (seedDevelopmentData && !store.planTasks.length) {
@@ -6271,142 +6252,6 @@ async function ensureSchema(pool: mysql.Pool) {
     INDEX idx_case_studies_owner(owner_id),
     INDEX idx_case_studies_team(team_id)
   )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS commission_products (
-    id VARCHAR(64) PRIMARY KEY,
-    name VARCHAR(200) NOT NULL,
-    category VARCHAR(100) DEFAULT '',
-    model VARCHAR(120) DEFAULT '',
-    currency VARCHAR(12) DEFAULT 'USD',
-    default_price DECIMAL(14,2) DEFAULT 0,
-    cost_price DECIMAL(14,2) DEFAULT 0,
-    status VARCHAR(20) DEFAULT 'active',
-    remark TEXT,
-    owner_id VARCHAR(64) NOT NULL,
-    team_id VARCHAR(64) NOT NULL,
-    updated_at DATETIME NULL,
-    INDEX idx_commission_products_status(status)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS commission_rules (
-    id VARCHAR(64) PRIMARY KEY,
-    product_id VARCHAR(64) NOT NULL,
-    rule_type VARCHAR(30) NOT NULL,
-    rate DECIMAL(8,4) DEFAULT 0,
-    fixed_amount DECIMAL(14,2) DEFAULT 0,
-    tier_json TEXT,
-    gross_profit_rate DECIMAL(8,4) DEFAULT 0,
-    effective_from VARCHAR(20) DEFAULT '',
-    effective_to VARCHAR(20) DEFAULT '',
-    enabled BOOLEAN DEFAULT TRUE,
-    remark TEXT,
-    created_by VARCHAR(64) NOT NULL,
-    created_at DATETIME NULL,
-    INDEX idx_commission_rules_product(product_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS monthly_sales_records (
-    id VARCHAR(64) PRIMARY KEY,
-    month_value VARCHAR(20) NOT NULL,
-    owner_id VARCHAR(64) NOT NULL,
-    team_id VARCHAR(64) NOT NULL,
-    customer_id VARCHAR(64) DEFAULT '',
-    customer_name VARCHAR(200) DEFAULT '',
-    deal_id VARCHAR(64) DEFAULT '',
-    product_id VARCHAR(64) DEFAULT '',
-    product_name VARCHAR(200) DEFAULT '',
-    quantity DECIMAL(14,2) DEFAULT 0,
-    unit_price DECIMAL(14,2) DEFAULT 0,
-    sales_amount DECIMAL(14,2) DEFAULT 0,
-    currency VARCHAR(12) DEFAULT 'USD',
-    exchange_rate DECIMAL(14,4) DEFAULT 1,
-    exchange_rate_date VARCHAR(20) DEFAULT '',
-    exchange_rate_source VARCHAR(20) DEFAULT 'pending',
-    settlement_currency VARCHAR(12) DEFAULT 'CNY',
-    settlement_amount DECIMAL(14,2) DEFAULT 0,
-    basis_type VARCHAR(30) DEFAULT 'deal_amount',
-    basis_date VARCHAR(20) DEFAULT '',
-    deal_archived_at VARCHAR(80) DEFAULT '',
-    source_type VARCHAR(20) DEFAULT 'manual',
-    status VARCHAR(30) DEFAULT 'draft',
-    edited BOOLEAN DEFAULT FALSE,
-    edit_note TEXT,
-    last_edited_by VARCHAR(64) DEFAULT '',
-    last_edited_at DATETIME NULL,
-    created_at DATETIME NULL,
-    updated_at DATETIME NULL,
-    INDEX idx_monthly_sales_scope(month_value, owner_id),
-    INDEX idx_monthly_sales_team(month_value, team_id),
-    INDEX idx_monthly_sales_deal(deal_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS sales_record_audits (
-    id VARCHAR(64) PRIMARY KEY,
-    record_id VARCHAR(64) NOT NULL,
-    field_name VARCHAR(80) NOT NULL,
-    old_value TEXT,
-    new_value TEXT,
-    reason TEXT,
-    operator_id VARCHAR(64) NOT NULL,
-    operator_name VARCHAR(120) DEFAULT '',
-    created_at DATETIME NULL,
-    INDEX idx_sales_record_audits_record(record_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS commission_calculations (
-    id VARCHAR(64) PRIMARY KEY,
-    month_value VARCHAR(20) NOT NULL,
-    owner_id VARCHAR(64) NOT NULL,
-    team_id VARCHAR(64) NOT NULL,
-    sales_amount DECIMAL(14,2) DEFAULT 0,
-    auto_commission DECIMAL(14,2) DEFAULT 0,
-    manual_adjustment DECIMAL(14,2) DEFAULT 0,
-    final_commission DECIMAL(14,2) DEFAULT 0,
-    status VARCHAR(30) DEFAULT 'pending',
-    version_no INT DEFAULT 1,
-    is_current BOOLEAN DEFAULT TRUE,
-    calculated_at DATETIME NULL,
-    reviewed_by VARCHAR(64) DEFAULT '',
-    reviewed_at DATETIME NULL,
-    locked_by VARCHAR(64) DEFAULT '',
-    locked_at DATETIME NULL,
-    unlock_reason TEXT,
-    approval_votes_json JSON,
-    INDEX idx_commission_calculations_scope(month_value, owner_id),
-    INDEX idx_commission_calculations_team(month_value, team_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS commission_items (
-    id VARCHAR(64) PRIMARY KEY,
-    calculation_id VARCHAR(64) NOT NULL,
-    record_id VARCHAR(64) DEFAULT '',
-    product_id VARCHAR(64) DEFAULT '',
-    item_type VARCHAR(30) DEFAULT 'auto',
-    source_type VARCHAR(20) DEFAULT 'auto',
-    rule_snapshot_json TEXT,
-    sales_amount DECIMAL(14,2) DEFAULT 0,
-    auto_amount DECIMAL(14,2) DEFAULT 0,
-    manual_amount DECIMAL(14,2) DEFAULT 0,
-    final_amount DECIMAL(14,2) DEFAULT 0,
-    remark TEXT,
-    created_by VARCHAR(64) DEFAULT '',
-    created_at DATETIME NULL,
-    INDEX idx_commission_items_calc(calculation_id)
-  )`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS commission_exports (
-    id VARCHAR(64) PRIMARY KEY,
-    month_value VARCHAR(20) NOT NULL,
-    scope_type VARCHAR(20) DEFAULT 'self',
-    scope_owner_id VARCHAR(64) DEFAULT '',
-    file_type VARCHAR(20) DEFAULT 'xlsx',
-    rows_count INT DEFAULT 0,
-    exported_by VARCHAR(64) NOT NULL,
-    created_at DATETIME NULL,
-    INDEX idx_commission_exports_month(month_value)
-  )`);
-  await ensureColumn(pool, "monthly_sales_records", "exchange_rate_date", "VARCHAR(20) DEFAULT ''");
-  await ensureColumn(pool, "monthly_sales_records", "exchange_rate_source", "VARCHAR(20) DEFAULT 'pending'");
-  await ensureColumn(pool, "monthly_sales_records", "settlement_currency", "VARCHAR(12) DEFAULT 'CNY'");
-  await ensureColumn(pool, "monthly_sales_records", "basis_type", "VARCHAR(30) DEFAULT 'deal_amount'");
-  await ensureColumn(pool, "monthly_sales_records", "basis_date", "VARCHAR(20) DEFAULT ''");
-  await ensureColumn(pool, "commission_calculations", "version_no", "INT DEFAULT 1");
-  await ensureColumn(pool, "commission_calculations", "is_current", "BOOLEAN DEFAULT TRUE");
-  await ensureColumn(pool, "commission_calculations", "approval_votes_json", "JSON");
-
   await pool.query(`CREATE TABLE IF NOT EXISTS whatsapp_bindings (
     id VARCHAR(64) PRIMARY KEY,
     customer_id VARCHAR(64) NOT NULL UNIQUE,
@@ -12507,144 +12352,6 @@ async function loadCaseStudies(pool: mysql.Pool): Promise<CaseStudy[]> {
   }));
 }
 
-async function loadCommissionProducts(pool: mysql.Pool): Promise<CommissionProduct[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM commission_products ORDER BY status = 'active' DESC, updated_at DESC")).map((row) => ({
-    id: row.id,
-    name: row.name,
-    category: row.category || "",
-    model: row.model || "",
-    currency: row.currency || "USD",
-    defaultPrice: Number(row.default_price || 0),
-    costPrice: Number(row.cost_price || 0),
-    status: row.status || "active",
-    remark: row.remark || "",
-    ownerId: row.owner_id,
-    teamId: row.team_id,
-    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at || new Date().toISOString()
-  }));
-}
-
-async function loadCommissionRules(pool: mysql.Pool): Promise<CommissionRule[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM commission_rules ORDER BY enabled DESC, created_at DESC")).map((row) => ({
-    id: row.id,
-    productId: row.product_id,
-    ruleType: row.rule_type || "none",
-    rate: Number(row.rate || 0),
-    fixedAmount: Number(row.fixed_amount || 0),
-    tierJson: row.tier_json || "",
-    grossProfitRate: Number(row.gross_profit_rate || 0),
-    effectiveFrom: row.effective_from || "",
-    effectiveTo: row.effective_to || "",
-    enabled: row.enabled === undefined || row.enabled === null ? true : Boolean(row.enabled),
-    remark: row.remark || "",
-    createdBy: row.created_by,
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at || new Date().toISOString()
-  }));
-}
-
-async function loadMonthlySalesRecords(pool: mysql.Pool): Promise<MonthlySalesRecord[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM monthly_sales_records ORDER BY month_value DESC, updated_at DESC")).map((row) => ({
-    id: row.id,
-    month: row.month_value,
-    ownerId: row.owner_id,
-    teamId: row.team_id,
-    customerId: row.customer_id || "",
-    customerName: row.customer_name || "",
-    dealId: row.deal_id || "",
-    productId: row.product_id || "",
-    productName: row.product_name || "",
-    quantity: Number(row.quantity || 0),
-    unitPrice: Number(row.unit_price || 0),
-    salesAmount: Number(row.sales_amount || 0),
-    currency: row.currency || "USD",
-    exchangeRate: Number(row.exchange_rate || 1),
-    exchangeRateDate: row.exchange_rate_date || "",
-    exchangeRateSource: row.exchange_rate_source || "pending",
-    settlementCurrency: row.settlement_currency || "CNY",
-    settlementAmount: Number(row.settlement_amount || 0),
-    basisType: row.basis_type || "deal_amount",
-    basisDate: row.basis_date || "",
-    dealArchivedAt: row.deal_archived_at || "",
-    sourceType: row.source_type || "manual",
-    status: row.status || "draft",
-    edited: Boolean(row.edited),
-    editNote: row.edit_note || "",
-    lastEditedBy: row.last_edited_by || "",
-    lastEditedAt: row.last_edited_at instanceof Date ? row.last_edited_at.toISOString() : row.last_edited_at || "",
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at || new Date().toISOString(),
-    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at || new Date().toISOString()
-  }));
-}
-
-async function loadSalesRecordAudits(pool: mysql.Pool): Promise<SalesRecordAudit[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM sales_record_audits ORDER BY created_at DESC")).map((row) => ({
-    id: row.id,
-    recordId: row.record_id,
-    fieldName: row.field_name,
-    oldValue: row.old_value || "",
-    newValue: row.new_value || "",
-    reason: row.reason || "",
-    operatorId: row.operator_id,
-    operatorName: row.operator_name || "",
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at || new Date().toISOString()
-  }));
-}
-
-async function loadCommissionCalculations(pool: mysql.Pool): Promise<CommissionCalculation[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM commission_calculations ORDER BY month_value DESC, calculated_at DESC")).map((row) => ({
-    id: row.id,
-    month: row.month_value,
-    ownerId: row.owner_id,
-    teamId: row.team_id,
-    salesAmount: Number(row.sales_amount || 0),
-    autoCommission: Number(row.auto_commission || 0),
-    manualAdjustment: Number(row.manual_adjustment || 0),
-    finalCommission: Number(row.final_commission || 0),
-    status: row.status || "pending",
-    version: Number(row.version_no || 1),
-    isCurrent: row.is_current === undefined || row.is_current === null ? true : Boolean(row.is_current),
-    calculatedAt: row.calculated_at instanceof Date ? row.calculated_at.toISOString() : row.calculated_at || "",
-    reviewedBy: row.reviewed_by || "",
-    reviewedAt: row.reviewed_at instanceof Date ? row.reviewed_at.toISOString() : row.reviewed_at || "",
-    lockedBy: row.locked_by || "",
-    lockedAt: row.locked_at instanceof Date ? row.locked_at.toISOString() : row.locked_at || "",
-    unlockReason: row.unlock_reason || "",
-    approvalVotes: row.approval_votes_json ? (typeof row.approval_votes_json === "string" ? JSON.parse(row.approval_votes_json) : row.approval_votes_json) : []
-  }));
-}
-
-async function loadCommissionItems(pool: mysql.Pool): Promise<CommissionItem[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM commission_items ORDER BY created_at DESC")).map((row) => ({
-    id: row.id,
-    calculationId: row.calculation_id,
-    recordId: row.record_id || "",
-    productId: row.product_id || "",
-    itemType: row.item_type || "auto",
-    sourceType: row.source_type || "auto",
-    ruleSnapshotJson: row.rule_snapshot_json || "",
-    salesAmount: Number(row.sales_amount || 0),
-    autoAmount: Number(row.auto_amount || 0),
-    manualAmount: Number(row.manual_amount || 0),
-    finalAmount: Number(row.final_amount || 0),
-    remark: row.remark || "",
-    createdBy: row.created_by || "",
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at || new Date().toISOString()
-  }));
-}
-
-async function loadCommissionExports(pool: mysql.Pool): Promise<CommissionExport[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM commission_exports ORDER BY created_at DESC")).map((row) => ({
-    id: row.id,
-    month: row.month_value,
-    scopeType: row.scope_type || "self",
-    scopeOwnerId: row.scope_owner_id || "",
-    fileType: row.file_type || "xlsx",
-    rows: Number(row.rows_count || 0),
-    exportedBy: row.exported_by,
-    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at || new Date().toISOString()
-  }));
-}
-
 async function loadWhatsAppBindings(pool: mysql.Pool): Promise<WhatsAppBinding[]> {
   return (await rows<Record<string, any>>(pool, "SELECT * FROM whatsapp_bindings ORDER BY last_message_at DESC")).map((row) => ({
     id: row.id,
@@ -13078,13 +12785,6 @@ async function persistAll(
 	    await replaceRows(connection, "competitors", store.competitors, (item) => [item.id, item.company, item.country, item.segment, item.threatLevel, item.website, item.strengths, item.weaknesses, item.competingProducts, item.ourStrategy, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,company,country,segment,threat_level,website,strengths,weaknesses,competing_products,our_strategy,owner_id,team_id,updated_at)");
 	    await replaceRows(connection, "peers", store.peers, (item) => [item.id, item.company, item.country, item.industry, (item.relations || []).join(","), item.contact, item.phone, item.email, item.wechat, item.website, item.remark, item.source, item.ownerId, item.teamId, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,company,country,industry,relations,contact,phone,email,wechat,website,remark,source,owner_id,team_id,created_at,updated_at)");
 	    await replaceRows(connection, "case_studies", store.caseStudies, (item) => [item.id, item.title, item.customer, item.country, item.product, item.industry, item.result, item.story, item.reusablePoints, item.status, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,title,customer,country,product,industry,result_text,story,reusable_points,status,owner_id,team_id,updated_at)");
-	    await replaceRows(connection, "commission_products", store.commissionProducts, (item) => [item.id, item.name, item.category, item.model, item.currency, item.defaultPrice, item.costPrice, item.status, item.remark, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,name,category,model,currency,default_price,cost_price,status,remark,owner_id,team_id,updated_at)");
-	    await replaceRows(connection, "commission_rules", store.commissionRules, (item) => [item.id, item.productId, item.ruleType, item.rate, item.fixedAmount, item.tierJson, item.grossProfitRate, item.effectiveFrom, item.effectiveTo, item.enabled, item.remark, item.createdBy, mysqlDate(item.createdAt)], "(id,product_id,rule_type,rate,fixed_amount,tier_json,gross_profit_rate,effective_from,effective_to,enabled,remark,created_by,created_at)");
-	    await replaceRows(connection, "monthly_sales_records", store.monthlySalesRecords, (item) => [item.id, item.month, item.ownerId, item.teamId, item.customerId, item.customerName, item.dealId, item.productId, item.productName, item.quantity, item.unitPrice, item.salesAmount, item.currency, item.exchangeRate, item.exchangeRateDate, item.exchangeRateSource, item.settlementCurrency, item.settlementAmount, item.basisType, item.basisDate, item.dealArchivedAt, item.sourceType, item.status, item.edited, item.editNote, item.lastEditedBy, item.lastEditedAt ? mysqlDate(item.lastEditedAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,month_value,owner_id,team_id,customer_id,customer_name,deal_id,product_id,product_name,quantity,unit_price,sales_amount,currency,exchange_rate,exchange_rate_date,exchange_rate_source,settlement_currency,settlement_amount,basis_type,basis_date,deal_archived_at,source_type,status,edited,edit_note,last_edited_by,last_edited_at,created_at,updated_at)");
-	    await replaceRows(connection, "sales_record_audits", store.salesRecordAudits, (item) => [item.id, item.recordId, item.fieldName, item.oldValue, item.newValue, item.reason, item.operatorId, item.operatorName, mysqlDate(item.createdAt)], "(id,record_id,field_name,old_value,new_value,reason,operator_id,operator_name,created_at)");
-	    await replaceRows(connection, "commission_calculations", store.commissionCalculations, (item) => [item.id, item.month, item.ownerId, item.teamId, item.salesAmount, item.autoCommission, item.manualAdjustment, item.finalCommission, item.status, item.version, item.isCurrent, item.calculatedAt ? mysqlDate(item.calculatedAt) : null, item.reviewedBy, item.reviewedAt ? mysqlDate(item.reviewedAt) : null, item.lockedBy, item.lockedAt ? mysqlDate(item.lockedAt) : null, item.unlockReason, JSON.stringify(item.approvalVotes || [])], "(id,month_value,owner_id,team_id,sales_amount,auto_commission,manual_adjustment,final_commission,status,version_no,is_current,calculated_at,reviewed_by,reviewed_at,locked_by,locked_at,unlock_reason,approval_votes_json)");
-	    await replaceRows(connection, "commission_items", store.commissionItems, (item) => [item.id, item.calculationId, item.recordId, item.productId, item.itemType, item.sourceType, item.ruleSnapshotJson, item.salesAmount, item.autoAmount, item.manualAmount, item.finalAmount, item.remark, item.createdBy, mysqlDate(item.createdAt)], "(id,calculation_id,record_id,product_id,item_type,source_type,rule_snapshot_json,sales_amount,auto_amount,manual_amount,final_amount,remark,created_by,created_at)");
-	    await replaceRows(connection, "commission_exports", store.commissionExports, (item) => [item.id, item.month, item.scopeType, item.scopeOwnerId, item.fileType, item.rows, item.exportedBy, mysqlDate(item.createdAt)], "(id,month_value,scope_type,scope_owner_id,file_type,rows_count,exported_by,created_at)");
 	    await replaceRows(connection, "whatsapp_bindings", store.whatsappBindings, (item) => [item.id, item.customerId, item.phoneNumber, item.waProfileName || "", item.lastMessageAt ? mysqlDate(item.lastMessageAt) : null, item.unreadCount || 0, mysqlDate(item.createdAt), item.bindingMode || "manual", item.userId || "", item.sessionData || "", item.twilioPhoneNumber || "", item.connectionStatus || "disconnected", item.lastConnectedAt ? mysqlDate(item.lastConnectedAt) : null], "(id,customer_id,phone_number,wa_profile_name,last_message_at,unread_count,created_at,binding_mode,user_id,session_data,twilio_phone_number,connection_status,last_connected_at)");
 	    await replaceRows(connection, "whatsapp_messages", store.whatsappMessages, (item) => [item.id, item.customerId, item.direction, item.content || "", item.contentTranslated || "", item.mediaUrl || "", item.status || "", item.waMessageId || "", mysqlDate(item.createdAt)], "(id,customer_id,direction,content,content_translated,media_url,status,wa_message_id,created_at)");
     // 止血第 1 件：13 类原只存内存集合随 persistAll 同事务落库；

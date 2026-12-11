@@ -12,6 +12,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { SystemDeep } from "./deep/SystemDeep";
+import { formatShanghaiDateTime } from "../local-date";
 
 interface MaintenanceStatus {
   store: string;
@@ -33,11 +34,14 @@ interface MaintenanceJob {
   [key: string]: unknown;
 }
 
-function fmt(iso?: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
-}
+const JOB_STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  running: "运行中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+  canceled: "已取消",
+};
 
 function fmtSize(bytes?: number): string {
   if (bytes === undefined || bytes === null) return "—";
@@ -110,6 +114,11 @@ export function DbMaintenance() {
     } finally {
       setBusyId("");
     }
+  }
+
+  async function downloadBackup(job: MaintenanceJob) {
+    if (!await confirmDialog(`确定下载备份「${job.fileName || job.id}」吗？备份里包含整库数据，请妥善保管，不要外发。`, { danger: true })) return;
+    window.location.assign(`/api/system/database-backups/jobs/${encodeURIComponent(job.id)}/download`);
   }
 
   async function removeBackup(job: MaintenanceJob) {
@@ -207,9 +216,9 @@ export function DbMaintenance() {
             <>
               <p>
                 <Badge tone="muted">{JOB_TYPE_LABEL[status.latest.type] || status.latest.type}</Badge>{" "}
-                {status.latest.status || "—"}
+                {JOB_STATUS_LABEL[status.latest.status || ""] || status.latest.status || "—"}
               </p>
-              <p style={{ color: "var(--muted)", fontSize: 13 }}>{fmt(status.latest.createdAt)}</p>
+              <p style={{ color: "var(--muted)", fontSize: 13 }}>{formatShanghaiDateTime(status.latest.createdAt)}（上海时间）</p>
             </>
           ) : (
             <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无任务</p>
@@ -237,11 +246,11 @@ export function DbMaintenance() {
           <Table<MaintenanceJob>
             columns={[
               { key: "type", label: "类型", render: (j) => <Badge tone="muted">{JOB_TYPE_LABEL[j.type] || j.type}</Badge> },
-              { key: "status", label: "状态", render: (j) => j.status || "—" },
+              { key: "status", label: "状态", render: (j) => JOB_STATUS_LABEL[j.status || ""] || j.status || "—" },
               { key: "fileName", label: "文件", render: (j) => j.fileName || "—" },
               { key: "fileSize", label: "大小", render: (j) => fmtSize(j.fileSize) },
               { key: "encrypted", label: "加密", render: (j) => j.type !== "backup" ? "—" : j.encrypted ? <Badge tone="green">GPG 加密</Badge> : <Badge tone="amber">未加密</Badge> },
-              { key: "createdAt", label: "创建时间", render: (j) => fmt(j.createdAt) },
+              { key: "createdAt", label: "创建时间（上海）", render: (j) => formatShanghaiDateTime(j.createdAt) },
               { key: "errorMessage", label: "备注", render: (j) => j.errorMessage || "—" },
               {
                 key: "action",
@@ -252,12 +261,9 @@ export function DbMaintenance() {
                   return (
                     <span style={{ display: "inline-flex", gap: 8 }}>
                       {j.status === "completed" && (
-                        <a
-                          className="btn btn-ghost"
-                          href={`/api/system/database-backups/jobs/${encodeURIComponent(j.id)}/download`}
-                        >
+                        <button className="btn btn-ghost" onClick={() => downloadBackup(j)}>
                           下载
-                        </a>
+                        </button>
                       )}
                       {cancellable && (
                         <button className="btn btn-ghost" disabled={busyId === j.id} onClick={() => cancelBackup(j)}>

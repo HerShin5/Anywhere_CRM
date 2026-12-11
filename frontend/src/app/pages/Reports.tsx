@@ -73,8 +73,9 @@ export function Reports() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState("");
 
-  const loading = report.loading || customers.loading;
-  const error = report.error || customers.error;
+  // 客户总数只是辅助数字：它失败不挡整张报表，显示「—」并可刷新重试。
+  const loading = report.loading && !report.data;
+  const error = report.error;
   const funnelRows = useMemo(
     () =>
       (report.data?.funnel ?? []).map((row) => ({
@@ -140,7 +141,7 @@ export function Reports() {
             <p>报表加载失败</p>
           </div>
         </div>
-        <ErrorState error={error} onRetry={refresh} />
+        <ErrorState error={new Error(`报表加载失败：${error.message || "请稍后重试"}。如果一直失败，请联系管理员查看系统日志。`)} onRetry={refresh} />
       </div>
     );
   }
@@ -164,7 +165,7 @@ export function Reports() {
       </div>
 
       <div className="stats-row">
-        <StatCard label="客户总数" value={String(customers.data?.customers.length ?? 0)} sub="团队范围" />
+        <StatCard label="客户总数" value={customers.data ? String(customers.data.customers.length) : "—"} sub={customers.error ? "客户数加载失败，点刷新重试" : "团队范围"} />
         <StatCard label="活跃商机" value={String(m?.activeDealCount ?? 0)} sub="未成交、未丢单" />
         <StatCard label="本月成交金额" value={moneyRows(m?.wonThisMonth ?? [])} sub={`${m?.closedCount ?? 0} 个本月已关闭商机`} />
         <StatCard label="本月赢单率" value={winRate} sub={`风险商机 ${m?.riskDealCount ?? 0} 个`} />

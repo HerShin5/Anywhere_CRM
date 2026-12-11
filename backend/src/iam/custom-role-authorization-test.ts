@@ -35,7 +35,7 @@ assert.equal(hasIamScope(customRoleActor, "document.manage", ["self"]), true);
 // 同一份自定义授权挂在 manager 身上：矩阵内部分生效。
 const customManager = { ...customRoleActor, role: "manager" as const };
 assert.equal(canManageAccounts(customManager), true);
-assert.equal(hasIamPermission(customManager, "commission.manage"), false); // 主管不维护提成计算，天花板外
+assert.equal(hasIamPermission(customManager, "commission.manage"), false); // 提成权限已删除，残留绑定也不生效
 assert.equal(hasIamPermission(customManager, "integration.manage"), false);
 assert.equal(canSeeOwner(customRoleActor, "sales_child", "tenant_a"), true);
 assert.equal(canSeeOwner(customRoleActor, "sales_outside", "tenant_a"), false);
