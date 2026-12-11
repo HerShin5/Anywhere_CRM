@@ -21,6 +21,7 @@ export type RouteName =
   | "org"
   | "approvals"
   | "reminders"
+  | "notifications"
   | "todo"
   | "daily-reports"
   | "memos"
@@ -85,6 +86,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "org", path: "/org", label: "组织架构", icon: "users", allowedRoles: ["super_admin"] },
   { name: "approvals", path: "/approvals", label: "审批", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "reminders", path: "/reminders", label: "跟进提醒", icon: "leads", allowedRoles: ["super_admin", "admin", "manager", "sales"] },
+  { name: "notifications", path: "/notifications", label: "站内通知", icon: "bell", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "todo", path: "/todo", label: "待办", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "daily-reports", path: "/daily-reports", label: "日报", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales"] },
   { name: "memos", path: "/memos", label: "备忘录", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales"] },

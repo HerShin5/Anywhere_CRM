@@ -17,7 +17,8 @@ import { clearSensitiveLocalStorage } from "../../utils/session-cleanup";
 import { ICONS } from "./icons";
 import { GlobalSearch } from "./GlobalSearch";
 import { useModuleConfig } from "../modules/useModuleConfig";
-import { applyModuleConfig, COLOR_MODES, loadModuleConfig, saveModuleConfig } from "../modules/themes";
+import { applyModuleConfig, loadModuleConfig, saveModuleConfig } from "../modules/themes";
+import { TopbarActions } from "./TopbarActions";
 import type { ColorMode } from "../modules/themes";
 
 /**
@@ -82,7 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "office",
     label: "日常办公",
     icon: "files",
-    items: ["reminders", "todo", "daily-reports", "memos", "mail", "files"],
+    items: ["notifications", "reminders", "todo", "daily-reports", "memos", "mail", "files"],
   },
   {
     key: "acquisition",
@@ -373,28 +374,17 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
           <div style={{ flex: 1 }} />
           <GlobalSearch />
-          <div className="topbar-user">
-            <div className="color-mode-switch" role="group" aria-label="全局颜色">
-              {COLOR_MODES.map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  className={moduleConfig.colorMode === mode.id ? "is-on" : ""}
-                  aria-pressed={moduleConfig.colorMode === mode.id}
-                  title={`${mode.label}（${mode.hint}）`}
-                  onClick={() => changeColorMode(mode.id)}
-                >
-                  {mode.label}
-                </button>
-              ))}
-            </div>
-            <span className="topbar-user-name">{loading ? "加载中…" : user ? `${user.name} · ${user.role}` : "未登录"}</span>
-            {user && (
-              <button type="button" onClick={logout} className="btn btn-subtle btn-sm" style={{ marginLeft: 12 }}>
-                退出
-              </button>
-            )}
-          </div>
+          {/* 顶栏三件套：主题单图标按钮 / 铃铛（紧挨头像）/ 头像菜单（姓名角色+个人主页+退出） */}
+          {loading ? (
+            <span className="topbar-user-name">加载中…</span>
+          ) : (
+            <TopbarActions
+              user={user ? { name: user.name, role: user.role } : null}
+              colorMode={moduleConfig.colorMode}
+              onColorMode={changeColorMode}
+              onLogout={() => void logout()}
+            />
+          )}
         </header>
         <main className="content" ref={contentRef}>{children}</main>
       </div>

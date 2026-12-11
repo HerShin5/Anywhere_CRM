@@ -46,6 +46,14 @@ try {
   const store = getStore();
   const salesToken = await login("shirley@service-crm.com");
   const managerToken = await login("alex@service-crm.com");
+  // 发站内信收紧（2026-12-12）：全团队广播仅超级管理员，补一个本团队超管账号。
+  const adminSeed = store.users.find((u) => u.id === "u_admin")!;
+  store.users.push({
+    id: "u_super_honesty_c", name: "Super HonestyC", email: "super-honesty-c@service-crm.com",
+    password: adminSeed.password, role: "super_admin", teamId: "europe",
+    avatar: "SH", status: "active", authVersion: 1
+  } as never);
+  const superToken = await login("super-honesty-c@service-crm.com");
 
   // --- 7b: 销售不能群发系统通知 ---
   const salesBroadcast = await request("/api/internal-messages/system", {
@@ -55,11 +63,19 @@ try {
   });
   assert.equal(salesBroadcast.response.status, 403, "sales must not broadcast system notifications");
 
-  // --- 7b: 主管 scope=team 真发给本团队全体 active 成员 ---
+  // --- 7b: 主管也不能群发（2026-12-12 收紧为仅超级管理员） ---
+  const managerBroadcast = await request("/api/internal-messages/system", {
+    method: "POST",
+    headers: auth(managerToken),
+    body: JSON.stringify({ subject: "批次C主管广播", content: "主管不应能群发", scope: "team" })
+  });
+  assert.equal(managerBroadcast.response.status, 403, "manager must not broadcast system notifications");
+
+  // --- 7b: 超级管理员 scope=team 真发给本团队全体 active 成员 ---
   const europeActive = store.users.filter((u) => u.status === "active" && u.teamId === "europe");
   const broadcast = await request("/api/internal-messages/system", {
     method: "POST",
-    headers: auth(managerToken),
+    headers: auth(superToken),
     body: JSON.stringify({ subject: "批次C测试广播", content: "全团队可见", scope: "team", idempotencyKey: "honesty-c-broadcast-1" })
   });
   assert.equal(broadcast.response.status, 201, `broadcast must succeed: ${JSON.stringify(broadcast.json)}`);
@@ -74,7 +90,7 @@ try {
   // 幂等重发不重复投递
   const again = await request("/api/internal-messages/system", {
     method: "POST",
-    headers: auth(managerToken),
+    headers: auth(superToken),
     body: JSON.stringify({ subject: "批次C测试广播", content: "全团队可见", scope: "team", idempotencyKey: "honesty-c-broadcast-1" })
   });
   assert.equal(again.json.deduplicated, true, "broadcast retry with same key must deduplicate");
