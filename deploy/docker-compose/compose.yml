@@ -134,12 +134,13 @@ services:
       AGENT_KNOWLEDGE_DIR: /app/agent-knowledge
       AGENT_SKILLS_DIR: /app/agent-skills
       SERVICE_CRM_UPLOADS_DIR: /app/uploads
-      # 应用内备份默认关（2026-12-11 大哥对加密犹豫，先暂停等决定）；开启时默认用镜像内公钥 GPG 加密。
-      # 主动关加密：deploy.env 里设 BACKUP_GPG_PUBLIC_KEY_PATH=（空）且不设 BACKUP_GPG_PUBLIC_KEY。
-      MYSQL_LOCAL_BACKUP_ENABLED: ${MYSQL_LOCAL_BACKUP_ENABLED:-false}
+      # 应用内备份默认开、明文 .sql.gz（2026-12-11 大哥决定先不加密，恢复直接导入 SQL）。
+      # 备份目录权限 700、文件 600；保留 7 天自动轮转。公钥保留休眠，启用加密时设
+      # BACKUP_GPG_PUBLIC_KEY_PATH=/app/deploy/backup-public-key.asc。
+      MYSQL_LOCAL_BACKUP_ENABLED: ${MYSQL_LOCAL_BACKUP_ENABLED:-true}
       MYSQL_LOCAL_BACKUP_DIR: /app/backend/.data/backups/database
       MYSQL_LOCAL_BACKUP_RETENTION_DAYS: ${MYSQL_LOCAL_BACKUP_RETENTION_DAYS:-7}
-      BACKUP_GPG_PUBLIC_KEY_PATH: ${BACKUP_GPG_PUBLIC_KEY_PATH-/app/deploy/backup-public-key.asc}
+      BACKUP_GPG_PUBLIC_KEY_PATH: ${BACKUP_GPG_PUBLIC_KEY_PATH-}
       BACKUP_GPG_PUBLIC_KEY: ${BACKUP_GPG_PUBLIC_KEY:-}
       SERVICE_CRM_RELEASE_ID: ${SERVICE_CRM_RELEASE_ID}
     secrets: &backend_secrets
