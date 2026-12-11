@@ -11,6 +11,7 @@ import { safeRandomUUID } from "./app/modules/shared.js";
 import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
 import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
+import { groupTimelineItems } from "./app/components/timeline-group.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -123,5 +124,23 @@ check(systemDeep.includes("rowsToCsv("), "客户 CSV 导出必须用 rowsToCsv�
 check(!systemDeep.includes('join(",")'), "SystemDeep 不应再手拼 CSV 行");
 check(systemDeep.includes("检查更新失败"), "在线更新检查失败必须明确报错，不能显示已是最新");
 check(systemDeep.includes('scope: "team"'), "发系统通知必须走 scope=team 真广播");
+
+// 时间线降噪：连续同订单重复动态折叠一组，重要动态（跟进/WhatsApp）不折叠、断组。
+{
+  const mk = (id: string, type: string, title: string, content: string) =>
+    ({ id, type, title, content, at: "2026-12-08T13:55:00" }) as never;
+  const dup = Array.from({ length: 18 }, (_, i) => mk(`o${i}`, "order", "订单动态 · GJ-1", "更新订单条款/明细"));
+  const groups = groupTimelineItems([
+    mk("a1", "activity", "跟进记录", "确认样品"),
+    mk("w1", "whatsapp", "WhatsApp 收到", "hi"),
+    ...dup,
+    mk("a2", "activity", "跟进记录", "确认样品"),
+    mk("oX", "order", "订单动态 · GJ-1", "更新订单条款/明细"),
+  ]);
+  check(groups.length === 5, `时间线应折叠为 5 组，实际 ${groups.length}`);
+  check(groups[2].items.length === 18, "18 条同订单重复动态应折叠为一组");
+  check(groups[0].items.length === 1 && groups[1].items.length === 1, "跟进/WhatsApp 不得折叠");
+  check(groups[4].items.length === 1, "被重要动态隔开的同类动态不得跨组吞并");
+}
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
