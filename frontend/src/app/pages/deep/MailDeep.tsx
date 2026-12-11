@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
 import { DatePicker } from "../../components/DatePicker";
 import {
@@ -127,7 +128,7 @@ function InboxTab() {
 
   return (
     <div className="deep-grid">
-      <Card title="邮箱账号与同步" sub="同步把 IMAP 邮件拉进 CRM 并自动关联客户/线索">
+      <AccordionSection title="邮箱账号与同步" summary="同步把 IMAP 邮件拉进 CRM 并自动关联客户/线索" hideCardHead><Card title="邮箱账号与同步" sub="同步把 IMAP 邮件拉进 CRM 并自动关联客户/线索">
         <div className="deep-grid">
           <RowActions><SmallButton onClick={() => accountsQ.reload()}>刷新账号</SmallButton></RowActions>
           {accountsQ.loading && !accountsQ.data ? <Spinner /> : accountsQ.error ? (
@@ -144,9 +145,9 @@ function InboxTab() {
             </div>
           )}
         </div>
-      </Card>
+      </Card></AccordionSection>
 
-      <Card title="邮件列表" sub={messagesQ.data ? `共 ${total} 封` : "加载中"}>
+      <AccordionSection title="邮件列表" summary="同步进来的邮件" defaultOpen hideCardHead><Card title="邮件列表" sub={messagesQ.data ? `共 ${total} 封` : "加载中"}>
         <div className="deep-grid">
           <div className="deep-cols">
             <Field label="邮箱账号">
@@ -231,7 +232,7 @@ function InboxTab() {
           ) : null}
           {journey ? <JourneyView data={journey} /> : null}
         </div>
-      </Card>
+      </Card></AccordionSection>
 
       <CustomerJourneyCard />
     </div>
@@ -340,7 +341,7 @@ function CustomerJourneyCard() {
     } catch (e) { setError(errMsg(e, "加载失败")); } finally { setBusy(false); }
   }
   return (
-    <Card title="客户邮件旅程速查" sub="按公司/联系人/邮箱找客户，看完整往来">
+    <AccordionSection title="客户邮件旅程速查" summary="按公司/联系人/邮箱找客户，看完整往来" hideCardHead><Card title="客户邮件旅程速查" sub="按公司/联系人/邮箱找客户，看完整往来">
       <div className="deep-grid">
         <RowActions>
           <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="公司名 / 联系人 / 邮箱" style={{ width: 280 }} />
@@ -368,7 +369,7 @@ function CustomerJourneyCard() {
         ) : null}
         {journey ? <JourneyView data={journey} /> : null}
       </div>
-    </Card>
+    </Card></AccordionSection>
   );
 }
 
@@ -628,7 +629,7 @@ function DevTab() {
 
   return (
     <div className="deep-grid">
-      <Card title="开发信（按对象生成并发送）" sub="线索/客户/搜客候选；草稿引用背调与当前阶段，AI 未配置自动退回模板并明示">
+      <AccordionSection title="开发信（按对象生成并发送）" summary="线索/客户/搜客候选，生成草稿并发送" defaultOpen hideCardHead><Card title="开发信（按对象生成并发送）" sub="线索/客户/搜客候选；草稿引用背调与当前阶段，AI 未配置自动退回模板并明示">
         <div className="deep-grid">
           <div className="deep-cols">
             <Field label="对象类型">
@@ -670,7 +671,7 @@ function DevTab() {
           {meta ? <JsonView title="草稿依据/发送结果原文" data={meta} /> : null}
           {journey ? <JourneyView data={journey} /> : null}
         </div>
-      </Card>
+      </Card></AccordionSection>
       <OutreachPlansCard />
     </div>
   );
@@ -740,7 +741,7 @@ function OutreachPlansCard() {
   }
 
   return (
-    <Card title="自动发送方案" sub="按国家/关键词规则持续取候选投递；可预览目标、暂停/恢复/停止">
+    <AccordionSection title="自动发送方案" summary="按规则持续取候选投递，可预览/暂停/恢复/停止" hideCardHead><Card title="自动发送方案" sub="按国家/关键词规则持续取候选投递；可预览目标、暂停/恢复/停止">
       <div className="deep-grid">
         <Notice text={notice} error={error || q.error} />
         {Object.keys(summary).length ? (
@@ -800,7 +801,7 @@ function OutreachPlansCard() {
         )}
         {detail ? <JsonView title="方案详情原文" data={detail} /> : null}
       </div>
-    </Card>
+    </Card></AccordionSection>
   );
 }
 
@@ -853,7 +854,7 @@ function TrackingTab() {
   const reply = asObj(replyQ.data);
   return (
     <div className="deep-grid">
-      <Card title="回流总览" sub="打开/点击靠追踪像素与链接，回复/退信靠收信监听">
+      <AccordionSection title="回流总览" summary="打开/点击/回复/退信追踪" defaultOpen hideCardHead><Card title="回流总览" sub="打开/点击靠追踪像素与链接，回复/退信靠收信监听">
         <div className="deep-grid">
           <Kv rows={[
             ["追踪状态", tracking.enabled === false ? "未启用（打开/点击不会被记录）" : s(tracking.status || tracking.message) || (Object.keys(tracking).length ? "已启用" : "")],
@@ -873,9 +874,9 @@ function TrackingTab() {
           </RowActions>
           <Notice text={notice} error={error || logsQ.error || configQ.error} />
         </div>
-      </Card>
+      </Card></AccordionSection>
 
-      <Card title="已发邮件回流" sub={logsQ.data ? `共 ${s(logsQ.data.total)} 条` : "加载中"}>
+      <AccordionSection title="已发邮件回流" summary="已发邮件的回流明细" hideCardHead><Card title="已发邮件回流" sub={logsQ.data ? `共 ${s(logsQ.data.total)} 条` : "加载中"}>
         <div className="deep-grid">
           <div className="deep-cols">
             <Field label="对象类型">
@@ -922,7 +923,7 @@ function TrackingTab() {
           )}
           {detail ? <JsonView title="统计/记录原文" data={detail} /> : null}
         </div>
-      </Card>
+      </Card></AccordionSection>
     </div>
   );
 }
@@ -1091,7 +1092,7 @@ function AccountsTab() {
 
   return (
     <div className="deep-grid">
-      <Card title="发件邮箱池" sub="最多 10 个；写信/批次轮换/收件同步都用这里的账号">
+      <AccordionSection title="发件邮箱池" summary="写信/批次轮换/收件同步都用这里的账号" defaultOpen hideCardHead><Card title="发件邮箱池" sub="最多 10 个；写信/批次轮换/收件同步都用这里的账号">
         <div className="deep-grid">
           <Notice text={notice} error={error || boxesQ.error} />
           {boxesQ.loading && !boxesQ.data ? <Spinner /> : boxes.length === 0 ? (
@@ -1161,9 +1162,9 @@ function AccountsTab() {
           <Field label="新签名尾缀"><textarea className="input" rows={3} value={signature} onChange={(e) => setSignature(e.target.value)} /></Field>
           <div><SmallButton onClick={saveSignature} disabled={busy === "signature"}>只保存签名</SmallButton></div>
         </div>
-      </Card>
+      </Card></AccordionSection>
 
-      <Card title="主发件邮箱绑定（账号级）" sub="开发信默认发件身份；与上方邮箱池独立，首次进邮件中心会自动登记进池">
+      <AccordionSection title="主发件邮箱绑定（账号级）" summary="开发信默认发件身份" hideCardHead><Card title="主发件邮箱绑定（账号级）" sub="开发信默认发件身份；与上方邮箱池独立，首次进邮件中心会自动登记进池">
         <div className="deep-grid">
           {profileQ.error ? <Notice error={`账号加载失败：${profileQ.error}`} /> : null}
           <Kv rows={[
@@ -1204,7 +1205,7 @@ function AccountsTab() {
           </RowActions>
           {result ? <JsonView title="检查/测试结果原文" data={result} /> : null}
         </div>
-      </Card>
+      </Card></AccordionSection>
     </div>
   );
 }
