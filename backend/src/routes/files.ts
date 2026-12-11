@@ -22,6 +22,7 @@ import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { asyncRoute, enforceIamTenantPermission, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { shanghaiToday } from "../local-date.js";
+import { parsePagination } from "../pagination.js";
 
 // ---------------------------------------------------------------------------
 // 文件存储（M1）：上传 / 元数据 / 预览 / 下载（Range）/ 回收站 / 台账 / 仪表盘
@@ -1109,6 +1110,9 @@ export function registerFilesRoutes(app: Express) {
     }
     const user = req.user!;
     const status = String(req.query.status || "active") as "active" | "recycled" | "all";
+    // 治理第3批：page/pageSize 与原 limit/offset 并存（page 优先），权限过滤在 SQL 内先于 LIMIT。
+    const parsedPage = parsePagination(req.query as Record<string, unknown>, { defaultPageSize: 50, maxPageSize: 200 });
+    const usePage = req.query.page !== undefined || req.query.pageSize !== undefined;
     const page = await repository.queryFiles({
       scope: { userId: user.id, teamId: user.teamId, isAdmin: fileIsAdmin(user) },
       status: ["active", "recycled", "all"].includes(status) ? status : "active",
@@ -1118,14 +1122,17 @@ export function registerFilesRoutes(app: Express) {
       q: String(req.query.q || "").trim() || undefined,
       onlyOrphans: String(req.query.orphans || "") === "1",
       deriveFailed: String(req.query.deriveFailed || "") === "1",
-      limit: Number(req.query.limit) || 50,
-      offset: Number(req.query.offset) || 0
+      limit: usePage ? parsedPage.pageSize : Number(req.query.limit) || 50,
+      offset: usePage ? (parsedPage.page - 1) * parsedPage.pageSize : Number(req.query.offset) || 0
     });
     const store = getStore();
     res.json({
       total: page.total,
       limit: page.limit,
       offset: page.offset,
+      page: Math.floor(page.offset / page.limit) + 1,
+      pageSize: page.limit,
+      totalPages: Math.ceil(page.total / page.limit),
       items: page.items.map((file) => ({
         ...fileClientView(file),
         ownerName: store.users.find((item) => item.id === file.ownerId)?.name || "",

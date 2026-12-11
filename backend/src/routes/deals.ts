@@ -17,6 +17,7 @@ import { recordAcquisitionOutcomeFeedback } from "../prospect-outcome-feedback.j
 import { ensureOrderForWonDeal } from "../order-service.js";
 import { asyncRoute, createDealEvent, customerWithPipeline, dealProductSummary, findWritableCustomer } from "../server-core.js";
 import { shanghaiToday } from "../local-date.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 
 function ensureDealCustomerWritable(
   user: SessionUser,
@@ -154,12 +155,14 @@ export function registerDealsRoutes(app: Express) {
   app.get("/api/deals", requireAuth, (req, res) => {
     const { deals, dealEvents, users } = getStore();
     const scoped = deals.filter((deal) => canSeeOwner(req.user!, deal.ownerId, deal.teamId));
-    const ids = new Set(scoped.map((deal) => deal.id));
+    // 看板要全量分组，不带分页参数时保持全量；传 page/pageSize 时只回本页商机及其事件。
+    const result = paginate(scoped, parsePagination(req.query as Record<string, unknown>));
+    const ids = new Set(result.items.map((deal) => deal.id));
     const events = dealEvents
       .filter((event) => ids.has(event.dealId))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       .map((event) => ({ ...event, operatorName: users.find((user) => user.id === event.operatorId)?.name || "未知操作人" }));
-    res.json({ deals: scoped, events });
+    res.json({ deals: result.items, events, ...pageMeta(result) });
   });
 
   app.post("/api/deals", requireAuth, asyncRoute(async (req, res) => {
@@ -726,8 +729,7 @@ export function registerDealsRoutes(app: Express) {
 
   app.get("/api/deals/closed", requireAuth, (req, res) => {
     const store = getStore();
-    const page = Math.max(1, Number(req.query.page || 1));
-    const pageSize = Math.min(50, Math.max(5, Number(req.query.pageSize || 20)));
+    const { page, pageSize } = parsePagination(req.query as Record<string, unknown>, { optIn: false, minPageSize: 5, maxPageSize: 50 });
     const keyword = String(req.query.keyword || "").trim().toLowerCase();
     const status = String(req.query.status || "all");
     const stage = String(req.query.stage || "");
@@ -746,13 +748,10 @@ export function registerDealsRoutes(app: Express) {
       })
       .filter((deal) => !month || String(deal.closedAt || deal.archivedAt || "").slice(0, 7) === month)
       .sort((left, right) => String(right.closedAt || right.archivedAt || "").localeCompare(String(left.closedAt || left.archivedAt || "")));
-    const start = (page - 1) * pageSize;
-    const deals = filtered.slice(start, start + pageSize);
+    const result = paginate(filtered, { paginated: true, page, pageSize });
     res.json({
-      deals,
-      total: filtered.length,
-      page,
-      pageSize,
+      deals: result.items,
+      ...pageMeta(result),
       counts: {
         won: filtered.filter((deal) => deal.stage === "成交").length,
         lost: filtered.filter((deal) => deal.stage === "丢单").length,

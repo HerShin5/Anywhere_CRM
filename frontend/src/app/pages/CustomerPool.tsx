@@ -6,12 +6,12 @@
  * 后端会报 404「未找到可删除的客户」——这是后端现状，页内会原样显示报错；想删公池客户
  * 须先领取到自己名下再删，或等后端补公池删除接口。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
@@ -50,15 +50,16 @@ export function CustomerPool() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const q = useQuery("pool", () => apiClient<{ customers: Customer[]; publicCount: number }>("/api/customers?scope=public"));
-  const rows = useMemo(() => {
-    const list = q.data?.customers ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((c) =>
-      [c.company, c.contact, c.country, c.source].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [debouncedKeyword]);
+  const q = useQuery(`pool-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ customers: Customer[]; publicCount: number; total: number }>(
+      `/api/customers?scope=public&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.customers ?? [];
+  const total = q.data?.total ?? 0;
 
   async function claim(id: string) {
     const target = q.data?.customers.find((c) => c.id === id);
@@ -198,6 +199,7 @@ export function CustomerPool() {
               },
             ]}
             rows={rows}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>

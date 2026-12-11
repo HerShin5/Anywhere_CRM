@@ -23,6 +23,7 @@ import { readWebsiteLeadIngressSettings } from "../website-lead-ingress-settings
 import { PROSPECT_LEAD_SOURCE_CHANNEL } from "../prospect-lead-conversion.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import { notifyFeishuEvent } from "../feishu.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { assertCrmOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
 import {
@@ -153,7 +154,13 @@ export function registerLeadsRoutes(app: Express) {
     const { leads } = getStore();
     const trash = req.query.trash === "true";
     const scoped = leads.filter((lead) => canSeeOwner(req.user!, lead.ownerId, lead.teamId) && (trash ? Boolean(lead.deletedAt) : !lead.deletedAt));
-    res.json({ leads: scoped });
+    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const status = String(req.query.status || "").trim();
+    const filtered = scoped
+      .filter((l) => !status || l.status === status)
+      .filter((l) => !keyword || [l.company, l.contact, l.country, l.email, l.source].some((v) => (v || "").toLowerCase().includes(keyword)));
+    const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
+    res.json({ leads: result.items, ...pageMeta(result) });
   });
 
   // ── 线索指派 ────────────────────────────────────────────────────────────

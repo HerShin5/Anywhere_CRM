@@ -9,12 +9,12 @@
  * 等后端补了删除接口再接线，不要静默失败。
  * 注意：已发货及之后的订单只能改单号与备注（后端 PATCH 会 409 拦截条款类字段）。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
@@ -287,20 +287,20 @@ export function Orders() {
       setAdvancing(false);
     }
   };
-  const q = useQuery(`orders-${status}`, () =>
-    apiClient<{ orders: Order[]; total: number }>(`/api/orders?status=${encodeURIComponent(status)}&pageSize=100`),
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [status, debouncedKeyword]);
+  // 治理第3批：此前固定 pageSize=100 无翻页，超 100 笔静默看不到；现服务端分页+搜索。
+  const q = useQuery(`orders-${status}-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ orders: Order[]; total: number }>(
+      `/api/orders?status=${encodeURIComponent(status)}&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
   );
+  const total = q.data?.total ?? 0;
   // 建单要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
   const customers: Customer[] = customersQ.data?.customers ?? [];
-  const rows = useMemo(() => {
-    const list = q.data?.orders ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((o) =>
-      [o.orderNo, o.companyOrderNo, o.customerName].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  const rows = q.data?.orders ?? [];
 
   const openCreate = () => {
     setCreateForm(EMPTY_CREATE);
@@ -454,7 +454,7 @@ export function Orders() {
       <div className="page-head">
         <div>
           <h1>订单</h1>
-          <p>{q.data ? `${rows.length} 笔订单` : "加载中"} · 成交商机转来的订单履约进度</p>
+          <p>{q.data ? `${total} 笔订单` : "加载中"} · 成交商机转来的订单履约进度</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
@@ -481,7 +481,7 @@ export function Orders() {
         </Select>
       </div>
 
-      <Card title={<>订单 <span className="count-pill">{rows.length}</span></>}>
+      <Card title={<>订单 <span className="count-pill">{total}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -525,7 +525,7 @@ export function Orders() {
               },
             ]}
             rows={rows}
-            pageSize={20}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
           />
         )}

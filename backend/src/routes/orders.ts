@@ -16,6 +16,7 @@ import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderF
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { excelNumber, sendXlsxDownload } from "../excel-export.js";
 import { shanghaiToday } from "../local-date.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 
 /* ==========================================================================
  * 订单（履约主档）
@@ -124,8 +125,7 @@ export function registerOrdersRoutes(app: Express) {
   app.get("/api/orders", requireAuth, (req, res) => {
     const store = getStore();
     const now = new Date();
-    const page = Math.max(1, Number(req.query.page || 1));
-    const pageSize = Math.min(100, Math.max(5, Number(req.query.pageSize || 20)));
+    const { page, pageSize } = parsePagination(req.query as Record<string, unknown>, { optIn: false, minPageSize: 5, maxPageSize: 100 });
     const status = String(req.query.status || "all");
     const keyword = String(req.query.q || "").trim().toLowerCase();
     const customerId = String(req.query.customerId || "");
@@ -176,7 +176,7 @@ export function registerOrdersRoutes(app: Express) {
         return String(right.createdAt).localeCompare(String(left.createdAt));
       });
 
-    const start = (page - 1) * pageSize;
+    const result = paginate(filtered, { paginated: true, page, pageSize });
 
     // 成交未建单：deal.orderId 为空且 orders 里也没有对应单（补偿锚点）
     const missingOrders = store.deals
@@ -194,10 +194,8 @@ export function registerOrdersRoutes(app: Express) {
       }));
 
     res.json({
-      orders: filtered.slice(start, start + pageSize),
-      total: filtered.length,
-      page,
-      pageSize,
+      orders: result.items,
+      ...pageMeta(result),
       counts,
       missingOrders,
       missingOrderTotal: store.deals.filter((deal) =>

@@ -5,13 +5,13 @@
  * 删除是软删除：进垃圾箱，30 天后自动清除。
  * 注意：同一公司 + 国家重复新建会 409（后端去重），表单会原样显示后端提示。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import type { Lead } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,15 +54,16 @@ export function Leads() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState("");
-  const q = useQuery("leads", () => apiClient<{ leads: Lead[] }>("/api/leads"));
-  const rows = useMemo(() => {
-    const list = q.data?.leads ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((l) =>
-      [l.company, l.contact, l.country, l.email, l.source].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [debouncedKeyword]);
+  const q = useQuery(`leads-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ leads: Lead[]; total: number }>(
+      `/api/leads?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.leads ?? [];
+  const total = q.data?.total ?? 0;
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -165,7 +166,7 @@ export function Leads() {
       <div className="page-head">
         <div>
           <h1>线索</h1>
-          <p>{q.data ? `${rows.length} 条线索` : "加载中"} · 自动搜客与 Google Maps 同步的线索先到这里</p>
+          <p>{q.data ? `${total} 条线索` : "加载中"} · 自动搜客与 Google Maps 同步的线索先到这里</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
@@ -185,7 +186,7 @@ export function Leads() {
         <Input placeholder="搜索公司、联系人、邮箱…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      <Card title={<>线索 <span className="count-pill">{rows.length}</span></>}>
+      <Card title={<>线索 <span className="count-pill">{total}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -241,7 +242,7 @@ export function Leads() {
               },
             ]}
             rows={rows}
-            pageSize={20}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
           />
         )}

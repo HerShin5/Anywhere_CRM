@@ -7,7 +7,7 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, prefersReducedMotion, Select, Table, TableSkeleton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, prefersReducedMotion, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
@@ -96,7 +96,18 @@ export function Customers() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const q = useQuery(`customers-${scope}`, () => api.customers.list(scope));
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  // 治理第3批：服务端分页+搜索+签页过滤（后端先权限范围、再过滤、后分页，
+  // 「先跟谁」排序也在后端分页前做）；换范围/签页/关键词回到第 1 页。
+  useEffect(() => { setPage(1); }, [scope, tab, debouncedKeyword]);
+  const q = useQuery(
+    `customers-${scope}-${tab}-${debouncedKeyword}-${page}`,
+    () => apiClient<{ customers: Customer[]; total: number }>(
+      `/api/customers?scope=${scope}&tab=${tab}&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const total = q.data?.total ?? 0;
   const dealsQ = useQuery("deals", () => api.deals.list());
   const nextAtByCustomer = useMemo(() => {
     const map = new Map<string, string>();
@@ -108,14 +119,7 @@ export function Customers() {
     return map;
   }, [dealsQ.data]);
   const selectedId = route.query.get("id") || null;
-  const rows = useMemo(() => {
-    const list = q.data?.customers ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((c) =>
-      [c.company, c.companyFullName, c.contact, c.country, c.whatsapp, c.telegram, c.wechat, c.phone, c.email, c.customerNumber].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  const rows = q.data?.customers ?? [];
   const selected = rows.find((c) => c.id === selectedId) || null;
   /** 抽屉离场：点 ✕ 先加 is-closing 跑 150ms 离场动画，再 navigate 卸载；减动效时 0ms 直接关；快速连点只认第一次。 */
   const [drawerClosing, setDrawerClosing] = useState(false);
@@ -143,17 +147,8 @@ export function Customers() {
     },
     [],
   );
-  // 签页过滤叠在范围 + 关键词之上；页头计数、count-pill、分页脚都跟着这份过滤后的列表变。
-  const filtered = useMemo(() => {
-    const list = rows.filter((c) => tabMatches(tab, c));
-    return [...list].sort((a, b) => {
-      const na = nextAtByCustomer.get(a.id); const nb = nextAtByCustomer.get(b.id);
-      const ra = followRank(na); const rb = followRank(nb);
-      if (ra !== rb) return ra - rb;
-      if (na && nb) return na < nb ? -1 : na > nb ? 1 : 0;
-      return (idleDays(b) ?? -1) - (idleDays(a) ?? -1);
-    });
-  }, [rows, tab, nextAtByCustomer]);
+  // 签页/关键词/「先跟谁」排序都已在后端分页前完成，本页直接展示服务端顺序。
+  const filtered = rows;
 
   const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
 
@@ -261,7 +256,7 @@ export function Customers() {
       <div className="page-head">
         <div>
           <h1>客户</h1>
-          <p>{q.data ? `${filtered.length} 个客户` : "加载中"} · 范围决定你能看到谁的客户</p>
+          <p>{q.data ? `${total} 个客户` : "加载中"} · 范围决定你能看到谁的客户</p>
         </div>
         <Button magnetic onClick={openCreate}>新建客户</Button>
       </div>
@@ -275,7 +270,7 @@ export function Customers() {
         <Input placeholder="搜索公司、联系人、国家…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
-      <Card spotlight title={<>客户 <span className="count-pill">{filtered.length}</span></>}>
+      <Card spotlight title={<>客户 <span className="count-pill">{total}</span></>}>
         {q.loading ? (
           <TableSkeleton rows={8} />
         ) : q.error ? (
@@ -376,7 +371,7 @@ export function Customers() {
               },
             ]}
             rows={filtered}
-            pageSize={20}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
             selectedRowId={selectedId || undefined}
             tintedHead
