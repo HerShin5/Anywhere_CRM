@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Request } from "express";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -414,7 +415,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.lastActivityAt = "刚刚";
     if (body.stage && body.stage !== previousStage) {
       store.leadActivities.unshift({
-        id: `la_${Date.now()}`,
+        id: `la_${Date.now()}_${randomIdSuffix()}`,
         leadId: lead.id,
         type: "stage",
         content: `阶段变更：${previousStage} → ${body.stage}`,
@@ -448,7 +449,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.intent = body.intent;
     lead.lastActivityAt = "刚刚";
     store.leadActivities.unshift({
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: "note",
       content: `意向分级：${previous} → ${body.intent}${body.reason ? `（${body.reason}）` : ""}`,
@@ -495,7 +496,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.status = "invalid";
     lead.lastActivityAt = "刚刚";
     store.leadActivities.unshift({
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: "system",
       content: `移入垃圾箱：${lead.deletedReason}${lead.convertedCustomerId ? "（已生成的客户和商机继续保留）" : ""}`,
@@ -527,7 +528,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.statusBeforeDelete = undefined;
     lead.lastActivityAt = "刚刚";
     store.leadActivities.unshift({
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: "system",
       content: "从垃圾箱恢复线索",
@@ -577,7 +578,7 @@ export function registerLeadsRoutes(app: Express) {
     }
     const now = new Date().toISOString();
     const activity = {
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: body.type,
       content: body.content,
@@ -609,7 +610,7 @@ export function registerLeadsRoutes(app: Express) {
     const channelText: Record<typeof body.channel, string> = { call: "电话", wechat: "微信", whatsapp: "WhatsApp", linkedin: "LinkedIn" };
     const now = new Date().toISOString();
     const activity = {
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: body.channel,
       content: `${channelText[body.channel]}触达：${body.message}`,
@@ -691,7 +692,7 @@ export function registerLeadsRoutes(app: Express) {
       requestId: touchpointRequestId
     });
     const activity = {
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: "email" as const,
       content: `邮件发送：${body.subject}`,
@@ -706,7 +707,7 @@ export function registerLeadsRoutes(app: Express) {
     await store.persist();
     res.json({
       sent: {
-        id: `mail_${Date.now()}`,
+        id: `mail_${Date.now()}_${randomIdSuffix()}`,
         status: "sent",
         simulated: process.env.NODE_ENV === "test",
         messageId: dispatch.log.messageId,
@@ -850,7 +851,7 @@ export function registerLeadsRoutes(app: Express) {
     lead.convertedDealId = deal?.id || "";
     lead.lastActivityAt = "刚刚";
     store.leadActivities.unshift({
-      id: `la_${Date.now()}`,
+      id: `la_${Date.now()}_${randomIdSuffix()}`,
       leadId: lead.id,
       type: "system",
       content: deal ? `确认并入库：关联客户 ${customer.company}，创建商机 ${deal.title}` : `确认并入库：关联客户 ${customer.company}`,

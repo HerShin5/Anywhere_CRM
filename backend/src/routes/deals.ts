@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Response } from "express";
 import { z } from "zod";
 import { canSeeOwner, hasIamScope, requireAuth } from "../auth.js";
@@ -58,7 +59,7 @@ function normalizedDealItems(body: { product: string; quantity: number; unitPric
     ? body.items
     : [{ id: "", productId: "", product: body.product, model: "", quantity: body.quantity, unitPrice: body.unitPrice }];
   return source.map((item, index) => ({
-    id: item.id || `deal_item_${Date.now()}_${index + 1}`,
+    id: item.id || `deal_item_${Date.now()}_${index + 1}_${randomIdSuffix()}`,
     productId: item.productId || "",
     product: item.product.trim(),
     model: item.model?.trim() || "",
@@ -197,7 +198,7 @@ export function registerDealsRoutes(app: Express) {
     const now = new Date().toISOString();
     const items = normalizedDealItems(body);
     const deal: Deal = {
-      id: `d_${Date.now()}`,
+      id: `d_${Date.now()}_${randomIdSuffix()}`,
       customerId: customer.id,
       title: body.title,
       stage: "询盘",
@@ -511,7 +512,7 @@ export function registerDealsRoutes(app: Express) {
       : [{ id: "", productId: "", product: deal.product, model: "", quantity: deal.quantity, unitPrice: deal.unitPrice }];
     // 明细全部重发新 id：两个商机的明细行必须是独立记录，不能共享主键。
     const items = sourceItems.map((item, index) => ({
-      id: `deal_item_${Date.now()}_${index + 1}`,
+      id: `deal_item_${Date.now()}_${index + 1}_${randomIdSuffix()}`,
       productId: item.productId || "",
       product: item.product,
       model: item.model || "",

@@ -299,6 +299,19 @@ function teamCustomers(user: SessionUser) {
  * @param toolName 工具名
  * @param args 入参（未经校验的原始对象）
  */
+let mcpLogPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleMcpLogPersist(store: ReturnType<typeof getStore>) {
+  if (mcpLogPersistTimer) return;
+  mcpLogPersistTimer = setTimeout(() => {
+    mcpLogPersistTimer = null;
+    void store.persist().catch((err) =>
+      console.error("mcp tool call log persist failed:", err)
+    );
+  }, 2000);
+  mcpLogPersistTimer.unref?.();
+}
+
 export async function executeMcpTool(
   user: SessionUser,
   keyId: string,
@@ -332,6 +345,9 @@ export async function executeMcpTool(
     if (store.mcpToolCallLogs.length > 1000) {
       store.mcpToolCallLogs.splice(0, store.mcpToolCallLogs.length - 1000);
     }
+    // 止血第 1 件：调用日志（及密钥 lastUsedAt）要落库才算审计；
+    // 防抖合并，避免每次工具调用都触发 persistAll 全表重写。
+    scheduleMcpLogPersist(store);
   }
 }
 

@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
@@ -946,7 +947,7 @@ export function registerCommunicationRoutes(app: Express) {
       binding.connectionStatus = "disconnected";
     } else {
       binding = {
-        id: `wab_${Date.now()}`,
+        id: `wab_${Date.now()}_${randomIdSuffix()}`,
         customerId: customer.id,
         phoneNumber: body.phoneNumber,
         waProfileName: body.waProfileName || "",
@@ -1068,7 +1069,7 @@ export function registerCommunicationRoutes(app: Express) {
 
     const contentTranslated = await translateToChinese(req.user!, body.content);
     const message = {
-      id: `wam_${Date.now()}`,
+      id: `wam_${Date.now()}_${randomIdSuffix()}`,
       customerId: customer.id,
       direction: body.direction,
       content: body.content,
@@ -1189,7 +1190,7 @@ export function registerCommunicationRoutes(app: Express) {
 
       if (!binding) {
         binding = {
-          id: `wab_${Date.now()}`,
+          id: `wab_${Date.now()}_${randomIdSuffix()}`,
           customerId: customer.id,
           phoneNumber: "",
           waProfileName: "",
@@ -1347,7 +1348,7 @@ export function registerCommunicationRoutes(app: Express) {
 
     if (!binding) {
       binding = {
-        id: `wab_${Date.now()}`,
+        id: `wab_${Date.now()}_${randomIdSuffix()}`,
         customerId: customer.id,
         phoneNumber: body.phoneNumber,
         waProfileName: "",
@@ -1596,7 +1597,7 @@ export function registerCommunicationRoutes(app: Express) {
 
     if (binding) {
       const message = {
-        id: `wam_${Date.now()}`,
+        id: `wam_${Date.now()}_${randomIdSuffix()}`,
         customerId: binding.customerId,
         direction: "inbound" as const,
         content: Body,

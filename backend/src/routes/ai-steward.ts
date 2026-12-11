@@ -19,6 +19,7 @@
  */
 
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
 import { asyncRoute, sendOutboundEmail } from "../server-core.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
@@ -206,7 +207,7 @@ export function registerAiStewardRoutes(app: Express): void {
         const now = new Date().toISOString();
         const companyFullName = input.company;
         const customer: Customer = {
-          id: `c_${Date.now()}`,
+          id: `c_${Date.now()}_${randomIdSuffix()}`,
           company: input.company,
           country,
           contact: input.contact || "待维护",

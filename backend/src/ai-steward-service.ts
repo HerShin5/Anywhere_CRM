@@ -23,6 +23,10 @@ import { z } from "zod";
 import type { SessionUser } from "./types.js";
 import { callAiModel } from "./ai-model-runtime.js";
 import { getAiConfig } from "./server-core.js";
+import {
+  persistModuleRecord,
+  registerModuleStateLoader
+} from "./module-state-persistence.js";
 
 // ============================================================
 // 类型定义
@@ -107,6 +111,48 @@ const conversations = new Map<string, StewardConversation>();
 // confirm route can update the execution record to executed/failed. Previously
 // the confirm handler had no link to the execution and never updated it.
 const pendingConfirms = new Map<string, StewardParsedIntent & { instruction: string; user: SessionUser; executionId: string }>();
+
+// 止血第 1 件：执行记录/对话 write-through 落库（module_state_records），
+// 重启灌回。pendingConfirms 含确认令牌与用户快照，故意不落库：
+// 重启后待确认操作失效、需重新发起。confirmToken 也不进落库 payload。
+const STEWARD_EXECUTIONS = "ai_steward_executions";
+const STEWARD_CONVERSATIONS = "ai_steward_conversations";
+
+function persistExecution(exec: StewardExecutionResult) {
+  persistModuleRecord(
+    STEWARD_EXECUTIONS,
+    exec.id,
+    exec.teamId,
+    exec as unknown as Record<string, unknown>,
+    ["confirmToken"]
+  );
+}
+
+function persistConversation(conv: StewardConversation) {
+  persistModuleRecord(
+    STEWARD_CONVERSATIONS,
+    conv.id,
+    conv.teamId,
+    conv as unknown as Record<string, unknown>
+  );
+}
+
+registerModuleStateLoader("ai-steward", async (load) => {
+  for (const record of await load(STEWARD_EXECUTIONS)) {
+    const exec = record.payload as unknown as StewardExecutionResult;
+    if (!exec?.id) continue;
+    if (exec.status === "pending_confirm") {
+      exec.status = "cancelled";
+      exec.error = "服务重启，待确认操作已失效，请重新发起";
+      persistExecution(exec);
+    }
+    executions.set(exec.id, exec);
+  }
+  for (const record of await load(STEWARD_CONVERSATIONS)) {
+    const conv = record.payload as unknown as StewardConversation;
+    if (conv?.id) conversations.set(conv.id, conv);
+  }
+});
 
 // ============================================================
 // 意图识别提示词
@@ -337,6 +383,7 @@ export function createStewardExecution(
   }
 
   executions.set(id, exec);
+  persistExecution(exec);
   return exec;
 }
 
@@ -359,6 +406,7 @@ export function updateStewardExecution(
   const exec = executions.get(id);
   if (!exec || exec.teamId !== teamId) return undefined;
   Object.assign(exec, patch);
+  persistExecution(exec);
   return exec;
 }
 
@@ -511,6 +559,7 @@ export function getOrCreateConversation(user: SessionUser): StewardConversation 
     updatedAt: now,
   };
   conversations.set(conv.id, conv);
+  persistConversation(conv);
   return conv;
 }
 
@@ -533,6 +582,7 @@ export function addStewardMessage(
     conv.messages = conv.messages.slice(-100);
   }
   conv.updatedAt = new Date().toISOString();
+  persistConversation(conv);
 }
 
 // ============================================================

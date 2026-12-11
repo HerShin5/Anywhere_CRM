@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import express, { type Request, type Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, stat, statfs } from "node:fs/promises";
@@ -221,7 +222,7 @@ async function registerUploadedFile(input: {
     });
     referenceId = reference.id;
     store.orderEvents.push({
-      id: `orde_${order.id}_${Date.now()}_upload`,
+      id: `orde_${order.id}_${Date.now()}_upload_${randomIdSuffix()}`,
       orderId: order.id,
       type: "file",
       content: `上传文件《${input.originalName}》`,

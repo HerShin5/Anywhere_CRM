@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Request, type Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -314,7 +315,7 @@ export function registerProspectListRoutes(app: Express) {
     await persistCandidateChanges(store, [opportunity]);
     res.json({
       sent: {
-        id: `mail_${Date.now()}`,
+        id: `mail_${Date.now()}_${randomIdSuffix()}`,
         status: "sent",
         simulated: process.env.NODE_ENV === "test",
         messageId: dispatch.log.messageId,

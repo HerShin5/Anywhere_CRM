@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, requireAuth } from "../auth.js";
 import { type Customer, type Deal, type SessionUser, type Todo } from "../types.js";
@@ -492,7 +493,7 @@ export function registerReportsRoutes(app: Express) {
       const exists = store.todos.some((todo) => todo.ownerId === req.user!.id && !todo.done && todo.related === task.deal.title && todo.title.includes("跟进优先级"));
       if (exists) continue;
       const todo: Todo = {
-        id: `t_priority_${task.deal.id}_${Date.now()}_${created.length}`,
+        id: `t_priority_${task.deal.id}_${Date.now()}_${created.length}_${randomIdSuffix()}`,
         title: `跟进优先级：${task.action}`,
         type: "customer",
         priority: task.score >= 80 ? "high" : task.score >= 60 ? "medium" : "normal",

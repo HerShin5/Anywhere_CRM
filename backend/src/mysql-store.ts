@@ -58,6 +58,20 @@ import { ensureExchangeSchema, MysqlExchangeRepository, setExchangeRepository } 
 import { ensureKbTrainingSchema, MysqlKbTrainingRepository, setKbTrainingRepository } from "./kb-training/kb-training-repository.js";
 import { ensureOutreachJourneySchema, MysqlBackgroundResearchRepository, setBackgroundResearchRepository } from "./outreach-journey.js";
 import { ensureAppSettingsSchema, setAppSettingsPool } from "./app-settings.js";
+import {
+  MEMORY_COLLECTIONS,
+  ensureMemoryCollectionsSchema,
+  loadMemoryCollection,
+  memoryCollectionDef,
+  persistMemoryCollection
+} from "./memory-collections-persistence.js";
+import { initModuleStatePersistence } from "./module-state-persistence.js";
+import {
+  createPersistGuard,
+  repairDuplicateIds,
+  restoreStoreArrays,
+  snapshotDiffSummary
+} from "./persistence-guard.js";
 import { ensureTelegramSchema, setTelegramPool } from "./telegram.js";
 import { ensureAiEngineSchema, MysqlAiEngineJobRepository, setAiEngineJobRepository } from "./ai-engine-jobs.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "./sender-mailbox.js";
@@ -144,6 +158,7 @@ import type { AgentEvaluationRunRecord, AgentModelCallRecord } from "./types.js"
 import type { AgentKnowledgeDocument } from "./types.js";
 import type { TradeDocumentRecognitionTemplate } from "./types.js";
 import type { SalesDistillation, SalesPlaybookActivation, SalesTrainingRun } from "./types.js";
+import type { DailyReportPushConfig, EmailClickEvent, IndependentSite, MailTemplate, McpApiKey, McpToolCallLog, SiteInquiry, SiteOrderSync, SitePage, SiteVisit, Team, TranslationPreference, TranslationRecord } from "./types.js";
 
 const defaultUrl = "mysql://goodjob:change_me@127.0.0.1:3306/goodjob_crm";
 
@@ -657,6 +672,9 @@ export async function createMysqlStore(
       ? await acquireProductionInstanceLock(pool, processRole)
       : null;
   await ensureSchema(pool);
+  // 止血第 1 件：13 类原只存内存集合的专表 + 三个 Map 模块的状态表。
+  await ensureMemoryCollectionsSchema(pool);
+  await initModuleStatePersistence(pool);
   await ensureIamFoundationSchema(pool);
   await ensureApprovalSchema(pool);
   await ensureApprovalIndexes(pool);
@@ -703,9 +721,36 @@ export async function createMysqlStore(
 
   let store!: CrmStore;
   const enqueuePersistence = createSerializedTaskQueue();
-  const persist = () => enqueuePersistence(
-    () => persistAll(pool, persistenceSnapshot(store))
-  );
+  // 止血第 2 件：显式删除的账号 id 登记表。只删登记过的 id，
+  // 绝不按内存差集推断——内存为空/加载失败时不会误删全部用户。
+  // persist 成功后清除；失败保留，下次 persist 重试。
+  const pendingDeletedUserIds = new Set<string>();
+  // 止血第 3 件：落库失败回滚内存快照，不让坏数据毒化后续落库。
+  const persistGuard = createPersistGuard<CrmStore>({
+    repair: () =>
+      repairDuplicateIds(store as unknown as Record<string, unknown>),
+    takeSnapshot: () => persistenceSnapshot(store),
+    persistSnapshot: async (snapshot) => {
+      const deletedUserIds = [...pendingDeletedUserIds];
+      await persistAll(pool, snapshot, { deletedUserIds });
+      for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
+    },
+    restoreSnapshot: (snapshot) =>
+      restoreStoreArrays(
+        store as unknown as Record<string, unknown>,
+        snapshot as unknown as Record<string, unknown>
+      ),
+    diffSummary: (before, after) =>
+      snapshotDiffSummary(
+        before as unknown as Record<string, unknown>,
+        after as unknown as Record<string, unknown>
+      ),
+    logError: (message, error) => console.error(message, error ?? "")
+  });
+  const persist = () => {
+    const seq = persistGuard.nextSeq();
+    return enqueuePersistence(() => persistGuard.run(seq));
+  };
   const persistProspectSuperSearches = () => {
     const state = {
       prospectSuperSearchMissions: structuredClone(
@@ -732,15 +777,18 @@ export async function createMysqlStore(
       }
     });
   };
-  const productPersistenceQueue = createSerializedTaskQueue();
-  const persistProducts = () => productPersistenceQueue(async () => {
+  // 止血第 3 件：products/shipments/logs 原有独立队列，与 persistAll
+  // 并发写同一张表会互相覆盖（旧快照盖新数据）。统一收进主队列串行，
+  // 执行时克隆当前数组，避免事务等待期间被并发修改。
+  const persistProducts = () => enqueuePersistence(async () => {
+    const productsSnapshot = structuredClone(store.products);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "products",
-        store.products,
+        productsSnapshot,
         (item) => [
           item.id, item.nameZh, item.nameEn, item.model, item.category, item.unit,
           item.price, item.currency, item.hsCode, item.descriptionZh, item.descriptionEn,
@@ -756,15 +804,15 @@ export async function createMysqlStore(
       connection.release();
     }
   });
-  const shipmentPersistenceQueue = createSerializedTaskQueue();
-  const persistShipments = () => shipmentPersistenceQueue(async () => {
+  const persistShipments = () => enqueuePersistence(async () => {
+    const shipmentsSnapshot = structuredClone(store.shipments);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "shipments",
-        store.shipments,
+        shipmentsSnapshot,
         (item) => [
           item.id, item.shipmentNo, item.dealId, item.dealTitle, item.customerName,
           item.destinationCountry || "", item.destinationPort || "", item.destinationAddress || "",
@@ -783,15 +831,15 @@ export async function createMysqlStore(
       connection.release();
     }
   });
-  const logPersistenceQueue = createSerializedTaskQueue();
-  const persistLogs = () => logPersistenceQueue(async () => {
+  const persistLogs = () => enqueuePersistence(async () => {
+    const logsSnapshot = structuredClone(store.logs);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "logs",
-        store.logs,
+        logsSnapshot,
         (item) => [
           item.id, item.level, item.category, item.action, item.message,
           item.actorId, item.actorName, JSON.stringify(item.meta || {}),
@@ -812,7 +860,7 @@ export async function createMysqlStore(
   ) => enqueuePersistence(async () => {
     const applied = mutation();
     try {
-      await persistAll(pool, persistenceSnapshot(store));
+      await persistGuard.run(persistGuard.nextSeq());
       return applied.value;
     } catch (error) {
       applied.rollback();
@@ -1744,31 +1792,31 @@ export async function createMysqlStore(
     documentSignatures: await loadDocumentSignatures(pool),
     documentDefaultProfiles: await loadDocumentDefaultProfiles(pool),
     teamSystemSettings: await loadTeamSystemSettings(pool),
-    // 多团队管理 + 日报推送配置（2026-12-06，第三批功能）：MySQL 表持久化待后续迁移，当前内存模式。
-    teams: [],
-    dailyReportPushConfigs: [],
+    // 多团队管理 + 日报推送配置：已落库（teams / daily_report_push_configs），重启不丢。
+    teams: await loadMemoryCollection<Team>(pool, memoryCollectionDef("teams")),
+    dailyReportPushConfigs: await loadMemoryCollection<DailyReportPushConfig>(pool, memoryCollectionDef("dailyReportPushConfigs")),
     dailyReports: await loadDailyReports(pool),
     dailyReportComments: await loadDailyReportComments(pool),
     internalMessages: await loadInternalMessages(pool),
     customers: await loadCustomers(pool),
     customerOwnershipEvents: await loadCustomerOwnershipEvents(pool),
     customerActivities: await loadCustomerActivities(pool),
-    // 翻译插件（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    translationHistory: [],
-    translationPreferences: [],
-    // 邮件模板（第三批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    mailTemplates: [],
-    // 邮件链接点击追踪（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    emailClickEvents: [],
-    // MCP / CLI 集成 · MCP API 密钥与调用日志（第四批功能：扩展，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    mcpApiKeys: [],
-    mcpToolCallLogs: [],
-    // 独立站（第四批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    independentSites: [],
-    sitePages: [],
-    siteInquiries: [],
-    siteVisits: [],
-    siteOrderSyncs: [],
+    // 翻译插件：已落库（translation_history / translation_preferences）。
+    translationHistory: await loadMemoryCollection<TranslationRecord>(pool, memoryCollectionDef("translationHistory")),
+    translationPreferences: await loadMemoryCollection<TranslationPreference>(pool, memoryCollectionDef("translationPreferences")),
+    // 邮件模板：已落库（mail_templates）。
+    mailTemplates: await loadMemoryCollection<MailTemplate>(pool, memoryCollectionDef("mailTemplates")),
+    // 邮件链接点击追踪：已落库（email_click_events）。
+    emailClickEvents: await loadMemoryCollection<EmailClickEvent>(pool, memoryCollectionDef("emailClickEvents")),
+    // MCP API 密钥与调用日志：已落库（mcp_api_keys / mcp_tool_call_logs）；keyHash 为 scrypt 哈希。
+    mcpApiKeys: await loadMemoryCollection<McpApiKey>(pool, memoryCollectionDef("mcpApiKeys")),
+    mcpToolCallLogs: await loadMemoryCollection<McpToolCallLog>(pool, memoryCollectionDef("mcpToolCallLogs")),
+    // 独立站：已落库（independent_sites 等 5 表）；webhookSecret 加密列单独存。
+    independentSites: await loadMemoryCollection<IndependentSite>(pool, memoryCollectionDef("independentSites")),
+    sitePages: await loadMemoryCollection<SitePage>(pool, memoryCollectionDef("sitePages")),
+    siteInquiries: await loadMemoryCollection<SiteInquiry>(pool, memoryCollectionDef("siteInquiries")),
+    siteVisits: await loadMemoryCollection<SiteVisit>(pool, memoryCollectionDef("siteVisits")),
+    siteOrderSyncs: await loadMemoryCollection<SiteOrderSync>(pool, memoryCollectionDef("siteOrderSyncs")),
     customerAcquisitionSourceEvents:
       await loadCustomerAcquisitionSourceEvents(pool),
     customerIntelligenceSuggestions:
@@ -1955,6 +2003,11 @@ export async function createMysqlStore(
 		    whatsappBindings: await loadWhatsAppBindings(pool),
 		    whatsappMessages: await loadWhatsAppMessages(pool),
         persist,
+        markUsersDeleted: (userIds: string[]) => {
+          for (const id of userIds) {
+            if (id) pendingDeletedUserIds.add(id);
+          }
+        },
         persistProducts,
         persistShipments,
         persistLogs,
@@ -2213,6 +2266,8 @@ export async function createMysqlStore(
     feedConnection.release();
   }
 
+  // DB 读出（+种子）的状态即上次成功快照，首次落库失败也能回滚。
+  persistGuard.setInitialGoodSnapshot(persistenceSnapshot(store));
   return store;
 }
 
@@ -12533,7 +12588,69 @@ async function loadInternalMessages(pool: mysql.Pool): Promise<InternalMessage[]
   }));
 }
 
-async function persistAll(pool: mysql.Pool, store: CrmStore) {
+/**
+ * 止血第 2 件：删除同步只认显式登记的 id。
+ *
+ * 护栏（防误删全部用户）：
+ * - 没有登记 id 时一条 SQL 都不发——内存 users 为空、加载失败、
+ *   快照异常都不会触发任何删除；
+ * - 登记 id 若仍在内存 users 里（删了又恢复/重建同 id），跳过不删；
+ * - 先删 IAM 依赖行（成员关系/角色/授权/平台运维，外键指向 users），
+ *   再删 users 本行，与 iam-management member.delete 同口径；
+ *   全部在 persistAll 的同一事务里，失败整体回滚。
+ */
+export async function deleteExplicitUsers(
+  connection: { query(sql: string, params?: unknown[]): Promise<unknown> },
+  deletedUserIds: string[],
+  presentUserIds: ReadonlySet<string>
+): Promise<string[]> {
+  const ids = [...new Set(deletedUserIds.filter(Boolean))].filter(
+    (id) => !presentUserIds.has(id)
+  );
+  if (!ids.length) return [];
+  const chunkSize = 500;
+  for (let start = 0; start < ids.length; start += chunkSize) {
+    const chunk = ids.slice(start, start + chunkSize);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const membershipSubquery =
+      `(SELECT id FROM tenant_memberships WHERE user_id IN (${placeholders}))`;
+    await connection.query(
+      `DELETE FROM member_permission_grants WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM member_role_assignments WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM organization_memberships WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM authorization_revisions WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM tenant_memberships WHERE user_id IN (${placeholders})`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM platform_operators WHERE user_id IN (${placeholders})`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM users WHERE id IN (${placeholders})`,
+      chunk
+    );
+  }
+  return ids;
+}
+
+async function persistAll(
+  pool: mysql.Pool,
+  store: CrmStore,
+  options: { deletedUserIds?: string[] } = {}
+) {
   validateProspectCampaignPersistence(store);
   validateProspectRunPersistence(store);
   validateFormalCampaignNamespace(store);
@@ -12542,6 +12659,12 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
   try {
     await connection.beginTransaction();
     await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
+    // 止血第 2 件：只删显式登记的账号（见 deleteExplicitUsers 护栏）。
+    await deleteExplicitUsers(
+      connection,
+      options.deletedUserIds || [],
+      new Set(store.users.map((item) => item.id))
+    );
     await replaceRows(connection, "company_profiles", store.companyProfiles, (item) => [item.teamId, item.companyName, item.website, item.productSummary, item.address, item.phone, item.email, item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,company_name,website,product_summary,address,phone,email,updated_by,updated_at)");
   await replaceRows(connection, "document_letterheads", store.documentLetterheads, (item) => [item.id, item.teamId, item.name, item.companyName, item.address, item.phone, item.email, item.website, item.bankInfo, item.contact || "", item.taxNo || "", item.logoUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.logoPlacement)), JSON.stringify(normalizeDocumentLogoPlacements(item.logoPlacements)), JSON.stringify(item.matchCountries || []), JSON.stringify(item.matchCurrencies || []), JSON.stringify(item.matchDocumentTypes || []), item.matchPriority || 0, item.stampId || "", item.signatureId || "", item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,company_name,address,phone,email,website,bank_info,seller_contact,tax_no,logo_url,logo_placement_json,logo_placements_json,match_countries_json,match_currencies_json,match_document_types_json,match_priority,stamp_id,signature_id,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_stamps", store.documentStamps, (item) => [item.id, item.teamId, item.name, item.imageUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.placement)), item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,image_url,placement_json,is_default,enabled,updated_by,updated_at)");
@@ -12795,6 +12918,15 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
 	    await replaceRows(connection, "commission_exports", store.commissionExports, (item) => [item.id, item.month, item.scopeType, item.scopeOwnerId, item.fileType, item.rows, item.exportedBy, mysqlDate(item.createdAt)], "(id,month_value,scope_type,scope_owner_id,file_type,rows_count,exported_by,created_at)");
 	    await replaceRows(connection, "whatsapp_bindings", store.whatsappBindings, (item) => [item.id, item.customerId, item.phoneNumber, item.waProfileName || "", item.lastMessageAt ? mysqlDate(item.lastMessageAt) : null, item.unreadCount || 0, mysqlDate(item.createdAt), item.bindingMode || "manual", item.userId || "", item.sessionData || "", item.twilioPhoneNumber || "", item.connectionStatus || "disconnected", item.lastConnectedAt ? mysqlDate(item.lastConnectedAt) : null], "(id,customer_id,phone_number,wa_profile_name,last_message_at,unread_count,created_at,binding_mode,user_id,session_data,twilio_phone_number,connection_status,last_connected_at)");
 	    await replaceRows(connection, "whatsapp_messages", store.whatsappMessages, (item) => [item.id, item.customerId, item.direction, item.content || "", item.contentTranslated || "", item.mediaUrl || "", item.status || "", item.waMessageId || "", mysqlDate(item.createdAt)], "(id,customer_id,direction,content,content_translated,media_url,status,wa_message_id,created_at)");
+    // 止血第 1 件：13 类原只存内存集合随 persistAll 同事务全表重写。
+    for (const def of MEMORY_COLLECTIONS) {
+      const items = (store as unknown as Record<string, unknown[]>)[def.storeKey] || [];
+      await persistMemoryCollection(
+        connection,
+        def,
+        items as Array<Record<string, unknown>>
+      );
+    }
 	    await connection.commit();
   } catch (error) {
     await connection.rollback();

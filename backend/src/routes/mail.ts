@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Request } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -2047,7 +2048,7 @@ export function registerMailRoutes(app: Express) {
     await store.persist();
     res.json({
       sent: {
-        id: `mail_${Date.now()}`,
+        id: `mail_${Date.now()}_${randomIdSuffix()}`,
         status: "sent",
         simulated: process.env.NODE_ENV === "test",
         messageId: dispatch.log.messageId,
@@ -2396,7 +2397,7 @@ export function registerMailRoutes(app: Express) {
     });
     if (entity.lead && !replayedTouchpoint) {
       store.leadActivities.unshift({
-        id: `la_${Date.now()}`,
+        id: `la_${Date.now()}_${randomIdSuffix()}`,
         leadId: entity.lead.id,
         type: "email",
         content: `开发信发送：${body.subject}`,
@@ -2408,7 +2409,7 @@ export function registerMailRoutes(app: Express) {
       if (body.nextFollowAt) entity.lead.nextFollowAt = body.nextFollowAt;
     } else if (entity.customer && !replayedTouchpoint) {
       store.customerActivities.unshift({
-        id: `ca_${Date.now()}`,
+        id: `ca_${Date.now()}_${randomIdSuffix()}`,
         customerId: entity.customer.id,
         type: "email",
         content: `开发信发送：${body.subject}`,

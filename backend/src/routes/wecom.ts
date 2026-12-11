@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
@@ -99,7 +100,7 @@ export function registerWeComRoutes(app: Express) {
     }
     const sent = await sendWeComExternalTextMessage(req.user!.teamId, externalUserid, body.content);
     store.wecomMessages.unshift({
-      id: `wm_${Date.now()}`,
+      id: `wm_${Date.now()}_${randomIdSuffix()}`,
       customerId: customer.id,
       summary: body.content.slice(0, 500),
       ownerId: req.user!.id,

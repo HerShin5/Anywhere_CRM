@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { getFileRepository, isPreviewable } from "../file-storage.js";
@@ -528,7 +529,7 @@ export function registerOrdersRoutes(app: Express) {
       numberChanges.push(`ERP 单号 ${prevErpOrderNo || "（未填）"} → ${order.erpOrderNo || "（清空）"}`);
     }
     store.orderEvents.push({
-      id: `orde_${order.id}_${Date.now()}_edit`,
+      id: `orde_${order.id}_${Date.now()}_edit_${randomIdSuffix()}`,
       orderId: order.id,
       type: "note",
       content: numberChanges.length ? numberChanges.join("；") : "更新订单条款/明细",
@@ -601,7 +602,7 @@ export function registerOrdersRoutes(app: Express) {
       order.cancelReason = body.reason;
     }
     store.orderEvents.push({
-      id: `orde_${order.id}_${Date.now()}_status`,
+      id: `orde_${order.id}_${Date.now()}_status_${randomIdSuffix()}`,
       orderId: order.id,
       type: "status",
       fromStatus,
@@ -629,7 +630,7 @@ export function registerOrdersRoutes(app: Express) {
     }
     const now = new Date().toISOString();
     const event = {
-      id: `orde_${order.id}_${Date.now()}_note`,
+      id: `orde_${order.id}_${Date.now()}_note_${randomIdSuffix()}`,
       orderId: order.id,
       type: "note" as const,
       content: parsed.data.content,
@@ -789,7 +790,7 @@ export function registerOrdersRoutes(app: Express) {
       });
       const now = new Date().toISOString();
       store.orderEvents.push({
-        id: `orde_${order.id}_${Date.now()}_file`,
+        id: `orde_${order.id}_${Date.now()}_file_${randomIdSuffix()}`,
         orderId: order.id,
         type: "file",
         content: `关联文件《${loaded.file.originalName}》`,
@@ -881,7 +882,7 @@ export function registerOrdersRoutes(app: Express) {
       if (parsed.data.kind) {
         await repository.updateReferenceKind(target.reference.id, parsed.data.kind);
         store.orderEvents.push({
-          id: `orde_${order.id}_${Date.now()}_filekind`,
+          id: `orde_${order.id}_${Date.now()}_filekind_${randomIdSuffix()}`,
           orderId: order.id,
           type: "file",
           content: `文件《${target.file.originalName}》分类改为 ${ORDER_FILE_KIND_LABELS[parsed.data.kind] || parsed.data.kind}`,
@@ -910,7 +911,7 @@ export function registerOrdersRoutes(app: Express) {
     if (parsed.data.kind && parsed.data.kind !== beforeKind) {
       const asset = store.knowledgeAssets.find((item) => item.id === file.assetId);
       store.orderEvents.push({
-        id: `orde_${order.id}_${Date.now()}_filekind`,
+        id: `orde_${order.id}_${Date.now()}_filekind_${randomIdSuffix()}`,
         orderId: order.id,
         type: "file",
         content: `文件《${asset?.title || file.assetId}》分类改为 ${ORDER_FILE_KIND_LABELS[parsed.data.kind] || parsed.data.kind}`,
@@ -947,7 +948,7 @@ export function registerOrdersRoutes(app: Express) {
       }
       await repository.removeReference(target.reference.id);
       store.orderEvents.push({
-        id: `orde_${order.id}_${Date.now()}_unfile`,
+        id: `orde_${order.id}_${Date.now()}_unfile_${randomIdSuffix()}`,
         orderId: order.id,
         type: "file",
         content: `取消文件关联《${target.file.originalName}》`,
@@ -971,7 +972,7 @@ export function registerOrdersRoutes(app: Express) {
     store.orderFiles.splice(index, 1);
     const now = new Date().toISOString();
     store.orderEvents.push({
-      id: `orde_${order.id}_${Date.now()}_unfile`,
+      id: `orde_${order.id}_${Date.now()}_unfile_${randomIdSuffix()}`,
       orderId: order.id,
       type: "file",
       content: "取消文件关联",

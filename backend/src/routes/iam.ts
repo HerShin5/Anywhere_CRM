@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Request, type Response } from "express";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -568,7 +569,7 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     const user = {
-      id: `u_${Date.now()}`,
+      id: `u_${Date.now()}_${randomIdSuffix()}`,
       name: body.name,
       email: body.email || "",
       password: await hashPassword(body.password),
@@ -733,6 +734,8 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     store.users.splice(index, 1);
+    // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
+    store.markUsersDeleted?.([user.id]);
     await store.persist();
     res.json({ ok: true, id: user.id });
   }));
@@ -782,7 +785,7 @@ export function registerIamRoutes(app: Express) {
       const name = `${body.namePrefix}${String(index + 1).padStart(2, "0")}`;
       const password = randomString(12, passwordChars);
       const user = {
-        id: `u_${Date.now()}_${index}`,
+        id: `u_${Date.now()}_${index}_${randomIdSuffix()}`,
         name,
         email,
         password: await hashPassword(password),
@@ -911,6 +914,8 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     store.users.splice(index, 1);
+    // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
+    store.markUsersDeleted?.([user.id]);
     await store.persist();
     res.json({ ok: true, id: req.params.id });
   }));

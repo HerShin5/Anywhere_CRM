@@ -3,6 +3,7 @@
  * 各业务路由在 routes/*.ts，由 server.ts 按原顺序注册。
  */
 import cors from "cors";
+import { randomIdSuffix } from "./ids.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -2463,7 +2464,7 @@ export async function buildBackgroundResearch(
   }
 
   const skeleton: BackgroundResearchPayload = {
-    id: `abr_${entityType}_${body.entityId}_${Date.now()}`,
+    id: `abr_${entityType}_${body.entityId}_${Date.now()}_${randomIdSuffix()}`,
     entityType,
     entityId: body.entityId,
     company,

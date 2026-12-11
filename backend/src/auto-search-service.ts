@@ -20,6 +20,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SessionUser } from "./types.js";
+import {
+  deleteModuleRecord,
+  persistModuleRecord,
+  registerModuleStateLoader
+} from "./module-state-persistence.js";
 
 // ============================================================
 // 类型定义
@@ -124,6 +129,47 @@ const autoSearchConfigs = new Map<string, AutoSearchConfig>();
 const autoSearchRuns = new Map<string, AutoSearchRun>();
 const autoSearchCandidates = new Map<string, AutoSearchCandidate>();
 
+// 止血第 1 件：配置/运行/候选 write-through 落库，重启灌回。
+// 重启时仍是 running 的运行记录标记 failed（执行进程已不在）。
+const AUTO_SEARCH_CONFIGS = "auto_search_configs";
+const AUTO_SEARCH_RUNS = "auto_search_runs";
+const AUTO_SEARCH_CANDIDATES = "auto_search_candidates";
+
+function persistConfig(config: AutoSearchConfig) {
+  persistModuleRecord(AUTO_SEARCH_CONFIGS, config.id, config.teamId,
+    config as unknown as Record<string, unknown>);
+}
+function persistRun(run: AutoSearchRun) {
+  persistModuleRecord(AUTO_SEARCH_RUNS, run.id, run.teamId,
+    run as unknown as Record<string, unknown>);
+}
+function persistCandidate(candidate: AutoSearchCandidate) {
+  persistModuleRecord(AUTO_SEARCH_CANDIDATES, candidate.id, candidate.teamId,
+    candidate as unknown as Record<string, unknown>);
+}
+
+registerModuleStateLoader("auto-search", async (load) => {
+  for (const record of await load(AUTO_SEARCH_CONFIGS)) {
+    const config = record.payload as unknown as AutoSearchConfig;
+    if (config?.id) autoSearchConfigs.set(config.id, config);
+  }
+  for (const record of await load(AUTO_SEARCH_RUNS)) {
+    const run = record.payload as unknown as AutoSearchRun;
+    if (!run?.id) continue;
+    if (run.status === "running") {
+      run.status = "failed";
+      run.errorMessage = run.errorMessage || "服务重启，搜索运行中断";
+      run.finishedAt = run.finishedAt || new Date().toISOString();
+      persistRun(run);
+    }
+    autoSearchRuns.set(run.id, run);
+  }
+  for (const record of await load(AUTO_SEARCH_CANDIDATES)) {
+    const candidate = record.payload as unknown as AutoSearchCandidate;
+    if (candidate?.id) autoSearchCandidates.set(candidate.id, candidate);
+  }
+});
+
 export function createAutoSearchConfig(
   input: CreateAutoSearchConfigInput,
   user: SessionUser
@@ -147,6 +193,7 @@ export function createAutoSearchConfig(
     updatedAt: now
   };
   autoSearchConfigs.set(config.id, config);
+  persistConfig(config);
   return config;
 }
 
@@ -177,6 +224,7 @@ export function updateAutoSearchConfig(
     updatedAt: new Date().toISOString()
   };
   autoSearchConfigs.set(id, updated);
+  persistConfig(updated);
   return updated;
 }
 
@@ -184,6 +232,7 @@ export function deleteAutoSearchConfig(id: string, teamId: string): boolean {
   const config = getAutoSearchConfig(id, teamId);
   if (!config) return false;
   autoSearchConfigs.delete(id);
+  deleteModuleRecord(AUTO_SEARCH_CONFIGS, id);
   return true;
 }
 
@@ -209,6 +258,7 @@ export function createAutoSearchRun(configId: string, teamId: string): AutoSearc
     startedAt: new Date().toISOString()
   };
   autoSearchRuns.set(run.id, run);
+  persistRun(run);
   return run;
 }
 
@@ -225,6 +275,7 @@ export function finishAutoSearchRun(
     finishedAt: new Date().toISOString()
   };
   autoSearchRuns.set(runId, finished);
+  persistRun(finished);
   return finished;
 }
 
@@ -268,6 +319,7 @@ export function addAutoSearchCandidate(
     discoveredAt: new Date().toISOString()
   };
   autoSearchCandidates.set(full.id, full);
+  persistCandidate(full);
   return full;
 }
 
@@ -285,19 +337,23 @@ export function listAutoSearchCandidates(
 export function markCandidateSynced(candidateId: string, crmCustomerId: string): void {
   const candidate = autoSearchCandidates.get(candidateId);
   if (!candidate) return;
-  autoSearchCandidates.set(candidateId, {
+  const updated: AutoSearchCandidate = {
     ...candidate,
     syncedToCrm: true,
     crmCustomerId,
     dedupeStatus: "new"
-  });
+  };
+  autoSearchCandidates.set(candidateId, updated);
+  persistCandidate(updated);
 }
 
 export function markCandidateDuplicate(candidateId: string): void {
   const candidate = autoSearchCandidates.get(candidateId);
   if (!candidate) return;
-  autoSearchCandidates.set(candidateId, {
+  const updated: AutoSearchCandidate = {
     ...candidate,
     dedupeStatus: "duplicate"
-  });
+  };
+  autoSearchCandidates.set(candidateId, updated);
+  persistCandidate(updated);
 }

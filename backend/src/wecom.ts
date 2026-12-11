@@ -1,4 +1,5 @@
 import { getAppSetting, setAppSetting } from "./app-settings.js";
+import { randomIdSuffix } from "./ids.js";
 import { getStore } from "./store.js";
 
 // ---------------------------------------------------------------------------
@@ -169,7 +170,7 @@ export async function recordWeComExternalCustomerMessage(
   );
   if (!customer) return false;
   store.wecomMessages.unshift({
-    id: `wm_${Date.now()}`,
+    id: `wm_${Date.now()}_${randomIdSuffix()}`,
     customerId: customer.id,
     summary: content.slice(0, 500),
     ownerId: customer.ownerId,

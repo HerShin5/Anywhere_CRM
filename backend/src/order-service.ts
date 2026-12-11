@@ -10,6 +10,7 @@
  * 3. 订单模块不得写客户跟进记录（那是业绩考核的数据源，写入不可逆）。
  */
 import type { CrmStore } from "./store.js";
+import { randomIdSuffix } from "./ids.js";
 import type {
   Customer,
   Deal,
@@ -338,7 +339,7 @@ export function syncOrderFulfillment(input: {
     order.shippedAt = "";
   }
   const event: OrderEvent = {
-    id: `orde_${orderId}_${Date.now()}_ship`,
+    id: `orde_${orderId}_${Date.now()}_ship_${randomIdSuffix()}`,
     orderId,
     type: "shipment",
     fromStatus,

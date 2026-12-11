@@ -1,4 +1,5 @@
 import { ImapFlow } from "imapflow";
+import { randomIdSuffix } from "./ids.js";
 import { simpleParser, type ParsedMail } from "mailparser";
 import type { CrmStore } from "./store.js";
 import type {
@@ -392,7 +393,7 @@ export class InboundMailWatcher {
         lead.lastEmailReplyAt = occurredAt;
       }
       this.store.leadActivities.unshift({
-        id: `la_imap_${inboundMessageId.slice(0, 24)}_${Date.now()}`,
+        id: `la_imap_${inboundMessageId.slice(0, 24)}_${Date.now()}_${randomIdSuffix()}`,
         leadId: log.entityId,
         type: "email",
         content: bounce
@@ -404,7 +405,7 @@ export class InboundMailWatcher {
       });
     } else if (log.entityType === "customer" && log.entityId) {
       this.store.customerActivities.unshift({
-        id: `ca_imap_${inboundMessageId.slice(0, 24)}_${Date.now()}`,
+        id: `ca_imap_${inboundMessageId.slice(0, 24)}_${Date.now()}_${randomIdSuffix()}`,
         customerId: log.entityId,
         type: "email",
         content: bounce

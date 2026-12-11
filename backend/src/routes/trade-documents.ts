@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -106,7 +107,7 @@ function syncDealPricingFromDocument(document: TradeDocument, user: SessionUser)
   })).digest("hex");
   const nextDealItems = items.map((item, index) => {
     const current = (deal.items || []).find((entry) => quoteItemKey(entry) === quoteItemKey(item));
-    return { id: current?.id || `deal_item_quote_${Date.now()}_${index + 1}`, productId: item.productId, product: item.product, model: item.model, quantity: item.quantity, unitPrice: item.unitPrice };
+    return { id: current?.id || `deal_item_quote_${Date.now()}_${index + 1}_${randomIdSuffix()}`, productId: item.productId, product: item.product, model: item.model, quantity: item.quantity, unitPrice: item.unitPrice };
   });
   deal.items = nextDealItems;
   deal.product = dealProductSummary(nextDealItems);
@@ -323,7 +324,7 @@ function normalizeDocument(body: z.infer<typeof documentBodySchema>, user: Sessi
   return applyDocumentAssetSelection({
     ...body,
     brandMarkText: body.brandMarkText ?? existing?.brandMarkText ?? "",
-    id: existing?.id || `td_${Date.now()}`,
+    id: existing?.id || `td_${Date.now()}_${randomIdSuffix()}`,
     customerId: body.customerId || existing?.customerId || "",
     dealId: body.dealId || existing?.dealId || "",
     orderId: body.orderId || existing?.orderId || "",
@@ -342,14 +343,14 @@ function normalizeDocument(body: z.infer<typeof documentBodySchema>, user: Sessi
     audits: existing?.audits || [],
     sendRecords: existing?.sendRecords || [],
     updatedAt: new Date().toISOString(),
-    items: body.items.map((item, index) => ({ ...item, id: item.id || `tdi_${Date.now()}_${index}` }))
+    items: body.items.map((item, index) => ({ ...item, id: item.id || `tdi_${Date.now()}_${index}_${randomIdSuffix()}` }))
   }, user, existing);
 }
 
 function appendDocumentAudit(document: TradeDocument, field: string, oldValue: unknown, newValue: unknown, user: SessionUser) {
   if (String(oldValue ?? "") === String(newValue ?? "")) return;
   document.audits = [...(document.audits || []), {
-    id: `tda_${Date.now()}_${document.audits?.length || 0}`,
+    id: `tda_${Date.now()}_${document.audits?.length || 0}_${randomIdSuffix()}`,
     field,
     oldValue: String(oldValue ?? ""),
     newValue: String(newValue ?? ""),
@@ -1245,7 +1246,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     document.importSourceFileName = analysis.sourceFileName;
     document.importSourceSha256 = analysis.sourceSha256;
     document.audits = [{
-      id: `tda_${Date.now()}_import`,
+      id: `tda_${Date.now()}_import_${randomIdSuffix()}`,
       field: "importedFrom",
       oldValue: "",
       newValue: analysis.sourceFileName,
@@ -1902,7 +1903,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const baseNumber = source.number.replace(/-R\d+$/, "");
     const document: TradeDocument = {
       ...source,
-      id: `td_${Date.now()}`,
+      id: `td_${Date.now()}_${randomIdSuffix()}`,
       number: `${baseNumber}-R${revision}`,
       title: `${source.title.replace(/\s+v\d+$/, "")} v${revision}`,
       revision,
@@ -1913,7 +1914,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       audits: [],
       sendRecords: [],
       updatedAt: new Date().toISOString(),
-      items: source.items.map((item, index) => ({ ...item, id: `tdi_${Date.now()}_${index}` }))
+      items: source.items.map((item, index) => ({ ...item, id: `tdi_${Date.now()}_${index}_${randomIdSuffix()}` }))
     };
     store.tradeDocuments.unshift(document);
     await store.persist();
@@ -1940,7 +1941,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const baseNumber = `${type}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-5)}`;
     const document: TradeDocument = {
       ...source,
-      id: `td_${Date.now()}`,
+      id: `td_${Date.now()}_${randomIdSuffix()}`,
       type,
       title: `${type} 由 ${source.type} ${source.number} 转换` ,
       number: revision > 1 ? `${baseNumber}-R${revision}` : baseNumber,
@@ -1952,12 +1953,12 @@ export function registerTradeDocumentsRoutes(app: Express) {
       approvedAt: undefined,
       approvedBy: undefined,
       audits: [{
-        id: `tda_${Date.now()}_convert`, field: "convertedFrom", oldValue: "", newValue: `${source.type} ${source.number}`,
+        id: `tda_${Date.now()}_convert_${randomIdSuffix()}`, field: "convertedFrom", oldValue: "", newValue: `${source.type} ${source.number}`,
         operatorId: req.user!.id, operatorName: req.user!.name, createdAt: new Date().toISOString()
       }],
       sendRecords: [],
       updatedAt: new Date().toISOString(),
-      items: source.items.map((item, index) => ({ ...item, id: `tdi_${Date.now()}_${index}` }))
+      items: source.items.map((item, index) => ({ ...item, id: `tdi_${Date.now()}_${index}_${randomIdSuffix()}` }))
     };
     store.tradeDocuments.unshift(document);
     await store.persist();
@@ -2100,7 +2101,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       return;
     }
     const record: TradeDocumentSendRecord = {
-      id: `tds_${Date.now()}`,
+      id: `tds_${Date.now()}_${randomIdSuffix()}`,
       channel,
       recipient,
       message: String(req.body?.message || ""),
@@ -2135,7 +2136,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const quoteRecord = store.quoteHistory.find((item) => item.documentId === document.id && item.fingerprint === fingerprint);
     if (quoteRecord) quoteRecord.exportedAt = exportedAt;
     const job = {
-      id: `io_document_export_${Date.now()}`,
+      id: `io_document_export_${Date.now()}_${randomIdSuffix()}`,
       name: `${document.type} 单据 PDF 导出：${document.number}`,
       type: "export" as const,
       rows: document.items.length,
@@ -2181,7 +2182,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       const quoteRecord = store.quoteHistory.find((item) => item.documentId === document.id && item.fingerprint === fingerprint);
       if (quoteRecord) quoteRecord.exportedAt = exportedAt;
       const job = {
-        id: `io_document_xlsx_${Date.now()}`,
+        id: `io_document_xlsx_${Date.now()}_${randomIdSuffix()}`,
         name: `${document.type} 单据 Excel 导出：${document.number}`,
         type: "export" as const,
         rows: document.items.length,
@@ -2274,7 +2275,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
 
       // 创建导出任务记录
       const job = {
-        id: `io_customs_export_${Date.now()}`,
+        id: `io_customs_export_${Date.now()}_${randomIdSuffix()}`,
         name: `报关资料导出：${customer.company}`,
         type: "export" as const,
         rows: customsDocument.items.length,

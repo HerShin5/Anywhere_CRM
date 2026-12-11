@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { hasIamPermission, hasIamScope, requireAuth } from "../auth.js";
 import { type CommissionCalculation, type CommissionItem, type CommissionProduct, type CommissionRule, type MonthlySalesRecord, type SalesRecordAudit, type SessionUser } from "../types.js";
@@ -260,7 +261,7 @@ export function registerCommissionRoutes(app: Express) {
     const body = commissionProductSchema.parse(req.body);
     const store = getStore();
     const product: CommissionProduct = {
-      id: `cp_${Date.now()}`,
+      id: `cp_${Date.now()}_${randomIdSuffix()}`,
       ...body,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
@@ -301,7 +302,7 @@ export function registerCommissionRoutes(app: Express) {
     }
     const body = commissionRuleSchema.parse(req.body);
     const rule: CommissionRule = {
-      id: `cr_${Date.now()}`,
+      id: `cr_${Date.now()}_${randomIdSuffix()}`,
       productId: product.id,
       ...body,
       createdBy: req.user!.id,
@@ -334,7 +335,7 @@ export function registerCommissionRoutes(app: Express) {
       const nextRule: CommissionRule = {
         ...rule,
         ...body,
-        id: `cr_${Date.now()}`,
+        id: `cr_${Date.now()}_${randomIdSuffix()}`,
         createdBy: req.user!.id,
         createdAt: new Date().toISOString()
       };
@@ -387,7 +388,7 @@ export function registerCommissionRoutes(app: Express) {
       const product = findCommissionProduct(deal.product, req.user!);
       const salesAmount = roundMoneyValue(Number(deal.amount || deal.quantity * deal.unitPrice || 0));
       const record: MonthlySalesRecord = {
-        id: `msr_${Date.now()}_${created.length}`,
+        id: `msr_${Date.now()}_${created.length}_${randomIdSuffix()}`,
         month,
         ownerId: deal.ownerId,
         teamId: deal.teamId,
@@ -438,7 +439,7 @@ export function registerCommissionRoutes(app: Express) {
     }
     const salesAmount = roundMoneyValue(body.salesAmount ?? body.quantity * body.unitPrice);
     const record: MonthlySalesRecord = {
-      id: `msr_${Date.now()}`,
+      id: `msr_${Date.now()}_${randomIdSuffix()}`,
       month: body.month,
       ownerId: targetUser.id,
       teamId: targetUser.teamId,
@@ -494,7 +495,7 @@ export function registerCommissionRoutes(app: Express) {
         if (String(record[field] ?? "") !== String(nextValue ?? "")) {
           (updates as Record<string, unknown>)[field] = nextValue;
           const audit: SalesRecordAudit = {
-            id: `sra_${Date.now()}_${field}`,
+            id: `sra_${Date.now()}_${field}_${randomIdSuffix()}`,
             recordId: record.id,
             fieldName: String(field),
             oldValue: String(record[field] ?? ""),
@@ -684,7 +685,7 @@ export function registerCommissionRoutes(app: Express) {
       body.manualAmount = -Math.abs(body.manualAmount);
     }
     const item: CommissionItem = {
-      id: `ci_manual_${Date.now()}`,
+      id: `ci_manual_${Date.now()}_${randomIdSuffix()}`,
       calculationId: calculation.id,
       recordId: body.recordId,
       productId: "",
@@ -842,7 +843,7 @@ export function registerCommissionRoutes(app: Express) {
       };
     });
     const exportJob = {
-      id: `ce_${Date.now()}`,
+      id: `ce_${Date.now()}_${randomIdSuffix()}`,
       month: body.month,
       scopeType: canReviewCommission(req.user) ? body.scopeType : "self",
       scopeOwnerId: ownerId || (canReviewCommission(req.user) ? "all" : req.user!.id),

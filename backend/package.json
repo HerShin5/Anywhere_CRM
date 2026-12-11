@@ -118,7 +118,10 @@
     "test:trade-document-defaults": "node ../scripts/run-with-env.mjs NODE_ENV=test JWT_SECRET=goodjob-document-defaults-test-secret-at-least-32-characters tsx src/trade-document-defaults-workflow-test.ts",
     "test:quote-history": "node ../scripts/run-with-env.mjs NODE_ENV=test JWT_SECRET=goodjob-quote-history-test-secret-at-least-32-characters tsx src/quote-history-workflow-test.ts",
     "test:files": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/file-storage-test.ts && node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/file-derive-test.ts && node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/file-bundle-test.ts && node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/file-share-test.ts",
-    "test:store-read-path": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/mysql-store-read-path-test.ts"
+    "test:store-read-path": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/mysql-store-read-path-test.ts",
+    "test:memory-collections": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/memory-collections-persistence-test.ts",
+    "test:user-delete-sync": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/user-delete-sync-test.ts",
+    "test:persistence-guard": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/persistence-guard-test.ts"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
