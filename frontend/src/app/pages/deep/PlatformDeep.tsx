@@ -339,6 +339,8 @@ function SupportTab() {
                 method: "POST", body: "{}",
               });
               const id = s(asObj(res.session).id) || s(res.sessionId) || s(res.id);
+              const status = s(res.status) || s(asObj(res.session).status);
+              if (status && status !== "active") throw new Error(`支持会话未开启：当前状态 ${status}（已终止/过期的会话不能复用，请重新申请批准）。`);
               if (id) setSessionId(id);
               return id ? `支持会话已开启（${id}），在下方按批准范围读取。` : "支持会话已开启，会话 ID 见申请列表刷新后状态。";
             })}>开支持会话</SmallButton>

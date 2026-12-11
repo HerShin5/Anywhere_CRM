@@ -16,6 +16,36 @@ import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
 import { asyncRoute, createOutreachWritingRuntime, dispatchOutboundEmail, sendProspectBatchEmail } from "../server-core.js";
 
 /**
+ * 邮件已经真发出之后，触点/活动/负责人字段的落库失败绝不能吞掉报成功：
+ * 记录丢了、阶段没推进，用户以为没发会再发一封。失败时明确报错并带上
+ * requestId/messageId 可追踪，话术明说「已发出、不要重发」；同 requestId
+ * 重试会被发信台账幂等拦截，不会重复投递。
+ */
+async function persistAfterEmailSent(
+  store: ReturnType<typeof getStore>,
+  res: { status: (code: number) => { json: (body: unknown) => void } },
+  info: { requestId: string; recipient: string; sentAt: string; messageId?: string }
+): Promise<boolean> {
+  try {
+    await store.persist();
+    return true;
+  } catch (error) {
+    console.error("[outreach-journey] email sent but persist failed", {
+      requestId: info.requestId,
+      recipient: info.recipient,
+      messageId: info.messageId,
+      error: error instanceof Error ? error.message : String(error)
+    });
+    res.status(500).json({
+      message: `开发信已发出给 ${info.recipient}，但发送记录落库失败，请不要重发（重发会让客户收到两封）；请联系管理员按 requestId ${info.requestId} 核对发信台账后补记。`,
+      code: "EMAIL_SENT_PERSIST_FAILED",
+      sent: { recipient: info.recipient, sentAt: info.sentAt, messageId: info.messageId, requestId: info.requestId }
+    });
+    return false;
+  }
+}
+
+/**
  * 批次响应统一带上「正文补写进度」。
  * 界面上的「还有 N 条在补背调/重写」必须与后端同一口径 —— 两边各算一份迟早会漂移，
  * 而这条数字直接决定用户要不要现在点「确认发送」。
@@ -463,7 +493,7 @@ export function registerOutreachRoutes(app: Express) {
         return;
       }
       const result = await sendProspectBatchEmail(store, owner, candidate, body.to, body.subject, body.body, body.requestId);
-      await store.persist().catch(() => undefined);
+      if (!await persistAfterEmailSent(store, res, { requestId: body.requestId, recipient: result.recipient, sentAt: result.sentAt, messageId: result.messageId })) return;
       res.json({
         sent: { ...result, simulated: ["test", "e2e"].includes(process.env.NODE_ENV || "") },
         journey: await buildOutreachJourney(store, body.entityType, body.entityId)
@@ -515,7 +545,7 @@ export function registerOutreachRoutes(app: Express) {
     owner.lastDevelopmentEmailAt = sentAt;
     owner.lastDevelopmentEmailTo = body.to;
     owner.lastDevelopmentEmailSubject = body.subject;
-    await store.persist().catch(() => undefined);
+    if (!await persistAfterEmailSent(store, res, { requestId: body.requestId, recipient: body.to, sentAt, messageId: dispatch.log.messageId })) return;
     res.json({
       sent: {
         recipient: body.to,

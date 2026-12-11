@@ -18,6 +18,7 @@ import {
   asArr, asObj, errMsg, fmtSize, fmtTime, s, useLoader, type AnyObj,
 } from "./DeepShared";
 import { parseMysqlDump, readMysqlDumpFile, sha256File, type MysqlDumpBatch, type MysqlDumpPlan } from "./mysqlDump";
+import { rowsToCsv } from "../../../utils/csv-escape";
 
 export type SystemSection = "updates" | "db-import" | "customer-io" | "inbox" | "settings";
 
@@ -59,6 +60,7 @@ function UpdatesSection() {
           <SmallButton disabled={!!busy} onClick={() => void act("check", async () => {
             const r = await apiClient<AnyObj>("/api/admin/updates/check");
             setCheck(r);
+            if (s(r.error)) throw new Error(`检查更新失败：${s(r.error)}（无法确认是否已是最新版本）`);
             return "检查完成，结果见下方。";
           })}>检查更新</SmallButton>
           <SmallButton disabled={!!busy} onClick={() => void act("progress", async () => {
@@ -73,8 +75,8 @@ function UpdatesSection() {
           <Kv rows={[
             ["当前版本", s(check.currentVersion) || s(check.version)],
             ["最新版本", s(check.latestVersion)],
-            ["有无更新", check.hasUpdate === true ? "有新版本" : check.hasUpdate === false ? "已是最新" : ""],
-            ["说明", s(check.message) || s(check.releaseNotes)],
+            ["有无更新", s(check.error) ? "检查失败（无法确认）" : check.hasUpdate === true ? "有新版本" : check.hasUpdate === false ? "已是最新" : ""],
+            ["说明", s(check.error) || s(check.message) || s(check.releaseNotes)],
           ]} />
         )}
         {check && <JsonView title="检查结果（原文）" data={check} />}
@@ -354,12 +356,12 @@ function CustomerIoSection() {
   const doExport = () => act("export", async () => {
     const r = await apiClient<AnyObj>("/api/import-export/customers/export", { method: "POST", body: "{}" });
     const customers = asArr(r.customers);
-    const header = CUSTOMER_COLUMNS.map(([, label]) => label).join(",");
-    const lines = customers.map((c) => CUSTOMER_COLUMNS.map(([k]) => {
-      const v = s(c[k]).replace(/"/g, '""');
-      return /[",\n]/.test(v) ? `"${v}"` : v;
-    }).join(","));
-    const blob = new Blob([`﻿${header}\n${lines.join("\n")}`], { type: "text/csv;charset=utf-8" });
+    // 必须走 csv-escape：= + - @ 等开头的客户字段不转义，Excel 打开会当公式执行。
+    const csv = rowsToCsv([
+      CUSTOMER_COLUMNS.map(([, label]) => label),
+      ...customers.map((c) => CUSTOMER_COLUMNS.map(([k]) => s(c[k]))),
+    ]);
+    const blob = new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = "客户清单.csv";
@@ -489,13 +491,13 @@ function InboxSection() {
               })}>发送站内信</Button>
               <SmallButton disabled={!!busy} onClick={() => void act("system", async () => {
                 if (!form.subject?.trim() || !form.content?.trim()) throw new Error("系统通知也要填主题和内容。");
-                if (!await confirmDialog("发送系统通知吗？会进入相关成员的站内收件箱。")) return "已取消。";
-                await apiClient("/api/internal-messages/system", {
+                if (!await confirmDialog("发送系统通知吗？会进入本团队全体成员的站内收件箱（需主管/管理员权限）。")) return "已取消。";
+                const r = await apiClient<AnyObj>("/api/internal-messages/system", {
                   method: "POST",
-                  body: JSON.stringify({ subject: form.subject.trim(), content: form.content.trim() }),
+                  body: JSON.stringify({ subject: form.subject.trim(), content: form.content.trim(), scope: "team" }),
                 });
                 setForm({});
-                return "系统通知已发送。";
+                return `系统通知已发送给本团队 ${s(r.recipientCount) || "?"} 名成员。`;
               })}>发系统通知</SmallButton>
             </RowActions>
           </div>
