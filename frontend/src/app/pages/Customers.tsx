@@ -1,14 +1,17 @@
 /**
- * 客户：表格视图 + 详情抽屉 + 新建。范围切换（我的 / 团队 / 公共池）。
+ * 客户：表格视图 + 三栏详情（?id= 深链）+ 保存视图 + 新建。范围切换（我的 / 团队 / 公共池）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, prefersReducedMotion, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { CustomerDetailView } from "../components/CustomerDetail";
+import { SavedViewsBar } from "../components/SavedViews";
+import type { SavedViewFilters } from "../api";
 import { SystemDeep } from "./deep/SystemDeep";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
@@ -80,6 +83,7 @@ export function Customers() {
   const [editing, setEditing] = useState<Customer | null>(null);
   // 放回公池：用页面里的对话框输原因，不再用浏览器 prompt。
   const [showRelease, setShowRelease] = useState(false);
+  const [releaseTarget, setReleaseTarget] = useState<Customer | null>(null);
   const [releaseReason, setReleaseReason] = useState("释放回公池");
   const [releasing, setReleasing] = useState(false);
   const [form, setForm] = useState({
@@ -123,34 +127,33 @@ export function Customers() {
   const selectedId = route.query.get("id") || null;
   const rows = q.data?.customers ?? [];
   const selected = rows.find((c) => c.id === selectedId) || null;
-  /** 抽屉离场：点 ✕ 先加 is-closing 跑 150ms 离场动画，再 navigate 卸载；减动效时 0ms 直接关；快速连点只认第一次。 */
-  const [drawerClosing, setDrawerClosing] = useState(false);
-  const drawerTimer = useRef<number | null>(null);
-  const closeDrawer = useCallback(() => {
-    if (drawerClosing) return;
-    if (prefersReducedMotion()) {
-      navigate("/customers");
-      return;
-    }
-    setDrawerClosing(true);
-    drawerTimer.current = window.setTimeout(() => navigate("/customers"), 150);
-  }, [drawerClosing]);
-  // 切到另一个客户（或关抽屉后）复位离场态，免得新抽屉带着 is-closing 出现。
-  useEffect(() => {
-    setDrawerClosing(false);
-    if (drawerTimer.current !== null) {
-      window.clearTimeout(drawerTimer.current);
-      drawerTimer.current = null;
-    }
-  }, [selectedId]);
-  useEffect(
-    () => () => {
-      if (drawerTimer.current !== null) window.clearTimeout(drawerTimer.current);
-    },
-    [],
-  );
   // 签页/关键词/「先跟谁」排序都已在后端分页前完成，本页直接展示服务端顺序。
   const filtered = rows;
+
+  const claim = async (c: Customer) => {
+    try {
+      await api.customers.claim(c.id);
+      invalidateQueries("customers-");
+      invalidateQueries("pool");
+      invalidateQueries("customer-detail-");
+      toast.success(`「${c.company}」已认领到你名下。`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "认领失败");
+    }
+  };
+  const openRelease = (c: Customer) => {
+    setReleaseReason("释放回公池");
+    setReleaseTarget(c);
+    setShowRelease(true);
+  };
+  // 保存视图：只存白名单内的现有筛选（scope/tab/keyword），应用时恢复这三项，缺省回默认值。
+  const applySavedView = (filters: SavedViewFilters) => {
+    const nextScope = filters.scope;
+    setScope(nextScope === "team" || nextScope === "public" ? nextScope : "mine");
+    const nextTab = filters.tab;
+    setTab(nextTab === "following" || nextTab === "won" || nextTab === "pending" ? nextTab : "all");
+    setKeyword(typeof filters.keyword === "string" ? filters.keyword : "");
+  };
 
   const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
 
@@ -221,6 +224,7 @@ export function Customers() {
         await api.customers.create(payload);
       }
       invalidateQueries("customers-");
+      invalidateQueries("customer-detail-");
       invalidateQueries("dashboard-");
       setShowCreate(false);
       setEditing(null);
@@ -255,6 +259,20 @@ export function Customers() {
 
   return (
     <div className="page-grid">
+      {selectedId ? (
+        <CustomerDetailView
+          id={selectedId}
+          fallback={selected}
+          canDelete={canDeleteCustomer}
+          currentUserId={user?.id}
+          currentRole={user?.role}
+          onEdit={openEdit}
+          onClaim={claim}
+          onRelease={openRelease}
+          onDelete={remove}
+        />
+      ) : (
+        <>
       <div className="page-head">
         <div>
           <h1>客户</h1>
@@ -264,13 +282,18 @@ export function Customers() {
       </div>
 
       <div className="toolbar">
-        <Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label="范围">
+        <Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label="范围" style={{ width: 160 }}>
           <option value="mine">我的客户</option>
           <option value="team">团队客户</option>
           <option value="public">公共池</option>
         </Select>
         <Input placeholder="搜索公司、联系人、国家…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
+      <SavedViewsBar
+        scope="customers"
+        currentFilters={{ scope, tab, keyword: keyword.trim() }}
+        onApply={applySavedView}
+      />
 
       <Card spotlight title={<>客户 <span className="count-pill">{total}</span></>}>
         {q.loading ? (
@@ -356,6 +379,14 @@ export function Customers() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
+                    {!r.ownerId && (
+                      <button
+                        className="btn btn-ghost"
+                        onClick={(e) => { e.stopPropagation(); claim(r); }}
+                      >
+                        认领
+                      </button>
+                    )}
                     <button
                       className="btn btn-ghost"
                       onClick={(e) => { e.stopPropagation(); openEdit(r); }}
@@ -386,121 +417,7 @@ export function Customers() {
         )}
       </Card>
 
-      {selected && (
-        <div className={`drawer${drawerClosing ? " is-closing" : ""}`}>
-          <div className="drawer-head">
-            <div>
-              <h2 style={{ fontSize: 18, margin: 0 }}>{selected.company}</h2>
-              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
-                {selected.companyFullName || selected.country} · {selected.source}
-              </p>
-              {/* 费纸张第 9 集方法 3：右侧详情面板不压成图标栏，整块收走；
-                  状态和负责人留在标题下方，开关（✕）在右上角——开关和整块
-                  关闭本来就是这样，只补标题下方的状态行。负责人按 ownerId
-                  认：没主是公池，是本人显示“我”，是别人只显示“同事”
-                  （本页没拉成员列表，解析不出同事姓名，不硬编）。 */}
-              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <Badge tone={selected.lifecycleStatus === "won" ? "green" : "muted"}>
-                  {selected.lifecycleStatus === "won" ? "已成交" : "跟进中"}
-                </Badge>
-                <span>{selected.stage}</span>
-                <span>负责人：{!selected.ownerId ? "公池" : selected.ownerId === user?.id ? "我" : "同事"}</span>
-              </p>
-            </div>
-            <Button variant="ghost" onClick={closeDrawer}>
-              ✕
-            </Button>
-          </div>
-          <div className="drawer-body">
-            <dl className="kv">
-              <dt>联系人</dt>
-              <dd>{selected.contact}</dd>
-              <dt>国家</dt>
-              <dd>{selected.country}</dd>
-              <dt>客户号码</dt>
-              <dd>{selected.customerNumber || "—"}</dd>
-              <dt>客户来源</dt>
-              <dd>{selected.source || "—"}</dd>
-              <dt>联系方式</dt>
-              <dd>
-                {(CONTACT_METHODS.find((m) => m.value === (selected.contactMethod || "whatsapp"))?.label || "WhatsApp")}{" "}
-                {selected.contactMethod === "telegram" ? selected.telegram || "—"
-                  : selected.contactMethod === "wecom" ? selected.wechat || "—"
-                  : selected.contactMethod === "phone" ? selected.phone || "—"
-                  : selected.contactMethod === "email" ? selected.email || "—"
-                  : selected.whatsapp || "—"}
-              </dd>
-              <dt>WhatsApp</dt>
-              <dd>{selected.whatsapp || "—"}</dd>
-              <dt>Telegram</dt>
-              <dd>{selected.telegram || "—"}</dd>
-              <dt>微信</dt>
-              <dd>{selected.wechat || "—"}</dd>
-              <dt>阶段</dt>
-              <dd>{selected.stage}</dd>
-              <dt>分级</dt>
-              <dd>{selected.grade} 级</dd>
-              <dt>标签</dt>
-              <dd>
-                {(selected.tags || []).length === 0 ? (
-                  "—"
-                ) : (
-                  <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
-                    {(selected.tags || []).map((t) => (
-                      <Badge key={t} tone="muted">{t}</Badge>
-                    ))}
-                  </span>
-                )}
-              </dd>
-              <dt>健康度</dt>
-              <dd className="num">{selected.health} / 100</dd>
-              <dt>金额</dt>
-              <dd className="num">¥{selected.amount.toLocaleString()}</dd>
-              <dt>状态</dt>
-              <dd>{selected.lifecycleStatus === "won" ? "已成交" : "跟进中"}</dd>
-            </dl>
-            <div style={{ marginTop: 24, display: "flex", gap: 8 }}>
-              {/* 只有公池里的客户（没人认领）才显示“认领”；已经有主的客户不显示，点了也是白点，后端会报“已被其他同事领取”。 */}
-              {!selected.ownerId && (
-                <Button
-                  variant="subtle"
-                  onClick={async () => {
-                    try {
-                      await api.customers.claim(selected.id);
-                      invalidateQueries("customers-");
-                      invalidateQueries("pool");
-                      toast.success(`「${selected.company}」已认领到你名下。`);
-                    } catch (err) {
-                      toast.error(err instanceof Error ? err.message : "认领失败");
-                    }
-                  }}
-                >
-                  认领
-                </Button>
-              )}
-              {/* 只有自己名下的客户（或 super_admin）才能放回公池；别人的客户不显示。 */}
-              {selected.ownerId && (selected.ownerId === user?.id || user?.role === "super_admin") && (
-                <Button
-                  variant="subtle"
-                  onClick={() => {
-                    setReleaseReason("释放回公池");
-                    setShowRelease(true);
-                  }}
-                >
-                  放入公池
-                </Button>
-              )}
-              <Button variant="subtle" onClick={() => openEdit(selected)}>
-                编辑
-              </Button>
-              {canDeleteCustomer && (
-                <Button variant="subtle" onClick={() => remove(selected)}>
-                  删除
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
+        </>
       )}
 
       {(showCreate || editing) && (
@@ -602,8 +519,8 @@ export function Customers() {
         </Modal>
       )}
 
-      {showRelease && selected && (
-        <Modal title={`把「${selected.company}」放入公池`} onClose={() => setShowRelease(false)}>
+      {showRelease && releaseTarget && (
+        <Modal title={`把「${releaseTarget.company}」放入公池`} onClose={() => setShowRelease(false)}>
           <div className="field">
             <label>原因（会记录在案）</label>
             <Input
@@ -622,12 +539,13 @@ export function Customers() {
                 const text = releaseReason.trim() || "释放回公池";
                 setReleasing(true);
                 try {
-                  await api.customers.release(selected.id, text);
+                  await api.customers.release(releaseTarget.id, text);
                   invalidateQueries("customers-");
+                  invalidateQueries("customer-detail-");
                   invalidateQueries("pool");
                   setShowRelease(false);
                   navigate("/customers");
-                  toast.success(`「${selected.company}」已放入公池，其他人可以认领。`);
+                  toast.success(`「${releaseTarget.company}」已放入公池，其他人可以认领。`);
                 } catch (err) {
                   toast.error(err instanceof Error ? err.message : "放入公池失败");
                 } finally {
@@ -640,7 +558,7 @@ export function Customers() {
           </div>
         </Modal>
       )}
-      <SystemDeep section="customer-io" />
+      {!selectedId && <SystemDeep section="customer-io" />}
     </div>
   );
 }

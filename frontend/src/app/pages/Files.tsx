@@ -13,6 +13,7 @@ import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
 import { chunkedUpload } from "./deep/DeepShared";
 
@@ -48,6 +49,7 @@ function fmtTime(iso?: string): string {
 const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024;
 
 export function Files() {
+  const route = useRoute();
   const [status, setStatus] = useState<"active" | "recycled">("active");
   const [keyword, setKeyword] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -313,6 +315,7 @@ export function Files() {
             ]}
             rows={items}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
+            selectedRowId={route.query.get("id") || undefined}
           />
         )}
       </Card>

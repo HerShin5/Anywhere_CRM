@@ -7,7 +7,7 @@
  * 注意：新建/编辑时客户、标题、产品、数量、单价、下一步、下一步时间都是后端必填；
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
@@ -15,6 +15,7 @@ import { useToast } from "../components/Toast";
 import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
+import { useRoute } from "../router";
 
 interface FormState {
   customerId: string;
@@ -41,6 +42,15 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Deals() {
+  const route = useRoute();
+  const highlightId = route.query.get("id") || "";
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = window.setTimeout(() => {
+      document.querySelector(`[data-deal-id="${CSS.escape(highlightId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [highlightId]);
   const { user } = useAuth();
   const canDeleteDeal = ["manager", "admin", "super_admin"].includes(user?.role || "");
   const toast = useToast();
@@ -224,7 +234,8 @@ export function Deals() {
                 {list.map((d: Deal, i: number) => (
                   <div
                     key={d.id}
-                    className="kanban-card kanban-card-enter"
+                    data-deal-id={d.id}
+                    className={`kanban-card kanban-card-enter${d.id === highlightId ? " is-highlight" : ""}`}
                     style={{ "--i": i, cursor: "grab", opacity: dragDealId === d.id ? 0.5 : 1 } as React.CSSProperties}
                     draggable={stageChangingId !== d.id}
                     onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}

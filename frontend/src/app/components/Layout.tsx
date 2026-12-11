@@ -15,6 +15,7 @@ import { useAuth } from "../store";
 import { apiClient } from "../api";
 import { clearSensitiveLocalStorage } from "../../utils/session-cleanup";
 import { ICONS } from "./icons";
+import { GlobalSearch } from "./GlobalSearch";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, COLOR_MODES, loadModuleConfig, saveModuleConfig } from "../modules/themes";
 import type { ColorMode } from "../modules/themes";
@@ -336,6 +337,8 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="topbar-title">
             {ROUTES.find((r) => r.name === route.name)?.label ?? "仪表盘"}
           </div>
+          <div style={{ flex: 1 }} />
+          <GlobalSearch />
           <div className="topbar-user">
             <div className="color-mode-switch" role="group" aria-label="全局颜色">
               {COLOR_MODES.map((mode) => (

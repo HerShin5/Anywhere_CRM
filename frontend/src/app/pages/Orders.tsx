@@ -16,6 +16,7 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { useRoute } from "../router";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 
@@ -244,6 +245,7 @@ const EMPTY_PAYMENT: PaymentForm = {
 };
 
 export function Orders() {
+  const route = useRoute();
   const toast = useToast();
   const { user } = useAuth();
   /** 只有财务能记回款、改、删（大哥已拍板；admin / super_admin 也不写）。 */
@@ -526,6 +528,7 @@ export function Orders() {
             ]}
             rows={rows}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
+            selectedRowId={route.query.get("id") || undefined}
             stagger
           />
         )}
