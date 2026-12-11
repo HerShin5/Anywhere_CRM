@@ -227,8 +227,17 @@ export function getLatestVersion(fileId: string): FileVersion | undefined {
 // 关联管理
 // ============================================================
 
+/**
+ * 文件真实 ID 是 file_<24位十六进制>（file-storage.ts createFileRecord），
+ * 此前只认 uuid，建关联永远校验失败（审计批次B #8）。同时兼容历史 uuid 格式。
+ */
+export const fileIdSchema = z.string().regex(
+  /^(?:file_[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu,
+  "fileId 格式无效"
+);
+
 export const fileLinkSchema = z.object({
-  fileId: z.string().uuid(),
+  fileId: fileIdSchema,
   linkType: z.enum(["customer", "lead", "deal", "order"]),
   linkId: z.string().min(1).max(100),
   linkName: z.string().max(200).optional(),

@@ -303,7 +303,7 @@ export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/outreach-sequences/:id/:action", requireAuth, asyncRoute(async (req, res) => {
     const action = z.enum(["pause", "resume", "cancel"]).parse(req.params.action);
     const sequence = await controlOutreachSequence(getStore(), req.user!, req.params.id, action);
-    void activeOutreachSequenceRunner?.synchronize();
+    void activeOutreachSequenceRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ sequence });
   }));
 
@@ -331,7 +331,7 @@ export function registerAgentRoutes(app: Express) {
       name: body.name || "客户自动维护",
       rules: body.rules || {}
     });
-    void activeCustomerMaintenanceRunner?.synchronize();
+    void activeCustomerMaintenanceRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.status(201).json({ watch });
   }));
 
@@ -364,7 +364,7 @@ export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/customer-maintenance/:id/:action", requireAuth, asyncRoute(async (req, res) => {
     const action = z.enum(["pause", "resume", "cancel"]).parse(req.params.action);
     const watch = await controlCustomerMaintenanceWatch(getStore(), req.user!, req.params.id, action);
-    void activeCustomerMaintenanceRunner?.synchronize();
+    void activeCustomerMaintenanceRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ watch });
   }));
 
@@ -383,7 +383,7 @@ export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/sales-training", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({ sourceUserId: z.string().min(1).max(100), periodDays: z.coerce.number().int().min(7).max(365).optional().default(90) }).parse(req.body || {});
     const run = await createSalesTrainingRun(getStore(), req.user!, body.sourceUserId, body.periodDays);
-    void activeSalesTrainingRunner?.synchronize();
+    void activeSalesTrainingRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.status(201).json({ run });
   }));
 
@@ -393,7 +393,7 @@ export function registerAgentRoutes(app: Express) {
     try {
       if (parsed.data === "retrain") {
         const run = await retrainSalesTrainingRun(getStore(), req.user!, req.params.id);
-        void activeSalesTrainingRunner?.synchronize();
+        void activeSalesTrainingRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
         res.status(201).json({ run });
         return;
       }
@@ -403,7 +403,7 @@ export function registerAgentRoutes(app: Express) {
         return;
       }
       const run = await controlSalesTrainingRun(getStore(), req.user!, req.params.id, parsed.data);
-      if (parsed.data === "resume") void activeSalesTrainingRunner?.synchronize();
+      if (parsed.data === "resume") void activeSalesTrainingRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
       res.json({ run });
     } catch (error) {
       const message = error instanceof Error ? error.message : "销售训练操作失败";
@@ -456,7 +456,7 @@ export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/plan", requireAuth, asyncRoute(async (req, res) => {
     const body = agentPlanRequestSchema.parse(req.body || {});
     const run = await resolveAgentPlanRequest(req.user!, body);
-    void activeAgentBackgroundRunner?.synchronize();
+    void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.status(201).json({ run, context: body.context });
   }));
 
@@ -474,7 +474,7 @@ export function registerAgentRoutes(app: Express) {
     };
     try {
       const run = await resolveAgentPlanRequest(req.user!, body, (progress) => send("progress", progress));
-      void activeAgentBackgroundRunner?.synchronize();
+      void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
       send("complete", { run, context: body.context });
     } catch (error) {
       send("error", { message: error instanceof Error ? error.message : "Agent 任务理解失败" });
@@ -1046,7 +1046,7 @@ export function registerAgentRoutes(app: Express) {
       eventType: "exposed" as const,
       score: row.score,
       channel: body.signal
-    })));
+    }))).catch((error) => console.error("[agent] recordResourceHubEvents 后台任务失败:", error));
 
     const customerId = body.customerId;
     const customer = customerId
@@ -1188,7 +1188,7 @@ export function registerAgentRoutes(app: Express) {
 
   app.post("/api/agent/triggers", requireAuth, asyncRoute(async (req, res) => {
     const rule = await createAgentTriggerRule(getStore(), req.user!, req.body || {});
-    void activeAgentTriggerRunner?.synchronize();
+    void activeAgentTriggerRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.status(201).json({ rule });
   }));
 
@@ -1204,12 +1204,12 @@ export function registerAgentRoutes(app: Express) {
     if (!rule) throw new Error("自动触发规则不存在或无权访问");
     if (action === "run") {
       const result = await runAgentTriggerRule(store, req.user!, rule, (actor, goal, context) => createAgentPlan(store, actor, goal, context));
-      void activeAgentBackgroundRunner?.synchronize();
+      void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
       res.json({ result, rules: listAgentTriggerRules(store, req.user!), events: listAgentTriggerEvents(store, req.user!, 50) });
       return;
     }
     const updated = await setAgentTriggerRuleStatus(store, req.user!, rule.id, action === "pause" ? "paused" : "active");
-    if (action === "resume") void activeAgentTriggerRunner?.synchronize();
+    if (action === "resume") void activeAgentTriggerRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ rule: updated });
   }));
 
@@ -1231,14 +1231,14 @@ export function registerAgentRoutes(app: Express) {
   app.post("/api/agent/missions/:id/resume", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({ message: z.string().trim().max(2_000).default("继续执行，保持原目标和完成标准") }).parse(req.body || {});
     const run = await resumeAgentMission(getStore(), req.user!, req.params.id, body.message);
-    void activeAgentBackgroundRunner?.synchronize();
+    void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ run });
   }));
 
   app.post("/api/agent/missions/:id/steer", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({ message: z.string().trim().min(2).max(2_000) }).parse(req.body || {});
     const run = await steerAgentMission(getStore(), req.user!, req.params.id, body.message);
-    void activeAgentBackgroundRunner?.synchronize();
+    void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ run });
   }));
 
@@ -1249,7 +1249,7 @@ export function registerAgentRoutes(app: Express) {
 
   app.post("/api/agent/missions/:id/checkpoints/:checkpointId/restore", requireAuth, asyncRoute(async (req, res) => {
     const run = await restoreAgentMissionCheckpoint(getStore(), req.user!, req.params.id, req.params.checkpointId);
-    void activeAgentBackgroundRunner?.synchronize();
+    void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
     res.json({ run, checkpoints: listAgentMissionCheckpoints(getStore(), req.user!, req.params.id, 30) });
   }));
 
@@ -1288,7 +1288,7 @@ export function registerAgentRoutes(app: Express) {
         body.approved,
         agentExecutionRuntime
       );
-      void activeAgentBackgroundRunner?.synchronize();
+      void activeAgentBackgroundRunner?.synchronize().catch((error) => console.error("[agent] synchronize 后台任务失败:", error));
       res.json({ run });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Agent 动作执行失败";

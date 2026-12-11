@@ -62,7 +62,7 @@ export class ProspectScheduler {
     if (this.running) return;
     this.running = true;
     await this.runOnce();
-    this.timer = setInterval(() => void this.runOnce(), this.pollMs);
+    this.timer = setInterval(() => void this.runOnce().catch((error) => console.error("[prospect-scheduler] runOnce 后台任务失败:", error)), this.pollMs);
   }
 
   async stop() {

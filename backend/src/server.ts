@@ -56,6 +56,10 @@ import { registerScraplingRoutes } from "./routes/scrapling.js";
 import { registerAgentReachRoutes } from "./routes/agent-reach.js";
 import { registerDuplicateRoutes } from "./routes/duplicates.js";
 
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection] 后台异步任务失败（已记录，进程继续运行）:", reason);
+});
+
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);
 registerSystemRoutes(app);
@@ -142,7 +146,10 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 if (process.env.NODE_ENV !== "test") {
-  void startServer();
+  void startServer().catch((error) => {
+    console.error("Service CRM CRM server startup failed:", error);
+    process.exit(1);
+  });
 }
 
 export {

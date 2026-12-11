@@ -392,7 +392,7 @@ function defaultEnqueueRefine(task: RefineTask, deps: FollowupSyncDeps): void {
       } finally {
         refineDraining = false;
       }
-    })();
+    })().catch((error) => console.error("[whatsapp-followup-sync] refine 后台任务失败:", error));
   });
 }
 

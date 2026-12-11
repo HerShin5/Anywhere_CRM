@@ -1161,10 +1161,10 @@ export class MailCenterSyncService {
 
   start() {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.tick(); }, this.tickMs);
+    this.timer = setInterval(() => { void this.tick().catch((error) => console.error("[mail-center] tick 后台任务失败:", error)); }, this.tickMs);
     this.timer.unref?.();
     // 启动后延迟 20s 再跑首轮，避免和迁移/门禁抢资源
-    setTimeout(() => { void this.tick(); }, 20_000).unref?.();
+    setTimeout(() => { void this.tick().catch((error) => console.error("[mail-center] tick 后台任务失败:", error)); }, 20_000).unref?.();
   }
 
   stop() {

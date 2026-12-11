@@ -382,7 +382,7 @@ export function registerLeadsRoutes(app: Express) {
       contact: lead.contact,
       ownerName: req.user!.name,
       source: lead.source || ""
-    });
+    }).catch((error) => console.error("[leads] notifyFeishuEvent 后台任务失败:", error));
     res.json({ lead, sourceEvent, duplicate: sourceDuplicate });
   }));
 
@@ -402,7 +402,7 @@ export function registerLeadsRoutes(app: Express) {
         contact: result.lead.contact,
         ownerName: req.user!.name,
         source: result.lead.source || "官网/外部渠道"
-      });
+      }).catch((error) => console.error("[leads] notifyFeishuEvent 后台任务失败:", error));
     }
     res.status(result.duplicate ? 200 : 201).json(result);
   }));
@@ -476,7 +476,7 @@ export function registerLeadsRoutes(app: Express) {
         source: lead.source || "",
         intent: "高",
         note: body.reason ? `分级原因：${body.reason}` : ""
-      });
+      }).catch((error) => console.error("[leads] notifyFeishuEvent 后台任务失败:", error));
     }
     res.json({ lead });
   }));
@@ -877,7 +877,7 @@ export function registerLeadsRoutes(app: Express) {
       source: lead.source || "",
       intent: "高",
       note: "线索已转化为客户"
-    });
+    }).catch((error) => console.error("[leads] notifyFeishuEvent 后台任务失败:", error));
     res.json({ lead, customer: customerWithPipeline(customer, req.user!), deal, duplicate: false });
   }));
 }

@@ -618,7 +618,7 @@ export function registerProspectListRoutes(app: Express) {
       return;
     }
     const runId = `contact_${randomUUID()}`;
-    void scheduleContactEnrichment(req.user!, candidate.id, runId, body.force);
+    void scheduleContactEnrichment(req.user!, candidate.id, runId, body.force).catch((error) => console.error("[prospect-list] scheduleContactEnrichment 后台任务失败:", error));
     res.status(202).json({
       attempt: candidate.contactEnrichmentAttempts?.[0] || null,
       opportunity: candidate,
@@ -1466,7 +1466,7 @@ export function registerProspectListRoutes(app: Express) {
             item.id,
             `contact_auto_shortlist_${randomUUID()}`,
             false
-          );
+          ).catch((error) => console.error("[prospect-list] scheduleContactEnrichment 后台任务失败:", error));
         }
       }
     }

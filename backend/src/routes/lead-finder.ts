@@ -740,7 +740,7 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
   await persistCandidateChanges(store, persistence.opportunities, true);
   const runId = `lfind_${taskId}`;
   for (const candidateId of persistence.opportunities.slice(0, 8).map((item) => item.id)) {
-    void scheduleContactEnrichment(user, candidateId, runId);
+    void scheduleContactEnrichment(user, candidateId, runId).catch((error) => console.error("[lead-finder] scheduleContactEnrichment 后台任务失败:", error));
   }
   return {
     task: detail.task,
@@ -1648,7 +1648,7 @@ export function registerLeadFinderRoutes(app: Express) {
       .slice(0, contactEnrichmentLimit)
       .map((opp) => opp.id);
     for (const candidateId of contactEnrichmentTargetIds) {
-      void scheduleContactEnrichment(user, candidateId, runId);
+      void scheduleContactEnrichment(user, candidateId, runId).catch((error) => console.error("[lead-finder] scheduleContactEnrichment 后台任务失败:", error));
     }
     const contactEnrichmentPlannedCount = contactEnrichmentTargetIds.length;
 

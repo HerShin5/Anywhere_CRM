@@ -628,6 +628,13 @@ app.use("/api/files", requireAuth, asyncRoute(async (req, res, next) => {
   const readLike = req.method === "GET" || req.method === "HEAD";
   await enforceIamTenantPermission(req, res, next, readLike ? "training.read" : "document.manage");
 }));
+// 文件中心（分类/版本/关联/统计）：与 /api/files 同口径，读 training.read、写 document.manage。
+// 此前只有 requireAuth + teamId 过滤，无 IAM 权限闸（审计批次B #8）；
+// Agent 写接口的 deny 名单（agent-api-policy）不变，不扩大 Agent 写权限。
+app.use("/api/file-center", requireAuth, asyncRoute(async (req, res, next) => {
+  const readLike = req.method === "GET" || req.method === "HEAD";
+  await enforceIamTenantPermission(req, res, next, readLike ? "training.read" : "document.manage");
+}));
 app.use("/api/storage", requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "training.read" : "system.settings.manage");
 }));
@@ -3011,8 +3018,8 @@ function startAiEngineRecoveryScheduler() {
     return;
   }
   const pollMs = Math.max(60_000, Number(process.env.AI_ENGINE_RECOVERY_POLL_MS || 300_000) || 300_000);
-  aiEngineRecoveryTimer = setInterval(() => void recoverEngineCliJobs("scheduled"), pollMs);
-  void recoverEngineCliJobs("startup");
+  aiEngineRecoveryTimer = setInterval(() => void recoverEngineCliJobs("scheduled").catch((error) => console.error("[server-core] recoverEngineCliJobs 后台任务失败:", error)), pollMs);
+  void recoverEngineCliJobs("startup").catch((error) => console.error("[server-core] recoverEngineCliJobs 后台任务失败:", error));
 }
 
 function stopAiEngineRecoveryScheduler() {
@@ -3785,8 +3792,8 @@ function startOutreachLetterEnrichmentScheduler() {
     return;
   }
   const pollMs = Math.max(10_000, Number(process.env.OUTREACH_LETTER_ENRICH_POLL_MS || 30_000) || 30_000);
-  outreachLetterEnrichTimer = setInterval(() => void enrichOutreachDraftLetters("scheduled"), pollMs);
-  void enrichOutreachDraftLetters("startup");
+  outreachLetterEnrichTimer = setInterval(() => void enrichOutreachDraftLetters("scheduled").catch((error) => console.error("[server-core] enrichOutreachDraftLetters 后台任务失败:", error)), pollMs);
+  void enrichOutreachDraftLetters("startup").catch((error) => console.error("[server-core] enrichOutreachDraftLetters 后台任务失败:", error));
 }
 
 function stopOutreachLetterEnrichmentScheduler() {
@@ -4776,7 +4783,7 @@ export const agentExecutionRuntime: AgentExecutionRuntime = {
   },
   async createOutreachSequence(actor, input, executionId, missionRunId) {
     const sequence = await createOutreachSequence(getStore(), actor, input, missionRunId, executionId);
-    void activeOutreachSequenceRunner?.synchronize();
+    void activeOutreachSequenceRunner?.synchronize().catch((error) => console.error("[server-core] synchronize 后台任务失败:", error));
     return {
       sequenceId: sequence.id,
       status: sequence.status,
@@ -4817,7 +4824,7 @@ export const agentExecutionRuntime: AgentExecutionRuntime = {
   },
   async controlOutreachSequence(actor, input, action) {
     const sequence = await controlOutreachSequence(getStore(), actor, agentInputText(input, "sequenceId"), action);
-    void activeOutreachSequenceRunner?.synchronize();
+    void activeOutreachSequenceRunner?.synchronize().catch((error) => console.error("[server-core] synchronize 后台任务失败:", error));
     return { sequenceId: sequence.id, status: sequence.status, currentStep: sequence.currentStep, maxSends: sequence.maxSends, nextExecutionAt: sequence.nextExecutionAt, stopReason: sequence.stopReason };
   },
   async previewCustomerMaintenance(actor, input) {
@@ -4825,7 +4832,7 @@ export const agentExecutionRuntime: AgentExecutionRuntime = {
   },
   async createCustomerMaintenanceWatch(actor, input, executionId, missionRunId) {
     const watch = await createCustomerMaintenanceWatch(getStore(), actor, input, missionRunId, executionId);
-    void activeCustomerMaintenanceRunner?.synchronize();
+    void activeCustomerMaintenanceRunner?.synchronize().catch((error) => console.error("[server-core] synchronize 后台任务失败:", error));
     return {
       watchId: watch.id,
       status: watch.status,
@@ -4842,7 +4849,7 @@ export const agentExecutionRuntime: AgentExecutionRuntime = {
   },
   async controlCustomerMaintenanceWatch(actor, input, action) {
     const watch = await controlCustomerMaintenanceWatch(getStore(), actor, agentInputText(input, "watchId"), action);
-    void activeCustomerMaintenanceRunner?.synchronize();
+    void activeCustomerMaintenanceRunner?.synchronize().catch((error) => console.error("[server-core] synchronize 后台任务失败:", error));
     return { watchId: watch.id, status: watch.status, nextRunAt: watch.nextRunAt, totalCreatedCount: watch.totalCreatedCount, lastError: watch.lastError };
   },
   async runBackgroundResearch(actor, input) {
@@ -6428,7 +6435,7 @@ function scheduleMidnightTodoArchive() {
     const now = new Date();
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 3);
     const delay = Math.max(1000, next.getTime() - now.getTime());
-    windowlessSetTimeout(() => void run(), delay);
+    windowlessSetTimeout(() => void run().catch((error) => console.error("[server-core] run 后台任务失败:", error)), delay);
   };
   schedule();
 }
@@ -6658,9 +6665,9 @@ function startReminderRuleScheduler() {
     return;
   }
   const pollMs = Math.max(REMINDER_RULE_MIN_POLL_MS, Number(process.env.REMINDER_RULE_POLL_MS || 30_000) || 30_000);
-  reminderRuleSchedulerTimer = setInterval(() => void tickReminderRules("scheduled"), pollMs);
+  reminderRuleSchedulerTimer = setInterval(() => void tickReminderRules("scheduled").catch((error) => console.error("[server-core] tickReminderRules 后台任务失败:", error)), pollMs);
   console.log(`Service CRM CRM reminder rule scheduler enabled (poll ${pollMs}ms, ${enabledReminderRules().length} enabled rule(s))`);
-  void tickReminderRules("startup");
+  void tickReminderRules("startup").catch((error) => console.error("[server-core] tickReminderRules 后台任务失败:", error));
 }
 
 async function stopReminderRuleScheduler() {
@@ -6701,9 +6708,9 @@ function startResourceEventPruneScheduler() {
     RESOURCE_EVENT_PRUNE_MIN_INTERVAL_MS,
     Number(process.env.RESOURCE_EVENT_PRUNE_MS || 86_400_000) || 86_400_000
   );
-  resourceEventPruneTimer = setInterval(() => void tickPruneResourceEvents("scheduled"), intervalMs);
+  resourceEventPruneTimer = setInterval(() => void tickPruneResourceEvents("scheduled").catch((error) => console.error("[server-core] tickPruneResourceEvents 后台任务失败:", error)), intervalMs);
   console.log(`Service CRM CRM resource event prune scheduler enabled (every ${intervalMs}ms, retention ${RESOURCE_RETENTION_DAYS}d)`);
-  void tickPruneResourceEvents("startup");
+  void tickPruneResourceEvents("startup").catch((error) => console.error("[server-core] tickPruneResourceEvents 后台任务失败:", error));
 }
 
 async function stopResourceEventPruneScheduler() {
@@ -7368,6 +7375,6 @@ export async function startServer() {
       process.exit(1);
     }
   };
-  process.once("SIGTERM", () => void shutdown("SIGTERM"));
-  process.once("SIGINT", () => void shutdown("SIGINT"));
+  process.once("SIGTERM", () => void shutdown("SIGTERM").catch((error) => console.error("[server-core] shutdown 后台任务失败:", error)));
+  process.once("SIGINT", () => void shutdown("SIGINT").catch((error) => console.error("[server-core] shutdown 后台任务失败:", error)));
 }

@@ -24,6 +24,10 @@ import {
 
 loadLocalEnv();
 
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection] worker 后台异步任务失败（已记录，进程继续运行）:", reason);
+});
+
 async function startProspectWorker() {
   validateAuthSecurity();
   validateProviderCredentialSecurity();
@@ -55,8 +59,8 @@ async function startProspectWorker() {
       process.exit(1);
     }
   };
-  process.once("SIGTERM", () => void shutdown("SIGTERM"));
-  process.once("SIGINT", () => void shutdown("SIGINT"));
+  process.once("SIGTERM", () => void shutdown("SIGTERM").catch((error) => console.error("[prospect-worker-entry] shutdown 后台任务失败:", error)));
+  process.once("SIGINT", () => void shutdown("SIGINT").catch((error) => console.error("[prospect-worker-entry] shutdown 后台任务失败:", error)));
 }
 
 if (process.env.NODE_ENV !== "test") {

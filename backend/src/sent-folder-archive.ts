@@ -191,7 +191,7 @@ function touchConnection(key: string) {
   const entry = pool.get(key);
   if (!entry) return;
   if (entry.idleTimer) clearTimeout(entry.idleTimer);
-  entry.idleTimer = setTimeout(() => { void dropConnection(key); }, CONNECTION_IDLE_MS);
+  entry.idleTimer = setTimeout(() => { void dropConnection(key).catch((error) => console.error("[sent-folder-archive] dropConnection 后台任务失败:", error)); }, CONNECTION_IDLE_MS);
   entry.idleTimer.unref?.();
 }
 

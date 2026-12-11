@@ -354,7 +354,7 @@ export class CustomerMaintenanceRunner {
   constructor(private readonly store: CrmStore, private readonly pollMs = 30_000) {}
 
   async start() {
-    this.timer = setInterval(() => void this.synchronize(), this.pollMs);
+    this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[customer-maintenance] synchronize 后台任务失败:", error)), this.pollMs);
     await this.synchronize();
   }
 

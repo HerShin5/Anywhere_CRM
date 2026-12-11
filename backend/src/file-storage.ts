@@ -1328,21 +1328,28 @@ export class MysqlFileRepository {
     );
   }
 
-  async transferOwner(fromUserId: string, toUserId: string, toTeamId: string) {
+  /**
+   * 转移文件归属，只动 teamId 团队内的文件（审计批次B #6）。
+   * 此前 WHERE 只有 owner_id、还把 team_id 改成接收人团队：管理员可把
+   * 其他租户成员的文件整批搬进自己团队。现在 team_id 不变、且只匹配本团队行。
+   */
+  async transferOwner(fromUserId: string, toUserId: string, teamId: string) {
     const [result] = await this.pool.query<ResultSetHeader>(
-      "UPDATE files SET owner_id = ?, team_id = ?, updated_at = ?, row_version = row_version + 1 WHERE owner_id = ?",
-      [toUserId, toTeamId, new Date(), fromUserId]
+      "UPDATE files SET owner_id = ?, updated_at = ?, row_version = row_version + 1 WHERE owner_id = ? AND team_id = ?",
+      [toUserId, new Date(), fromUserId, teamId]
     );
     return result.affectedRows;
   }
 
-  /** 巡检取样：只取 active 的行，全表游标推进，避免每次只查前 N 条 */
-  async sampleForVerify(input: { limit?: number; afterId?: string }) {
+  /** 巡检取样：只取本团队 active 的行，游标推进，避免每次只查前 N 条。
+   *  必须按 teamId 过滤（审计批次B #6）：此前全表取样，巡检结果会把其他
+   *  租户的文件名/大小等元数据泄露给本团队管理员。 */
+  async sampleForVerify(input: { limit?: number; afterId?: string; teamId: string }) {
     const limit = Math.max(1, Math.min(input.limit || 50, 200));
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT id, storage_key, sha256, size, original_name FROM files
-       WHERE status='active' AND id > ? ORDER BY id ASC LIMIT ?`,
-      [input.afterId || "", limit]
+       WHERE status='active' AND team_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
+      [input.teamId, input.afterId || "", limit]
     );
     return rows.map((row) => ({
       id: String(row.id),
