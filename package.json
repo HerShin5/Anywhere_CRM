@@ -29,10 +29,5 @@
   ],
   "devDependencies": {
     "concurrently": "^9.2.1"
-  },
-  "dependencies": {
-    "html-to-image": "^1.11.13",
-    "imapflow": "^1.6.5",
-    "mailparser": "^3.9.14"
   }
 }

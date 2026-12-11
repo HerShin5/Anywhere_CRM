@@ -54,6 +54,7 @@ import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerAiIntegrationRoutes } from "./routes/ai-integration.js";
 import { registerScraplingRoutes } from "./routes/scrapling.js";
 import { registerAgentReachRoutes } from "./routes/agent-reach.js";
+import { registerDuplicateRoutes } from "./routes/duplicates.js";
 
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);
@@ -97,6 +98,7 @@ registerTelegramRoutes(app);
 registerAiIntegrationRoutes(app);
 registerScraplingRoutes(app);
 registerAgentReachRoutes(app);
+registerDuplicateRoutes(app);
 
 registerSwagger(app);
 

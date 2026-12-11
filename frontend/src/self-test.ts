@@ -86,9 +86,22 @@ const frontendPkg = JSON.parse(read("../package.json")) as {
   devDependencies?: Record<string, string>;
 };
 const allDeps = { ...frontendPkg.dependencies, ...frontendPkg.devDependencies };
-for (const dep of ["echarts", "globe.gl", "d3-geo", "topojson-client", "world-atlas", "jspdf", "html2canvas", "xlsx", "i18n-iso-countries", "flag-icons"]) {
+for (const dep of ["echarts", "globe.gl", "d3-geo", "topojson-client", "world-atlas", "jspdf", "html2canvas", "i18n-iso-countries", "flag-icons"]) {
   check(!(dep in allDeps), `旧版独有依赖不应保留：${dep}`);
 }
+
+// xlsx 只许出现在 devDependencies（e2e 生成导入文件用），不进运行时包；
+// 此前 e2e 靠 workspace hoist 借后端那份，未声明（治理第 2 批补声明）。
+check(!("xlsx" in (frontendPkg.dependencies ?? {})), "xlsx 不应是前端运行时依赖");
+check("xlsx" in (frontendPkg.devDependencies ?? {}), "xlsx 应声明为前端 devDependency（e2e 用）");
+
+// 错误边界：页面层（key 随路由重置）+ 应用层两层都在，单页抛错不整站白屏。
+const mainTsx = read("./app/main.tsx");
+check(mainTsx.includes('variant="app"'), "main.tsx 应有应用层 ErrorBoundary");
+check(mainTsx.includes("key={route.name}"), "页面层 ErrorBoundary 应随路由重置");
+const errorBoundary = read("./app/components/ErrorBoundary.tsx");
+check(errorBoundary.includes("getDerivedStateFromError"), "ErrorBoundary 应实现 getDerivedStateFromError");
+check(errorBoundary.includes("重试本页"), "ErrorBoundary 应给重试入口");
 
 // 时区“今天”：上海凌晨 00:30（UTC 前一天 16:30）必须是当天，不是 UTC 昨天。
 check(shanghaiToday(new Date("2026-12-10T16:30:00.000Z")) === "2026-12-11", "上海凌晨 00:30 的今天应是当天");

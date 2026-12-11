@@ -653,6 +653,12 @@ app.use(["/api/v1/approval-workflows", "/api/v1/approval-instances", "/api/v1/ap
   await enforceIamTenantPermission(req, res, next, permission);
 }));
 
+// 查重查询（治理第 2 批接上，此前 routes/duplicates.ts 写好未注册）：
+// 只查本人名下客户/线索，读权限 customer.read 即可；闸门同时填充 iamDataScope。
+app.use("/api/duplicates", requireAuth, asyncRoute(async (req, res, next) => {
+  await enforceIamTenantPermission(req, res, next, "customer.read");
+}));
+
 export function asyncRoute(handler: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
   return (req: Request, res: Response, next: NextFunction) => {
     handler(req, res, next).catch(next);

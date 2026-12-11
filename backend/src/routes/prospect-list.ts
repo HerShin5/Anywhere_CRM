@@ -1067,8 +1067,21 @@ export function registerProspectListRoutes(app: Express) {
     res.flushHeaders?.();
     let lastSequence = after;
     let closed = false;
+    // 治理第 2 批：定时器必须在所有结束路径上清掉。此前只有 req close 清，
+    // 终态/报错走 res.end() 后 interval 还在每 400ms 空转（往已结束的响应写、
+    // 反复查 store），连接越多漏得越多。finish 是唯一出口：清定时器 + 标记关闭。
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const cleanup = () => {
+      closed = true;
+      if (timer) clearInterval(timer);
+      timer = undefined;
+    };
+    const finish = () => {
+      cleanup();
+      if (!res.writableEnded) res.end();
+    };
     const send = () => {
-      if (closed) return;
+      if (closed || res.writableEnded) return;
       const candidate = store.websiteOpportunities.find((item) =>
         item.id === initial.id
         && item.teamId === initial.teamId
@@ -1076,7 +1089,7 @@ export function registerProspectListRoutes(app: Express) {
       );
       if (!candidate) {
         res.write(`event: error\ndata: ${JSON.stringify({ message: "候选已不可见" })}\n\n`);
-        res.end();
+        finish();
         return;
       }
       try {
@@ -1094,19 +1107,18 @@ export function registerProspectListRoutes(app: Express) {
           outcome: detail.attempt.outcome,
           lastSequence
         })}\n\n`);
-          res.end();
+          finish();
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "官网验证事件不可用";
         res.write(`event: error\ndata: ${JSON.stringify({ message })}\n\n`);
-        res.end();
+        finish();
       }
     };
-    const timer = setInterval(send, 400);
-    req.on("close", () => {
-      closed = true;
-      clearInterval(timer);
-    });
+    timer = setInterval(send, 400);
+    timer.unref?.();
+    req.on("close", cleanup);
+    res.on("close", cleanup);
     send();
   });
 
