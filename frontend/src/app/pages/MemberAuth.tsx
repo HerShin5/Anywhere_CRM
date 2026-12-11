@@ -10,6 +10,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Ta
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 interface OverviewMember {
   id: string;
@@ -149,62 +150,40 @@ export function MemberAuth() {
         ) : rows.length === 0 ? (
           <EmptyState title="没有成员" hint="权限总览接口尚未返回成员数据。" />
         ) : (
-          <Table<OverviewMember>
-            columns={[
-              { key: "name", label: "成员姓名", render: (m) => <span className="cell-primary">{m.name}</span> },
-              {
-                key: "roleName",
-                label: "角色",
-                render: (m) => (
-                  <Badge tone={ROLE_TONE[m.roleCode || ""] || "muted"}>{roleLabel(m.roleCode, m.roleName)}</Badge>
-                ),
-              },
-              {
-                key: "team",
-                label: "团队（部门）",
-                render: (m) =>
-                  m.department || (m.organizationUnitName && m.organizationUnitName !== "未分配组织" ? m.organizationUnitName : "未设置（去「组织架构」编辑成员设置）"),
-              },
-              {
-                key: "manager",
-                label: "上级经理",
-                render: (m) => m.managerName || "未设置（去「组织架构」编辑成员设置）",
-              },
-              { key: "scope", label: "权限范围", render: (m) => ROLE_SCOPE[m.roleCode || ""] || roleScopeLabel(m.roleCode) },
-              {
-                key: "status",
-                label: "账号状态",
-                render: (m) => (
-                  <Badge tone={m.status === "active" ? "green" : m.status === "pending" ? "amber" : "muted"} dot>
-                    {m.status === "pending" ? "待审核" : statusLabel(m.status)}
-                  </Badge>
-                ),
-              },
-              {
-                key: "actions",
-                label: "改角色",
-                render: (m) =>
-                  m.roleCode === "super_admin" || !MEMBER_ROLES.some((r) => r.value === m.roleCode) ? (
-                    // 未知/自定义角色不兜底成“业务员”，避免误判误改。
-                    <span style={{ color: "var(--muted)", fontSize: 13 }}>{roleLabel(m.roleCode, m.roleName)}</span>
-                  ) : (
-                    <Select
-                      value={m.roleCode}
-                      disabled={savingId === m.id}
-                      onChange={(e) => void changeRole(m, e.target.value)}
-                      style={{ width: 140 }}
-                    >
-                      {MEMBER_ROLES.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r.label}
-                        </option>
-                      ))}
-                    </Select>
-                  ),
-              },
-            ]}
-            rows={rows}
-          />
+          <AccordionGroup label="成员列表">
+            {rows.map((m) => (
+              <AccordionSection
+                key={m.id}
+                title={m.name}
+                summary={`${roleLabel(m.roleCode, m.roleName)} · ${m.department || "未设置团队"} · ${m.status === "pending" ? "待审核" : statusLabel(m.status)}`}
+                forceOpen={keyword.trim() ? true : undefined}
+              >
+                <div style={{ display: "grid", gap: 10, padding: "4px 2px" }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <Badge tone={ROLE_TONE[m.roleCode || ""] || "muted"}>{roleLabel(m.roleCode, m.roleName)}</Badge>
+                    <Badge tone={m.status === "active" ? "green" : m.status === "pending" ? "amber" : "muted"} dot>
+                      {m.status === "pending" ? "待审核" : statusLabel(m.status)}
+                    </Badge>
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>{ROLE_SCOPE[m.roleCode || ""] || roleScopeLabel(m.roleCode)}</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                    团队（部门）：{m.department || (m.organizationUnitName && m.organizationUnitName !== "未分配组织" ? m.organizationUnitName : "未设置（去「组织架构」编辑成员设置）")}
+                    {" · "}上级经理：{m.managerName || "未设置（去「组织架构」编辑成员设置）"}
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span style={{ fontSize: 13 }}>改角色</span>
+                    {m.roleCode === "super_admin" || !MEMBER_ROLES.some((r) => r.value === m.roleCode) ? (
+                      <span style={{ color: "var(--muted)", fontSize: 13 }}>{roleLabel(m.roleCode, m.roleName)}</span>
+                    ) : (
+                      <Select value={m.roleCode} disabled={savingId === m.id} onChange={(e) => void changeRole(m, e.target.value)} style={{ width: 140 }}>
+                        {MEMBER_ROLES.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
+                      </Select>
+                    )}
+                  </div>
+                </div>
+              </AccordionSection>
+            ))}
+          </AccordionGroup>
         )}
       </Card>
     </div>

@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 type BusinessType = "quote" | "discount" | "customer_transfer" | "export" | "custom";
 
@@ -258,48 +259,30 @@ export function ApprovalWorkflows() {
         ) : rows.length === 0 ? (
           <EmptyState title="没有审批流程" hint="点右上角“新建流程”，创建第一条审批规则。" />
         ) : (
-          <Table<ApprovalWorkflow>
-            columns={[
-              { key: "name", label: "流程", render: (w) => <span className="cell-primary">{w.name}</span> },
-              { key: "code", label: "编码", render: (w) => w.code },
-              {
-                key: "businessType",
-                label: "业务类型",
-                render: (w) => BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType,
-              },
-              {
-                key: "status",
-                label: "状态",
-                render: (w) => (
-                  <Badge tone={w.status === "published" ? "green" : "muted"} dot>{w.status || "草稿"}</Badge>
-                ),
-              },
-              {
-                key: "trigger",
-                label: "触发",
-                render: (w) => (w.triggerConfig?.enabled === false ? "未启用" : "已启用"),
-              },
-              { key: "priority", label: "优先级", render: (w) => String(w.priority ?? 100) },
-              {
-                key: "action",
-                label: "操作",
-                render: (w) => (
+          <AccordionGroup label="审批流程列表">
+            {rows.map((w) => (
+              <AccordionSection
+                key={w.id}
+                title={w.name}
+                summary={`${BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType} · ${w.status || "草稿"} · 触发${w.triggerConfig?.enabled === false ? "未启用" : "已启用"} · 优先级 ${w.priority ?? 100}`}
+                forceOpen={keyword.trim() ? true : undefined}
+              >
+                <div style={{ display: "grid", gap: 10, padding: "4px 2px" }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: "var(--muted)" }}>
+                    <span>编码 {w.code}</span>
+                    <Badge tone={w.status === "published" ? "green" : "muted"} dot>{w.status || "草稿"}</Badge>
+                    <span>触发{w.triggerConfig?.enabled === false ? "未启用" : "已启用"}</span>
+                    <span>优先级 {String(w.priority ?? 100)}</span>
+                  </div>
                   <span style={{ display: "flex", gap: 8 }}>
-                    <Button variant="subtle" disabled={busyId === w.id} onClick={() => openEdit(w)}>
-                      编辑
-                    </Button>
-                    <Button variant="subtle" disabled={busyId === w.id} onClick={() => validate(w.id)}>
-                      校验
-                    </Button>
-                    <Button magnetic disabled={busyId === w.id} onClick={() => publish(w.id)}>
-                      发布
-                    </Button>
+                    <Button variant="subtle" disabled={busyId === w.id} onClick={() => openEdit(w)}>编辑</Button>
+                    <Button variant="subtle" disabled={busyId === w.id} onClick={() => validate(w.id)}>校验</Button>
+                    <Button magnetic disabled={busyId === w.id} onClick={() => publish(w.id)}>发布</Button>
                   </span>
-                ),
-              },
-            ]}
-            rows={rows}
-          />
+                </div>
+              </AccordionSection>
+            ))}
+          </AccordionGroup>
         )}
       </Card>
 
