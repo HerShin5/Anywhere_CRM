@@ -21,6 +21,7 @@ import { buildZipStream, mergePdfs } from "../file-bundle.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { asyncRoute, enforceIamTenantPermission, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
+import { shanghaiToday } from "../local-date.js";
 
 // ---------------------------------------------------------------------------
 // 文件存储（M1）：上传 / 元数据 / 预览 / 下载（Range）/ 回收站 / 台账 / 仪表盘
@@ -1569,7 +1570,7 @@ export function registerFilesRoutes(app: Express) {
       res.status(404).json({ message: "没有可打包的文件", skipped });
       return;
     }
-    const zipName = sanitizeOriginalName(parsed.data.name || `Service CRM-文件包-${new Date().toISOString().slice(0, 10)}.zip`);
+    const zipName = sanitizeOriginalName(parsed.data.name || `Service CRM-文件包-${shanghaiToday()}.zip`);
     const finalName = zipName.toLowerCase().endsWith(".zip") ? zipName : `${zipName}.zip`;
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", contentDisposition(finalName, false));
@@ -1626,7 +1627,7 @@ export function registerFilesRoutes(app: Express) {
       res.status(422).json({ message: (error as Error).message || "合并失败" });
       return;
     }
-    const name = sanitizeOriginalName(parsed.data.name || `合并文件-${new Date().toISOString().slice(0, 10)}.pdf`);
+    const name = sanitizeOriginalName(parsed.data.name || `合并文件-${shanghaiToday()}.pdf`);
     const finalName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`;
     await repository.logAccess({ fileId: parsed.data.ids[0], userId: req.user!.id, action: "merge", ip: req.ip || "" });
     res.setHeader("Content-Type", "application/pdf");

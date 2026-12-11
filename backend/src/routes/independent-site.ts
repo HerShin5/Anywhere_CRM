@@ -51,6 +51,7 @@ import type {
   SitePage,
   SiteVisit,
 } from "../types.js";
+import { addDaysToDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 function ensureSiteCollections(store: ReturnType<typeof getStore>) {
   store.independentSites ||= [];
@@ -508,11 +509,11 @@ export function registerIndependentSiteRoutes(app: Express) {
     // 最近 7 天每日询盘数
     const byDay: Record<string, number> = {};
     for (let d = 6; d >= 0; d--) {
-      const day = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const day = addDaysToDateKey(shanghaiToday(), -d);
       byDay[day] = 0;
     }
     for (const i of inquiries) {
-      const day = i.createdAt.slice(0, 10);
+      const day = shanghaiDateKey(i.createdAt);
       if (day in byDay) byDay[day] += 1;
     }
     res.json({

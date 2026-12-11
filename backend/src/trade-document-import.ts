@@ -14,6 +14,7 @@ import type {
   TradeDocumentRecognitionSource,
   TradeDocumentRecognitionTemplateSnapshot
 } from "./types.js";
+import { shanghaiToday } from "./local-date.js";
 
 export const TRADE_DOCUMENT_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -320,8 +321,8 @@ function parseRows(rows: unknown[][], fileName: string): ParsedTradeDocumentSour
     dealId: "",
     type: detected.type,
     title: title.slice(0, 255),
-    number: extracted.number || `${detected.type}-${new Date().toISOString().slice(0, 10).replace(/-/gu, "")}-IMPORT`,
-    issueDate: extracted.issueDate || new Date().toISOString().slice(0, 10),
+    number: extracted.number || `${detected.type}-${shanghaiToday().replace(/-/gu, "")}-IMPORT`,
+    issueDate: extracted.issueDate || shanghaiToday(),
     buyer: extracted.buyer || "",
     buyerAddress: extracted.buyerAddress || "",
     buyerContact: extracted.buyerContact || "",

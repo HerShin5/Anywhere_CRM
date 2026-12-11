@@ -16,6 +16,7 @@ import type {
   ToolGrant,
   ToolSnapshot
 } from "./integration-types.js";
+import { shanghaiDateKey } from "../local-date.js";
 
 export interface ToolReviewInput {
   status: "active" | "rejected";
@@ -1034,7 +1035,7 @@ export class MysqlIntegrationControlRepository extends MysqlIntegrationRepositor
   }
 
   private async reserveDailyCallQuota(connection: PoolConnection, input: CreateReadCallInput) {
-    const usageDate = input.createdAt.slice(0, 10);
+    const usageDate = shanghaiDateKey(input.createdAt);
     await connection.execute(
       `INSERT IGNORE INTO integration_usage_daily
        (usage_date,team_id,connection_id,tool_snapshot_id,call_count,success_count,failure_count,
@@ -1447,7 +1448,7 @@ export class MysqlIntegrationControlRepository extends MysqlIntegrationRepositor
       [usageDate, ...scoped.values]
     );
     return rows.map((row) => ({
-      usageDate: typeof row.usage_date === "string" ? row.usage_date.slice(0, 10) : row.usage_date.toISOString().slice(0, 10),
+      usageDate: shanghaiDateKey(row.usage_date),
       teamId: row.team_id,
       connectionId: row.connection_id,
       toolSnapshotId: row.tool_snapshot_id,

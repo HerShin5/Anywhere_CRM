@@ -1,6 +1,7 @@
 import type { CustomsDocument, TradeDocument, Deal, Customer } from "./types.js";
 import { randomIdSuffix } from "./ids.js";
 import XLSX from "xlsx";
+import { shanghaiToday } from "./local-date.js";
 
 /**
  * 从商机和客户信息生成报关资料
@@ -10,7 +11,7 @@ export function generateCustomsDocumentFromDeal(
   customer: Customer,
   tradeDocument?: TradeDocument
 ): CustomsDocument {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = shanghaiToday();
   const dateShort = date.replace(/-/g, "");
   const sourceItems = tradeDocument?.items?.length
     ? tradeDocument.items

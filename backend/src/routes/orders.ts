@@ -15,6 +15,7 @@ import { getStore } from "../store.js";
 import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderForWonDeal, nextOrderNo, nextSplitSeq, ORDER_STATUS_LABELS, orderShipments, recalcShippedQty, sumOrderItems, syncOrderFulfillment } from "../order-service.js";
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { excelNumber, sendXlsxDownload } from "../excel-export.js";
+import { shanghaiToday } from "../local-date.js";
 
 /* ==========================================================================
  * 订单（履约主档）
@@ -244,7 +245,7 @@ export function registerOrdersRoutes(app: Express) {
         return text.includes(keyword);
       })
       .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
-    await sendXlsxDownload(res, `订单-${new Date().toISOString().slice(0, 10)}.xlsx`, "订单", [
+    await sendXlsxDownload(res, `订单-${shanghaiToday()}.xlsx`, "订单", [
       { header: "系统单号", key: "orderNo" },
       { header: "公司单号", key: "companyOrderNo" },
       { header: "客户", key: "customerName" },

@@ -3,7 +3,7 @@
  * 数据与日报页共用同一份缓存：useQuery("daily-reports")，调
  * GET /api/daily-reports（DailyReports.tsx 同写法），不另发请求。
  * 口径：reportDate 是今天的日报，按提交时间（submittedAt）倒序取 5 条；
- * “今天”与日报页的 today() 同写法（toISOString 取 UTC 日期），与页内
+ * “今天”走 local-date 的 shanghaiToday()（上海本地日期），与日报页
  * 新建日报时写的 reportDate 是同一口径，不会两边对不上。
  * 每行提交人 + 提交时间 + 摘要（今日完成工作前 60 字，DailyReports.tsx
  * 的 snippet 同写法）；点行跳日报页；空态“今天还没有人交日报”。
@@ -16,6 +16,7 @@ import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
+import { shanghaiToday } from "../local-date";
 
 const MAX_ROWS = 5;
 
@@ -27,10 +28,6 @@ interface DailyReport {
   owner: { id: string; name: string };
 }
 
-/** 今天 YYYY-MM-DD（DailyReports.tsx 的 today() 同写法）。 */
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 /** 提交时间写成 HH:mm（今天的日报，日期不用重复写）。 */
 function fmtTime(iso: string | undefined): string {
@@ -51,7 +48,7 @@ export function TodayReports({ dragHandle, editExtra }: { dragHandle?: ReactNode
   const q = useQuery("daily-reports", () =>
     apiClient<{ reports: DailyReport[] }>("/api/daily-reports"),
   );
-  const todayStr = useMemo(() => today(), []);
+  const todayStr = useMemo(() => shanghaiToday(), []);
 
   const { rows, todayCount } = useMemo(() => {
     const todays = (q.data?.reports ?? []).filter((r) => r.reportDate === todayStr);

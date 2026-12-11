@@ -21,6 +21,7 @@ import {
   examReport,
   roundMoneyValue
 } from "../server-core.js";
+import { addDaysToDateKey, monthEndDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 function isHistoricalTodo(todo: Todo) {
   return Boolean(todo.historyAt);
@@ -122,11 +123,6 @@ const reportStageWeights: Record<string, number> = {
   谈判: 0.7
 };
 
-function reportDate(value: Date) {
-  const pad = (item: number) => String(item).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-}
-
 function reportMoneyRows(deals: Deal[], amountFor: (deal: Deal) => number = (deal) => deal.amount) {
   const totals = new Map<string, number>();
   deals.forEach((deal) => {
@@ -163,9 +159,8 @@ export function registerReportsRoutes(app: Express) {
     const validLeads = activeLeads.filter((lead) => lead.status === "following" || lead.status === "converted");
     const customerLeads = activeLeads.filter((lead) => Boolean(lead.convertedCustomerId));
     const dealLeads = activeLeads.filter((lead) => Boolean(lead.convertedDealId));
-    const chinaDateKey = (value: string | Date) => new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
-    const todayKey = chinaDateKey(new Date());
-    const todayLeadCount = activeLeads.filter((lead) => chinaDateKey(lead.createdAt) === todayKey).length;
+    const todayKey = shanghaiDateKey(new Date());
+    const todayLeadCount = activeLeads.filter((lead) => shanghaiDateKey(lead.createdAt) === todayKey).length;
     const leadFunnelCounts = [
       { key: "entered", label: "进入系统", count: activeLeads.length },
       { key: "pending", label: "待清洗", count: pendingCleanLeads.length },
@@ -180,17 +175,11 @@ export function registerReportsRoutes(app: Express) {
     const scopedMessages = wecomMessages.filter((message) => canSeeOwner(req.user!, message.ownerId, message.teamId));
     const scopedExams = exams.filter((exam) => canAccessExam(req.user!, exam));
     const scopedExamReport = examReport(req.user!);
-    const addDateKeyDays = (dateKey: string, days: number) => {
-      const [year, month, day] = dateKey.split("-").map(Number);
-      const date = new Date(Date.UTC(year, month - 1, day + days));
-      return date.toISOString().slice(0, 10);
-    };
-    const [todayYear, todayMonth] = todayKey.split("-").map(Number);
     const todayWeekday = new Date(`${todayKey}T12:00:00+08:00`).getUTCDay();
-    const weekStartKey = addDateKeyDays(todayKey, -(todayWeekday === 0 ? 6 : todayWeekday - 1));
-    const weekEndKey = addDateKeyDays(weekStartKey, 6);
+    const weekStartKey = addDaysToDateKey(todayKey, -(todayWeekday === 0 ? 6 : todayWeekday - 1));
+    const weekEndKey = addDaysToDateKey(weekStartKey, 6);
     const monthStartKey = `${todayKey.slice(0, 7)}-01`;
-    const monthEndKey = new Date(Date.UTC(todayYear, todayMonth, 0)).toISOString().slice(0, 10);
+    const monthEndKey = monthEndDateKey(todayKey);
     const activeTodos = scopedTodos.filter((todo) => !isHistoricalTodo(todo));
     const pendingTodos = activeTodos.filter((todo) => !todo.done);
     const overdueTodos = pendingTodos.filter((todo) => todo.priority === "high");
@@ -218,13 +207,13 @@ export function registerReportsRoutes(app: Express) {
       const value = dueAt.trim();
       const explicitDate = value.match(/^(\d{4}-\d{2}-\d{2})/);
       if (explicitDate) return explicitDate[1];
-      if (value.includes("后天")) return addDateKeyDays(todayKey, 2);
-      if (value.includes("明天")) return addDateKeyDays(todayKey, 1);
+      if (value.includes("后天")) return addDaysToDateKey(todayKey, 2);
+      if (value.includes("明天")) return addDaysToDateKey(todayKey, 1);
       if (value.includes("今天") || /^\d{1,2}:\d{2}$/.test(value)) return todayKey;
       const weekDay = value.match(/本周([一二三四五六日天])/);
       if (weekDay) {
         const dayIndex = "一二三四五六日天".indexOf(weekDay[1]);
-        return addDateKeyDays(weekStartKey, Math.min(dayIndex, 6));
+        return addDaysToDateKey(weekStartKey, Math.min(dayIndex, 6));
       }
       return "";
     };
@@ -234,7 +223,7 @@ export function registerReportsRoutes(app: Express) {
     const buildPeriodSummary = (label: string, start: string, end: string) => {
       const expectedDeals = scopedDeals.filter((deal) => {
         if (!deal.expectedCloseAt) return false;
-        const expectedDateKey = chinaDateKey(deal.expectedCloseAt);
+        const expectedDateKey = shanghaiDateKey(deal.expectedCloseAt);
         return expectedDateKey >= start && expectedDateKey <= end;
       });
       const periodTodos = pendingTodos.filter((todo) => {
@@ -243,7 +232,7 @@ export function registerReportsRoutes(app: Express) {
       });
       const highPriorityTodos = periodTodos.filter((todo) => todo.priority === "high");
       const newLeads = activeLeads.filter((lead) => {
-        const createdDateKey = chinaDateKey(lead.createdAt);
+        const createdDateKey = shanghaiDateKey(lead.createdAt);
         return createdDateKey >= start && createdDateKey <= end;
       });
       const expectedAmounts = reportMoneyRows(expectedDeals);
@@ -584,19 +573,16 @@ export function registerReportsRoutes(app: Express) {
 function buildExecutiveReport(user: SessionUser) {
     const store = getStore();
     const reportOwner = store.users.find((item) => item.id === user.id);
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const periodStart = reportDate(monthStart);
-    const periodEnd = reportDate(monthEnd);
-    const asOfDate = reportDate(now);
+    const asOfDate = shanghaiToday();
+    const periodStart = `${asOfDate.slice(0, 7)}-01`;
+    const periodEnd = monthEndDateKey(asOfDate);
     const scopedCustomers = store.customers.filter((customer) => canSeeOwner(user, customer.ownerId, customer.teamId));
     const scopedCustomerIds = new Set(scopedCustomers.map((customer) => customer.id));
     const scopedDeals = store.deals.filter((deal) => canSeeOwner(user, deal.ownerId, deal.teamId) && scopedCustomerIds.has(deal.customerId));
     const activeDeals = scopedDeals.filter((deal) => !deal.archivedAt && deal.stage !== "成交" && deal.stage !== "丢单");
     const periodClosedDeals = scopedDeals.filter((deal) => {
       if (deal.stage !== "成交" && deal.stage !== "丢单") return false;
-      const closedDate = (deal.closedAt || deal.stageChangedAt || "").slice(0, 10);
+      const closedDate = shanghaiDateKey(deal.closedAt || deal.stageChangedAt || "");
       return closedDate >= periodStart && closedDate <= asOfDate;
     });
     const wonDeals = periodClosedDeals.filter((deal) => deal.stage === "成交");
@@ -671,7 +657,7 @@ function buildExecutiveReport(user: SessionUser) {
       const ownerCustomerIds = new Set(ownerCustomers.map((customer) => customer.id));
       const ownerActiveDeals = activeDeals.filter((deal) => deal.ownerId === ownerId);
       const ownerRiskDeals = ownerActiveDeals.filter((deal) => riskDealIds.has(deal.id));
-      const followUps = store.customerActivities.filter((activity) => ownerCustomerIds.has(activity.customerId) && activity.createdAt.slice(0, 10) >= periodStart && activity.createdAt.slice(0, 10) <= asOfDate);
+      const followUps = store.customerActivities.filter((activity) => ownerCustomerIds.has(activity.customerId) && shanghaiDateKey(activity.createdAt) >= periodStart && shanghaiDateKey(activity.createdAt) <= asOfDate);
       return {
         ownerId,
         owner: userMap.get(ownerId)?.name || ownerId,
@@ -730,12 +716,12 @@ function buildExecutiveReport(user: SessionUser) {
         label: scopeLabel
       },
       period: {
-        label: `${now.getFullYear()} 年 ${now.getMonth() + 1} 月（截至 ${asOfDate}）`,
+        label: `${asOfDate.slice(0, 4)} 年 ${Number(asOfDate.slice(5, 7))} 月（截至 ${asOfDate}）`,
         start: periodStart,
         end: asOfDate,
         forecastEnd: periodEnd,
-        asOf: now.toISOString(),
-        timezone: "服务器本地时区"
+        asOf: new Date().toISOString(),
+        timezone: "Asia/Shanghai"
       },
       amountBasis: {
         label: currencySet.size > 1 ? "多币种原币分列，不跨币种合计" : `${[...currencySet][0] || "无金额"} 原币口径`,

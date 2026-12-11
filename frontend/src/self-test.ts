@@ -9,6 +9,7 @@ import { strict as assert } from "node:assert";
 import { calcLeadScore } from "./app/modules/lead-score.js";
 import { safeRandomUUID } from "./app/modules/shared.js";
 import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
+import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -88,5 +89,10 @@ const allDeps = { ...frontendPkg.dependencies, ...frontendPkg.devDependencies };
 for (const dep of ["echarts", "globe.gl", "d3-geo", "topojson-client", "world-atlas", "jspdf", "html2canvas", "xlsx", "i18n-iso-countries", "flag-icons"]) {
   check(!(dep in allDeps), `旧版独有依赖不应保留：${dep}`);
 }
+
+// 时区“今天”：上海凌晨 00:30（UTC 前一天 16:30）必须是当天，不是 UTC 昨天。
+check(shanghaiToday(new Date("2026-12-10T16:30:00.000Z")) === "2026-12-11", "上海凌晨 00:30 的今天应是当天");
+check(shanghaiDateKey("2026-12-11T15:59:00.000Z") === "2026-12-11", "上海 23:59 仍是当天");
+check(shanghaiDateKey("2026-12-11T16:00:00.000Z") === "2026-12-12", "上海次日 00:00 翻日");
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

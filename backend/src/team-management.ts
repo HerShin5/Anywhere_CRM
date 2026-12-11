@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getStore } from "./store.js";
 import type { SessionUser, Team } from "./types.js";
+import { shanghaiDateKey } from "./local-date.js";
 
 export const teamCreateSchema = z.object({
   name: z.string().trim().min(1, "请填写团队名称").max(64),
@@ -257,7 +258,7 @@ export interface TeamStats {
 
 function inRange(iso: string | undefined, from: string, to: string): boolean {
   if (!iso) return false;
-  const day = iso.slice(0, 10);
+  const day = shanghaiDateKey(iso);
   return day >= from && day <= to;
 }
 

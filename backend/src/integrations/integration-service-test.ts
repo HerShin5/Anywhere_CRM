@@ -4,6 +4,7 @@ import { IntegrationControlPlaneService } from "./integration-service.js";
 import { decryptIntegrationValue, encryptIntegrationValue } from "./integration-credential-vault.js";
 import type { ConnectorDefinition, IntegrationConnection, IntegrationConnectorReview, IntegrationToolCall, ToolSnapshot } from "./integration-types.js";
 import type { SessionUser } from "../types.js";
+import { shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 function user(role: SessionUser["role"], id: string, teamId: string): SessionUser {
   return { id, teamId, role, name: id, email: `${id}@example.com`, avatar: id[0], authVersion: 1 };
@@ -59,7 +60,7 @@ class FakeRepository {
     createdAt: string; teamId: string; connectionId: string; toolSnapshotId: string;
     dailyCallLimit: number; inputBytes: number;
   }) {
-    const usageDate = input.createdAt.slice(0, 10);
+    const usageDate = shanghaiDateKey(input.createdAt);
     const key = `${usageDate}:${input.teamId}:${input.connectionId}:${input.toolSnapshotId}`;
     const row = this.dailyUsageRows.get(key) || {
       usageDate, teamId: input.teamId, connectionId: input.connectionId, toolSnapshotId: input.toolSnapshotId,
@@ -597,7 +598,7 @@ await assert.rejects(
   (cause: unknown) => (cause as { code?: string; status?: number }).code === "INTEGRATION_DAILY_QUOTA_EXCEEDED"
     && (cause as { status?: number }).status === 429
 );
-const usageDate = new Date().toISOString().slice(0, 10);
+const usageDate = shanghaiToday();
 const ownUsage = await service.dailyUsage(salesA, usageDate);
 assert.equal(ownUsage.length, 1);
 assert.equal(ownUsage[0]!.callCount, 2);

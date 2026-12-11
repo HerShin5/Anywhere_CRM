@@ -12,6 +12,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
+import { shanghaiToday } from "../local-date";
 
 interface DailyReport {
   id: string;
@@ -28,9 +29,6 @@ interface DailyReport {
   commentCount: number;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function fmt(iso: string): string {
   if (!iso) return "—";
@@ -54,7 +52,7 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-  reportDate: today(),
+  reportDate: shanghaiToday(),
   completedWork: "",
   customerProgress: "",
   results: "",
@@ -84,7 +82,7 @@ export function DailyReports() {
   }, [q.data, keyword]);
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM, reportDate: today() });
+    setForm({ ...EMPTY_FORM, reportDate: shanghaiToday() });
     setFormError("");
     setShowCreate(true);
   }

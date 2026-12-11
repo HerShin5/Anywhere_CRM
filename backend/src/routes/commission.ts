@@ -12,6 +12,7 @@ import { type CommissionCalculation, type CommissionItem, type CommissionProduct
 import { getStore } from "../store.js";
 import { asyncRoute, roundMoneyValue } from "../server-core.js";
 import { excelNumber, sendMultiSheetXlsxDownload } from "../excel-export.js";
+import { shanghaiDateKey } from "../local-date.js";
 
 function canManageCommissionRules(user?: SessionUser) {
   return hasIamPermission(user, "commission.manage");
@@ -407,7 +408,7 @@ export function registerCommissionRoutes(app: Express) {
         settlementCurrency: "CNY",
         settlementAmount: salesAmount,
         basisType: "deal_amount",
-        basisDate: deal.archivedAt?.slice(0, 10) || "",
+        basisDate: deal.archivedAt ? shanghaiDateKey(deal.archivedAt) : "",
         dealArchivedAt: deal.archivedAt || "",
         sourceType: "deal",
         status: "draft",

@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import type { Customer, Deal, DealItem, Order, OrderItem, Product, TradeDocument, TradeDocumentItem } from "./types.js";
 import type { CrmStore } from "./store.js";
+import { shanghaiToday } from "./local-date.js";
 
 export type PiCiDocumentType = "PI" | "CI";
 
@@ -36,7 +37,7 @@ function documentNumberPrefix(type: PiCiDocumentType): string {
  * 生成下一个单据号：`PI-20261206-001`。
  * 同一团队、同一类型、同一天内按已有最大序号 +1；跨天从 001 重新开始。
  */
-export function nextDocumentNumber(store: CrmStore, type: PiCiDocumentType, teamId: string, issueDate = new Date().toISOString().slice(0, 10)): string {
+export function nextDocumentNumber(store: CrmStore, type: PiCiDocumentType, teamId: string, issueDate = shanghaiToday()): string {
   const day = issueDate.replace(/-/gu, "");
   const prefix = `${documentNumberPrefix(type)}-${day}-`;
   let maxSeq = 0;
@@ -169,7 +170,7 @@ export function buildBodyFromDeal(
   customer: Customer,
   store: CrmStore,
   options: PiCiGenerateOptions,
-  issueDate = new Date().toISOString().slice(0, 10)
+  issueDate = shanghaiToday()
 ): PiCiDocumentBodyInput {
   const items = buildItemsFromDeal(deal, store);
   const number = nextDocumentNumber(store, options.type, deal.teamId, issueDate);
@@ -207,7 +208,7 @@ export function buildBodyFromOrder(
   customer: Customer,
   store: CrmStore,
   options: PiCiGenerateOptions,
-  issueDate = new Date().toISOString().slice(0, 10)
+  issueDate = shanghaiToday()
 ): PiCiDocumentBodyInput {
   const items = buildItemsFromOrder(order, deal, store);
   const number = nextDocumentNumber(store, options.type, order.teamId, issueDate);
