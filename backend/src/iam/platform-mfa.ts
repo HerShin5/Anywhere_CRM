@@ -6,7 +6,17 @@ type Queryable = mysql.Pool | mysql.PoolConnection;
 
 function rows<T>(value: unknown) { return value as T[]; }
 function one<T>(value: unknown) { return rows<T>(value)[0]; }
-function fail(status: number, message: string): never { throw Object.assign(new Error(message), { status }); }
+function fail(status: number, message: string, code?: string): never {
+  throw Object.assign(new Error(message), code ? { status, code } : { status });
+}
+
+/** 非平台运维账号（platform_operators 无此人）的专用错误码：登录闸只对它放行，其余异常一律 fail-closed。 */
+export const PLATFORM_OPERATOR_NOT_FOUND = "PLATFORM_OPERATOR_NOT_FOUND";
+
+export function isPlatformOperatorNotFound(error: unknown): boolean {
+  return typeof error === "object" && error !== null
+    && (error as { code?: unknown }).code === PLATFORM_OPERATOR_NOT_FOUND;
+}
 
 function encryptionKey() {
   const configured = process.env.PLATFORM_MFA_ENCRYPTION_KEY?.trim();
@@ -88,7 +98,10 @@ export interface PlatformMfaService {
 async function operator(pool: Queryable, actor: SessionUser) {
   const [result] = await pool.query(`SELECT id, mfa_required, status FROM platform_operators WHERE user_id = ? LIMIT 1`, [actor.id]);
   const row = one<{ id: string; mfa_required: boolean; status: string }>(result);
-  if (!row || row.status !== "active") fail(403, "平台运维账号已停用");
+  // 无运维登记 ≠ 故障：普通租户账号没有 MFA 通道，带专用码抛出，登录闸据此放行。
+  // 已登记但停用是运维账号状态异常，不带此码，登录闸 fail-closed 不发会话。
+  if (!row) fail(403, "当前账号不是平台运维账号", PLATFORM_OPERATOR_NOT_FOUND);
+  if (row.status !== "active") fail(403, "平台运维账号已停用");
   return row;
 }
 

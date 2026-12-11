@@ -185,7 +185,7 @@ export class AgentTriggerRunner {
 
   async start() {
     await this.synchronize();
-    this.timer = setInterval(() => void this.synchronize(), Math.max(5_000, this.pollMs));
+    this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[agent-triggers] synchronize 后台任务失败:", error)), Math.max(5_000, this.pollMs));
     this.timer.unref?.();
   }
 

@@ -1290,7 +1290,7 @@ export class ProspectSuperSearchRunner {
   async start() {
     if (this.timer) return;
     await this.tick();
-    this.timer = setInterval(() => void this.tick(), Math.max(500, this.options.pollMs || 5_000));
+    this.timer = setInterval(() => void this.tick().catch((error) => console.error("[prospect-super-search] tick 后台任务失败:", error)), Math.max(500, this.options.pollMs || 5_000));
   }
 
   stop() {

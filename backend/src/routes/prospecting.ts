@@ -963,7 +963,7 @@ export function registerProspectingRoutes(app: Express) {
       } finally {
         pumping = false;
         if (!closed) {
-          poller = setTimeout(() => void pump(), 750);
+          poller = setTimeout(() => void pump().catch((error) => console.error("[prospecting] pump 后台任务失败:", error)), 750);
         }
       }
     };

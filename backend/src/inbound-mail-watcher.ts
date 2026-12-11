@@ -149,9 +149,9 @@ export class InboundMailWatcher {
 
   start() {
     if (this.timer) return;
-    void this.synchronize();
+    void this.synchronize().catch((error) => console.error("[inbound-mail-watcher] synchronize 后台任务失败:", error));
     this.timer = setInterval(() => {
-      void this.synchronize();
+      void this.synchronize().catch((error) => console.error("[inbound-mail-watcher] synchronize 后台任务失败:", error));
     }, this.pollMs);
     this.timer.unref?.();
   }

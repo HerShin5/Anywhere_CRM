@@ -3248,7 +3248,7 @@ export class AgentBackgroundRunner {
 
   async start() {
     await recoverInterruptedAgentSteps(this.store);
-    this.timer = setInterval(() => void this.synchronize(), this.pollMs);
+    this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[ai-agent] synchronize 后台任务失败:", error)), this.pollMs);
     await this.synchronize();
   }
 

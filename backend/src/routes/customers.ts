@@ -610,7 +610,7 @@ export function registerCustomersRoutes(app: Express) {
       contact: customer.contact,
       ownerName: req.user!.name,
       source: customer.source || ""
-    });
+    }).catch((error) => console.error("[customers] notifyFeishuEvent 后台任务失败:", error));
     res.json({ customer: customerWithPipeline(customer, req.user!) });
   }));
 

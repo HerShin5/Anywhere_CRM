@@ -571,7 +571,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       resourceId: asset.id,
       eventType: "revealed",
       channel: "crm-access"
-    }]);
+    }]).catch((error) => console.error("[knowledge-exams] recordResourceHubEvents 后台任务失败:", error));
     res.json({
       asset,
       access: {

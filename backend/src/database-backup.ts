@@ -438,7 +438,7 @@ export async function beginDatabaseBackup(input: { actorId: string; allowedTable
       [id, input.actorId, JSON.stringify(events)]
     );
     activeBackups.set(id, { cancelled: false });
-    void executeDatabaseBackup(id, input.allowedTables);
+    void executeDatabaseBackup(id, input.allowedTables).catch((error) => console.error("[database-backup] executeDatabaseBackup 后台任务失败:", error));
     return rowToJob(await getJobRow(pool, id));
   } finally {
     await pool.end();

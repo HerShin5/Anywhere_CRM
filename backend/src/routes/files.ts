@@ -1303,11 +1303,23 @@ export function registerFilesRoutes(app: Express) {
       res.status(404).json({ message: "接收人不存在" });
       return;
     }
+    // 跨租户转移一律拒绝（审计批次B #6）：接收人必须与操作管理员同团队；
+    // 源用户若还在册也必须同团队（已删账号的孤儿文件靠仓储层 team_id 过滤兜底，
+    // 只会搬本团队的行）。
+    if (!req.user!.teamId || target.teamId !== req.user!.teamId) {
+      res.status(403).json({ message: "只能把文件转移给本团队成员" });
+      return;
+    }
+    const source = store.users.find((user) => user.id === parsed.data.fromUserId);
+    if (source && source.teamId !== req.user!.teamId) {
+      res.status(403).json({ message: "源用户不在本团队，不能转移其文件" });
+      return;
+    }
     if (target.status === "disabled") {
       res.status(400).json({ message: "接收人已停用，文件会再次变成孤儿" });
       return;
     }
-    const moved = await repository.transferOwner(parsed.data.fromUserId, target.id, target.teamId || "");
+    const moved = await repository.transferOwner(parsed.data.fromUserId, target.id, req.user!.teamId);
     res.json({ ok: true, moved });
   }));
 
@@ -1594,7 +1606,7 @@ export function registerFilesRoutes(app: Express) {
         userId: req.user!.id,
         action: "zip",
         ip: req.ip || ""
-      });
+      }).catch((error) => console.error("[files] logAccess 后台任务失败:", error));
     });
     stream.pipe(res);
   }));
@@ -1660,7 +1672,7 @@ export function registerFilesRoutes(app: Express) {
       res.status(400).json({ message: "巡检参数不合法" });
       return;
     }
-    const rows = await repository.sampleForVerify({ limit: parsed.data.limit, afterId: parsed.data.afterId });
+    const rows = await repository.sampleForVerify({ limit: parsed.data.limit, afterId: parsed.data.afterId, teamId: req.user!.teamId });
     const problems: Array<{ id: string; name: string; problem: string }> = [];
     let checked = 0;
     for (const row of rows) {

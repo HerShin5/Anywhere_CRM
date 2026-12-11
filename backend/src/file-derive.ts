@@ -419,7 +419,7 @@ export class DeriveQueue {
     if (!fileId || this.stopped) return false;
     if (this.pending.includes(fileId) || this.running.has(fileId)) return false;
     this.pending.push(fileId);
-    void this.drain();
+    void this.drain().catch((error) => console.error("[file-derive] drain 后台任务失败:", error));
     return true;
   }
 
@@ -434,9 +434,11 @@ export class DeriveQueue {
       while (!this.stopped && this.running.size < this.concurrency && this.pending.length) {
         const fileId = this.pending.shift()!;
         this.running.add(fileId);
-        void this.process(fileId).finally(() => {
+        void this.process(fileId).catch((error) => {
+          console.error("[file-derive] process 后台任务失败:", error);
+        }).finally(() => {
           this.running.delete(fileId);
-          void this.drain();
+          void this.drain().catch((error) => console.error("[file-derive] drain 后台任务失败:", error));
         });
       }
     } finally {

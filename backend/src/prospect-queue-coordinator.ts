@@ -124,7 +124,7 @@ export class ProspectQueueCoordinator {
       );
       await this.synchronize();
       this.timer = setInterval(
-        () => void this.synchronize(),
+        () => void this.synchronize().catch((error) => console.error("[prospect-queue-coordinator] synchronize 后台任务失败:", error)),
         this.syncIntervalMs
       );
       this.timer.unref();

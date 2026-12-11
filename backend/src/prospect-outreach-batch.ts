@@ -912,7 +912,7 @@ export class ProspectOutreachBatchRunner {
   ) {}
 
   start() {
-    this.timer = setInterval(() => void this.synchronize(), this.pollMs);
+    this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[prospect-outreach-batch] synchronize 后台任务失败:", error)), this.pollMs);
   }
 
   async stop() {

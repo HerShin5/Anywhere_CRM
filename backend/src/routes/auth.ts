@@ -12,6 +12,7 @@ import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions,
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
+import { isPlatformOperatorNotFound } from "../iam/platform-mfa.js";
 
 const loginSchema = z.object({
   // 登录标识：邮箱或用户名（二开改动 2026-12-06：放宽 .email() 校验，允许用户名登录）。
@@ -143,11 +144,21 @@ export function registerAuthRoutes(app: Express) {
     // to require MFA for all admin-level accounts.
     // MFA 登录闸（大修第2件 B批）：已绑定（configured）的账号无论是否强制，
     // 登录都要过第二步，否则自助绑定形同虚设；被平台要求（required）但还没绑的，
-    // 先走绑定。非平台运维账号 status 会抛 403——那类账号没有 MFA 通道，
-    // 直接放行正常登录，绝不能把普通账号锁在门外。
+    // 先走绑定。非平台运维账号 status 抛 PLATFORM_OPERATOR_NOT_FOUND——那类账号
+    // 没有 MFA 通道，直接放行正常登录，绝不能把普通账号锁在门外。
+    // 其余异常（DB 故障、运维账号停用等）一律 fail-closed：不发会话，503 让用户重试，
+    // 绝不能因为查不到 MFA 状态就把已绑定账号当未绑定放行（审计批次B #4）。
     if (store.platformMfa && ["super_admin", "admin", "manager"].includes(user.role)) {
       let mfa: { required: boolean; configured: boolean } | null = null;
-      try { mfa = await store.platformMfa.status(sessionUser); } catch { mfa = null; }
+      try {
+        mfa = await store.platformMfa.status(sessionUser);
+      } catch (error) {
+        if (!isPlatformOperatorNotFound(error)) {
+          console.error("MFA status check failed during login (fail-closed):", error);
+          res.status(503).json({ message: "登录校验暂不可用，请稍后重试" });
+          return;
+        }
+      }
       const enforced = process.env.PLATFORM_MFA_ENFORCED === "true";
       if (mfa && (mfa.configured || (enforced && mfa.required))) {
         if (!mfa.configured) {
@@ -205,8 +216,13 @@ export function registerAuthRoutes(app: Express) {
     try {
       const mfa = await service.status(req.user!);
       res.json({ available: true, required: mfa.required, configured: mfa.configured, enforced, reason: "" });
-    } catch {
-      res.json({ available: false, required: false, configured: false, enforced, reason: "当前账号不是平台运维账号，没有 MFA 通道；如需启用，请管理员先把账号登记为平台运维账号" });
+    } catch (error) {
+      if (isPlatformOperatorNotFound(error)) {
+        res.json({ available: false, required: false, configured: false, enforced, reason: "当前账号不是平台运维账号，没有 MFA 通道；如需启用，请管理员先把账号登记为平台运维账号" });
+        return;
+      }
+      console.error("MFA status check failed:", error);
+      res.status(503).json({ available: false, required: false, configured: false, enforced, reason: "MFA 状态查询暂不可用，请稍后重试" });
     }
   }));
 
@@ -221,8 +237,13 @@ export function registerAuthRoutes(app: Express) {
     const service = store.platformMfa;
     if (!service) { res.status(503).json({ message: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" }); return; }
     let mfa: { required: boolean; configured: boolean };
-    try { mfa = await service.status(req.user!); } catch {
-      res.status(403).json({ message: "当前账号不是平台运维账号，没有 MFA 通道；请管理员先登记" });
+    try { mfa = await service.status(req.user!); } catch (error) {
+      if (isPlatformOperatorNotFound(error)) {
+        res.status(403).json({ message: "当前账号不是平台运维账号，没有 MFA 通道；请管理员先登记" });
+        return;
+      }
+      console.error("MFA status check failed during setup:", error);
+      res.status(503).json({ message: "MFA 状态查询暂不可用，请稍后重试" });
       return;
     }
     if (mfa.configured) { res.status(409).json({ message: "MFA 已启用；如需换设备，先解绑再重新绑定" }); return; }

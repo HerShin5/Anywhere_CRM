@@ -182,7 +182,7 @@ export class OutreachSequenceRunner {
       changed = true;
     }
     if (changed) await this.store.persist();
-    this.timer = setInterval(() => void this.synchronize(), this.pollMs);
+    this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[outreach-sequences] synchronize 后台任务失败:", error)), this.pollMs);
     await this.synchronize();
   }
 

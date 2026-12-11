@@ -305,7 +305,7 @@ export class SalesTrainingRunner {
   private timer: NodeJS.Timeout | null = null;
   private busy = false;
   constructor(private readonly store: CrmStore, private readonly intervalMs = 1_200) {}
-  async start() { await this.synchronize(); this.timer = setInterval(() => void this.synchronize(), this.intervalMs); this.timer.unref?.(); }
+  async start() { await this.synchronize(); this.timer = setInterval(() => void this.synchronize().catch((error) => console.error("[sales-training] synchronize 后台任务失败:", error)), this.intervalMs); this.timer.unref?.(); }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
   async synchronize() {
     if (this.busy) return;
