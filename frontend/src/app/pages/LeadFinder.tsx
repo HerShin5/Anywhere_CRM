@@ -10,6 +10,7 @@ import { apiClient } from "../api";
 import { useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { LeadFinderDeep } from "./deep/LeadFinderDeep";
 
 interface ProviderStatus {
   id: string;
@@ -549,6 +550,18 @@ export function LeadFinder() {
           )}
         </div>
       </Card>
+
+      <LeadFinderDeep
+        providers={providers}
+        goal={goal}
+        onParsed={(v) => {
+          if (v.productKeywords) setProductKeywords(v.productKeywords);
+          if (v.countries) setCountries(v.countries);
+          if (v.industry) setIndustry(v.industry);
+          if (v.customerType) setCustomerType(v.customerType);
+          if (v.excludeKeywords) setExcludeKeywords(v.excludeKeywords);
+        }}
+      />
 
       {providersQ.loading ? null : providers.length > 0 ? (
         <Card title={`搜索源（${providers.length} 个）`}>

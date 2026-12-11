@@ -1522,3 +1522,49 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 :root[data-color-scheme="dark"] .skeleton::after {
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
 }
+
+/* ============ 深水功能（大修第2件 A批：搜客/邮件）============
+   扁平克制：细边框分块、不用立体阴影；所有 button 边框 border-style
+   写死 solid（Tailwind preflight 关闭，button 默认边框样式不是 solid）。 */
+.deep-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.deep-tab {
+  border: 1px solid var(--line); border-style: solid; background: var(--surface);
+  color: var(--text); border-radius: 999px; height: 34px; padding: 0 14px;
+  font-size: var(--fs-meta); cursor: pointer; box-shadow: none;
+}
+.deep-tab:hover { background: var(--surface-hover); }
+.deep-tab.is-active { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.deep-btn { border-style: solid; box-shadow: none; }
+.deep-grid { display: grid; gap: 12px; }
+.deep-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.deep-field { display: grid; gap: 4px; font-size: 13px; color: var(--text); }
+.deep-field small { color: var(--muted); font-size: 12px; }
+.deep-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.deep-notice { margin: 0; font-size: 13px; color: var(--text); }
+.deep-notice.is-error { color: var(--rose); }
+.deep-unavailable {
+  display: grid; gap: 4px; padding: 12px; font-size: 13px; color: var(--text);
+  border: 1px solid var(--line); border-style: solid; border-radius: 10px;
+  background: var(--surface-2); box-shadow: none;
+}
+.deep-unavailable span { color: var(--muted); }
+.deep-kv { display: grid; gap: 6px; margin: 0; }
+.deep-kv-row { display: grid; grid-template-columns: 140px 1fr; gap: 12px; font-size: 13px; }
+.deep-kv-row dt { color: var(--muted); }
+.deep-kv-row dd { margin: 0; color: var(--text); word-break: break-word; white-space: pre-wrap; }
+.deep-json { font-size: 12px; color: var(--muted); }
+.deep-json summary { cursor: pointer; }
+.deep-json pre {
+  max-height: 360px; overflow: auto; padding: 12px; margin: 8px 0 0;
+  border: 1px solid var(--line); border-style: solid; border-radius: 10px;
+  background: var(--surface-2); color: var(--text); white-space: pre-wrap; word-break: break-word;
+}
+.deep-list { display: grid; gap: 8px; }
+.deep-item {
+  padding: 12px; border: 1px solid var(--line); border-style: solid;
+  border-radius: 10px; background: var(--surface); box-shadow: none;
+}
+.deep-item-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.deep-muted { color: var(--muted); font-size: 12px; }
+.deep-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.deep-check input { accent-color: var(--brand); }
