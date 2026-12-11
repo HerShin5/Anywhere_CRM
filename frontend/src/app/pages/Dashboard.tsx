@@ -28,6 +28,8 @@ import { TodayFollowups } from "../components/TodayFollowups";
 import { WhatsappPending } from "../components/WhatsappPending";
 import { MyDeals } from "../components/MyDeals";
 import { PendingShipments } from "../components/PendingShipments";
+import { MyPerformance } from "../components/MyPerformance";
+import { PerfRanking } from "../components/PerfRanking";
 import { TodayLeads } from "../components/TodayLeads";
 import { FinderLeads } from "../components/FinderLeads";
 import { FormLeads } from "../components/FormLeads";
@@ -458,6 +460,10 @@ export function Dashboard() {
         return <MyDeals dragHandle={gripFor("my-deals")} editExtra={editTitleControls("my-deals")} />;
       case "pending-shipments":
         return <PendingShipments dragHandle={gripFor("pending-shipments")} editExtra={editTitleControls("pending-shipments")} />;
+      case "my-performance":
+        return <MyPerformance dragHandle={gripFor("my-performance")} editExtra={editTitleControls("my-performance")} />;
+      case "perf-ranking":
+        return <PerfRanking dragHandle={gripFor("perf-ranking")} editExtra={editTitleControls("perf-ranking")} />;
       case "today-leads":
         return <TodayLeads dragHandle={gripFor("today-leads")} editExtra={editTitleControls("today-leads")} />;
       case "finder-leads":
