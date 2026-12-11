@@ -23,9 +23,7 @@ FROM nginxinc/nginx-unprivileged:1.26-alpine
 USER root
 
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
-# 新前端 v2.0（app.html，含 CareerCompass 移植登录页）当默认首页；
-# 旧 GoodJob 前端（index.html）不再作为入口。
-RUN cp -f /usr/share/nginx/html/app.html /usr/share/nginx/html/index.html
+# 前端单入口 index.html（React 新版）；旧版前端已退役删除，不再需要覆盖 hack。
 COPY --from=build /app/whatsapp-plugin/dist /usr/share/nginx/html/whatsapp-plugin
 COPY deploy/docker-compose/nginx.conf /etc/nginx/conf.d/default.conf
 

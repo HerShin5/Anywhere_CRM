@@ -2,7 +2,7 @@
  * 本月新线索（仪表盘模块，B 批）。
  * 数据复用仪表盘已有的线索缓存：useQuery("dashboard-leads")，不另发请求。
  * 范围是本月新增线索（createdAt 在本月内，口径与 Dashboard.tsx 的 leadsThisMonth 一致），
- * 按 modules/lead-score.ts 的 calcLeadScore 算分取前 5 条；点一行跳线索页。
+ * 按 app/modules/lead-score.ts 的 calcLeadScore 算分取前 5 条；点一行跳线索页。
  */
 import { useMemo } from "react";
 import type { ReactNode } from "react";
@@ -10,7 +10,7 @@ import { api } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
-import { calcLeadScore } from "../../modules/lead-score";
+import { calcLeadScore } from "../modules/lead-score";
 
 const MAX_ROWS = 5;
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import mysql from "mysql2/promise";
 import { assertDatabaseProfile } from "./database-profile.js";
-import { parseMysqlDump } from "../../frontend/src/mysql-dump-import.js";
+import { parseMysqlDump } from "./mysql-dump-import.js";
 import {
   beginDatabaseBackup,
   deleteDatabaseBackup,

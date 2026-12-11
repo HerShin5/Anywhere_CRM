@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "./api";
-export { safeRandomUUID } from "../modules/shared";
+export { safeRandomUUID } from "./modules/shared";
 import type { User } from "./api";
 import { clearQueryCache, getCacheEntry, subscribeCacheInvalidated } from "./query-cache";
 import type { CacheEntry } from "./query-cache";

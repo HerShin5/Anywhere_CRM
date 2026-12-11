@@ -7,7 +7,7 @@
  *  ④ 来源权重（source / sourceChannel）：高质量来源 20 分，一般 12 分，其他 8 分；
  *  ⑤ 采购意向（intent）：高 20、中 12、低 5，未知 8。
  */
-import type { Lead } from "../app/api";
+import type { Lead } from "../api";
 
 export interface LeadScoreDetail {
   label: string;

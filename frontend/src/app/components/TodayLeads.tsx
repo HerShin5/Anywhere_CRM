@@ -12,7 +12,7 @@ import { api } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
-import { calcLeadScore } from "../../modules/lead-score";
+import { calcLeadScore } from "../modules/lead-score";
 
 const MAX_ROWS = 5;
 

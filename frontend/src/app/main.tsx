@@ -1,6 +1,6 @@
 /**
  * Service CRM 新前端入口。
- * 与旧 index.html + prototype-api.ts 并行：旧版不动，新版在 app.html。
+ * 旧版前端已退役删除（归档 tag legacy-frontend-final），index.html 即本入口。
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
