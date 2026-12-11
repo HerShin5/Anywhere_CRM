@@ -27,6 +27,7 @@ import {
   runEngineCliJob,
   syncAcquisitionFindingsFromEvents
 } from "../server-core.js";
+import { shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 /**
  * 引擎作业的可见性。
@@ -67,9 +68,7 @@ const aiAcquisitionRequestSchema = z.object({
 // ---------------------------------------------------------------------------
 
 function tenderDailyDate() {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return shanghaiToday();
 }
 
 /**
@@ -232,12 +231,12 @@ export function registerAiEngineRoutes(app: Express) {
     const today = tenderDailyDate();
     if (!body.force) {
       const jobs = await repository.listTeamByKind(req.user!.teamId, "tender", 5);
-      const running = jobs.find((job) => job.status === "running" && job.createdAt.slice(0, 10) === today);
+      const running = jobs.find((job) => job.status === "running" && shanghaiDateKey(job.createdAt) === today);
       if (running) {
         res.status(202).json({ report: null, engineJob: publicEngineJob(running), pending: true, reused: true });
         return;
       }
-      const doneToday = jobs.find((job) => job.status === "succeeded" && (job.finishedAt || job.createdAt).slice(0, 10) === today);
+      const doneToday = jobs.find((job) => job.status === "succeeded" && shanghaiDateKey(job.finishedAt || job.createdAt) === today);
       if (doneToday) {
         res.json({ report: tenderReportFromJob(doneToday), engineJob: publicEngineJob(doneToday), pending: false, reused: true });
         return;

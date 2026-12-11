@@ -16,6 +16,7 @@ import { dismissDealRecommendation, linkRecommendationToDeal, resolveRecommendat
 import { recordAcquisitionOutcomeFeedback } from "../prospect-outcome-feedback.js";
 import { ensureOrderForWonDeal } from "../order-service.js";
 import { asyncRoute, createDealEvent, customerWithPipeline, dealProductSummary, findWritableCustomer } from "../server-core.js";
+import { shanghaiToday } from "../local-date.js";
 
 function ensureDealCustomerWritable(
   user: SessionUser,
@@ -530,7 +531,7 @@ export function registerDealsRoutes(app: Express) {
       items,
       amountType: "estimate",
       nextAction: deal.nextAction || "跟进商机",
-      nextActionAt: deal.nextActionAt || now.slice(0, 10),
+      nextActionAt: deal.nextActionAt || shanghaiToday(),
       stageChangedAt: now,
       closedAt: undefined,
       wonReason: undefined,

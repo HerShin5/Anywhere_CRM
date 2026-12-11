@@ -37,6 +37,7 @@ import {
   ownedCustomersFor,
   uploadsDir
 } from "../server-core.js";
+import { shanghaiDateKeyPlusDays } from "../local-date.js";
 
 function publicPoolCustomersFor(user: SessionUser) {
   if (isPlatformIdentity(user) && !user.teamId) return [];
@@ -1215,7 +1216,7 @@ export function registerCustomersRoutes(app: Express) {
           priority: "medium" as const,
           related: customer.company,
           done: false,
-          dueAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+          dueAt: shanghaiDateKeyPlusDays(2),
           createdAt: new Date().toISOString()
         };
         store.todos.unshift(todo);

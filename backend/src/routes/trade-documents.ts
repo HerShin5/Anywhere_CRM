@@ -33,6 +33,7 @@ import {
   tradeDocumentOcrProviderForTeam,
   uploadsDir
 } from "../server-core.js";
+import { addDaysToDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 function canApproveTradeDocuments(user?: SessionUser) {
   return hasIamPermission(user, "approval.task.act");
@@ -479,10 +480,7 @@ function nonEmpty(value: unknown) {
 
 function validityDateFromDays(issueDate: string, days: number) {
   if (!issueDate || days <= 0) return "";
-  const date = new Date(`${issueDate}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "";
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  return addDaysToDateKey(issueDate, days);
 }
 
 function applyDocumentCreationDefaults(
@@ -503,7 +501,7 @@ function applyDocumentCreationDefaults(
     if (nonEmpty(profileValue)) return profileValue;
     return systemValue;
   };
-  const issueDate = body.issueDate || new Date().toISOString().slice(0, 10);
+  const issueDate = body.issueDate || shanghaiToday();
   return {
     ...body,
     buyer: choose("buyer", body.buyer, customerDefaults.buyer, "") as string,
@@ -1546,8 +1544,8 @@ export function registerTradeDocumentsRoutes(app: Express) {
       .filter((record) => !dealSearch || dealSearch.split(/\s*[·|/]\s*/u).filter(Boolean).every((term) => [record.dealTitle, record.customerName].join(" ").toLowerCase().includes(term)))
       .filter((record) => !documentType || record.documentType === documentType)
       .filter((record) => !currency || record.currency === currency)
-      .filter((record) => !from || record.quotedAt.slice(0, 10) >= from)
-      .filter((record) => !to || record.quotedAt.slice(0, 10) <= to)
+      .filter((record) => !from || shanghaiDateKey(record.quotedAt) >= from)
+      .filter((record) => !to || shanghaiDateKey(record.quotedAt) <= to)
       .filter((record) => !product || record.items.some((item) =>
         [item.product, item.model, item.productId].join(" ").toLowerCase().includes(product)))
       .filter((record) => {
@@ -1938,7 +1936,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const revision = Math.max(0, ...store.tradeDocuments
       .filter((item) => item.dealId === source.dealId && item.type === type)
       .map((item) => item.revision || 1)) + 1;
-    const baseNumber = `${type}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(Date.now()).slice(-5)}`;
+    const baseNumber = `${type}-${shanghaiToday().replace(/-/g, "")}-${String(Date.now()).slice(-5)}`;
     const document: TradeDocument = {
       ...source,
       id: `td_${Date.now()}_${randomIdSuffix()}`,

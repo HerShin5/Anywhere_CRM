@@ -116,6 +116,7 @@ import "./file-storage.js"; // 保持模块加载顺序与拆分前一致
 import { evaluateFileAccess, getFileRepository } from "./file-storage.js";
 import "./file-derive.js"; // 保持模块加载顺序与拆分前一致
 import { deriveQueue, startDerivePipeline } from "./file-derive.js";
+import { shanghaiDateKey } from "./local-date.js";
 import "./file-share.js"; // 保持模块加载顺序与拆分前一致
 import "./file-bundle.js"; // 保持模块加载顺序与拆分前一致
 import "./cli-ai.js"; // 保持模块加载顺序与拆分前一致
@@ -2749,7 +2750,7 @@ async function finalizeEngineCliJobWithoutJson(
     const report: TenderDailyReport = normalizeTenderReport(null, {
       engine: job.engine || "本机 CLI",
       completedAt: finishedAt,
-      reportDate: typeof context.reportDate === "string" ? context.reportDate : finishedAt.slice(0, 10)
+      reportDate: typeof context.reportDate === "string" ? context.reportDate : shanghaiDateKey(finishedAt)
     });
     report.notes = [`${cause}${rawPreview ? `；返回内容摘要：${rawPreview.slice(0, 200)}` : ""}`];
     const payload = {
@@ -2910,7 +2911,7 @@ export async function finalizeEngineCliJob(
     const report: TenderDailyReport = normalizeTenderReport(parsed, {
       engine: job.engine || "本机 CLI",
       completedAt: finishedAt,
-      reportDate: typeof context.reportDate === "string" ? context.reportDate : finishedAt.slice(0, 10)
+      reportDate: typeof context.reportDate === "string" ? context.reportDate : shanghaiDateKey(finishedAt)
     });
     const payload = { report, engineJob: publicEngineJob(doneJob), pending: false };
     await repository.finish(job.id, "succeeded", JSON.stringify(payload), "");

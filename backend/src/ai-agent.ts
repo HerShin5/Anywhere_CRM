@@ -39,6 +39,7 @@ import {
 } from "./agent-turn-decision.js";
 import type { CrmStore } from "./store.js";
 import type { AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStatus, AgentRunStepRecord, AiModelConfig, Customer, CustomerActivity, Lead, SessionUser, Todo, User } from "./types.js";
+import { shanghaiToday } from "./local-date.js";
 
 export type AgentActor = Pick<User, "id" | "teamId" | "role"> & Partial<Pick<SessionUser,
   "iamPermissions" | "iamRoleNames" | "iamSource" | "iamDataScope">>;
@@ -613,7 +614,7 @@ function deterministicBusinessWriteIntent(
     if (!resolved.customer || !deal) {
       return { summary: "生成 PI 草稿需要当前客户和一条真实商机。", askUser: "请在商机页面选中商机，或先告诉我需要关联的客户和商机。", steps: [] };
     }
-    const issueDate = new Date().toISOString().slice(0, 10);
+    const issueDate = shanghaiToday();
     const deliverFile = requiresDocumentFile(goal);
     const createStep: z.infer<typeof modelStepSchema> = {
       key: "create_pi",

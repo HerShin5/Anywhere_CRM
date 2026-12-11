@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { ShareLinkRecord } from "./file-storage.js";
+import { shanghaiDateKey } from "./local-date.js";
 
 // P2-20 FIX (2026-12-06): Share cookie now uses HMAC with server secret.
 // Previously, cookie was SHA256(passwordHash|token) which could be forged
@@ -110,7 +111,7 @@ export const SHARE_BLOCK_TEXT: Record<Exclude<ShareBlockReason, "">, string> = {
  * 编号是给「截图外流后倒查是谁」用的 —— 没有它，水印只是一层灰字。
  */
 export function buildWatermarkText(input: { customerName?: string; sharerName?: string; token?: string; now?: Date }) {
-  const date = (input.now || new Date()).toISOString().slice(0, 10);
+  const date = shanghaiDateKey(input.now || new Date());
   const who = String(input.customerName || input.sharerName || "Service CRM").slice(0, 20);
   const mark = String(input.token || "").slice(0, 6);
   return mark ? `${who} · ${date} · ${mark}` : `${who} · ${date}`;

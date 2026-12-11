@@ -18,6 +18,7 @@ import type {
 import type { IntegrationQueueDispatcher } from "./integration-queue.js";
 import type { ConnectionScope, ConnectorDefinition, IntegrationConnectorReview, ToolSnapshot } from "./integration-types.js";
 import { deriveWebhookSecret, normalizeVerifiedWebhook } from "./integration-webhook.js";
+import { shanghaiToday } from "../local-date.js";
 
 const Ajv = createRequire(import.meta.url)("ajv") as new (options: Record<string, unknown>) => {
   compile(schema: unknown): ((value: unknown) => boolean) & { errors?: unknown };
@@ -249,7 +250,7 @@ export class IntegrationControlPlaneService {
   private async notifyQuotaExceeded(actor: SessionUser, tool: ToolSnapshot, dailyCallLimit: number) {
     const managers = await this.permissionHolders("integration.manage", actor.teamId);
     const recipients = managers.length ? managers : [actor];
-    const date = new Date().toISOString().slice(0, 10);
+    const date = shanghaiToday();
     await Promise.all(recipients.map((recipient) => this.createNotification({
       recipientId: recipient.id,
       teamId: actor.teamId,
@@ -275,7 +276,7 @@ export class IntegrationControlPlaneService {
         relatedType: "integration_approval",
         relatedId: item.approvalId
       })));
-      const usageDate = new Date().toISOString().slice(0, 10);
+      const usageDate = shanghaiToday();
       const [unknownCalls, connections, usage, tools] = await Promise.all([
         this.repository.listCalls({ type: "platform" }, 200),
         this.repository.listConnections({ type: "platform" }, { limit: 100, offset: 0 }),
@@ -313,7 +314,7 @@ export class IntegrationControlPlaneService {
           relatedId: connection.id
         })
       ));
-      const alertDate = new Date().toISOString().slice(0, 10);
+      const alertDate = shanghaiToday();
       await Promise.all(connections.filter((connection) => connection.status === "degraded").map(async (connection) => {
         const managers = await holders("integration.manage", connection.teamId);
         const recipients = new Set([connection.ownerId, ...managers.map((user) => user.id)]);
@@ -1825,7 +1826,7 @@ export class IntegrationControlPlaneService {
     return this.repository.listCalls(scope);
   }
 
-  async dailyUsage(actor: SessionUser, usageDate = new Date().toISOString().slice(0, 10)) {
+  async dailyUsage(actor: SessionUser, usageDate = shanghaiToday()) {
     const scope = this.resolveScope(actor);
     authorize({ actor, resource: "integration.call", action: "read", requestedScope: scope });
     return this.repository.listDailyUsage(scope, usageDate);

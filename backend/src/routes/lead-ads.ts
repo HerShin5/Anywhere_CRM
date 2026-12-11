@@ -24,6 +24,7 @@ import {
   readLeadAdsIngressSettings,
   writeLeadAdsIngressSettings
 } from "../lead-ads-ingress-settings.js";
+import { shanghaiDateKey, shanghaiToday } from "../local-date.js";
 
 export const LEAD_ADS_SOURCE_CHANNEL = "facebook_lead_ads";
 
@@ -163,7 +164,7 @@ export function registerLeadAdsRoutes(app: Express) {
     const canReveal = hasIamPermission(req.user, "integration.manage");
     const leads = getStore().leads.filter((lead) => lead.sourceChannel === LEAD_ADS_SOURCE_CHANNEL && !lead.deletedAt);
     const visible = leads.filter((lead) => canSeeOwner(req.user!, lead.ownerId, lead.teamId));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = shanghaiToday();
     const owners = getStore().users
       .filter((user) => user.status === "active")
       .map((user) => ({ id: user.id, name: user.name || user.email, email: user.email }));
@@ -183,7 +184,7 @@ export function registerLeadAdsRoutes(app: Express) {
       },
       owners,
       stats: {
-        today: visible.filter((lead) => String(lead.createdAt || "").slice(0, 10) === today).length,
+        today: visible.filter((lead) => shanghaiDateKey(String(lead.createdAt || "")) === today).length,
         total: visible.length,
         lastReceivedAt: visible.reduce((latest, lead) => (String(lead.createdAt || "") > latest ? String(lead.createdAt) : latest), "")
       }

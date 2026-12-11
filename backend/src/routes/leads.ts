@@ -41,6 +41,7 @@ import {
   sendProspectQualificationError,
   websiteLeadLimiter
 } from "../server-core.js";
+import { shanghaiDateKeyPlusDays } from "../local-date.js";
 
 const WEBSITE_LEAD_SIGNATURE_WINDOW_SECONDS = 5 * 60;
 
@@ -814,7 +815,7 @@ export function registerLeadsRoutes(app: Express) {
     let deal: Deal | undefined;
     if (body.createDeal) {
       const nowIso = new Date().toISOString();
-      const nextActionAt = /^\d{4}-\d{2}-\d{2}/.test(lead.nextFollowAt) ? lead.nextFollowAt.slice(0, 10) : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const nextActionAt = /^\d{4}-\d{2}-\d{2}/.test(lead.nextFollowAt) ? lead.nextFollowAt.slice(0, 10) : shanghaiDateKeyPlusDays(1);
       deal = {
         id: `d_lead_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         customerId: customer.id,

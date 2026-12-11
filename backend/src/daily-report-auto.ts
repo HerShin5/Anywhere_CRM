@@ -29,6 +29,7 @@ import { z} from "zod";
 import { assertPublicHttpUrl} from "./outbound-security.js";
 import { getStore} from "./store.js";
 import type { DailyReportPushConfig, SessionUser, TeamDailySummary} from "./types.js";
+import { shanghaiDateKey } from "./local-date.js";
 
 export const pushConfigCreateSchema = z.object({
 channel: z.enum(["feishu", "wecom"]),
@@ -124,7 +125,7 @@ store.dailyReportPushConfigs.splice(index, 1);
 }
 
 function inDay(iso: string | undefined, date: string): boolean {
-return Boolean(iso && iso.slice(0, 10) === date);
+return Boolean(iso && shanghaiDateKey(iso) === date);
 }
 
 export function buildTeamDailySummary(teamId: string, date: string, actor: SessionUser): TeamDailySummary {

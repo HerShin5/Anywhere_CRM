@@ -17,6 +17,7 @@ import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
+import { shanghaiToday } from "../local-date";
 
 export type OrderStatus =
   | "pending"
@@ -233,14 +234,11 @@ interface PaymentForm {
   note: string;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 const EMPTY_PAYMENT: PaymentForm = {
   amount: "",
   currency: "USD",
-  receivedAt: today(),
+  receivedAt: shanghaiToday(),
   kind: "deposit",
   note: "",
 };
@@ -408,7 +406,7 @@ export function Orders() {
 
   /** 打开记回款弹窗：币种默认取订单币种（记账人可改），到账日期默认今天。 */
   const openPay = (o: Order) => {
-    setPayForm({ amount: "", currency: o.currency || "USD", receivedAt: today(), kind: "deposit", note: "" });
+    setPayForm({ amount: "", currency: o.currency || "USD", receivedAt: shanghaiToday(), kind: "deposit", note: "" });
     setSaveError(null);
     setPaying(o);
   };

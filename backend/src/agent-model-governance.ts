@@ -5,6 +5,7 @@ import { GJAB_VERSION, runGjabPlanBenchmark } from "./agent-benchmark.js";
 import { runAgentIntentCorpusBenchmark } from "./agent-intent-corpus.js";
 import type { CrmStore } from "./store.js";
 import type { AgentEvaluationRunRecord, AgentModelCallPurpose, AiModelConfig } from "./types.js";
+import { shanghaiDateKey, shanghaiToday } from "./local-date.js";
 
 function positiveNumber(value: string | undefined, fallback: number) {
   const parsed = Number(value);
@@ -36,10 +37,10 @@ export function agentModelCandidates(store: CrmStore, actor: AgentActor, purpose
 }
 
 function budgetUsage(store: CrmStore, actor: AgentActor, runId: string) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = shanghaiToday();
   const visible = store.agentModelCalls.filter((item) => item.ownerId === actor.id && item.teamId === actor.teamId && item.success);
   return {
-    daily: visible.filter((item) => item.createdAt.startsWith(today)).reduce((sum, item) => sum + item.estimatedCostUsd, 0),
+    daily: visible.filter((item) => shanghaiDateKey(item.createdAt) === today).reduce((sum, item) => sum + item.estimatedCostUsd, 0),
     mission: visible.filter((item) => item.runId === runId).reduce((sum, item) => sum + item.estimatedCostUsd, 0)
   };
 }

@@ -16,6 +16,7 @@ import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
+import { shanghaiToday } from "../local-date";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -73,9 +74,6 @@ function totalAmount(doc: TradeDocument): number {
   return (doc.items ?? []).reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 interface FormState {
   type: DocumentType;
@@ -93,7 +91,7 @@ const EMPTY_FORM: FormState = {
   type: "PI",
   title: "",
   number: "",
-  issueDate: today(),
+  issueDate: shanghaiToday(),
   buyer: "",
   currency: "USD",
   itemProduct: "",
@@ -132,7 +130,7 @@ export function Documents() {
       type: d.type,
       title: d.title || `${TYPE_LABEL[d.type]} ${d.number}`,
       number: d.number,
-      issueDate: (d.issueDate || "").slice(0, 10) || today(),
+      issueDate: (d.issueDate || "").slice(0, 10) || shanghaiToday(),
       buyer: d.buyer || "",
       currency: d.currency || "USD",
       itemProduct: firstItem?.product || "",

@@ -3,6 +3,7 @@ import { aiHttpErrorMessage, extractJsonObject, readAiJson } from "./ai-model-ru
 import type { AiModelConfig, TradeDocument, TradeDocumentImportEvidence, TradeDocumentImportDraft, TradeDocumentItem } from "./types.js";
 import { parseTradeDocumentText, type ParsedTradeDocumentSource } from "./trade-document-import.js";
 import { createProviderHttpClient } from "./provider-http-client.js";
+import { shanghaiToday } from "./local-date.js";
 
 const OCR_TIMEOUT_MS = 120_000;
 const MAX_TEXT = 4_000;
@@ -255,7 +256,7 @@ function normalizeRecognition(content: string, fileName: string, config: AiModel
     dealId: "",
     type: detectedType,
     title,
-    number: values.get("number") || `OCR-${new Date().toISOString().slice(0, 10).replace(/-/gu, "")}`,
+    number: values.get("number") || `OCR-${shanghaiToday().replace(/-/gu, "")}`,
     issueDate,
     buyer: values.get("buyer") || "",
     buyerAddress: values.get("buyerAddress") || "",

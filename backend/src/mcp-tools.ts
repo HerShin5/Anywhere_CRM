@@ -21,6 +21,7 @@ import { z } from "zod";
 import { getStore } from "./store.js";
 import { createLeadFromSource, sendOutboundEmail } from "./server-core.js";
 import type { McpApiKeyScope, SessionUser } from "./types.js";
+import { shanghaiDateKey, shanghaiToday } from "./local-date.js";
 
 // ============================================================
 // 工具定义
@@ -532,9 +533,9 @@ async function runTool(
       const p = sendEmailSchema.parse(input);
       if (!EMAIL_RE.test(p.to)) throw new McpToolError("INVALID_PARAMS", "收件人邮箱格式无效");
       // 每密钥每日上限。
-      const today = new Date().toISOString().slice(0, 10);
+      const today = shanghaiToday();
       const sentToday = store.mcpToolCallLogs.filter(
-        (l) => l.keyId === keyId && l.toolName === "crm_send_email" && l.ok && l.createdAt.slice(0, 10) === today,
+        (l) => l.keyId === keyId && l.toolName === "crm_send_email" && l.ok && shanghaiDateKey(l.createdAt) === today,
       ).length;
       if (sentToday >= MCP_MAIL_DAILY_LIMIT) {
         throw new McpToolError("RATE_LIMITED", `今日发邮件已达上限（${MCP_MAIL_DAILY_LIMIT} 封）`);
@@ -561,9 +562,9 @@ async function runTool(
       const customers = teamCustomers(user);
       const leads = store.leads.filter((l) => l.teamId === user.teamId);
       const deals = store.deals.filter((d) => d.teamId === user.teamId);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = shanghaiToday();
       const followupsToday = store.customerActivities.filter(
-        (a) => a.createdAt.slice(0, 10) === today && customers.some((c) => c.id === a.customerId),
+        (a) => shanghaiDateKey(a.createdAt) === today && customers.some((c) => c.id === a.customerId),
       ).length;
       const leadsByStatus: Record<string, number> = {};
       for (const l of leads) leadsByStatus[l.status] = (leadsByStatus[l.status] ?? 0) + 1;

@@ -46,6 +46,7 @@ import {
   TeamManagementError
 } from "../team-management.js";
 import { broadcastAnnouncement, notifyDealReminder } from "../team-notifications.js";
+import { shanghaiToday } from "../local-date.js";
 
 function sendTeamError(res: Response, error: unknown): boolean {
   if (error instanceof TeamManagementError || error instanceof DailyReportAutoError) {
@@ -133,7 +134,7 @@ export function registerTeamManagementRoutes(app: Express): void {
   app.get("/api/teams/:id/stats", requireAuth, (req, res) => {
     try {
       const query = dateRangeQuery(req);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = shanghaiToday();
       const from = query.from || today;
       const to = query.to || today;
       res.json({ ok: true, stats: getTeamStats(req.params.id, req.user!, from, to) });
@@ -148,7 +149,7 @@ export function registerTeamManagementRoutes(app: Express): void {
       const query = z.object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
       }).parse(req.query);
-      const date = query.date || new Date().toISOString().slice(0, 10);
+      const date = query.date || shanghaiToday();
       res.json({ ok: true, summary: buildTeamDailySummary(req.params.id, date, req.user!) });
     } catch (error) {
       if (!sendTeamError(res, error)) throw error;
@@ -209,7 +210,7 @@ export function registerTeamManagementRoutes(app: Express): void {
       const query = z.object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
       }).parse(req.query);
-      const date = query.date || new Date().toISOString().slice(0, 10);
+      const date = query.date || shanghaiToday();
       const result = await pushDailySummary(req.params.id, date, req.user!);
       if (!result.ok) {
         res.status(502).json({ ok: false, message: `推送失败，机器人接口返回 ${result.status}`, result });

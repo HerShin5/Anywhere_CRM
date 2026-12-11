@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import { createInternalNotification } from "./server-core.js";
 import { getStore } from "./store.js";
 import type { Customer, Deal, SessionUser } from "./types.js";
+import { shanghaiToday } from "./local-date.js";
 
 function teamManagers(teamId: string, excludeId?: string) {
   return getStore().users.filter((user) =>
@@ -94,7 +95,7 @@ export function notifyDealReminder(deal: Deal, actor: SessionUser, reason: strin
     content: reason.trim() || `商机 ${deal.title}（${deal.stage}，金额 ${deal.amount}）需要跟进，请尽快处理。`,
     relatedType: "deal_reminder",
     relatedId: deal.id,
-    idempotencyKey: `deal-reminder:${deal.id}:${actor.id}:${new Date().toISOString().slice(0, 10)}`
+    idempotencyKey: `deal-reminder:${deal.id}:${actor.id}:${shanghaiToday()}`
   });
   return Boolean(message);
 }
