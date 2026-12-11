@@ -41,7 +41,7 @@ function jsonArray(value: unknown) {
 }
 
 const scopeRank: Record<string, number> = { none: 0, self: 1, org_unit: 2, org_subtree: 3, tenant: 4, public_pool: 5, assigned_set: 2 };
-const roleNames: Record<string, string> = { admin: "公司管理员", manager: "销售主管", sales: "业务员" };
+const roleNames: Record<string, string> = { super_admin: "超级管理员", admin: "公司管理员", manager: "销售主管", sales: "业务员", finance: "财务" };
 const MAX_TEMPORARY_GRANT_MS = 90 * 24 * 60 * 60 * 1000;
 
 export function scopeCovers(granted: IamScopeMode, requested: IamScopeMode) {
@@ -210,7 +210,7 @@ async function audit(connection: mysql.PoolConnection, actor: SessionUser, tenan
 async function queryOverview(pool: Queryable, tenantId: string) {
   const [tenantResult, memberResult, orgResult, roleResult, permissionResult, bindingResult, relationResult] = await Promise.all([
     pool.query(`SELECT id, name, status, plan_code, seat_limit, authz_revision FROM tenants WHERE id = ? LIMIT 1`, [tenantId]),
-    pool.query(`SELECT tm.id, tm.user_id, tm.employee_no, tm.title, tm.status, tm.primary_org_unit_id, u.name, u.email, u.avatar, u.role AS legacy_role
+    pool.query(`SELECT tm.id, tm.user_id, tm.employee_no, tm.title, tm.status, tm.primary_org_unit_id, u.name, u.email, u.avatar, u.role AS legacy_role, u.department, u.manager_id, u.status AS user_status
       FROM tenant_memberships tm JOIN users u ON u.id = tm.user_id WHERE tm.tenant_id = ? ORDER BY tm.status, u.name`, [tenantId]),
     pool.query(`SELECT id, parent_id, name, code, unit_type AS type, status, path FROM organization_units WHERE tenant_id = ? ORDER BY path, sort_order, name`, [tenantId]),
     pool.query(`SELECT id, name, code, description, source, status, is_protected, version_no FROM roles WHERE tenant_id = ? ORDER BY is_protected DESC, name`, [tenantId]),
@@ -229,11 +229,16 @@ async function queryOverview(pool: Queryable, tenantId: string) {
   const relationRows = rows<any>(relationResult[0]);
   const members: any[] = rows<any>(memberRows).map((member) => ({
     id: member.user_id, membershipId: member.id, name: member.name, email: member.email, avatar: member.avatar || "",
-    status: member.status === "active" ? "active" : "disabled", roleId: "", roleCode: member.legacy_role || "sales",
+    // 待审核不能压成已停用（巡检 C 批：成员待审核数字各页对不上就源于此）
+    status: member.user_status === "pending" || member.status === "pending" ? "pending" : member.status === "active" ? "active" : "disabled",
+    department: member.department || "", managerId: member.manager_id || "", managerName: "",
+    roleId: "", roleCode: member.legacy_role || "sales",
     roleName: roleNames[member.legacy_role] || member.legacy_role || "未配置角色", employeeNo: member.employee_no || "", title: member.title || "",
     organizationUnitId: member.primary_org_unit_id || "", organizationUnitName: "未分配组织"
   }));
   const orgMap = new Map(rows<any>(orgRows).map((org) => [org.id, org]));
+  const memberNameById = new Map(members.map((m) => [m.id, m.name]));
+  for (const m of members) m.managerName = m.managerId ? memberNameById.get(m.managerId) || "" : "";
   for (const member of rows<any>(memberRows)) {
     const view = members.find((item) => item.membershipId === member.id);
     if (view) {
@@ -283,7 +288,7 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     company: tenant ? { id: tenant.id, name: tenant.name, status: tenant.status, planCode: tenant.plan_code, seatLimit: Number(tenant.seat_limit), authorizationRevision: Number(tenant.authz_revision) } : null,
     metrics: tenant ? { memberCount: members.length, activeMemberCount: members.filter((m) => m.status === "active").length, roleCount: roles.length, organizationUnitCount: rows<any>(orgRows).length, unassignedMemberCount: members.filter((m) => !m.organizationUnitId).length } : null,
     organizationUnits: rows<any>(orgRows).map((org) => ({ id: org.id, parentId: org.parent_id || "", name: org.name, type: org.type, memberCount: new Set(relationRows.filter((item) => item.org_unit_id === org.id).map((item) => item.membership_id)).size, status: org.status, code: org.code })),
-    roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: bindings.filter((b) => b.role_id === role.id).length, moduleCount: new Set(permissions.filter((p) => p.grants[role.id] !== "none").map((p) => p.module)).size })),
+    roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => p.grants[role.id] !== "none").map((p) => p.module)).size })),
     permissions, members
   };
 }

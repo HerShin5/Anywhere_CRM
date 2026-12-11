@@ -11,6 +11,8 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { maskTokenTail, statusLabel } from "../labels";
 
 interface FormLead {
   id: string;
@@ -192,6 +194,12 @@ export function LeadAds() {
         </div>
       </div>
 
+      {settings && !settings.settings.enabled && (
+        <NotEnabledNotice title="表单线索接入未开通（已停用）。">
+          广告表单的新询盘现在不会进 CRM；确认广告那边配置好回调地址和口令后，再在下面启用接入。
+        </NotEnabledNotice>
+      )}
+
       {settings && (
         <Card title="表单接入">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -205,7 +213,7 @@ export function LeadAds() {
               最近收到：{fmt(settings.stats.lastReceivedAt)}
             </span>
             <span style={{ color: "var(--muted)" }}>
-              入站口令：{settings.settings.tokenMasked || "未设置"}
+              入站口令：{maskTokenTail(settings.settings.tokenMasked)}
             </span>
           </div>
           {canManageSettings && (
@@ -239,7 +247,7 @@ export function LeadAds() {
             </div>
           )}
           <p style={{ margin: "8px 0 0", color: "var(--muted)" }}>
-            接入开关与口令更换在本页操作；口令只显示后四位，更换后新口令只显示一次。
+            接入开关与口令更换在本页操作；口令尾号也不显示，更换后新口令只显示一次。
           </p>
         </Card>
       )}
@@ -312,7 +320,7 @@ export function LeadAds() {
                 label: "状态",
                 render: (l) => (
                   <Badge tone={l.status === "converted" ? "green" : l.status === "invalid" ? "rose" : "muted"} dot>
-                    {STATUS_LABEL[l.status || ""] || l.status || l.stage || "新线索"}
+                    {STATUS_LABEL[l.status || ""] || statusLabel(l.status || l.stage, "新线索")}
                   </Badge>
                 ),
               },

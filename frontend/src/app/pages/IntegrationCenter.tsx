@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 import { IntegrationDeep } from "./deep/IntegrationDeep";
 
 interface McpKey {
@@ -271,6 +272,10 @@ export function IntegrationCenter() {
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
       {formError && !showForm && <ErrorState error={new Error(formError)} />}
 
+      <PageRelationNotice links={[{ label: "对接中心", path: "/exchange" }, { label: "小工具", path: "/tools" }]}>
+        本页看各外部集成连没连上、管接口密钥；和外部系统互发消息的对接方去「对接中心」
+        （侧边栏只留本页入口）；翻译/汇率等日常小功能去「小工具」，不在这里配。
+      </PageRelationNotice>
       <Card title="集成一览">
         <Table<IntegrationRow>
           columns={[

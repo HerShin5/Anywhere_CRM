@@ -503,7 +503,17 @@ export function Orders() {
               {
                 key: "status",
                 label: "状态",
-                render: (r) => <Badge tone={STATUS_TONE[r.status] || "muted"} dot>{STATUS_LABEL[r.status] || r.status}</Badge>,
+                // 交付 7/7 还挂「待确认」是状态没跟上进度：明说待改状态，不假装已完成
+                render: (r) =>
+                  (r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" ? (
+                    <Badge tone="amber" dot>
+                      {STATUS_LABEL[r.status] || "状态待确认"}（交付已满 7/7，请编辑改状态）
+                    </Badge>
+                  ) : (
+                    <Badge tone={STATUS_TONE[r.status] || "muted"} dot>
+                      {STATUS_LABEL[r.status] || "其他状态"}
+                    </Badge>
+                  ),
               },
               {
                 key: "milestone",

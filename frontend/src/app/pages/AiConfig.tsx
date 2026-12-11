@@ -9,6 +9,8 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { statusLabel } from "../labels";
 
 interface AiEngineSettings {
   researchSource?: "crm" | "ai" | "cli";
@@ -267,6 +269,13 @@ export function AiConfig() {
         </div>
       </div>
 
+      {modelsQ.data && configs.length === 0 && (
+        <NotEnabledNotice title="AI 模型未配置，AI 功能未开通。" badge="未配置">
+          还没有可用的模型配置，AI 管家/写信/背调等会明确报错或退回模板，不会假装生成。
+          点右上角「新建模型配置」填供应商与密钥（密钥只存服务端）后开通。
+        </NotEnabledNotice>
+      )}
+
       {formError && <ErrorState error={new Error(formError)} />}
       {modelError && <ErrorState error={new Error(modelError)} />}
       {modelMsg && (
@@ -280,7 +289,7 @@ export function AiConfig() {
         </Card>
       )}
 
-      <Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"} dot>{q.data.cliReady ? "CLI 可用" : "CLI 未就绪"}</Badge> : undefined}>
+      <Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"} dot>{q.data.cliReady ? "本地工具可用" : "本地工具未就绪"}</Badge> : undefined}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -290,9 +299,9 @@ export function AiConfig() {
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-              当前：调研来源 {SOURCE_LABEL[settings.researchSource || ""] || settings.researchSource || "—"} · 邮件来源{" "}
-              {SOURCE_LABEL[settings.emailSource || ""] || settings.emailSource || "—"} · 适配器{" "}
-              {settings.cliAdapter || "—"} · 模型 {settings.cliModel || "跟随默认"} · 超时{" "}
+              当前：调研来源 {SOURCE_LABEL[settings.researchSource || ""] || statusLabel(settings.researchSource, "未设置")} · 邮件来源{" "}
+              {SOURCE_LABEL[settings.emailSource || ""] || statusLabel(settings.emailSource, "未设置")} · 适配器{" "}
+              {settings.cliAdapter ? "本地命令行工具" : "未设置"} · 模型 {settings.cliModel || "跟随默认"} · 超时{" "}
               {settings.cliTimeoutSeconds ? `${settings.cliTimeoutSeconds} 秒` : "—"}
               {!q.data?.canManage ? "（当前账号没有系统设置权限，只能查看）" : ""}
             </p>

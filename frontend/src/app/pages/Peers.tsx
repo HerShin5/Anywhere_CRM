@@ -8,6 +8,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 type PeerRelation = "互补" | "竞争" | "互相推荐";
 const RELATIONS: PeerRelation[] = ["互补", "竞争", "互相推荐"];
@@ -124,6 +125,9 @@ export function Peers() {
         </div>
       </div>
 
+      <PageRelationNotice links={[{ label: "竞争公司", path: "/competitors" }]}>
+        本页记友商/渠道商同行；抢单的竞争对手档案和威胁等级去「竞争公司」。两页数据不互通，别重复录。
+      </PageRelationNotice>
       <div className="toolbar">
         <Input placeholder="搜索公司、国家、联系人…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>

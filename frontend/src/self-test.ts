@@ -12,6 +12,7 @@ import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
 import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
+import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -56,7 +57,7 @@ check(productConfig.productName === "Anywhere_CRM", "product-config 产品名应
 // 路由：菜单层面的页面一个不少（旧版 56 入口已由新版路由覆盖）。
 const router = read("./app/router.tsx");
 for (const route of [
-  "dashboard", "customers", "leads", "deals", "pool", "orders", "commission",
+  "dashboard", "customers", "leads", "deals", "pool", "orders",
   "documents", "mail", "files", "whatsapp-plugin", "integration-center",
   "module-config", "ai-agent", "exams", "db-maintenance", "permission-audit"
 ]) {
@@ -142,5 +143,22 @@ check(systemDeep.includes('scope: "team"'), "发系统通知必须走 scope=team
   check(groups[0].items.length === 1 && groups[1].items.length === 1, "跟进/WhatsApp 不得折叠");
   check(groups[4].items.length === 1, "被重要动态隔开的同类动态不得跨组吞并");
 }
+
+// 巡检 C 批：提成下线、未开通标记、人话标签、权限审计同源。
+check(!router.includes('name: "commission"'), "提成已下线，路由不应再有 commission");
+check(router.includes('label: "地图搜商家"'), "全球航线应改名为地图搜商家");
+check(roleLabel("legacy_sales") === "业务员", "legacy_sales 应显示业务员");
+check(roleLabel("finance") === "财务", "finance 应显示财务");
+check(statusLabel("completed") === "已完成", "completed 应显示已完成");
+check(statusLabel("mysql_polling") === "数据库轮询", "mysql_polling 应显示人话");
+check(statusLabel("some_unknown_code") === "其他状态", "未知英文状态不得原样上屏");
+check(!maskTokenTail("••••1234").includes("1234"), "令牌尾号不得显示");
+for (const page of ["AutoFlow", "GlobalMap", "Cases", "Mail", "AiConfig", "Wecom", "LeadFinder", "LeadAds"]) {
+  check(read(`./app/pages/${page}.tsx`).includes("NotEnabledNotice"), `${page} 应有未开通标记`);
+}
+const permAudit = read("./app/pages/PermissionAudit.tsx");
+check(permAudit.includes("已授权 / 全部") && !permAudit.includes("permissionCount ?? 0"), "权限审计已授权与覆盖必须同源");
+const layout = read("./app/components/Layout.tsx");
+check(layout.includes("NAV_HIDDEN") && !layout.includes('"commission"'), "导航应去重且无提成入口");
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

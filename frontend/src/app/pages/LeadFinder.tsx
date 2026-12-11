@@ -11,6 +11,7 @@ import { useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
+import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface ProviderStatus {
   id: string;
@@ -308,12 +309,18 @@ export function LeadFinder() {
       </div>
 
       {unready.length > 0 && (
-        <Card title="搜索源配置提示">
-          <p style={{ margin: 0, color: "var(--muted)" }}>
-            以下搜索源需要配置密钥后才能使用：{unready.map((p) => p.name).join("、")}。
-            点下方搜索源列表里的「配置密钥」填写；未配置的源本次搜索会自动跳过。
-          </p>
-        </Card>
+        <NotEnabledNotice
+          title={
+            providers.length > 0 && unready.length >= providers.filter((p) => p.requiresKey).length && !providers.some((p) => p.ready)
+              ? "搜客未开通（搜索源密钥都没配）。"
+              : "部分搜索源未开通（没配密钥）。"
+          }
+          badge="未配置"
+        >
+          以下搜索源需要配置密钥后才能使用：{unready.map((p) => p.name).join("、")}。
+          点下方搜索源列表里的「配置密钥」填写；未配置的源本次搜索会自动跳过，不会假装搜过。
+          没有密钥就保持未开通，不要填假密钥。
+        </NotEnabledNotice>
       )}
 
       <Card title="搜索条件">
@@ -470,14 +477,14 @@ export function LeadFinder() {
         )}
       </Card>
 
-      <Card title="Scrapling 网页抓取">
+      <Card title="网页抓取（高级）">
         <div style={{ display: "grid", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
             直接抓目标网站的公开页面（公司名录、黄页、展会名录等），按 CSS 选择器抽出公司与联系方式，一键同步为线索（公司 + 国家自动去重）。
             {scrapeStatus ? (
               <span>状态：{scrapeStatus.message}</span>
             ) : (
-              <Button variant="subtle" onClick={checkScrapeStatus}>检查 Scrapling 是否可用</Button>
+              <Button variant="subtle" onClick={checkScrapeStatus}>检查网页抓取是否可用</Button>
             )}
           </p>
           <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -605,10 +612,10 @@ export function LeadFinder() {
         <Modal title={`配置搜索源密钥：${configProvider.name}`} onClose={() => setConfigProvider(null)}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              API Key *
+              搜索源密钥 *
               <Input
                 type="password"
-                placeholder={configProvider.hasApiKey ? "留空则保留已有密钥" : "粘贴该搜索源的 API Key…"}
+                placeholder={configProvider.hasApiKey ? "留空则保留已有密钥" : "粘贴该搜索源的密钥…"}
                 value={configApiKey}
                 autoComplete="new-password"
                 onChange={(e) => setConfigApiKey(e.target.value)}

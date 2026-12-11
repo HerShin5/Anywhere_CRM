@@ -174,7 +174,7 @@ export function registerLeadAdsRoutes(app: Express) {
         enabled: settings.enabled,
         ownerId: settings.ownerId,
         token: canReveal ? settings.token : "",
-        tokenMasked: settings.token ? `••••••••••••${settings.token.slice(-4)}` : "",
+        tokenMasked: settings.token ? "••••••••（已设置，尾号不显示）" : "", // 巡检 C 批：令牌尾巴也不露
         canReveal
       },
       webhook: {

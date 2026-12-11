@@ -11,7 +11,7 @@ import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
-  DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
+  CustomerSelect, DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
   Unavailable, asArr, asObj, errMsg, fmtTime, s, splitList, type AnyObj,
 } from "./DeepShared";
 
@@ -510,7 +510,7 @@ function ComposeTab() {
                   {templates.map((t) => <option key={s(t.id)} value={s(t.id)}>{s(t.name)}</option>)}
                 </Select>
               </Field>
-              <Field label="关联客户 ID（选填，自动填变量）"><Input value={customerId} onChange={(e) => setCustomerId(e.target.value)} /></Field>
+              <Field label="关联客户（选填，自动填变量）"><CustomerSelect value={customerId} onChange={setCustomerId} /></Field>
             </div>
             <Field label="变量（每行 变量名=值）"><textarea className="input" rows={3} value={variables} onChange={(e) => setVariables(e.target.value)} placeholder={"company=Acme\ncontact=John"} /></Field>
             <div><SmallButton onClick={renderTemplate} disabled={Boolean(busy)}>渲染并填入</SmallButton></div>

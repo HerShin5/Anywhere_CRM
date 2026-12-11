@@ -411,10 +411,12 @@ export function SalesDistillation() {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
                 <span>{selectedRun.currentAction || STATUS_LABEL[selectedRun.status]}</span>
-                <strong>{selectedRun.progress}%</strong>
+                <strong>
+                  {selectedRun.sampleStats.valid === 0 ? "无样本，未训练" : `${selectedRun.progress}%`}
+                </strong>
               </div>
               <div style={{ height: 8, borderRadius: 4, background: "var(--surface-2)", marginTop: 6 }}>
-                <div style={{ width: `${Math.max(0, Math.min(100, selectedRun.progress))}%`, height: "100%", borderRadius: 4, background: "var(--brand)" }} />
+                <div style={{ width: `${selectedRun.sampleStats.valid === 0 ? 0 : Math.max(0, Math.min(100, selectedRun.progress))}%`, height: "100%", borderRadius: 4, background: "var(--brand)" }} />
               </div>
               <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)" }}>
                 {selectedRun.modelLabel} · 近 {selectedRun.periodDays} 天 · 成熟度 {MATURITY_LABEL[selectedRun.maturity] || selectedRun.maturity}
@@ -439,7 +441,7 @@ export function SalesDistillation() {
               <div><div style={{ color: "var(--muted)", fontSize: 12 }}>淘汰样本</div><b>{selectedRun.sampleStats.rejected}</b></div>
               <div><div style={{ color: "var(--muted)", fontSize: 12 }}>正向 / 负向</div><b>{selectedRun.sampleStats.positive} / {selectedRun.sampleStats.negative}</b></div>
               <div><div style={{ color: "var(--muted)", fontSize: 12 }}>留出评测</div><b>{selectedRun.sampleStats.holdout}</b></div>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>离线评测</div><b>{selectedRun.evaluation.overall} 分{selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>离线评测</div><b>{selectedRun.sampleStats.valid === 0 ? "无样本，不评分" : `${selectedRun.evaluation.overall} 分${selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}`}</b></div>
             </div>
 
             {selectedRun.evaluation.blockers.length > 0 && (
@@ -527,7 +529,7 @@ export function SalesDistillation() {
         ) : distillations.error ? (
           <ErrorState error={distillations.error} onRetry={() => distillations.refetch()} />
         ) : published.length === 0 ? (
-          <EmptyState title="暂无已发布能力" hint="训练任务审核通过并发布后，打法会出现在这里，可一键应用到 Agent。" />
+          <EmptyState title="暂无已发布能力" hint="训练任务审核通过并发布后，打法会出现在这里，可一键应用到智能体。" />
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
             {published.map((d) => {
@@ -537,7 +539,7 @@ export function SalesDistillation() {
                 <Card key={d.id} title={`${d.sourceUserName} · 能力 V${d.version ?? "—"}`}>
                   <div style={{ display: "grid", gap: 12 }}>
                     <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-                      {MATURITY_LABEL[d.maturity || "observation"]} · {d.sampleCount || 0} 个样本 · 评测 {d.evaluationScore ?? "—"} · {d.modelLabel} · {fmt(d.createdAt)}
+                      {MATURITY_LABEL[d.maturity || "observation"]} · {d.sampleCount || 0} 个样本 · 评测 {(d.sampleCount || 0) === 0 ? "无样本，不评分" : (d.evaluationScore ?? "—")} · {d.modelLabel} · {fmt(d.createdAt)}
                     </p>
                     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
                       <span>客户 {d.metrics.customerCount}</span>
@@ -594,7 +596,7 @@ export function SalesDistillation() {
                         </Button>
                       ) : (
                         <Button magnetic disabled={busyId === d.id} onClick={() => activateDistillation(d.id)}>
-                          应用到我的 Agent
+                          应用到我的智能体
                         </Button>
                       )}
                     </div>

@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface GmapsStatus {
   ok: boolean;
@@ -99,8 +100,8 @@ export function GlobalMap() {
     <div className="page-grid">
       <div className="page-head">
         <div>
-          <h1>全球航线</h1>
-          <p>Google Maps 商家搜索 · 按关键词与地区找海外商家</p>
+          <h1>地图搜商家</h1>
+          <p>在地图数据里按关键词与地区找海外商家（原「全球航线」，不是航线/物流功能）</p>
         </div>
         <Button variant="subtle" onClick={() => statusQ.refetch()}>
           刷新状态
@@ -115,7 +116,7 @@ export function GlobalMap() {
         ) : (
           <p style={{ margin: 0, fontSize: 13 }}>
             <Badge tone={statusQ.data?.dockerAvailable ? "green" : "amber"} dot>
-              {statusQ.data?.dockerAvailable ? "Docker 可用" : "Docker 不可用"}
+              {statusQ.data?.dockerAvailable ? "搜索服务可用" : "搜索服务未开通"}
             </Badge>{" "}
             <span style={{ color: "var(--muted)" }}>{statusQ.data?.message || ""}</span>
           </p>
@@ -124,11 +125,17 @@ export function GlobalMap() {
 
       {formError && <ErrorState error={new Error(formError)} />}
 
+      {statusQ.data && !statusQ.data.dockerAvailable && (
+        <NotEnabledNotice title="地图搜商家未开通。">
+          服务器上的地图搜索服务还没跑起来，下面的搜索按钮已灰掉；服务开通后这里会自动恢复可用，不用改配置。
+        </NotEnabledNotice>
+      )}
+
       <Card title="搜索商家">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Input placeholder="关键词，如：auto parts distributor" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
           <Input placeholder="地区，如：Los Angeles, CA" value={region} onChange={(e) => setRegion(e.target.value)} style={{ width: 240 }} />
-          <Button magnetic onClick={search} disabled={searching || !keyword.trim() || !region.trim()}>
+          <Button magnetic onClick={search} disabled={searching || !keyword.trim() || !region.trim() || statusQ.data?.dockerAvailable === false}>
             {searching ? "搜索中…" : "搜索"}
           </Button>
         </div>

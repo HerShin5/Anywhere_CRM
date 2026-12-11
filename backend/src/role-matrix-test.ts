@@ -219,12 +219,12 @@ const routerSource = readFileSync(path.join(here, "../../frontend/src/app/router
 assert.ok(!routerSource.includes("adminOnly"), "router 不应再有 adminOnly 缺省口径");
 const routeEntries = [...routerSource.matchAll(/\{ name: "([^"]+)", path: "[^"]+", label: "[^"]+", icon: "[^"]+", allowedRoles: \[([^\]]*)\]/gu)]
   .map((match) => ({ name: match[1], roles: [...match[2].matchAll(/"([^"]+)"/gu)].map((item) => item[1]) }));
-assert.equal(routeEntries.length, 58, `前端路由应 58 条全显式，实际 ${routeEntries.length}`);
+assert.equal(routeEntries.length, 57, `前端路由应 57 条全显式（提成下线删 1 条），实际 ${routeEntries.length}`);
 const byName = new Map(routeEntries.map((entry) => [entry.name, entry.roles]));
 for (const name of ["platform-ops", "maintenance-center", "ui-access", "logs", "db-maintenance", "member-auth", "org", "lead-finder", "integration-center", "ai-agent", "roles", "permission-audit", "approval-workflows", "ai-config", "exchange"]) {
   assert.deepEqual(byName.get(name), ["super_admin"], `${name} 应仅 super_admin`);
 }
-for (const name of ["dashboard", "todo", "approvals", "files", "settings", "profile", "module-config", "orders", "commission", "documents", "reports"]) {
+for (const name of ["dashboard", "todo", "approvals", "files", "settings", "profile", "module-config", "orders", "documents", "reports"]) {
   assert.ok(byName.get(name)?.includes("finance"), `${name} 财务应可见`);
 }
 for (const name of ["leads", "deals", "pool", "mail", "ai", "daily-reports", "reminders"]) {

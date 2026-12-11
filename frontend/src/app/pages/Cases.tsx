@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface CaseStudy {
   id: string;
@@ -107,6 +108,11 @@ export function Cases() {
         </div>
       </div>
 
+      <NotEnabledNotice title="案例编辑 / 删除未开通（建设中）。" badge="建设中">
+        已建案例目前只能新建和发布，改不了、删不掉（后端还没提供编辑/删除接口）；
+        表格里的「编辑」「删除」已灰掉，填错请先不要发布。
+      </NotEnabledNotice>
+
       <div className="toolbar">
         <Input placeholder="搜索标题、客户、产品…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
@@ -130,12 +136,15 @@ export function Cases() {
               {
                 key: "action",
                 label: "操作",
-                render: (c) =>
-                  c.status === "published" || !canWrite ? (
-                    "—"
-                  ) : (
-                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>
-                  ),
+                render: (c) => (
+                  <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                    {c.status !== "published" && canWrite && (
+                      <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>
+                    )}
+                    <Button variant="subtle" disabled title="编辑未开通（建设中）">编辑</Button>
+                    <Button variant="subtle" disabled title="删除未开通（建设中）">删除</Button>
+                  </span>
+                ),
               },
             ]}
             rows={rows}
@@ -143,9 +152,7 @@ export function Cases() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--muted)", fontSize: 12 }}>
-        已建案例暂不支持修改与删除（后端未提供编辑 / 删除接口），只能发布。
-      </p>
+
 
       {showCreate && (
         <Modal title="新建成功案例" onClose={closeModal}>

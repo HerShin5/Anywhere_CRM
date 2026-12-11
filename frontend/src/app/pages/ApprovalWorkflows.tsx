@@ -14,7 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 
-type BusinessType = "quote" | "discount" | "customer_transfer" | "export" | "commission" | "custom";
+type BusinessType = "quote" | "discount" | "customer_transfer" | "export" | "custom";
 
 interface ApprovalWorkflow {
   id: string;
@@ -34,7 +34,6 @@ const BUSINESS_LABEL: Record<BusinessType, string> = {
   discount: "折扣",
   customer_transfer: "客户转移",
   export: "出口单证",
-  commission: "提成",
   custom: "自定义",
 };
 

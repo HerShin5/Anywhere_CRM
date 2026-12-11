@@ -11,6 +11,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 interface AgentSkill {
   id: string;
@@ -153,6 +154,9 @@ export function SalesSkillCenter() {
         </Card>
       )}
 
+      <PageRelationNotice links={[{ label: "智能体技能", path: "/agent-skills" }, { label: "销售训练", path: "/sales-distillation" }]}>
+        本页给销售看内置技能和训练批次；技能上架维护（管理员）去「智能体技能」，蒸馏打法去「销售训练」。
+      </PageRelationNotice>
       <div className="toolbar" style={{ display: "flex", gap: 8 }}>
         <Button variant={tab === "skills" ? "primary" : "subtle"} onClick={() => setTab("skills")}>
           技能目录

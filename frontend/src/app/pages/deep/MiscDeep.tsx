@@ -20,7 +20,7 @@ type Tab = "card" | "website" | "relation" | "deal" | "intel" | "packing";
 export function MiscDeep() {
   const [tab, setTab] = useState<Tab>("card");
   return (
-    <Card title="深水小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
+    <Card title="高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
       <div className="deep-grid">
         <DeepTabs
           tabs={[
@@ -467,7 +467,7 @@ function DealTab() {
   return (
     <div className="deep-grid">
       <Notice text={notice} error={error || dealsQ.error || closedQ.error} />
-      <strong>可归档商机（只有成交商机能归档，归档后同步提成记录）</strong>
+      <strong>可归档商机（只有成交商机能归档）</strong>
       {dealsQ.loading ? <Spinner /> : deals.length === 0 ? <EmptyState title="暂无商机" /> : deals.map((d) => (
         <RowActions key={s(d.id)}>
           <span>{s(d.title)} · {s(d.stage)} · {s(d.amount)} {s(d.currency)}{d.archivedAt ? ` · 已归档 ${fmtTime(d.archivedAt)}` : ""}</span>
@@ -475,7 +475,7 @@ function DealTab() {
             <SmallButton disabled={!!busy} onClick={() => void act(`archive-${s(d.id)}`, async () => {
               if (!await confirmDialog(`归档商机「${s(d.title)}」吗？只有成交商机可以归档，归档后可在下方恢复。`)) return "已取消。";
               await apiClient(`/api/deals/${encodeURIComponent(s(d.id))}/archive`, { method: "POST", body: "{}" });
-              return "商机已归档，去提成页同步销售记录。";
+              return "商机已归档。";
             })}>归档</SmallButton>
           )}
           {Boolean(d.archivedAt) && (

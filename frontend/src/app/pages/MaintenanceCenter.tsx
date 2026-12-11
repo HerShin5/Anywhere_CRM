@@ -19,6 +19,7 @@ import { apiClient, ApiError } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 interface Health {
   ok: boolean;
@@ -297,6 +298,10 @@ export function MaintenanceCenter() {
         <StatCard label="运行中的守护策略" value={String(runningCount)} sub={`上次命中 ${lastMatched} · 建待办 ${lastCreated}`} />
       </div>
 
+      <PageRelationNotice links={[{ label: "数据库维护", path: "/db-maintenance" }]}>
+        本页是总览：系统健康、备份状态和客户自动维护策略；备份/迁移/导入等数据库操作去「数据库维护」。
+        侧边栏只留本页入口，数据库维护从这里进，路由和功能都保留。
+      </PageRelationNotice>
       <Card
         title="数据库维护"
         extra={

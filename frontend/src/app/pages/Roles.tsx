@@ -16,6 +16,8 @@ import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { PermissionModule } from "../components/PermissionModule";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
+import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
 
 interface RoleOverview {
   id: string;
@@ -291,6 +293,11 @@ export function Roles() {
         </div>
       </div>
 
+      <PageRelationNotice links={[{ label: "成员授权", path: "/member-auth" }, { label: "组织架构", path: "/org" }, { label: "成员管理", path: "/members" }]}>
+        本页管「角色本身有哪些权限」；给具体成员换角色去「成员授权」，看部门和上级经理去「组织架构」，
+        新建/停用账号去「成员管理」。四页数据同源，不用重复维护。
+      </PageRelationNotice>
+
       <div className="toolbar">
         <Input placeholder="搜索角色名…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
@@ -307,22 +314,27 @@ export function Roles() {
         ) : (
           <Table<RoleOverview>
             columns={[
-              { key: "name", label: "角色名", render: (r) => <span className="cell-primary">{r.name}</span> },
-              { key: "code", label: "角色代码", render: (r) => r.code || "—" },
+              { key: "name", label: "角色名", render: (r) => <span className="cell-primary">{roleLabel(r.code || r.id, r.name)}</span> },
+              { key: "kind", label: "类型", render: (r) => (isLegacyRole(r) ? "系统预设" : "自定义") },
               { key: "memberCount", label: "成员数", render: (r) => `${r.memberCount ?? 0} 人` },
               {
                 key: "permissionCount",
-                label: "权限数",
-                render: (r) => `${r.permissionCount ?? 0} 项${r.moduleCount ? ` · ${r.moduleCount} 个模块` : ""}`,
+                label: "权限数（同源）",
+                // 与权限审计页同源：从同一份权限目录数授权项，不用后端绑定行数
+                render: (r) => {
+                  const granted = permissions.filter((p) => (p.grants?.[r.id] || "none") !== "none");
+                  const modules = new Set(granted.map((p) => p.module)).size;
+                  return `${granted.length}/${permissions.length} 项 · ${modules} 个模块`;
+                },
               },
-              { key: "summary", label: "权限摘要", render: (r) => r.summary || r.description || "—" },
+              { key: "summary", label: "权限范围", render: (r) => r.summary || r.description || roleScopeLabel(r.code || r.id) },
               {
                 key: "status",
                 label: "状态",
                 render: (r) =>
                   r.status ? (
                     <Badge tone={r.status === "active" ? "green" : "muted"}>
-                      {r.status === "active" ? "启用" : r.status}
+                      {statusLabel(r.status)}
                     </Badge>
                   ) : (
                     <Badge tone="green">启用</Badge>

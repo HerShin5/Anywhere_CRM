@@ -38,7 +38,6 @@ const BUSINESS_LABEL: Record<string, string> = {
   discount: "折扣审批",
   customer_transfer: "客户转移",
   export: "数据导出",
-  commission: "提成审批",
   custom: "通用审批",
 };
 

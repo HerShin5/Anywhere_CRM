@@ -41,7 +41,7 @@ export function LeadFinderDeep({ providers, goal, onParsed }: {
 }) {
   const [tab, setTab] = useState<TabKey>("launch");
   return (
-    <Card title="搜客任务（深水）" sub="正式任务后台跑、候选沉淀到搜客清单；超级搜索多轮深挖，免费源先探路">
+    <Card title="搜客任务（高级）" sub="正式任务后台跑、候选沉淀到搜客清单；超级搜索多轮深挖，免费源先探路">
       <div className="deep-grid">
         <DeepTabs value={tab} onChange={setTab} tabs={[
           { key: "launch", label: "启动任务" },
