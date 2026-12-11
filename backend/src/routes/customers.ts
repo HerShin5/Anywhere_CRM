@@ -37,7 +37,8 @@ import {
   ownedCustomersFor,
   uploadsDir
 } from "../server-core.js";
-import { shanghaiDateKeyPlusDays } from "../local-date.js";
+import { shanghaiDateKeyPlusDays, shanghaiToday } from "../local-date.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 
 function publicPoolCustomersFor(user: SessionUser) {
   if (isPlatformIdentity(user) && !user.teamId) return [];
@@ -483,9 +484,55 @@ export function registerCustomersRoutes(app: Express) {
     const scoped = parsedScope.data === "public"
       ? publicPoolCustomersFor(req.user!)
       : ownedCustomersFor(req.user!, parsedScope.data);
+    // 治理第3批：权限范围先定，再搜索/签页过滤，最后 opt-in 分页
+    // （不带 page/pageSize 的老调用方仍拿全量，只多带分页元信息）。
+    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const tab = String(req.query.tab || "all");
+    const filtered = scoped
+      .filter((c) => !keyword || [c.company, c.companyFullName, c.contact, c.country, c.whatsapp, c.telegram, c.wechat, c.phone, c.email, c.customerNumber]
+        .some((v) => (v || "").toLowerCase().includes(keyword)))
+      .filter((c) => {
+        if (tab === "won") return c.lifecycleStatus === "won";
+        if (tab === "pending") return c.lifecycleStatus !== "won" && c.stage === "询盘";
+        if (tab === "following") return c.lifecycleStatus !== "won" && c.stage !== "询盘" && c.stage !== "丢单";
+        return true;
+      });
+    const parsed = parsePagination(req.query as Record<string, unknown>);
+    let ordered = filtered;
+    if (parsed.paginated) {
+      // 「先跟谁」排序移到分页前在后端做（口径同前端原逻辑：逾期→今天→无下一步→未来，
+      // 无下一步按闲置天数降序），否则翻页顺序会乱；不分页的老调用方顺序不变。
+      const store = getStore();
+      const nextAt = new Map<string, string>();
+      for (const d of store.deals) {
+        if (d.stage === "成交" || d.stage === "丢单" || !d.nextActionAt) continue;
+        const prev = nextAt.get(d.customerId);
+        if (!prev || d.nextActionAt < prev) nextAt.set(d.customerId, d.nextActionAt);
+      }
+      const today = shanghaiToday();
+      const rank = (id: string) => {
+        const at = (nextAt.get(id) || "").slice(0, 10);
+        if (!at) return 2;
+        return at < today ? 0 : at === today ? 1 : 3;
+      };
+      const idle = (c: Customer) => {
+        const t = Date.parse((c as { updatedAt?: string }).updatedAt || "");
+        return Number.isNaN(t) ? -1 : Math.max(0, Math.floor((Date.now() - t) / 86400000));
+      };
+      ordered = [...filtered].sort((a, b) => {
+        const ra = rank(a.id); const rb = rank(b.id);
+        if (ra !== rb) return ra - rb;
+        const na = nextAt.get(a.id); const nb = nextAt.get(b.id);
+        if (na && nb) return na < nb ? -1 : na > nb ? 1 : 0;
+        return idle(b) - idle(a);
+      });
+    }
+    const result = paginate(ordered, parsed);
     res.json({
-      customers: scoped.map((customer) => customerWithPipeline(customer, req.user!)),
-      ...customerPoolCounts(req.user!)
+      // 只对本页做 customerWithPipeline 拼装（此前全量逐个拼，是列表慢的主因之一）
+      customers: result.items.map((customer) => customerWithPipeline(customer, req.user!)),
+      ...customerPoolCounts(req.user!),
+      ...pageMeta(result)
     });
   });
 
@@ -1014,8 +1061,13 @@ export function registerCustomersRoutes(app: Express) {
     if (!repository) { res.status(503).json({ message: "供应商库不可用" }); return; }
     // 供应商是团队资产：按 teamId 取全量，不再按 ownerId 二次过滤
     // （否则创建人离职/停用后，他录入的供应商会从列表里整批消失）。
-    const suppliers = await repository.list(req.user!.teamId);
-    res.json({ suppliers });
+    const all = await repository.list(req.user!.teamId);
+    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const filtered = keyword
+      ? all.filter((s) => [s.company, s.country, s.category].some((v) => (v || "").toLowerCase().includes(keyword)))
+      : all;
+    const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
+    res.json({ suppliers: result.items, ...pageMeta(result) });
   }));
 
   app.post("/api/suppliers", requireAuth, asyncRoute(async (req, res) => {

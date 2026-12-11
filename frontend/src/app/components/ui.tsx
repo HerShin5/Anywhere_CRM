@@ -10,6 +10,16 @@ export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** 搜索防抖：输入停 300ms 才触发服务端查询，避免每敲一个字发一次请求。 */
+export function useDebouncedValue<T>(value: T, delayMs = 300): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 /** 视频1 Count Up：数字从 0 递增到目标值，700ms easeOut。 */
 function useCountUp(target: number | undefined): number | null {
   const [v, setV] = useState(0);
@@ -464,6 +474,7 @@ export function Table<T extends { id: string }>({
   rows,
   onRowClick,
   pageSize,
+  serverPagination,
   stagger,
   selectedRowId,
   tintedHead,
@@ -473,6 +484,9 @@ export function Table<T extends { id: string }>({
   onRowClick?: (row: T) => void;
   /** 传了才分页（每页条数），不传显示全部——老页面不受影响 */
   pageSize?: number;
+  /** 服务端分页（治理第3批）：rows 已是本页数据，翻页回调父组件重新请求；
+   *  总数用后端 total。列头排序只排当前页。传了它就不要再传 pageSize。 */
+  serverPagination?: { total: number; page: number; pageSize: number; onPageChange: (page: number) => void };
   /** 视频3 细节3：错开入场——行依次淡入上浮，间隔 100ms */
   stagger?: boolean;
   /** 第 3 批：当前选中行的 id（客户页是打开抽屉的那一行），那一行加淡底；不传不影响任何页面 */
@@ -499,12 +513,18 @@ export function Table<T extends { id: string }>({
     return [...rows].sort((x, y) => cmp(val(x), val(y)) * sortDir);
   }, [rows, columns, sortKey, sortDir]);
 
-  const pageCount = pageSize ? Math.max(1, Math.ceil(sorted.length / pageSize)) : 1;
-  const safePage = Math.min(page, pageCount);
-  const pageRows = pageSize ? sorted.slice((safePage - 1) * pageSize, safePage * pageSize) : sorted;
+  const effectivePageSize = serverPagination ? serverPagination.pageSize : pageSize;
+  const totalRows = serverPagination ? serverPagination.total : sorted.length;
+  const pageCount = effectivePageSize ? Math.max(1, Math.ceil(totalRows / effectivePageSize)) : 1;
+  const safePage = serverPagination ? Math.min(serverPagination.page, pageCount) : Math.min(page, pageCount);
+  const goPage = (next: number) => {
+    if (serverPagination) serverPagination.onPageChange(next);
+    else setPage(next);
+  };
+  const pageRows = serverPagination ? sorted : pageSize ? sorted.slice((safePage - 1) * pageSize, safePage * pageSize) : sorted;
   // 第 3 批：分页脚按方向 3 写「第 A–B 条，共 N 条」（0 条时只写「共 0 条」）
-  const pageStart = sorted.length === 0 || !pageSize ? 0 : (safePage - 1) * pageSize + 1;
-  const pageEnd = pageSize ? Math.min(safePage * pageSize, sorted.length) : sorted.length;
+  const pageStart = totalRows === 0 || !effectivePageSize ? 0 : (safePage - 1) * effectivePageSize + 1;
+  const pageEnd = effectivePageSize ? Math.min(safePage * effectivePageSize, totalRows) : totalRows;
 
   function toggleSort(key: string) {
     if (sortKey === key) setSortDir((d) => (d === 1 ? -1 : 1));
@@ -563,24 +583,24 @@ export function Table<T extends { id: string }>({
           ))}
         </tbody>
       </table>
-      {pageSize && (
+      {effectivePageSize && (
         <div className="pager">
-          <span>{sorted.length === 0 ? "共 0 条" : `第 ${pageStart}–${pageEnd} 条，共 ${sorted.length} 条`}</span>
+          <span>{totalRows === 0 ? "共 0 条" : `第 ${pageStart}–${pageEnd} 条，共 ${totalRows} 条`}</span>
           {pageCount > 1 && (
             <span className="pager-btns">
-              <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
+              <button type="button" disabled={safePage <= 1} onClick={() => goPage(safePage - 1)}>
                 上一页
               </button>
               {pageNums.map((n, i) =>
                 n === "…" ? (
                   <span key={`e${i}`} style={{ padding: "0 4px", color: "var(--faint)" }}>…</span>
                 ) : (
-                  <button key={n} type="button" className="pg-num" aria-current={n === safePage ? "page" : undefined} onClick={() => setPage(n)}>
+                  <button key={n} type="button" className="pg-num" aria-current={n === safePage ? "page" : undefined} onClick={() => goPage(n)}>
                     {n}
                   </button>
                 ),
               )}
-              <button type="button" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>
+              <button type="button" disabled={safePage >= pageCount} onClick={() => goPage(safePage + 1)}>
                 下一页
               </button>
             </span>

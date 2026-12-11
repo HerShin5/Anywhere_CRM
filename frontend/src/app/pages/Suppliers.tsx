@@ -3,11 +3,11 @@
  * 后端：GET/POST /api/suppliers、PATCH /api/suppliers/:id、
  * POST /api/suppliers/bulk-delete（注册在 backend/src/routes/customers.ts）。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Supplier {
@@ -69,15 +69,16 @@ export function Suppliers() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const q = useQuery("suppliers", () => apiClient<{ suppliers: Supplier[] }>("/api/suppliers"));
-  const rows = useMemo(() => {
-    const list = q.data?.suppliers ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((s) =>
-      [s.company, s.country, s.category].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [debouncedKeyword]);
+  const q = useQuery(`suppliers-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ suppliers: Supplier[]; total: number }>(
+      `/api/suppliers?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.suppliers ?? [];
+  const total = q.data?.total ?? 0;
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -214,6 +215,7 @@ export function Suppliers() {
               },
             ]}
             rows={rows}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>

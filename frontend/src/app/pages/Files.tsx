@@ -8,10 +8,10 @@
  * 说明：后端没有重命名文件的接口，本页不提供改名；8MB 以上文件走分片上传，
  * 本页暂只接直接上传（8MB 以内），更大的文件会提示原因而不是静默失败。
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface FileItem {
@@ -61,20 +61,20 @@ export function Files() {
   const totalSizeMB =
     typeof stats.totalSize === "number" ? (stats.totalSize / 1024 / 1024).toFixed(1) : "—";
 
-  const listQ = useQuery(`files-list-${status}`, () =>
-    apiClient<{ total: number; items: FileItem[] }>(`/api/files?status=${status}&limit=50`),
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [status, debouncedKeyword]);
+  // 治理第3批：此前固定 limit=50 无翻页，超 50 个文件静默看不到；现服务端分页+按文件名搜索。
+  const listQ = useQuery(`files-list-${status}-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ total: number; items: FileItem[] }>(
+      `/api/files?status=${status}&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
   );
-  const items = useMemo(() => {
-    const list = listQ.data?.items ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((f) =>
-      [f.name, f.ownerName, f.mime].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [listQ.data, keyword]);
+  const items = listQ.data?.items ?? [];
+  const total = listQ.data?.total ?? 0;
 
   async function refreshList() {
-    invalidateQueries(`files-list-${status}`);
+    invalidateQueries("files-list-");
     invalidateQueries("file-center-stats");
     await Promise.all([listQ.refetch(), q.refetch()]);
   }
@@ -246,7 +246,7 @@ export function Files() {
         <Button variant={status === "recycled" ? "primary" : "subtle"} onClick={() => setStatus("recycled")}>
           回收站
         </Button>
-        <Input placeholder="搜索文件名、上传人…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+        <Input placeholder="搜索文件名…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
       <Card title={status === "active" ? "文件列表" : "回收站"}>
@@ -309,6 +309,7 @@ export function Files() {
               },
             ]}
             rows={items}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>
