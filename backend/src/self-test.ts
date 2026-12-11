@@ -2327,9 +2327,27 @@ try {
     body: JSON.stringify({ itemType: "bonus", manualAmount: 50, recordId: commissionRecord.id, remark: "自测奖金项" })
   });
   if (!commissionManual.response.ok || commissionManual.json.calculation.finalCommission <= commissionCalculation.finalCommission) throw new Error("commission manual item failed");
-  const reviewedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
+  // 三方审批：admin 不能顶票；财务+主管两票仍不通过，老板票集齐才 reviewed。
+  const adminReviewCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
     method: "POST",
     headers: { authorization: `Bearer ${adminToken}` }
+  });
+  if (adminReviewCommission.response.status !== 403) throw new Error("admin must not substitute a triple-approval vote");
+  if (!getStore().users.some((item) => item.id === "u_finance_selftest")) {
+    const adminUser = getStore().users.find((item) => item.id === "u_admin")!;
+    getStore().users.push({ id: "u_finance_selftest", name: "Finance Selftest", email: "finance-selftest@service-crm.com", password: adminUser.password, role: "finance", teamId: "europe", avatar: "FS", status: "active", authVersion: 1 });
+  }
+  const financeToken = await login("finance-selftest@service-crm.com");
+  for (const token of [financeToken, managerToken]) {
+    const partialVote = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` }
+    });
+    if (!partialVote.response.ok || partialVote.json.calculation.status !== "calculated") throw new Error("commission must not pass before all three votes");
+  }
+  const reviewedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${superAdminToken}` }
   });
   if (!reviewedCommission.response.ok || reviewedCommission.json.calculation.status !== "reviewed") throw new Error("commission review failed");
   const lockedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/lock`, {
@@ -2923,9 +2941,18 @@ try {
   });
   if (!tradeDocumentSubmit.response.ok || tradeDocumentSubmit.json.document.status !== "pending_approval") throw new Error("trade document submit approval failed");
 
+  // 三方审批：财务+主管两票仍待审，老板票集齐才 approved。
+  for (const token of [financeToken, managerToken]) {
+    const partialVote = await request(`/api/trade-documents/${tradeDocument.json.document.id}/approve`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ note: "业务自测投票" })
+    });
+    if (!partialVote.response.ok || partialVote.json.document.status !== "pending_approval") throw new Error("trade document must not pass before all three votes");
+  }
   const tradeDocumentApprove = await request(`/api/trade-documents/${tradeDocument.json.document.id}/approve`, {
     method: "POST",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ note: "业务自测审批通过" })
   });
   if (!tradeDocumentApprove.response.ok || tradeDocumentApprove.json.document.status !== "approved") throw new Error("trade document approval failed");

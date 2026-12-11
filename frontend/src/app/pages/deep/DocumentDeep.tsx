@@ -15,6 +15,8 @@ import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
   asArr, asObj, downloadViaApi, errMsg, fileToDataUrl, fmtTime, s, splitList, uploadRaw, useLoader, type AnyObj,
 } from "./DeepShared";
+import { useAuth } from "../../store";
+import { canCastTripleVote, tripleRoleLabel, TripleApprovalProgress, type TripleApprovalVote } from "../../components/TripleApproval";
 
 type Tab = "ops" | "import" | "assets" | "history";
 const DOC_TYPES: Array<[string, string]> = [
@@ -51,6 +53,7 @@ function useDocs() {
 }
 
 function OpsTab() {
+  const { user } = useAuth();
   const docsQ = useDocs();
   const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), []);
   const assetsQ = useLoader(() => apiClient<AnyObj>("/api/document-assets"), []);
@@ -108,6 +111,8 @@ function OpsTab() {
               ["买方 / 卖方", `${s(doc.buyer) || "—"} / ${s(doc.seller) || "—"}`],
               ["币种 / 条款", `${s(doc.currency)} · ${s(doc.incoterm)} · ${s(doc.paymentTerm)}`],
               ["审批备注", s(doc.approvalNote)],
+              ["三方审批", <TripleApprovalProgress key="triple" votes={(doc.approvalVotes as TripleApprovalVote[] | undefined) || []} />],
+              ["提交人", s(doc.submittedByName) || "—"],
               ["发送记录", `${asArr(doc.sendRecords).length} 条`],
             ]} />
           )}
@@ -116,13 +121,25 @@ function OpsTab() {
             <Field label="审批备注 / 驳回原因（驳回必填）">
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：金额与商机一致 / 单价与报价不符请修正" />
             </Field>
+            <p className="deep-notice">三方审批：财务、销售主管、老板各投一票（三个不同账号），集齐才通过；提交人不能自批，管理员不顶票。任一票驳回即驳回。</p>
             <RowActions>
-              <SmallButton disabled={!!busy} onClick={() => void act("submit", async () => { await post("submit-approval", { note }); return "已提交审批，等主管/管理员审批。"; })}>提交审批</SmallButton>
-              <SmallButton disabled={!!busy} onClick={() => void act("approve", async () => { await post("approve", { note }); return "审批通过，可以导出正式单据并记录发送。"; })}>审批通过（主管/管理员）</SmallButton>
-              <SmallButton danger disabled={!!busy} onClick={() => void act("reject", async () => {
-                if (!note.trim()) throw new Error("驳回必须填写原因。");
-                await post("reject", { note: note.trim() }); return "已驳回，制单人修正后可重新提交。";
-              })}>驳回</SmallButton>
+              {doc && ["draft", "ready", "rejected"].includes(s(doc.status)) && (
+                <SmallButton disabled={!!busy} onClick={() => void act("submit", async () => { await post("submit-approval", { note }); return "已提交审批，等财务、销售主管、老板三方投票。"; })}>提交审批</SmallButton>
+              )}
+              {doc && s(doc.status) === "pending_approval" && canCastTripleVote(user, (doc.approvalVotes as TripleApprovalVote[] | undefined) || [], [s(doc.submittedBy), s(doc.ownerId)]) && (
+                <>
+                  <SmallButton disabled={!!busy} onClick={() => void act("approve", async () => {
+                    const r = await post("approve", { note });
+                    return s(asObj(r.document).status) === "approved"
+                      ? "三票集齐，审批通过，可以导出正式单据并记录发送。"
+                      : `已投${tripleRoleLabel(user?.role || "")}票，还差其他两方批准。`;
+                  })}>批准（{tripleRoleLabel(user?.role || "")}票）</SmallButton>
+                  <SmallButton danger disabled={!!busy} onClick={() => void act("reject", async () => {
+                    if (!note.trim()) throw new Error("驳回必须填写原因。");
+                    await post("reject", { note: note.trim() }); return "已驳回，制单人修正后可重新提交（重提清票重投）。";
+                  })}>驳回</SmallButton>
+                </>
+              )}
             </RowActions>
           </div>
           <div className="deep-item deep-grid">

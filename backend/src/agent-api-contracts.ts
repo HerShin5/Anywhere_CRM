@@ -633,7 +633,9 @@ define("PATCH /api/commission/rules/{id}", objectSchema([], commissionRuleFields
 define("POST /api/commission/sales-records", objectSchema(["customerName", "productName"], salesRecordFields), "创建销售记录；人员、客户、币种和计提依据必须来自真实业务数据。");
 define("PATCH /api/commission/sales-records/{id}", objectSchema(["editNote"], salesRecordFields), "编辑销售记录必须填写至少 2 字的审计原因。");
 define("POST /api/commission/sales-records/sync-from-deals", objectSchema([], { month: string({ pattern: "^\\d{4}-\\d{2}$" }), ownerId: string() }), "从已归档成交商机同步销售记录。");
-defineMany(["POST /api/commission/sales-records/{id}/confirm", "POST /api/commission/calculations/{id}/review", "POST /api/commission/calculations/{id}/lock"], emptySchema, "执行提成确认、复核或锁定；服务端按角色和当前状态校验。");
+defineMany(["POST /api/commission/sales-records/{id}/confirm", "POST /api/commission/calculations/{id}/lock"], emptySchema, "执行提成确认或锁定；服务端按角色和当前状态校验。");
+define("POST /api/commission/calculations/{id}/review", objectSchema([], { note: string({ maxLength: 500 }) }), "提成三方审批投票批准：财务/销售主管/老板各一票、三个不同账号集齐才通过，提交人不能自批、管理员不顶票。");
+define("POST /api/commission/calculations/{id}/reject", objectSchema(["note"], { note: string({ minLength: 2, maxLength: 500 }) }), "提成三方审批投票驳回：任一票驳回即整体驳回，必须填写原因。");
 define("POST /api/commission/calculations/recalculate", objectSchema([], { month: string({ pattern: "^\\d{4}-\\d{2}$" }), ownerId: string() }), "基于已确认销售记录重算提成。");
 define("POST /api/commission/calculations/{id}/manual-item", objectSchema(["remark"], { itemType: oneOf("bonus", "deduction", "subsidy", "refund", "special", "other"), manualAmount: number(), recordId: string(), remark: string({ minLength: 2 }) }), "管理员手工调整提成，必须记录原因。");
 define("POST /api/commission/calculations/{id}/unlock", objectSchema(["reason"], { reason: string({ minLength: 4 }) }), "解锁已锁定提成单并生成新版本，必须记录原因。");
@@ -718,7 +720,7 @@ define("PATCH /api/trade-documents/{id}", objectSchema(["title", "number", "issu
 define("PATCH /api/trade-documents/{id}/excel-options", objectSchema([], { letterheadId: string({ maxLength: 64 }), stampId: string({ maxLength: 64 }), signatureId: string({ maxLength: 64 }), includeProductImages: boolean() }), "修改未审批单据的 Excel 抬头、印章、签名和商品图片选项。");
 defineMany(["POST /api/trade-documents/{id}/export-xlsx", "POST /api/trade-documents/{id}/preview-xlsx"], objectSchema(["templateId"], { templateId: string({ minLength: 1, maxLength: 120 }) }), "使用用户选定的有效模板预览或导出高级 Excel；服务端复核单据归属、模板类型和审批设置。");
 defineMany(["POST /api/trade-documents/{id}/revision", "POST /api/trade-documents/{id}/export"], emptySchema, "创建单据新版本或导出已审批单据。");
-defineMany(["POST /api/trade-documents/{id}/submit-approval", "POST /api/trade-documents/{id}/approve"], objectSchema([], { note: string() }), "提交或批准贸易单据，可记录审批说明。");
+defineMany(["POST /api/trade-documents/{id}/submit-approval", "POST /api/trade-documents/{id}/approve"], objectSchema([], { note: string() }), "提交单据审批，或投三方审批批准票（财务/销售主管/老板各一票集齐才通过，提交人不能自批、管理员不顶票）。");
 define("POST /api/trade-documents/{id}/reject", objectSchema(["note"], { note: string({ minLength: 1 }) }), "驳回单据必须填写原因。");
 define("POST /api/trade-documents/{id}/send", objectSchema(["recipient"], { channel: oneOf("email", "whatsapp", "wechat", "manual"), recipient: string({ minLength: 1 }), message: string() }), "记录或发送已审批单据；渠道、接收方和内容冻结后确认。");
 define("POST /api/deals/{dealId}/generate-customs", emptySchema, "根据真实商机、客户及已有关联单据生成报关资料草稿。");

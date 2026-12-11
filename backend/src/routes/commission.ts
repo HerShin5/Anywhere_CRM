@@ -13,6 +13,7 @@ import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { asyncRoute, roundMoneyValue } from "../server-core.js";
 import { excelNumber, sendMultiSheetXlsxDownload } from "../excel-export.js";
 import { shanghaiDateKey } from "../local-date.js";
+import { castTripleApprovalVote, sanitizeTripleApprovalVotes, tripleApprovalProgress, tripleApprovalTeamAllowed } from "../triple-approval.js";
 
 function canManageCommissionRules(user?: SessionUser) {
   return hasIamPermission(user, "commission.manage");
@@ -146,6 +147,8 @@ function rebuildCalculationTotals(calculation: CommissionCalculation) {
   calculation.finalCommission = roundMoneyValue(items.reduce((sum, item) => sum + Number(item.finalAmount || 0), 0));
   calculation.calculatedAt = new Date().toISOString();
   calculation.status = calculation.status === "locked" || calculation.status === "reviewed" ? calculation.status : "calculated";
+  // 金额变了，之前投的三方票作废重投（已复核/锁定单不重算，票据保留作审计）。
+  if (calculation.status === "calculated") calculation.approvalVotes = [];
 }
 
 function ensureCalculation(month: string, ownerId: string, teamId: string) {
@@ -170,11 +173,19 @@ function ensureCalculation(month: string, ownerId: string, teamId: string) {
       reviewedAt: "",
       lockedBy: "",
       lockedAt: "",
-      unlockReason: ""
+      unlockReason: "",
+      approvalVotes: []
     };
     store.commissionCalculations.unshift(calculation);
   }
   return calculation;
+}
+
+/** 销售记录被改动后，对应未通过计算单的三方票作废（金额依据已变）。 */
+function clearPendingCommissionVotes(month: string, ownerId: string) {
+  getStore().commissionCalculations
+    .filter((item) => item.month === month && item.ownerId === ownerId && item.isCurrent !== false && item.status === "calculated")
+    .forEach((item) => { item.approvalVotes = []; });
 }
 
 const commissionProductSchema = z.object({
@@ -507,7 +518,8 @@ export function registerCommissionRoutes(app: Express) {
       basisDate: body.basisDate,
       dealArchivedAt: "",
       sourceType: "manual",
-      status: body.status,
+      // 不接受新建直达 confirmed：确认必须走 /confirm 的汇率与计提日期校验，防旁路。
+      status: "draft",
       edited: false,
       editNote: body.editNote,
       lastEditedBy: "",
@@ -531,6 +543,10 @@ export function registerCommissionRoutes(app: Express) {
     }
     if (record.status === "locked" || store.commissionCalculations.some((item) => item.month === record.month && item.ownerId === record.ownerId && item.isCurrent !== false && item.status === "locked")) {
       res.status(400).json({ message: "已锁定记录不能编辑" });
+      return;
+    }
+    if (body.status !== undefined && body.status !== record.status) {
+      res.status(400).json({ message: "销售记录状态不能用编辑接口修改：确认请走确认接口（带汇率与计提日期校验）" });
       return;
     }
     const updates: Partial<MonthlySalesRecord> = {};
@@ -568,6 +584,7 @@ export function registerCommissionRoutes(app: Express) {
     record.lastEditedBy = req.user!.id;
     record.lastEditedAt = new Date().toISOString();
     record.updatedAt = new Date().toISOString();
+    clearPendingCommissionVotes(record.month, record.ownerId);
     await store.persist();
     res.json({ record, audits: store.salesRecordAudits.filter((audit) => audit.recordId === record.id) });
   }));
@@ -723,8 +740,8 @@ export function registerCommissionRoutes(app: Express) {
       res.status(404).json({ message: "提成计算单不存在" });
       return;
     }
-    if (calculation.status === "locked") {
-      res.status(400).json({ message: "已锁定计算单不能调整" });
+    if (calculation.status === "locked" || calculation.status === "reviewed") {
+      res.status(400).json({ message: "已通过三方审批/已锁定的计算单不能调整金额；如需修正请先解锁生成新版本" });
       return;
     }
     if (body.itemType === "deduction" || body.itemType === "refund") {
@@ -752,29 +769,86 @@ export function registerCommissionRoutes(app: Express) {
     res.json({ calculation, item });
   }));
 
-  app.post("/api/commission/calculations/:id/review", requireAuth, asyncRoute(async (req, res) => {
-    if (!canReviewCommission(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以复核提成单" });
-      return;
-    }
+  // 三方审批：review = 投批准票（财务/主管/老板各一票，三个不同账号），
+  // 集齐三票才进 reviewed（通过/可锁定结算）；缺票停留在 calculated。
+  // 受益人（ownerId）不能投自己的提成单；admin/sales 无票、不能顶替。
+  // 存量已 reviewed/locked 单不回滚、不补票。
+  function commissionVoteTarget(req: { user?: SessionUser; params: Record<string, string | undefined> }, res: { status: (code: number) => { json: (body: unknown) => void } }) {
     const store = getStore();
     const calculation = store.commissionCalculations.find((item) => item.id === req.params.id && item.isCurrent !== false);
-    if (!calculation || !canAccessCommissionOwner(req.user!, calculation.ownerId)) {
+    if (!calculation) {
       res.status(404).json({ message: "提成计算单不存在" });
+      return null;
+    }
+    if (!tripleApprovalTeamAllowed(req.user!, calculation.teamId)) {
+      res.status(404).json({ message: "提成计算单不存在" });
+      return null;
+    }
+    return calculation;
+  }
+
+  app.post("/api/commission/calculations/:id/review", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({ note: z.string().trim().max(500).optional().default("") }).parse(req.body || {});
+    const calculation = commissionVoteTarget(req, res);
+    if (!calculation) return;
+    if (calculation.status === "rejected") {
+      res.status(400).json({ message: "提成单已被驳回，请先修正后重新计算，再走三方审批" });
       return;
     }
     if (calculation.status !== "calculated") {
-      res.status(400).json({ message: "只有已计算的提成单可以复核" });
+      res.status(400).json({ message: "只有已计算的提成单可以三方审批" });
       return;
     }
-    calculation.status = "reviewed";
-    calculation.reviewedBy = req.user!.id;
-    calculation.reviewedAt = new Date().toISOString();
-    store.monthlySalesRecords
-      .filter((record) => record.month === calculation.month && record.ownerId === calculation.ownerId && record.status === "confirmed")
-      .forEach((record) => { record.status = "reviewed"; record.updatedAt = new Date().toISOString(); });
-    await store.persist();
-    res.json({ calculation });
+    const result = castTripleApprovalVote({
+      votes: sanitizeTripleApprovalVotes(calculation.approvalVotes),
+      voter: req.user!,
+      submitterIds: [calculation.ownerId],
+      decision: "approve",
+      note: body.note
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ message: result.message });
+      return;
+    }
+    calculation.approvalVotes = result.votes;
+    if (result.complete) {
+      calculation.status = "reviewed";
+      calculation.reviewedBy = req.user!.id;
+      calculation.reviewedAt = new Date().toISOString();
+      getStore().monthlySalesRecords
+        .filter((record) => record.month === calculation.month && record.ownerId === calculation.ownerId && record.status === "confirmed")
+        .forEach((record) => { record.status = "reviewed"; record.updatedAt = new Date().toISOString(); });
+    }
+    await getStore().persist();
+    res.json({ calculation, approval: { progress: tripleApprovalProgress(result.votes), complete: result.complete } });
+  }));
+
+  // 任一票驳回即整体驳回（须写原因）；修正后重新计算会清票重投。
+  app.post("/api/commission/calculations/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({ note: z.string().trim().min(2, "驳回必须填写原因").max(500) }).parse(req.body || {});
+    const calculation = commissionVoteTarget(req, res);
+    if (!calculation) return;
+    if (calculation.status !== "calculated") {
+      res.status(400).json({ message: "只有已计算、待三方审批的提成单可以驳回" });
+      return;
+    }
+    const result = castTripleApprovalVote({
+      votes: sanitizeTripleApprovalVotes(calculation.approvalVotes),
+      voter: req.user!,
+      submitterIds: [calculation.ownerId],
+      decision: "reject",
+      note: body.note
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ message: result.message });
+      return;
+    }
+    calculation.approvalVotes = result.votes;
+    calculation.status = "rejected";
+    calculation.reviewedBy = "";
+    calculation.reviewedAt = "";
+    await getStore().persist();
+    res.json({ calculation, approval: { progress: tripleApprovalProgress(result.votes), complete: false } });
   }));
 
   app.post("/api/commission/calculations/:id/lock", requireAuth, asyncRoute(async (req, res) => {

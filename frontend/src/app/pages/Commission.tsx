@@ -3,17 +3,19 @@
  * 数据来自 GET /api/commission/calculations（后端 commission.ts）。
  * 提成比例 = 最终提成 ÷ 成交额（后端不直接返回比例，页面现算）。
  * 操作：重新计算 POST /api/commission/calculations/recalculate；
- * 复核 POST /:id/review、锁定 POST /:id/lock、解锁 POST /:id/unlock、
+ * 三方审批 POST /:id/review（财务/主管/老板各投一票，集齐才已复核）、
+ * 驳回 POST /:id/reject、锁定 POST /:id/lock、解锁 POST /:id/unlock、
  * 手动调整 POST /:id/manual-item（仅管理员/超级管理员，后端 canReviewCommission 校验）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { CommissionDeep } from "./deep/CommissionDeep";
+import { canCastTripleVote, tripleRoleLabel, TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
 
-type CalculationStatus = "pending" | "calculated" | "reviewed" | "locked";
+type CalculationStatus = "pending" | "calculated" | "rejected" | "reviewed" | "locked";
 
 interface CommissionCalculation {
   id: string;
@@ -24,6 +26,7 @@ interface CommissionCalculation {
   manualAdjustment: number;
   finalCommission: number;
   status: CalculationStatus;
+  approvalVotes?: TripleApprovalVote[];
 }
 
 interface CommissionOwner {
@@ -44,14 +47,16 @@ interface CalculationsResponse {
 
 const STATUS_LABEL: Record<CalculationStatus, string> = {
   pending: "待计算",
-  calculated: "已计算",
+  calculated: "待三方审批",
+  rejected: "已驳回",
   reviewed: "已复核",
   locked: "已锁定",
 };
 
-const STATUS_TONE: Record<CalculationStatus, "muted" | "amber" | "green"> = {
+const STATUS_TONE: Record<CalculationStatus, "muted" | "amber" | "green" | "rose"> = {
   pending: "muted",
   calculated: "amber",
+  rejected: "rose",
   reviewed: "green",
   locked: "green",
 };
@@ -76,6 +81,9 @@ export function Commission() {
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustRemark, setAdjustRemark] = useState("");
   const [adjustSaving, setAdjustSaving] = useState(false);
+  const { user } = useAuth();
+  const [rejecting, setRejecting] = useState<CommissionCalculation | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
   const [unlocking, setUnlocking] = useState<CommissionCalculation | null>(null);
   const [unlockReason, setUnlockReason] = useState("");
   const q = useQuery(`commission-${month}`, () =>
@@ -127,7 +135,7 @@ export function Commission() {
 
   // 复核 / 锁定 / 解锁：后端按状态机校验（已计算→复核→锁定），非法流转会 400 报错并显示原因。
   async function transition(c: CommissionCalculation, action: "review" | "lock" | "unlock") {
-    const label = action === "review" ? "复核" : action === "lock" ? "锁定" : "解锁";
+    const label = action === "review" ? "投票批准" : action === "lock" ? "锁定" : "解锁";
     if (action === "lock" && !await confirmDialog(`确定锁定 ${ownerName.get(c.ownerId) || ""} ${c.month} 的提成单吗？锁定后不能再调整。`)) return;
     // 解锁后端要求填写原因（至少 4 个字）：先弹原因框，之前发空 body 会被后端拒绝。
     if (action === "unlock") { setUnlocking(c); setUnlockReason(""); return; }
@@ -245,29 +253,40 @@ export function Commission() {
                 render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
               },
               {
+                key: "approval",
+                label: "三方审批",
+                render: (r) => <TripleApprovalProgress votes={r.approvalVotes} />,
+              },
+              {
                 key: "actions",
                 label: "操作",
                 render: (r) => {
-                  if (!q.data?.canReview) return "—";
                   const busy = busyId === r.id;
+                  const canVote = r.status === "calculated" && canCastTripleVote(user, r.approvalVotes, [r.ownerId]);
+                  if (!canVote && !q.data?.canReview) return "—";
                   return (
                     <span style={{ display: "inline-flex", gap: 8 }}>
-                      {r.status === "calculated" && (
-                        <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "review")}>
-                          复核
-                        </button>
+                      {canVote && (
+                        <>
+                          <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "review")}>
+                            批准（{tripleRoleLabel(user?.role || "")}票）
+                          </button>
+                          <button className="btn btn-ghost" disabled={busy} onClick={() => { setRejecting(r); setRejectNote(""); setActionError(""); }}>
+                            驳回
+                          </button>
+                        </>
                       )}
-                      {r.status === "reviewed" && (
+                      {q.data?.canReview && r.status === "reviewed" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "lock")}>
                           锁定
                         </button>
                       )}
-                      {r.status === "locked" && (
+                      {q.data?.canReview && r.status === "locked" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "unlock")}>
                           解锁
                         </button>
                       )}
-                      {r.status !== "locked" && (
+                      {q.data?.canReview && r.status !== "locked" && r.status !== "reviewed" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => openAdjust(r)}>
                           手动调整
                         </button>
@@ -315,6 +334,42 @@ export function Commission() {
               <Button onClick={() => setAdjusting(null)}>取消</Button>
               <Button onClick={saveAdjust} disabled={adjustSaving}>
                 {adjustSaving ? "保存中…" : "保存调整"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {rejecting && (
+        <Modal title={`驳回提成单：${ownerName.get(rejecting.ownerId) || rejecting.ownerId} · ${rejecting.month}`} onClose={() => setRejecting(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+              任一票驳回，整张提成单即被驳回；修正后重新计算会清票，重新走三方审批。
+            </p>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              驳回原因 *（至少 2 个字）
+              <Input value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} placeholder="例如：金额与回款对不上" />
+            </label>
+            {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setRejecting(null)}>取消</Button>
+              <Button
+                disabled={busyId === rejecting.id}
+                onClick={async () => {
+                  if (rejectNote.trim().length < 2) { setActionError("驳回原因至少填 2 个字。"); return; }
+                  setBusyId(rejecting.id); setActionError("");
+                  try {
+                    await apiClient(`/api/commission/calculations/${rejecting.id}/reject`, {
+                      method: "POST", body: JSON.stringify({ note: rejectNote.trim() }),
+                    });
+                    setRejecting(null);
+                    await refresh();
+                  } catch (e) {
+                    setActionError(e instanceof Error ? e.message : "驳回失败");
+                  } finally { setBusyId(""); }
+                }}
+              >
+                确认驳回
               </Button>
             </div>
           </div>

@@ -34,10 +34,9 @@ import {
   uploadsDir
 } from "../server-core.js";
 import { addDaysToDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
+import { castTripleApprovalVote, sanitizeTripleApprovalVotes, tripleApprovalProgress, tripleApprovalTeamAllowed, TRIPLE_APPROVAL_ROLE_LABELS } from "../triple-approval.js";
 
-function canApproveTradeDocuments(user?: SessionUser) {
-  return hasIamPermission(user, "approval.task.act");
-}
+// 单据审批已改为三方投票（财务/主管/老板，见 triple-approval.ts），不再用 approval.task.act 权限码把门。
 
 function quoteHistoryItems(document: TradeDocument): QuoteHistoryItem[] {
   return document.items.map((item) => ({
@@ -341,6 +340,10 @@ function normalizeDocument(body: z.infer<typeof documentBodySchema>, user: Sessi
     approvalNote: existing?.approvalNote || "",
     approvedAt: existing?.approvedAt,
     approvedBy: existing?.approvedBy,
+    approvalVotes: existing?.approvalVotes || [],
+    submittedBy: existing?.submittedBy,
+    submittedByName: existing?.submittedByName,
+    submittedAt: existing?.submittedAt,
     audits: existing?.audits || [],
     sendRecords: existing?.sendRecords || [],
     updatedAt: new Date().toISOString(),
@@ -1882,6 +1885,11 @@ export function registerTradeDocumentsRoutes(app: Express) {
       "portLoading", "portDischarge", "validityDate", "bankInfo", "notes", "templateStyle", "language", "status"
     ] as const;
     auditFields.forEach((field) => appendDocumentAudit(document, field, existing[field], document[field], req.user!));
+    // 待三方审批中改了内容：已投的票是冲旧内容投的，作废重投（状态仍待审）。
+    if (existing.status === "pending_approval" && (document.approvalVotes || []).length) {
+      document.approvalVotes = [];
+      appendDocumentAudit(document, "approvalVotes", "已有投票", "内容已修改，投票作废重投", req.user!);
+    }
     store.tradeDocuments[index] = document;
     const dealSync = syncDealPricingFromDocument(document, req.user!);
     await store.persist();
@@ -1909,6 +1917,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
       approvalNote: "",
       approvedAt: undefined,
       approvedBy: undefined,
+      approvalVotes: [],
+      submittedBy: undefined,
+      submittedByName: undefined,
+      submittedAt: undefined,
       audits: [],
       sendRecords: [],
       updatedAt: new Date().toISOString(),
@@ -1950,6 +1962,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
       approvalNote: "",
       approvedAt: undefined,
       approvedBy: undefined,
+      approvalVotes: [],
+      submittedBy: undefined,
+      submittedByName: undefined,
+      submittedAt: undefined,
       audits: [{
         id: `tda_${Date.now()}_convert_${randomIdSuffix()}`, field: "convertedFrom", oldValue: "", newValue: `${source.type} ${source.number}`,
         operatorId: req.user!.id, operatorName: req.user!.name, createdAt: new Date().toISOString()
@@ -1999,6 +2015,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
       return;
     }
     Object.assign(document, candidate);
+    if (changed && document.status === "pending_approval" && (document.approvalVotes || []).length) {
+      document.approvalVotes = [];
+      appendDocumentAudit(document, "approvalVotes", "已有投票", "抬头/印章/签名已更换，投票作废重投", req.user!);
+    }
     document.updatedAt = new Date().toISOString();
     appendDocumentAudit(document, "excelOptions", oldSelection, `${document.letterheadId || ""}|${document.stampId || ""}|${document.signatureId || ""}|${Boolean(document.includeProductImages)}`, req.user!);
     await store.persist();
@@ -2019,66 +2039,98 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const oldStatus = document.status;
     document.status = "pending_approval";
     document.approvalNote = String(req.body?.note || "");
+    // 每次（重新）提交都清票重投，并记录提交人：提交人不能批自己那一票。
+    document.approvalVotes = [];
+    document.submittedBy = req.user!.id;
+    document.submittedByName = req.user!.name;
+    document.submittedAt = new Date().toISOString();
+    document.approvedAt = undefined;
+    document.approvedBy = undefined;
     document.updatedAt = new Date().toISOString();
     appendDocumentAudit(document, "status", oldStatus, document.status, req.user!);
     await store.persist();
-    res.json({ document });
+    res.json({ document, approval: { progress: tripleApprovalProgress([]), complete: false } });
   }));
 
-  app.post("/api/trade-documents/:id/approve", requireAuth, asyncRoute(async (req, res) => {
-    if (!canApproveTradeDocuments(req.user)) {
-      res.status(403).json({ message: "只有主管和管理员可以审批单据" });
-      return;
-    }
-    const store = getStore();
-    const document = store.tradeDocuments.find((item) => item.id === req.params.id);
-    if (!document || !canSeeOwner(req.user!, document.ownerId, document.teamId)) {
+  // 三方审批投票：财务/销售主管/老板各一票、三个不同账号，集齐才 approved；
+  // admin/sales 无票不能顶替；提交人（及制单人 owner）不能自批；任一票驳回即 rejected。
+  // 判定只看 role 字段，不依赖 IAM 权限矩阵。存量已 approved/exported 不回滚；
+  // 存量 pending_approval 无票据，从零集三票（submittedBy 为空时按 owner 兜底防自批）。
+  function documentVoteTarget(req: { user?: SessionUser; params: Record<string, string | undefined> }, res: { status: (code: number) => { json: (body: unknown) => void } }) {
+    const document = getStore().tradeDocuments.find((item) => item.id === req.params.id);
+    if (!document || !tripleApprovalTeamAllowed(req.user!, document.teamId)) {
       res.status(404).json({ message: "单据不存在" });
-      return;
+      return null;
     }
+    return document;
+  }
+
+  app.post("/api/trade-documents/:id/approve", requireAuth, asyncRoute(async (req, res) => {
+    const document = documentVoteTarget(req, res);
+    if (!document) return;
     if (document.status !== "pending_approval") {
-      res.status(400).json({ message: "只有待审批单据可以审批通过" });
+      res.status(400).json({ message: "只有待审批单据可以投票审批" });
       return;
     }
-    const oldStatus = document.status;
-    document.status = "approved";
-    document.approvalNote = String(req.body?.note || document.approvalNote || "");
-    document.approvedAt = new Date().toISOString();
-    document.approvedBy = req.user!.name;
+    const result = castTripleApprovalVote({
+      votes: sanitizeTripleApprovalVotes(document.approvalVotes),
+      voter: req.user!,
+      submitterIds: [document.submittedBy || "", document.ownerId],
+      decision: "approve",
+      note: String(req.body?.note || "")
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ message: result.message });
+      return;
+    }
+    document.approvalVotes = result.votes;
+    appendDocumentAudit(document, "approvalVote", "", `${TRIPLE_APPROVAL_ROLE_LABELS[result.vote.role]}票批准${result.vote.note ? `：${result.vote.note}` : ""}`, req.user!);
+    if (result.complete) {
+      const oldStatus = document.status;
+      document.status = "approved";
+      document.approvalNote = String(req.body?.note || document.approvalNote || "");
+      document.approvedAt = new Date().toISOString();
+      document.approvedBy = req.user!.name;
+      appendDocumentAudit(document, "status", oldStatus, document.status, req.user!);
+    }
     document.updatedAt = new Date().toISOString();
-    appendDocumentAudit(document, "status", oldStatus, document.status, req.user!);
-    await store.persist();
-    res.json({ document });
+    await getStore().persist();
+    res.json({ document, approval: { progress: tripleApprovalProgress(result.votes), complete: result.complete } });
   }));
 
   app.post("/api/trade-documents/:id/reject", requireAuth, asyncRoute(async (req, res) => {
-    if (!canApproveTradeDocuments(req.user)) {
-      res.status(403).json({ message: "只有主管和管理员可以驳回单据" });
-      return;
-    }
     const note = String(req.body?.note || "").trim();
     if (!note) {
       res.status(400).json({ message: "驳回必须填写原因" });
       return;
     }
-    const store = getStore();
-    const document = store.tradeDocuments.find((item) => item.id === req.params.id);
-    if (!document || !canSeeOwner(req.user!, document.ownerId, document.teamId)) {
-      res.status(404).json({ message: "单据不存在" });
-      return;
-    }
+    const document = documentVoteTarget(req, res);
+    if (!document) return;
     if (document.status !== "pending_approval") {
       res.status(400).json({ message: "只有待审批单据可以驳回" });
       return;
     }
+    const result = castTripleApprovalVote({
+      votes: sanitizeTripleApprovalVotes(document.approvalVotes),
+      voter: req.user!,
+      submitterIds: [document.submittedBy || "", document.ownerId],
+      decision: "reject",
+      note
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ message: result.message });
+      return;
+    }
+    document.approvalVotes = result.votes;
     const oldStatus = document.status;
     document.status = "rejected";
     document.approvalNote = note;
     document.updatedAt = new Date().toISOString();
+    appendDocumentAudit(document, "approvalVote", "", `${TRIPLE_APPROVAL_ROLE_LABELS[result.vote.role]}票驳回：${note}`, req.user!);
     appendDocumentAudit(document, "status", oldStatus, document.status, req.user!);
     appendDocumentAudit(document, "approvalNote", "", note, req.user!);
-    await store.persist();
-    res.json({ document });
+    await getStore().persist();
+    res.json({ document, approval: { progress: tripleApprovalProgress(result.votes), complete: false } });
   }));
 
   app.post("/api/trade-documents/:id/send", requireAuth, asyncRoute(async (req, res) => {
