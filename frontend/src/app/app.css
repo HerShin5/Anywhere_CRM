@@ -375,7 +375,7 @@ img.brand-mark.logo-clear { filter: blur(0); }
 .btn-danger:hover:not(:disabled) { background: var(--rose-tint); }
 .btn-danger:active:not(:disabled) { background: var(--rose-active); }
 .btn-danger:focus-visible { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18); }
-.btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
+.btn-sm { height: 32px; padding: 0 10px; font-size: var(--fs-meta); }
 
 /* ============ Cards（V2 方向 2：白底 + 1px var(--line) + 圆角 12px + 柔和双层阴影；
    卡片内边距 18px 20px 走 card-head（上 18、左右 20）+ card-body（左右 20、下 18）） ============ */
