@@ -199,8 +199,8 @@ export function UiAccess() {
     apiClient<AccessOverview>("/api/access-control/overview?page=ui"),
   );
   const roles = useMemo(() => q.data?.roles ?? [], [q.data]);
-  // 提成功能已下线（2026-12-11 大哥拍板）：本页不展示提成模块/权限；
-  // 但保存是全量替换，payload 仍带上提成原有绑定原样保留，删数据不在本批做。
+  // 提成功能已彻底删除（2026-12-11 大哥拍板）：本页不展示提成模块/权限，
+  // 保存 payload 也不再带提成绑定。
   const allPermissions = useMemo(() => q.data?.permissions ?? [], [q.data]);
   const permissions = useMemo(
     () => allPermissions.filter((p) => p.module !== "提成" && !p.code.startsWith("commission.")),
@@ -344,7 +344,7 @@ export function UiAccess() {
   ): Promise<boolean> {
     if (!selected) return false;
     const bindings: Array<{ permissionCode: string; scopeMode: string }> = [];
-    for (const p of allPermissions) {
+    for (const p of permissions) {
       const next = changes.has(p.code) ? changes.get(p.code)! : grantOf(p);
       if (next !== "none") bindings.push({ permissionCode: p.code, scopeMode: next });
     }
