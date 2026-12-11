@@ -14,6 +14,7 @@ import { CustomerDetailView } from "../components/CustomerDetail";
 import { SavedViewsBar } from "../components/SavedViews";
 import type { SavedViewFilters } from "../api";
 import { SystemDeep } from "./deep/SystemDeep";
+import { AccordionSection } from "../components/Accordion";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
 
@@ -559,7 +560,7 @@ export function Customers() {
           </div>
         </Modal>
       )}
-      {!selectedId && <SystemDeep section="customer-io" />}
+      {!selectedId && (<AccordionSection title="客户导入导出" summary="CSV 粘贴/选文件导入，一键导出客户清单" hideCardHead><SystemDeep section="customer-io" /></AccordionSection>)}
     </div>
   );
 }

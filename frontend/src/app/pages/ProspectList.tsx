@@ -16,6 +16,7 @@ import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { SampleBadge, maskContactInfo } from "../components/SampleTag";
 import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 interface Opportunity {
   id: string;
@@ -201,6 +202,8 @@ export function ProspectList() {
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
       {formError && <ErrorState error={new Error(formError)} />}
 
+      <AccordionGroup label="搜客清单分区">
+      <AccordionSection title="候选清单" summary={q.data ? `${rows.length} / ${counts.all || 0} 条候选，认领后进入线索` : "加载中…"} defaultOpen forceOpen={keyword.trim() ? true : undefined}>
       <div className="toolbar" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Input
           placeholder="搜索公司、国家、网址、联系方式…"
@@ -308,8 +311,12 @@ export function ProspectList() {
           onChanged={() => { void refresh(); }}
         />
       )}
+      </AccordionSection>
 
-      <OutreachBatches candidates={rows} />
+      <AccordionSection title="外联批次" summary="勾选候选建批次，批准后按窗口自动发送" hideCardHead>
+        <OutreachBatches candidates={rows} />
+      </AccordionSection>
+      </AccordionGroup>
 
       {editing && (
         <Modal title={`编辑候选：${editing.company}`} onClose={() => setEditing(null)}>

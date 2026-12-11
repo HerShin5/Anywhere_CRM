@@ -15,6 +15,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinne
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
+import { AccordionSection } from "../components/Accordion";
 import { chunkedUpload } from "./deep/DeepShared";
 
 interface FileItem {
@@ -222,7 +223,7 @@ export function Files() {
             <StatCard label="分类数" value={String(byCategory.length)} sub="合同 / 报价单 / 产品资料…" />
           </div>
 
-          <Card title="按分类统计">
+          <AccordionSection title="按分类统计" summary={byCategory.length ? byCategory.map((c) => `${c.category} ${c.count}`).join(" · ") : "暂无文件"} hideCardHead><Card title="按分类统计">
             {byCategory.length === 0 ? (
               <EmptyState title="暂无文件" hint="上传合同、报价单或产品资料后，这里会按分类统计。" />
             ) : (
@@ -240,7 +241,7 @@ export function Files() {
                 ))}
               </div>
             )}
-          </Card>
+          </Card></AccordionSection>
         </>
       )}
 
@@ -322,7 +323,7 @@ export function Files() {
       <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件自动走分片上传。
       </p>
-      <FilesDeep />
+      <AccordionSection title="文件高级功能" summary="分片上传 · 版本 · 分享 · 打包 · 审计" hideCardHead><FilesDeep /></AccordionSection>
     </div>
   );
 }
