@@ -12,6 +12,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
 import { AgentDeep } from "./deep/AgentDeep";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 type AgentRisk = "read" | "draft" | "write" | "external";
 
@@ -78,6 +79,12 @@ function fmt(iso: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+/** 工具名前缀（第一个 . 或 _ 之前）作为分组，如 customer.list -> customer。 */
+function toolPrefix(tool: string): string {
+  const m = tool.split(/[._]/)[0];
+  return m || "其他";
 }
 
 export function AiAgent() {
@@ -181,7 +188,8 @@ export function AiAgent() {
         </Card>
       )}
 
-      <Card title="最近运行">
+      <AccordionGroup label="AI 智能体分区">
+      <AccordionSection title="运行记录" summary={runs.data ? `最近 ${runs.data.runs.length} 条运行` : "加载中…"} defaultOpen>
         {runs.loading ? (
           <Spinner />
         ) : runs.error ? (
@@ -211,10 +219,13 @@ export function AiAgent() {
             rows={runs.data?.runs ?? []}
           />
         )}
-      </Card>
+      </AccordionSection>
 
-      <AgentDeep />
+      <AccordionSection title="治理与深水" summary="检查点恢复、记忆、触发器、外联序列、治理与评估" hideCardHead>
+        <AgentDeep />
+      </AccordionSection>
 
+      <AccordionSection title="工具目录" summary={catalog.data ? `${tools.length} 个可用工具，按前缀分组` : "加载中…"} forceOpen={keyword.trim() ? true : undefined}>
       <div className="toolbar">
         <Input
           placeholder="搜索工具名、说明…"
@@ -224,7 +235,6 @@ export function AiAgent() {
         />
       </div>
 
-      <Card title="工具目录">
         {catalog.loading ? (
           <Spinner />
         ) : catalog.error ? (
@@ -232,16 +242,23 @@ export function AiAgent() {
         ) : tools.length === 0 ? (
           <EmptyState compact title="没有匹配的工具" hint="换个关键词试试，或检查后端工具目录是否为空。" />
         ) : (
-          <Table<{ id: string; tool: string; risk: AgentRisk; description: string }>
-            columns={[
-              { key: "tool", label: "工具", render: (t) => <span className="cell-primary">{t.tool}</span> },
-              { key: "risk", label: "风险等级", render: (t) => <Badge tone={riskTone(t.risk)} dot>{RISK_LABEL[t.risk] || t.risk}</Badge> },
-              { key: "description", label: "说明", render: (t) => t.description || "—" },
-            ]}
-            rows={tools.map((t) => ({ id: t.tool, ...t }))}
-          />
+          <AccordionGroup label="工具按前缀分组">
+            {[...new Set(tools.map((t) => toolPrefix(t.tool)))].sort().map((prefix) => (
+              <AccordionSection key={prefix} title={prefix} count={`${tools.filter((t) => toolPrefix(t.tool) === prefix).length} 个工具`} forceOpen={keyword.trim() ? true : undefined}>
+                <Table<{ id: string; tool: string; risk: AgentRisk; description: string }>
+                  columns={[
+                    { key: "tool", label: "工具", render: (t) => <span className="cell-primary">{t.tool}</span> },
+                    { key: "risk", label: "风险等级", render: (t) => <Badge tone={riskTone(t.risk)} dot>{RISK_LABEL[t.risk] || t.risk}</Badge> },
+                    { key: "description", label: "说明", render: (t) => t.description || "—" },
+                  ]}
+                  rows={tools.filter((t) => toolPrefix(t.tool) === prefix).map((t) => ({ id: t.tool, ...t }))}
+                />
+              </AccordionSection>
+            ))}
+          </AccordionGroup>
         )}
-      </Card>
+      </AccordionSection>
+      </AccordionGroup>
     </div>
   );
 }

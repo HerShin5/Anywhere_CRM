@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { AccordionGroup, AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
@@ -41,8 +42,7 @@ export function LeadFinderDeep({ providers, goal, onParsed }: {
 }) {
   const [tab, setTab] = useState<TabKey>("launch");
   return (
-    <Card title="③ 搜客任务（高级）" sub="正式任务后台跑、候选沉淀到搜客清单；超级搜索多轮深挖，免费源先探路">
-      <div className="deep-grid">
+    <div className="deep-grid">
         <DeepTabs value={tab} onChange={setTab} tabs={[
           { key: "launch", label: "启动任务" },
           { key: "super", label: "超级搜索" },
@@ -55,8 +55,7 @@ export function LeadFinderDeep({ providers, goal, onParsed }: {
         {tab === "runs" && <RunsTab />}
         {tab === "sources" && <SourcesTab />}
         {tab === "lfind" && <LfindTab goal={goal} />}
-      </div>
-    </Card>
+    </div>
   );
 }
 
@@ -540,8 +539,11 @@ function SourcesTab() {
       {catalogQ.loading && !catalogQ.data ? <Spinner /> : providers.length === 0 ? (
         <Unavailable title="数据源目录为空" hint="后端目录未就绪时这里为空，搜客任务会明确报错，不会假装有源。" />
       ) : (
-        <div className="deep-list" style={{ maxHeight: 360, overflow: "auto" }}>
-          {providers.map((p) => (
+        <AccordionGroup label="数据源按分类">
+          {[...new Set(providers.map((p) => s(p.category) || "未分类"))].map((cat) => (
+          <AccordionSection key={cat} title={cat} count={`${providers.filter((p) => (s(p.category) || "未分类") === cat).length} 个源`}>
+          <div className="deep-list">
+          {providers.filter((p) => (s(p.category) || "未分类") === cat).map((p) => (
             <div key={s(p.id || p.code)} className="deep-item">
               <div className="deep-item-head">
                 <strong>{s(p.name || p.code)}</strong>
@@ -559,7 +561,10 @@ function SourcesTab() {
               {s(p.officialDocsUrl) ? <a href={s(p.officialDocsUrl)} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>官方文档</a> : null}
             </div>
           ))}
-        </div>
+          </div>
+          </AccordionSection>
+          ))}
+        </AccordionGroup>
       )}
       <strong>数据源请求日志（最近 {logs.length} 条）</strong>
       {logsQ.loading && !logsQ.data ? <Spinner /> : logs.length === 0 ? (

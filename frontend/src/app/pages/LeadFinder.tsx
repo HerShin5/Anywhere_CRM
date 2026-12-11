@@ -13,6 +13,7 @@ import { maskContactInfo } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
 import { NotEnabledNotice } from "../components/StatusNotice";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 interface ProviderStatus {
   id: string;
@@ -309,20 +310,6 @@ export function LeadFinder() {
         </div>
       </div>
 
-      <div className="section-guide" aria-label="搜客三个工具分区说明">
-        <div className="section-guide-item">
-          <strong>① 多源搜索（下方搜索条件）</strong>
-          <p>填产品/行业/地区，一次查多个公开搜索源，挑中的保存为线索。{unready.length > 0 ? `当前 ${unready.length} 个源未配密钥（${unready.map((p) => p.name).join("、")}），搜索时自动跳过。` : "需要密钥的搜索源已配置。"}</p>
-        </div>
-        <div className="section-guide-item">
-          <strong>② Scrapling 网页抓取</strong>
-          <p>已有目标网站（名录/黄页/展会页）时直接抓页面抽公司与联系方式；不用搜索源密钥，但要抓取服务可用（区内可检查状态）。</p>
-        </div>
-        <div className="section-guide-item">
-          <strong>③ 搜客任务（深水区）</strong>
-          <p>正式任务后台慢慢跑、候选沉淀到「搜客清单」；超级搜索多轮深挖。数据源密钥在深水区「数据源目录」与页底搜索源列表里配。</p>
-        </div>
-      </div>
 
       {unready.length > 0 && (
         <NotEnabledNotice
@@ -339,7 +326,8 @@ export function LeadFinder() {
         </NotEnabledNotice>
       )}
 
-      <Card title="① 搜索条件（多源搜索）" sub="填好条件点开始搜索；未配密钥的源自动跳过">
+      <AccordionGroup label="搜客三个工具">
+      <AccordionSection title="① 多源搜索" summary="填产品/行业/地区，一次查多个公开搜索源，挑中的保存为线索；未配密钥的源自动跳过" defaultOpen>
         <div style={{ display: "grid", gap: 12 }}>
           <label>
             目标描述
@@ -415,7 +403,6 @@ export function LeadFinder() {
             </Button>
           </div>
         </div>
-      </Card>
 
       {results && results.sourceStats && results.sourceStats.length > 0 && (
         <Card title="各搜索源结果">
@@ -492,8 +479,9 @@ export function LeadFinder() {
           />
         )}
       </Card>
+      </AccordionSection>
 
-      <Card title="② 网页抓取（高级）" sub="直接抓目标网站公开页面，不走搜索源密钥">
+      <AccordionSection title="② 网页抓取（高级）" summary="已有目标网站时直接抓页面抽公司与联系方式，不走搜索源密钥">
         <div style={{ display: "grid", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
             直接抓目标网站的公开页面（公司名录、黄页、展会名录等），按 CSS 选择器抽出公司与联系方式，一键同步为线索（公司 + 国家自动去重）。
@@ -572,8 +560,9 @@ export function LeadFinder() {
             </div>
           )}
         </div>
-      </Card>
+      </AccordionSection>
 
+      <AccordionSection title="③ 搜客任务（高级）" summary="正式任务后台跑、候选沉淀到搜客清单；超级搜索多轮深挖，数据源目录与日志也在里面">
       <LeadFinderDeep
         providers={providers}
         goal={goal}
@@ -585,11 +574,16 @@ export function LeadFinder() {
           if (v.excludeKeywords) setExcludeKeywords(v.excludeKeywords);
         }}
       />
+      </AccordionSection>
+      </AccordionGroup>
 
       {providersQ.loading ? null : providers.length > 0 ? (
-        <Card title={`搜索源（${providers.length} 个）`}>
+        <AccordionGroup label="搜索源按分类">
+          <AccordionSection title={`搜索源（${providers.length} 个）`} summary={unready.length > 0 ? `${unready.length} 个未配密钥：${unready.map((p) => p.name).join("、")}` : "需要密钥的搜索源已配置"}>
+          {[...new Set(providers.map((p) => p.category || "未分类"))].map((cat) => (
+          <AccordionSection key={cat} title={cat} count={`${providers.filter((p) => (p.category || "未分类") === cat).length} 个`}>
           <div style={{ display: "grid", gap: 8 }}>
-            {providers.map((p) => (
+            {providers.filter((p) => (p.category || "未分类") === cat).map((p) => (
               <div
                 key={p.id}
                 style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}
@@ -619,7 +613,10 @@ export function LeadFinder() {
               </div>
             ))}
           </div>
-        </Card>
+          </AccordionSection>
+          ))}
+          </AccordionSection>
+        </AccordionGroup>
       ) : providersQ.error ? (
         <ErrorState error={providersQ.error} onRetry={() => providersQ.refetch()} />
       ) : null}
