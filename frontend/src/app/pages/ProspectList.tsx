@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
 
 interface Opportunity {
   id: string;
@@ -61,6 +62,7 @@ export function ProspectList() {
   const [editing, setEditing] = useState<Opportunity | null>(null);
   const [editForm, setEditForm] = useState({ company: "", business: "", country: "", website: "", contact: "", contactInfo: "", description: "" });
   const [saving, setSaving] = useState(false);
+  const [deep, setDeep] = useState<Opportunity | null>(null);
 
   const q = useQuery("prospect-list", () =>
     apiClient<{ opportunities: Opportunity[] }>("/api/tools/website-opportunities"),
@@ -262,11 +264,19 @@ export function ProspectList() {
                 render: (o) => (
                   <span style={{ display: "flex", gap: 6 }}>
                     {o.status === "excluded" ? (
-                      <Button variant="subtle" disabled={busyId === o.id} onClick={() => batchAction(o.id, "restore")}>
-                        恢复
-                      </Button>
+                      <>
+                        <Button variant="subtle" onClick={() => setDeep(deep?.id === o.id ? null : o)}>
+                          {deep?.id === o.id ? "收起深挖" : "深挖"}
+                        </Button>
+                        <Button variant="subtle" disabled={busyId === o.id} onClick={() => batchAction(o.id, "restore")}>
+                          恢复
+                        </Button>
+                      </>
                     ) : (
                       <>
+                        <Button variant="subtle" onClick={() => setDeep(deep?.id === o.id ? null : o)}>
+                          {deep?.id === o.id ? "收起深挖" : "深挖"}
+                        </Button>
                         <Button magnetic
                           disabled={busyId === o.id || o.status === "synced"}
                           onClick={() => convertToLead(o.id)}
@@ -289,6 +299,16 @@ export function ProspectList() {
           />
         )}
       </Card>
+
+      {deep && (
+        <ProspectDeepPanel
+          key={deep.id}
+          candidate={deep}
+          onChanged={() => { void refresh(); }}
+        />
+      )}
+
+      <OutreachBatches candidates={rows} />
 
       {editing && (
         <Modal title={`编辑候选：${editing.company}`} onClose={() => setEditing(null)}>

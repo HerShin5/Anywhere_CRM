@@ -19,7 +19,11 @@ const originalConfig = config ? structuredClone(config) : null;
 try {
   const login = await request("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "shirley@service-crm.com", password: "goodjob123" }) });
   assert.equal(login.response.ok, true);
-  const authorization = `Bearer ${String(login.json.token || "")}`;
+  // 网页登录令牌只走 HttpOnly Cookie（JSON 不再返回 token），从 gj_session 取。
+  const sessionCookie = login.response.headers.getSetCookie().find((v) => v.startsWith("gj_session=")) ?? "";
+  const sessionToken = sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0].slice("gj_session=".length)) : "";
+  assert.ok(sessionToken, "login must set gj_session cookie");
+  const authorization = `Bearer ${sessionToken}`;
   assert.ok(config);
   Object.assign(config, { baseUrl: "http://127.0.0.1:1/v1", apiKey: "configured-but-unreachable-test-key", enabled: true, useEmailDraft: true });
 

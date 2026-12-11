@@ -11,6 +11,8 @@ import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DeepTabs } from "./deep/DeepShared";
+import { MailDeep, type MailTabKey } from "./deep/MailDeep";
 
 const CATEGORY_LABEL: Record<string, string> = {
   development: "开发信",
@@ -53,6 +55,7 @@ export function Mail() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const templates = q.data?.templates ?? [];
+  const [tab, setTab] = useState<MailTabKey | "templates">("inbox");
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -131,22 +134,40 @@ export function Mail() {
       <div className="page-head">
         <div>
           <h1>邮件中心</h1>
-          <p>{q.data ? `${templates.length} 个模板` : "加载中"} · 模板变量用 {"{{公司}}"} 这种写法，发送时自动替换</p>
+          <p>收件同步、写信与 AI、开发信、回流追踪、账号签名与模板都在这里</p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("mail-templates");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
-          <Button magnetic onClick={openCreate}>新建模板</Button>
-        </div>
+        {tab === "templates" ? (
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button
+              variant="subtle"
+              onClick={() => {
+                invalidateQueries("mail-templates");
+                q.refetch();
+              }}
+            >
+              刷新
+            </Button>
+            <Button magnetic onClick={openCreate}>新建模板</Button>
+          </div>
+        ) : null}
       </div>
 
+      <DeepTabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "inbox", label: "收件箱与旅程" },
+          { key: "compose", label: "写信与 AI" },
+          { key: "dev", label: "开发信与自动方案" },
+          { key: "tracking", label: "回流追踪" },
+          { key: "accounts", label: "账号与签名" },
+          { key: "templates", label: "邮件模板" },
+        ]}
+      />
+
+      {tab !== "templates" ? <MailDeep tab={tab} /> : null}
+
+      {tab === "templates" ? (
       <Card>
         {q.loading ? (
           <Spinner />
@@ -185,6 +206,7 @@ export function Mail() {
           />
         )}
       </Card>
+      ) : null}
 
       {preview && (
         <Modal title={preview.name} onClose={() => setPreview(null)}>
