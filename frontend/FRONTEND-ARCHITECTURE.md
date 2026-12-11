@@ -1,5 +1,7 @@
 # Service CRM 前端架构 v2.0
 
+> 2026-12-11 更新：旧版前端已退役删除（归档 tag `legacy-frontend-final`），React 新版为唯一前端，入口 `index.html` 单入口。下文双入口/旧版并行描述为历史记录。
+>
 > 2026-12-06 · 前端架构师
 > 目标：给 Batch 2/3/4 的 100+ 个后端 API 配一个真正能用的现代前端。
 > 现状：旧前端是 1.9MB 单文件 `index.html` + 字符串拼 HTML 的 `prototype-api.ts`（4517 行），

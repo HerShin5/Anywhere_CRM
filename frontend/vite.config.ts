@@ -3,15 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  // 新前端 app.html 与旧 index.html 双入口并行；旧版不动，新版逐步接管。
-  build: {
-    rollupOptions: {
-      input: {
-        main: "index.html",
-        app: "app.html",
-      },
-    },
-  },
+  // 单入口：旧版前端已退役删除（归档 tag legacy-frontend-final），index.html 即 React 新版。
   server: {
     proxy: {
       "/whatsapp-plugin/api": {
