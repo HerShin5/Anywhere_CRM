@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { IntegrationDeep } from "./deep/IntegrationDeep";
 
 interface McpKey {
   id: string;
@@ -355,6 +356,8 @@ export function IntegrationCenter() {
           </a>
         </p>
       </Card>
+
+      <IntegrationDeep />
     </div>
   );
 }

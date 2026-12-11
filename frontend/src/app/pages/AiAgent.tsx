@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { AgentDeep } from "./deep/AgentDeep";
 
 type AgentRisk = "read" | "draft" | "write" | "external";
 
@@ -211,6 +212,8 @@ export function AiAgent() {
           />
         )}
       </Card>
+
+      <AgentDeep />
 
       <div className="toolbar">
         <Input

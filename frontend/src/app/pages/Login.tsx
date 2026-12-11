@@ -42,6 +42,13 @@ export function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
+  // MFA 第二步（大修第2件 B批）：密码对了但账号绑了两步验证时，后端回 202，
+  // 这里切到验证码面板；被要求绑定但还没绑的，先在登录页完成绑定再重新登录。
+  const [mfaChallenge, setMfaChallenge] = useState<{ challengeId: string; email: string; remember: boolean } | null>(null);
+  const [mfaSetupToken, setMfaSetupToken] = useState("");
+  const [mfaEnrollment, setMfaEnrollment] = useState<{ secret: string; qrCode: string; recoveryCodes: string[] } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaBusy, setMfaBusy] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -57,10 +64,22 @@ export function Login() {
     setIsLoading(true);
     setError("");
     try {
-      await apiClient("/api/auth/login", {
+      const res = await apiClient<{
+        mfaRequired?: boolean; mfaSetupRequired?: boolean;
+        challengeId?: string; email?: string; setupToken?: string; remember?: boolean;
+      }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email: values.email, password: values.password, remember }),
       });
+      if (res.mfaRequired && res.mfaSetupRequired && res.setupToken) {
+        setMfaSetupToken(res.setupToken);
+        setError("该账号被要求启用两步验证，请先完成绑定。");
+        return;
+      }
+      if (res.mfaRequired && res.challengeId) {
+        setMfaChallenge({ challengeId: res.challengeId, email: res.email || values.email, remember: !!res.remember });
+        return;
+      }
       await refresh();
       navigate("/dashboard");
     } catch (err) {
@@ -71,6 +90,59 @@ export function Login() {
       setIsLoading(false);
     }
   };
+
+  async function submitMfaCode() {
+    if (!mfaChallenge) return;
+    setMfaBusy(true);
+    setError("");
+    try {
+      await apiClient("/api/auth/mfa/verify", {
+        method: "POST",
+        body: JSON.stringify({ email: mfaChallenge.email, challengeId: mfaChallenge.challengeId, code: mfaCode.trim(), remember: mfaChallenge.remember }),
+      });
+      await refresh();
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "验证码不正确，请重试。");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
+
+  async function startMfaEnroll() {
+    setMfaBusy(true);
+    setError("");
+    try {
+      const enr = await apiClient<{ secret: string; qrCode: string; recoveryCodes: string[] }>("/api/auth/mfa/enroll", {
+        method: "POST",
+        body: JSON.stringify({ setupToken: mfaSetupToken }),
+      });
+      setMfaEnrollment(enr);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "获取绑定二维码失败，请重新登录再试。");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
+
+  async function confirmMfaEnroll() {
+    setMfaBusy(true);
+    setError("");
+    try {
+      await apiClient("/api/auth/mfa/confirm", {
+        method: "POST",
+        body: JSON.stringify({ setupToken: mfaSetupToken, code: mfaCode.trim() }),
+      });
+      setMfaEnrollment(null);
+      setMfaSetupToken("");
+      setMfaCode("");
+      setError("两步验证已启用，请重新输入密码登录，登录时再输验证码。");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "验证码不正确，请重试。");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
 
   return (
     <div className="min-h-screen max-h-screen overflow-hidden grid lg:grid-cols-2">
@@ -197,6 +269,54 @@ export function Login() {
             {error && (
               <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-lg">
                 {error}
+              </div>
+            )}
+
+            {(mfaChallenge || mfaSetupToken) && (
+              <div className="grid gap-3 rounded-lg border border-solid border-gray-200 p-4">
+                <p className="m-0 text-sm font-medium">
+                  {mfaChallenge ? "两步验证：输入验证器里的 6 位验证码（或恢复码）" : "绑定两步验证"}
+                </p>
+                {mfaSetupToken && !mfaEnrollment && (
+                  <button type="button" disabled={mfaBusy} onClick={() => void startMfaEnroll()}
+                    className="h-11 cursor-pointer rounded-md border border-solid border-gray-300 bg-white text-sm">
+                    获取绑定二维码
+                  </button>
+                )}
+                {mfaEnrollment && (
+                  <div className="grid justify-items-center gap-2">
+                    {mfaEnrollment.qrCode && (
+                      <img src={mfaEnrollment.qrCode} alt="MFA 绑定二维码" width={180} height={180} />
+                    )}
+                    <p className="m-0 break-all text-xs text-muted-foreground">
+                      扫不了码手动输入密钥：{mfaEnrollment.secret}
+                    </p>
+                    <p className="m-0 break-all text-xs text-muted-foreground">
+                      恢复码（只显示一次，抄下来保存）：{(mfaEnrollment.recoveryCodes ?? []).join("  ")}
+                    </p>
+                  </div>
+                )}
+                {(mfaChallenge || mfaEnrollment) && (
+                  <>
+                    <Input
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="6 位验证码 / 恢复码"
+                      autoComplete="one-time-code"
+                      className="h-12"
+                    />
+                    <button type="button" disabled={mfaBusy || mfaCode.trim().length < 6}
+                      onClick={() => void (mfaChallenge ? submitMfaCode() : confirmMfaEnroll())}
+                      className="h-11 cursor-pointer rounded-md border border-solid border-gray-900 bg-gray-900 text-sm text-white disabled:opacity-50">
+                      {mfaBusy ? "验证中…" : mfaChallenge ? "验证并登录" : "确认绑定"}
+                    </button>
+                  </>
+                )}
+                <button type="button"
+                  onClick={() => { setMfaChallenge(null); setMfaSetupToken(""); setMfaEnrollment(null); setMfaCode(""); setError(""); }}
+                  className="cursor-pointer border-0 bg-transparent text-sm text-muted-foreground">
+                  返回重新登录
+                </button>
               </div>
             )}
 

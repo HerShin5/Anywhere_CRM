@@ -82,6 +82,7 @@ export interface PlatformMfaService {
   enroll(actor: SessionUser): Promise<{ secret: string; otpauthUrl: string; recoveryCodes: string[] }>;
   confirmEnrollment(actor: SessionUser, code: string): Promise<void>;
   verifyChallenge(actor: SessionUser, challengeId: string, code: string): Promise<void>;
+  disable(actor: SessionUser, code: string): Promise<void>;
 }
 
 async function operator(pool: Queryable, actor: SessionUser) {
@@ -161,6 +162,20 @@ export function createPlatformMfaService(pool: mysql.Pool): PlatformMfaService {
         try { await connection.rollback(); } catch { /* connection may already be closed */ }
         throw error;
       } finally { connection.release(); }
+    },
+    async disable(actor, code) {
+      const current = await operator(pool, actor);
+      if (current.mfa_required) fail(403, "该账号被平台要求启用 MFA，不能自助解绑；请联系平台管理员调整要求后再解绑");
+      const [result] = await pool.query(`SELECT secret_encrypted, last_used_step, enabled FROM platform_operator_mfa WHERE operator_id = ? LIMIT 1`, [current.id]);
+      const mfa = one<{ secret_encrypted: string; last_used_step: number | null; enabled: boolean }>(result);
+      if (!mfa?.enabled) fail(409, "MFA 尚未启用，无需解绑");
+      const [recoveryResult] = await pool.query(`SELECT id FROM platform_mfa_recovery_codes WHERE operator_id = ? AND code_hash = ? AND used_at IS NULL LIMIT 1`, [current.id, hashRecoveryCode(code)]);
+      const recovery = one<{ id: string }>(recoveryResult);
+      const step = recovery ? mfa.last_used_step : matches(reveal(mfa.secret_encrypted), code, mfa.last_used_step);
+      if (!recovery && step === null) fail(401, "MFA 验证码错误，未解绑");
+      await pool.query(`DELETE FROM platform_mfa_recovery_codes WHERE operator_id = ?`, [current.id]);
+      await pool.query(`DELETE FROM platform_mfa_challenges WHERE operator_id = ?`, [current.id]);
+      await pool.query(`DELETE FROM platform_operator_mfa WHERE operator_id = ?`, [current.id]);
     }
   };
 }
