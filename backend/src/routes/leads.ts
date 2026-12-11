@@ -755,7 +755,7 @@ export function registerLeadsRoutes(app: Express) {
         quantity: z.coerce.number().int().nonnegative().optional().default(0),
         unitPrice: z.coerce.number().nonnegative().optional().default(0),
         nextAction: z.string().max(200).optional().default("")
-      }).optional().default({})
+      }).prefault({})
     });
     const body = conversionSchema.parse(req.body || {});
     const store = getStore();

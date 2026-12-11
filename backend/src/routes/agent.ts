@@ -67,7 +67,7 @@ function normalizeSkillResourceUrl(rawUrl: string) {
 
 const agentPlanRequestSchema = z.object({
   goal: z.string().trim().min(2).max(2_000),
-  context: z.record(z.unknown()).optional().default({})
+  context: z.record(z.string(), z.unknown()).optional().default({})
 });
 
 async function resolveAgentPlanRequest(
@@ -318,14 +318,14 @@ export function registerAgentRoutes(app: Express) {
   // 注意：`/preview` 与 `/:id/run` 必须注册在 `/:id/:action` 之前，否则会被它抢先匹配。
 
   app.post("/api/agent/customer-maintenance/preview", requireAuth, asyncRoute(async (req, res) => {
-    const body = z.object({ rules: z.record(z.unknown()).optional() }).parse(req.body || {});
+    const body = z.object({ rules: z.record(z.string(), z.unknown()).optional() }).parse(req.body || {});
     res.json(previewCustomerMaintenance(getStore(), req.user!, (body.rules || {}) as Record<string, unknown>));
   }));
 
   app.post("/api/agent/customer-maintenance", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({
       name: z.string().trim().min(1).max(120).optional(),
-      rules: z.record(z.unknown()).optional()
+      rules: z.record(z.string(), z.unknown()).optional()
     }).parse(req.body || {});
     const watch = await createCustomerMaintenanceWatchDirect(getStore(), req.user!, {
       name: body.name || "客户自动维护",
@@ -654,7 +654,7 @@ export function registerAgentRoutes(app: Express) {
         selectedCustomerId: z.string().trim().max(120).optional(),
         selectedDealId: z.string().trim().max(120).optional(),
         selectedLeadId: z.string().trim().max(120).optional()
-      }).strict().optional().default({})
+      }).strict().prefault({})
     }).parse(req.body || {});
     const goalSpec = compileAgentGoalSpec(body.goal, body.context);
     const skillMatches = rankAgentSkills(body.goal, {

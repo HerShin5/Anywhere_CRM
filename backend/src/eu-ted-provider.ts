@@ -45,6 +45,7 @@ const COUNTRY_NAMES = Object.fromEntries(
 );
 
 const localizedValueSchema = z.record(
+  z.string(),
   z.union([z.string(), z.array(z.string())])
 );
 
@@ -58,8 +59,8 @@ const tedNoticeSchema = z.object({
   "classification-cpv": z.array(z.string()).optional(),
   "notice-type": z.string().optional(),
   links: z.object({
-    html: z.record(z.string()).optional(),
-    htmlDirect: z.record(z.string()).optional()
+    html: z.record(z.string(), z.string()).optional(),
+    htmlDirect: z.record(z.string(), z.string()).optional()
   }).passthrough().optional()
 }).passthrough();
 

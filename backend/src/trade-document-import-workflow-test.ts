@@ -6,6 +6,7 @@ import path from "node:path";
 import XLSX from "xlsx";
 import { app } from "./server.js";
 import { renderExcelBufferToPdf } from "./excel-preview.js";
+import { hashPassword } from "./auth.js";
 import { getStore } from "./store.js";
 import { parseTradeDocumentImport } from "./trade-document-import.js";
 import type { TradeDocumentImportAnalysis, User } from "./types.js";
@@ -35,7 +36,10 @@ async function request(apiPath: string, token = "", init: RequestInit = {}) {
 async function login(email: string) {
   const response = await request("/api/auth/login", "", { method: "POST", body: JSON.stringify({ email, password: "goodjob123" }) });
   assert.equal(response.status, 200, `login failed: ${email}`);
-  return String((await response.json()).token || "");
+  await response.json().catch(() => ({}));
+  // 网页登录令牌只在 HttpOnly cookie 里（P2-3 起不回 JSON body），从 cookie 取会话令牌
+  const sessionCookie = response.headers.getSetCookie().find((value) => value.startsWith("gj_session=")) ?? "";
+  return sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0]!.slice("gj_session=".length)) : "";
 }
 
 function importWorkbook() {
@@ -143,7 +147,7 @@ try {
     id: "u_import_other_admin",
     name: "Import Other Admin",
     email: "import-other-admin@service-crm.com",
-    password: "goodjob123",
+    password: await hashPassword("goodjob123"),
     role: "admin",
     teamId: "import-other-team",
     avatar: "IO",

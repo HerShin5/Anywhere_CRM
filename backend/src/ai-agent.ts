@@ -269,7 +269,7 @@ const modelStepSchema = z.object({
   dependsOn: z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/u)).max(20).optional(),
   tool: z.string(),
   title: z.string().min(1).max(200),
-  input: z.record(z.unknown()).default({})
+  input: z.record(z.string(), z.unknown()).default({})
 });
 
 const consultationReplySchema = z.object({

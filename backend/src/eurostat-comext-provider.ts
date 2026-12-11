@@ -99,10 +99,10 @@ const EU_REPORTER_CODES = new Set([
 
 const categorySchema = z.object({
   index: z.union([
-    z.record(z.number().int().nonnegative()),
+    z.record(z.string(), z.number().int().nonnegative()),
     z.array(z.string().min(1).max(120))
   ]),
-  label: z.record(z.string().max(500)).optional()
+  label: z.record(z.string(), z.string().max(500)).optional()
 }).passthrough();
 
 const responseSchema = z.object({
@@ -110,9 +110,9 @@ const responseSchema = z.object({
   size: z.array(z.number().int().nonnegative()).max(20),
   value: z.union([
     z.array(z.number().finite().nullable()),
-    z.record(z.union([z.number().finite(), z.null()]))
+    z.record(z.string(), z.union([z.number().finite(), z.null()]))
   ]),
-  dimension: z.record(z.object({
+  dimension: z.record(z.string(), z.object({
     category: categorySchema
   }).passthrough()),
   updated: z.string().max(120).optional()

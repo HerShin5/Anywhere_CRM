@@ -1121,7 +1121,7 @@ export function registerToolsRoutes(app: Express) {
       message: z.string().max(800).default(""),
       actorId: z.string().max(64).default(""),
       actorName: z.string().max(120).default(""),
-      meta: z.record(z.unknown()).default({}),
+      meta: z.record(z.string(), z.unknown()).default({}),
       createdAt: z.string().max(40).default("")
     });
     let body;

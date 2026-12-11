@@ -89,7 +89,7 @@ function exchangeEndpointPayload(body: unknown) {
     authType: z.enum(["none", "bearer", "header"]).default("none"),
     authName: z.string().trim().max(120).default(""),
     authSecret: z.string().max(500).default(""),
-    extraHeaders: z.record(z.string().max(500)).default({}),
+    extraHeaders: z.record(z.string(), z.string().max(500)).default({}),
     description: z.string().trim().max(500).default(""),
     onReceive: z.enum(["log", "create_lead"]).default("log"),
     enabled: z.boolean().default(true),
