@@ -14,18 +14,21 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl dumb-init \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app/whatsapp-plugin
-COPY whatsapp-plugin/package.json whatsapp-plugin/package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund \
-    && npm cache clean --force
-
-COPY --from=build /app/whatsapp-plugin/dist-server dist-server
+# 同后端瘦身：node 用户装依赖 + COPY --chown，避免最后 chown -R 把 /app 复制成新层。
 COPY deploy/docker-compose/communication-entrypoint.sh /usr/local/bin/service-crm-communication-entrypoint
 RUN chmod 0755 /usr/local/bin/service-crm-communication-entrypoint \
     && install -d -o node -g node -m 0700 /data/media \
-    && chown -R node:node /app /home/node
+    && install -d -o node -g node /app/whatsapp-plugin \
+    && chown node:node /home/node
 
 USER node
+WORKDIR /app/whatsapp-plugin
+COPY --chown=node:node whatsapp-plugin/package.json whatsapp-plugin/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force
+
+COPY --chown=node:node --from=build /app/whatsapp-plugin/dist-server dist-server
+
 EXPOSE 3100
 ENTRYPOINT ["/usr/bin/dumb-init", "--", "/usr/local/bin/service-crm-communication-entrypoint"]
 CMD ["node", "dist-server/server/index.js"]

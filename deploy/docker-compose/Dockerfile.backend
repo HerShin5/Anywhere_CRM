@@ -37,30 +37,40 @@ RUN apt-get update \
       poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY backend/package.json backend/package.json
-COPY frontend/package.json frontend/package.json
-COPY integration-sdk/package.json integration-sdk/package.json
-COPY integration-worker/package.json integration-worker/package.json
-RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
-    && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
-    && npm cache clean --force
-
-COPY --from=build /app/backend/dist backend/dist
-COPY backend/resources backend/resources
-COPY --from=build /app/integration-sdk/dist integration-sdk/dist
-COPY agent-knowledge agent-knowledge
-COPY agent-skills agent-skills
-# 容器用 Linux 那份 fontconfig（中文别名映射：宋体→Noto Serif CJK、微软雅黑→Noto Sans CJK）。
-# 路径要与 backend/dist/file-derive.js 里 `../../deploy/fontconfig` 的解析结果一致。
-COPY deploy/fontconfig deploy/fontconfig
+# 瘦身要点（2026-12-11，2.64G 起步）：
+#   1. 只装 backend 工作区的生产依赖（--workspace backend），前端 vite/react/tailwind、
+#      integration-worker 的 MCP、goodjob-runner 的 playwright 不再进后端镜像（约 -180MB）。
+#      各工作区 package.json 仍要拷齐，npm ci 靠它们对锁文件。
+#   2. 全程以 node 用户装依赖 + COPY --chown，不再最后 chown -R /app
+#      （旧写法把整个 /app 复制成新层，单这一层就 599MB）。
+# LibreOffice+字体约 600MB 是 Office 预览刚需，保留不动；dist 已不含测试文件。
 COPY deploy/docker-compose/backend-entrypoint.sh /usr/local/bin/service-crm-backend-entrypoint
 RUN chmod 0755 /usr/local/bin/service-crm-backend-entrypoint \
     && install -d -o node -g node -m 0700 /app/uploads \
-    && chown -R node:node /app /home/node
+    && chown node:node /app /home/node
 
 USER node
+WORKDIR /app
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node backend/package.json backend/package.json
+COPY --chown=node:node frontend/package.json frontend/package.json
+COPY --chown=node:node integration-sdk/package.json integration-sdk/package.json
+COPY --chown=node:node integration-worker/package.json integration-worker/package.json
+COPY --chown=node:node goodjob-runner/package.json goodjob-runner/package.json
+RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
+    && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+      --workspace backend --include-workspace-root=false \
+    && npm cache clean --force
+
+COPY --chown=node:node --from=build /app/backend/dist backend/dist
+COPY --chown=node:node backend/resources backend/resources
+COPY --chown=node:node --from=build /app/integration-sdk/dist integration-sdk/dist
+COPY --chown=node:node agent-knowledge agent-knowledge
+COPY --chown=node:node agent-skills agent-skills
+# 容器用 Linux 那份 fontconfig（中文别名映射：宋体→Noto Serif CJK、微软雅黑→Noto Sans CJK）。
+# 路径要与 backend/dist/file-derive.js 里 `../../deploy/fontconfig` 的解析结果一致。
+COPY --chown=node:node deploy/fontconfig deploy/fontconfig
+
 EXPOSE 4188
 ENTRYPOINT ["/usr/bin/dumb-init", "--", "/usr/local/bin/service-crm-backend-entrypoint"]
 CMD ["node", "backend/dist/server.js"]
