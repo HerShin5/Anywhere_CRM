@@ -7,6 +7,10 @@ import type { ReactNode } from "react";
 import { api } from "./api";
 export { safeRandomUUID } from "../modules/shared";
 import type { User } from "./api";
+import { clearQueryCache, getCacheEntry, subscribeCacheInvalidated } from "./query-cache";
+import type { CacheEntry } from "./query-cache";
+
+export { invalidateQueries } from "./query-cache";
 
 /* ===================== Auth ===================== */
 
@@ -21,11 +25,18 @@ const AuthContext = createContext<AuthState>({ user: null, loading: true, refres
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // 上一次确认到的用户 id。缓存 key 不含用户，一旦发现换了人（或从未登录
+  // 状态登录进来、缓存来源不明），先整表清缓存再放行新用户，避免同标签页
+  // 换账号时先闪出上一账号的客户/线索。同用户 refresh（如改完资料）不清。
+  const lastUserIdRef = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     try {
       const { user: me } = await api.auth.me();
+      if (lastUserIdRef.current !== me.id) clearQueryCache();
+      lastUserIdRef.current = me.id;
       setUser(me);
     } catch {
+      lastUserIdRef.current = null;
       setUser(null);
     } finally {
       setLoading(false);
@@ -42,38 +53,7 @@ export function useAuth(): AuthState {
 }
 
 /* ===================== useQuery ===================== */
-
-interface CacheEntry<T> {
-  data: T | null;
-  error: Error | null;
-  updatedAt: number;
-  promise: Promise<T> | null;
-}
-
-const cache = new Map<string, CacheEntry<unknown>>();
-
-export function invalidateQueries(prefix?: string) {
-  for (const key of [...cache.keys()]) {
-    if (!prefix || key.startsWith(prefix)) cache.delete(key);
-  }
-  // 删了缓存要通知正在显示的页面重新取数，否则页面一直转圈：
-  // 以前只删缓存不通知，组件的 useEffect 只在 key 变化时才取数，
-  // 同一页内操作（比如在客户页把客户放回公池）删了缓存却没人触发 refetch，
-  // 列表就卡在 loading 上，非得点别的页面再回来才刷新。
-  notifyCacheInvalidated();
-}
-
-// 缓存失效订阅：正在显示的页面收到通知后，没有数据就重新取。
-const cacheListeners = new Set<() => void>();
-function notifyCacheInvalidated() {
-  cacheListeners.forEach((fn) => {
-    try {
-      fn();
-    } catch {
-      // 忽略单个监听的错误，不影响其他页面
-    }
-  });
-}
+// 缓存本体在 ./query-cache（api.ts 的 401/登录成功也要清它，避免循环引用）。
 
 export interface QueryResult<T> {
   data: T | null;
@@ -92,14 +72,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     };
   }, []);
 
-  const getEntry = (): CacheEntry<T> => {
-    let entry = cache.get(key) as CacheEntry<T> | undefined;
-    if (!entry) {
-      entry = { data: null, error: null, updatedAt: 0, promise: null };
-      cache.set(key, entry as CacheEntry<unknown>);
-    }
-    return entry;
-  };
+  const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
   const refetch = useCallback(async () => {
     const entry = getEntry();
@@ -151,10 +124,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
       const entry = getEntry();
       if (!entry.data && !entry.promise) void refetch();
     };
-    cacheListeners.add(onInvalidated);
-    return () => {
-      cacheListeners.delete(onInvalidated);
-    };
+    return subscribeCacheInvalidated(onInvalidated);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
