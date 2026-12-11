@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
@@ -255,13 +256,13 @@ export function Documents() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="暂无单据" hint="从商机或订单一键生成 PI / CI 后，单据会出现在这里；也可以点右上角「新建单据」手工建。" />
+          <EmptyState compact title="暂无单据" hint="从商机或订单一键生成 PI / CI 后，单据会出现在这里；也可以点右上角「新建单据」手工建。" />
         ) : (
           <Table<TradeDocument>
             columns={[
               { key: "number", label: "单据号", render: (r) => <span className="cell-primary">{r.number}</span> },
               { key: "type", label: "类型", render: (r) => <Badge tone="muted">{TYPE_LABEL[r.type]}</Badge> },
-              { key: "buyer", label: "客户" },
+              { key: "buyer", label: "客户", render: (r) => <span>{r.buyer}<SampleBadge name={r.buyer} /></span> },
               {
                 key: "amount",
                 label: "金额",

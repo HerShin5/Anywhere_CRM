@@ -23,11 +23,10 @@ const TYPE_META: Record<TimelineType, { label: string; icon: string; tone: "mute
   deal: { label: "商机", icon: "trending", tone: "amber" },
   order: { label: "订单", icon: "package", tone: "info" },
   payment: { label: "回款", icon: "money", tone: "green" },
-  commission: { label: "提成", icon: "money", tone: "muted" },
 };
 
 type TimelineFilter = "all" | "activity" | "email" | "whatsapp" | "biz";
-const BIZ_TYPES: TimelineType[] = ["deal", "order", "payment", "commission"];
+const BIZ_TYPES: TimelineType[] = ["deal", "order", "payment"];
 
 /** 默认收起（大哥 2026-12-11 定）：最近若干组直接显示，更早按日期分组收起。 */
 const RECENT_GROUP_COUNT = 5;
@@ -149,7 +148,7 @@ export function CustomerDetailView({
   }, [id, whatsappIncluded, detail?.meta.timelineTotal]);
 
   const timeline = useMemo(() => {
-    const merged = [...(detail?.timeline ?? []), ...liveWa];
+    const merged = [...(detail?.timeline ?? []).filter((x) => (x.type as string) !== "commission"), ...liveWa];
     merged.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
     return merged;
   }, [detail, liveWa]);
@@ -264,7 +263,7 @@ export function CustomerDetailView({
     : c.contactMethod === "email" ? c.email
     : c.whatsapp;
   const filters: { key: TimelineFilter; label: string }[] = financeView
-    ? [{ key: "all", label: "全部" }, { key: "biz", label: "订单 / 回款 / 提成" }]
+    ? [{ key: "all", label: "全部" }, { key: "biz", label: "订单 / 回款" }]
     : [
         { key: "all", label: "全部" },
         { key: "activity", label: "跟进" },
@@ -436,7 +435,7 @@ export function CustomerDetailView({
           </Card>
         </div>
 
-        {/* 右：关联卡（商机 / 订单 / 提成） */}
+        {/* 右：关联卡（商机 / 订单） */}
         <div className="cust-detail-col">
           {!financeView && (
             <Card title={<>商机 <span className="count-pill">{detail.deals.summary.count}</span></>} extra={<Button variant="ghost" onClick={() => navigate("/deals")}>去商机页</Button>}>
@@ -473,26 +472,6 @@ export function CustomerDetailView({
                       <Badge tone="muted">{o.status}</Badge>
                       <span className="num">{fmtMoney(o.amount, o.currency)}</span>
                       {o.createdAt && <span>{o.createdAt.slice(0, 10)}</span>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card title={<>提成 <span className="count-pill">{detail.commission.summary.count}</span></>} extra={<Button variant="ghost" onClick={() => navigate("/commission")}>去提成页</Button>}>
-            <p className="cust-sum">销售额 {moneyByCurrency(detail.commission.summary.salesAmountByCurrency)}</p>
-            <p className="cust-sum">结算 {moneyByCurrency(detail.commission.summary.settlementAmountByCurrency)}</p>
-            {detail.commission.items.length === 0 ? (
-              <EmptyState title="暂无提成记录" />
-            ) : (
-              <ul className="cust-rel-list">
-                {detail.commission.items.slice(0, 6).map((r) => (
-                  <li key={r.id}>
-                    <div className="cust-rel-title">{r.month} · {r.productName || "—"}</div>
-                    <div className="cust-rel-meta">
-                      <Badge tone="muted">{r.status}</Badge>
-                      <span className="num">{fmtMoney(r.salesAmount, r.currency)}</span>
-                      {r.ownerName && <span>{r.ownerName}</span>}
                     </div>
                   </li>
                 ))}

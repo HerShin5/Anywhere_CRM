@@ -165,6 +165,15 @@ export function Mail() {
         ]}
       />
 
+      <p className="tab-guide">
+        {tab === "inbox" && "日常收发：同步进来的邮件与客户旅程。还没绑定邮箱时这里是空的——先去「账号与签名」绑定发件邮箱（SMTP+IMAP 授权码）。"}
+        {tab === "compose" && "日常收发：写新邮件、AI 辅助润色。未绑定发件邮箱时只能写草稿，发送前请先到「账号与签名」绑定。"}
+        {tab === "dev" && "获客发送：批量开发信与自动跟进方案。未绑定邮箱/未配发送通道时后端会明确报错，不会假装发出。"}
+        {tab === "tracking" && "效果回流：开发信打开/点击/回复追踪。没有发送记录时这里为空，先发一封带追踪的开发信。"}
+        {tab === "accounts" && "设置：绑定发件邮箱（SMTP+IMAP 授权码）、签名与同步。其他标签为空，多半是这里还没绑邮箱。"}
+        {tab === "templates" && "设置：可复用的邮件模板，写信与开发信时直接套用。"}
+      </p>
+
       {tab !== "templates" ? <MailDeep tab={tab} /> : null}
 
       {tab === "templates" ? (
@@ -174,7 +183,7 @@ export function Mail() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : templates.length === 0 ? (
-          <EmptyState title="没有邮件模板" hint="点右上角「新建模板」，先写一封开发信试试。" />
+          <EmptyState compact title="没有邮件模板" hint="点右上角「新建模板」，先写一封开发信试试。" />
         ) : (
           <Table<MailTemplate>
             columns={[

@@ -21,6 +21,7 @@ interface LeaderboardEntry {
   conversionRate: number;
   followUps: number;
   score: number;
+  userStatus?: string;
   prevWonAmount: number;
 }
 
@@ -39,8 +40,12 @@ export function Leaderboard() {
   const q = useQuery(`leaderboard-${period}`, () =>
     apiClient<LeaderboardResponse>(`/api/dashboard/leaderboard?period=${encodeURIComponent(period)}`),
   );
+  // 待审核（pending）/已停用成员不进排行：后端只取 active，前端再过滤一遍并重排名次。
   const rows = useMemo(
-    () => (q.data?.entries ?? []).map((e) => ({ ...e, id: e.userId })),
+    () =>
+      (q.data?.entries ?? [])
+        .filter((e) => !e.userStatus || e.userStatus === "active")
+        .map((e, i) => ({ ...e, id: e.userId, rank: i + 1 })),
     [q.data],
   );
   const top = rows[0];
@@ -64,20 +69,24 @@ export function Leaderboard() {
       </div>
 
       {top && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+        <div className="card-equal-row" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
           <StatCard label="第一名" value={top.userName} sub={`${money(top.wonAmount)} · ${top.wonCount} 单`} />
           <StatCard label="第一名新增客户" value={`${top.newCustomers} 个`} sub={`转化率 ${top.conversionRate}%`} />
           <StatCard label="第一名跟进" value={`${top.followUps} 次`} sub={`综合评分 ${top.score}`} />
         </div>
       )}
 
+      <p className="tab-guide">
+        分数怎么算：综合评分 = 成交金额÷1000 + 成交单数×200 + 新增客户×500 + 跟进次数×20（周期内统计，名次先按成交金额排）。
+        待审核、已停用的成员不进排行；转化率 = 历史成交商机 ÷ 未丢单商机。
+      </p>
       <Card>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="暂无排行数据" hint="该周期内还没有成交记录。" />
+          <EmptyState compact title="暂无排行数据" hint="该周期内还没有成交记录。" />
         ) : (
           <Table<LeaderboardEntry>
             columns={[

@@ -332,9 +332,9 @@ export function Typewriter({ text }: { text: string }) {
   return <span>{shown}</span>;
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+export function EmptyState({ title, hint, compact }: { title: string; hint?: string; compact?: boolean }) {
   return (
-    <div className="empty">
+    <div className={compact ? "empty empty-compact" : "empty"}>
       <div className="empty-title">{title}</div>
       {hint && <div className="empty-hint">{hint}</div>}
     </div>

@@ -56,6 +56,10 @@ function OpsTab() {
   const { user } = useAuth();
   const docsQ = useDocs();
   const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), []);
+  const dealsQ = useLoader(() => apiClient<AnyObj>("/api/deals"), []);
+  const ordersQ = useLoader(() => apiClient<AnyObj>("/api/orders?page=1&pageSize=100"), []);
+  const dealOptions = asArr(dealsQ.data?.deals);
+  const orderOptions = asArr(ordersQ.data?.orders);
   const assetsQ = useLoader(() => apiClient<AnyObj>("/api/document-assets"), []);
   const docs = asArr(docsQ.data?.documents);
   const templates = asArr(templatesQ.data?.templates);
@@ -93,7 +97,7 @@ function OpsTab() {
     <div className="deep-grid">
       <Notice text={notice} error={error || docsQ.error} />
       {docs.length === 0 ? (
-        <EmptyState title="暂无单据" hint="先在上方新建单据，或在「导入与 OCR 识别」里导入一份，再回来走审批与导出。" />
+        <div className="empty-inline">还没有单据可审批/导出——先在上方新建，或到「导入与 OCR 识别」导入一份；下方仍可从商机/订单一键生成。</div>
       ) : (
         <>
           <Field label="选择单据">
@@ -252,25 +256,43 @@ function OpsTab() {
         <strong>一键生成 PI/CI · 报关资料导出</strong>
         <div className="deep-cols">
           <Field label="生成来源">
-            <Select value={genSource} onChange={(e) => setGenSource(e.target.value as "deal" | "order")}>
+            <Select value={genSource} onChange={(e) => { setGenSource(e.target.value as "deal" | "order"); setGenId(""); }}>
               <option value="deal">从商机生成</option><option value="order">从订单生成</option>
             </Select>
           </Field>
-          <Field label={genSource === "deal" ? "商机 ID *" : "订单 ID *"}>
-            <Input value={genId} onChange={(e) => setGenId(e.target.value)} placeholder="在商机/订单页复制 ID" />
+          <Field label={genSource === "deal" ? "选择商机 *" : "选择订单 *"}>
+            <Select value={genId} onChange={(e) => setGenId(e.target.value)}>
+              <option value="">{genSource === "deal"
+                ? (dealsQ.loading ? "商机加载中…" : dealOptions.length ? "请选择商机" : "暂无商机，先去商机页新建")
+                : (ordersQ.loading ? "订单加载中…" : orderOptions.length ? "请选择订单" : "暂无订单，先去订单页新建")}</option>
+              {(genSource === "deal" ? dealOptions : orderOptions).map((o) => (
+                <option key={s(o.id)} value={s(o.id)}>
+                  {genSource === "deal"
+                    ? `${s(o.title) || s(o.product) || "未命名商机"} · ${s(o.stage)} · ¥${Number(o.amount || 0).toLocaleString()}`
+                    : `${s(o.companyOrderNo) || s(o.orderNo) || "未编号订单"} · ${s(o.status)} · ¥${Number(o.amount || 0).toLocaleString()}`}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="单据类型">
             <Select value={genType} onChange={(e) => setGenType(e.target.value)}>
               <option value="PI">形式发票 PI</option><option value="CI">商业发票 CI</option>
             </Select>
           </Field>
-          <Field label="报关资料：商机 ID">
-            <Input value={customsDealId} onChange={(e) => setCustomsDealId(e.target.value)} placeholder="补齐报关字段后导出 Excel" />
+          <Field label="报关资料：选择商机">
+            <Select value={customsDealId} onChange={(e) => setCustomsDealId(e.target.value)}>
+              <option value="">{dealsQ.loading ? "商机加载中…" : dealOptions.length ? "请选择商机（补齐报关字段后导出）" : "暂无商机"}</option>
+              {dealOptions.map((o) => (
+                <option key={s(o.id)} value={s(o.id)}>
+                  {s(o.title) || s(o.product) || "未命名商机"} · {s(o.stage)}
+                </option>
+              ))}
+            </Select>
           </Field>
         </div>
         <RowActions>
           <SmallButton disabled={!!busy} onClick={() => void act("generate", async () => {
-            if (!genId.trim()) throw new Error("请填写商机/订单 ID。");
+            if (!genId.trim()) throw new Error(genSource === "deal" ? "请先选择商机。" : "请先选择订单。");
             const body = genSource === "deal" ? { dealId: genId.trim(), type: genType } : { orderId: genId.trim(), type: genType };
             const r = await apiClient<AnyObj>(`/api/trade-documents/generate-from-${genSource}`, {
               method: "POST", body: JSON.stringify(body),
@@ -278,7 +300,7 @@ function OpsTab() {
             return `已生成 ${s(asObj(r.document).type)} 单据 ${s(asObj(r.document).number)}，在上方表格查看。`;
           })}>一键生成</SmallButton>
           <SmallButton disabled={!!busy} onClick={() => void act("customs", async () => {
-            if (!customsDealId.trim()) throw new Error("请填写商机 ID。");
+            if (!customsDealId.trim()) throw new Error("请先选择商机。");
             const { name } = await downloadViaApi("/api/customs-documents/export", {
               method: "POST", body: JSON.stringify({ customsDocument: { dealId: customsDealId.trim() } }),
             }, "报关资料.xlsx");
@@ -364,7 +386,7 @@ function ImportTab() {
       </RowActions>
       <p className="deep-notice">OCR 需要先在系统设置里配好识别服务（百度/硅基流动）或可用的视觉模型；没配时后端会明确报错，不会假装识别成功。配置入口在「设置」页的系统深水里。</p>
       {importsQ.loading ? <Spinner /> : analyses.length === 0 ? (
-        <EmptyState title="暂无导入分析" hint="导入一份客户发来的 PI/报价文件，或拍一张单据图片 OCR，核对草稿后一键生成正式单据。" />
+        <EmptyState compact title="暂无导入分析" hint="导入一份客户发来的 PI/报价文件，或拍一张单据图片 OCR，核对草稿后一键生成正式单据。" />
       ) : analyses.map((a) => (
         <div key={s(a.id)} className="deep-item deep-grid">
           <Kv rows={[
@@ -648,7 +670,7 @@ function HistoryTab() {
       </RowActions>
       <Notice error={error || historyQ.error || quotesQ.error} />
       <strong>单据历史（共 {s(historyQ.data?.total) || docs.length} 张）</strong>
-      {historyQ.loading ? <Spinner /> : docs.length === 0 ? <EmptyState title="暂无历史单据" /> : docs.map((d) => (
+      {historyQ.loading ? <Spinner /> : docs.length === 0 ? <EmptyState compact title="暂无历史单据" /> : docs.map((d) => (
         <div key={s(d.id)} className="deep-item deep-grid">
           <Kv rows={[
             ["单据", `${s(d.number)} · ${s(d.type)} · ${s(d.title)}`],
@@ -661,7 +683,7 @@ function HistoryTab() {
       ))}
       <strong>报价历史</strong>
       {quotesQ.loading ? <Spinner /> : quotes.length === 0 ? (
-        <EmptyState title="暂无报价历史" hint="报价单导出/发送后会沉淀到这里，可按产品和客户回查历史报价。" />
+        <EmptyState compact title="暂无报价历史" hint="报价单导出/发送后会沉淀到这里，可按产品和客户回查历史报价。" />
       ) : quotes.map((qRow, i) => (
         <RowActions key={s(qRow.id) || i}>
           <span>

@@ -410,7 +410,7 @@ export function registerReportsRoutes(app: Express) {
         return deal && new Date(e.createdAt).getTime() >= from && new Date(e.createdAt).getTime() < to;
       }).length;
       const score = Math.round(wonAmount / 1000 + wonDeals.length * 200 + newCustomers * 500 + followUps * 20);
-      return { userId: user.id, userName: user.name, avatar: user.avatar, wonAmount, wonCount: wonDeals.length, newCustomers, conversionRate, followUps, score };
+      return { userId: user.id, userName: user.name, userStatus: user.status, avatar: user.avatar, wonAmount, wonCount: wonDeals.length, newCustomers, conversionRate, followUps, score };
     };
 
     const entries = users.map((user) => {

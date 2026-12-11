@@ -187,7 +187,7 @@ export function AiAgent() {
         ) : runs.error ? (
           <ErrorState error={runs.error} onRetry={() => runs.refetch()} />
         ) : (runs.data?.runs.length ?? 0) === 0 ? (
-          <EmptyState title="暂无运行记录" hint="点右上角“下发任务”，让 Agent 跑第一次任务。" />
+          <EmptyState compact title="暂无运行记录" hint="点右上角“下发任务”，让 Agent 跑第一次任务。" />
         ) : (
           <Table<AgentRun>
             columns={[
@@ -230,7 +230,7 @@ export function AiAgent() {
         ) : catalog.error ? (
           <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} />
         ) : tools.length === 0 ? (
-          <EmptyState title="没有匹配的工具" hint="换个关键词试试，或检查后端工具目录是否为空。" />
+          <EmptyState compact title="没有匹配的工具" hint="换个关键词试试，或检查后端工具目录是否为空。" />
         ) : (
           <Table<{ id: string; tool: string; risk: AgentRisk; description: string }>
             columns={[

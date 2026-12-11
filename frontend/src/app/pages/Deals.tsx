@@ -13,6 +13,7 @@ import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
+import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
@@ -202,7 +203,7 @@ export function Deals() {
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : allDeals.length === 0 ? (
         <Card>
-          <EmptyState title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
+          <EmptyState compact title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
         </Card>
       ) : (
         <div className="kanban">
@@ -231,6 +232,7 @@ export function Deals() {
                     {list.length} · ¥{total.toLocaleString()}
                   </span>
                 </div>
+                {list.length === 0 && <div className="kanban-col-empty">暂无商机</div>}
                 {list.map((d: Deal, i: number) => (
                   <div
                     key={d.id}
@@ -241,7 +243,7 @@ export function Deals() {
                     onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
                     onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}
                   >
-                    <div className="kanban-card-title">{d.title}</div>
+                    <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
                     <div className="kanban-card-meta">
                       {d.product || "—"} · {d.quantity} × ¥{d.unitPrice.toLocaleString()}
                     </div>

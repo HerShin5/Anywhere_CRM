@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { maskContactInfo } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
 
@@ -307,6 +308,21 @@ export function LeadFinder() {
         </div>
       </div>
 
+      <div className="section-guide" aria-label="搜客三个工具分区说明">
+        <div className="section-guide-item">
+          <strong>① 多源搜索（下方搜索条件）</strong>
+          <p>填产品/行业/地区，一次查多个公开搜索源，挑中的保存为线索。{unready.length > 0 ? `当前 ${unready.length} 个源未配密钥（${unready.map((p) => p.name).join("、")}），搜索时自动跳过。` : "需要密钥的搜索源已配置。"}</p>
+        </div>
+        <div className="section-guide-item">
+          <strong>② Scrapling 网页抓取</strong>
+          <p>已有目标网站（名录/黄页/展会页）时直接抓页面抽公司与联系方式；不用搜索源密钥，但要抓取服务可用（区内可检查状态）。</p>
+        </div>
+        <div className="section-guide-item">
+          <strong>③ 搜客任务（深水区）</strong>
+          <p>正式任务后台慢慢跑、候选沉淀到「搜客清单」；超级搜索多轮深挖。数据源密钥在深水区「数据源目录」与页底搜索源列表里配。</p>
+        </div>
+      </div>
+
       {unready.length > 0 && (
         <Card title="搜索源配置提示">
           <p style={{ margin: 0, color: "var(--muted)" }}>
@@ -316,7 +332,7 @@ export function LeadFinder() {
         </Card>
       )}
 
-      <Card title="搜索条件">
+      <Card title="① 搜索条件（多源搜索）" sub="填好条件点开始搜索；未配密钥的源自动跳过">
         <div style={{ display: "grid", gap: 12 }}>
           <label>
             目标描述
@@ -410,9 +426,9 @@ export function LeadFinder() {
         {searching ? (
           <Spinner />
         ) : !results ? (
-          <EmptyState title="还没有搜索结果" hint="填好搜索条件，点“开始搜索”。" />
+          <EmptyState compact title="还没有搜索结果" hint="填好搜索条件，点“开始搜索”。" />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有找到候选" hint="换个关键词或放宽条件再试一次。" />
+          <EmptyState compact title="没有找到候选" hint="换个关键词或放宽条件再试一次。" />
         ) : (
           <Table<Opportunity>
             columns={[
@@ -434,7 +450,7 @@ export function LeadFinder() {
               {
                 key: "contact",
                 label: "联系方式",
-                render: (o) => o.contactInfo || o.contact || "—",
+                render: (o) => maskContactInfo(o.contactInfo || o.contact),
               },
               {
                 key: "sourceLabel",
@@ -470,7 +486,7 @@ export function LeadFinder() {
         )}
       </Card>
 
-      <Card title="Scrapling 网页抓取">
+      <Card title="② Scrapling 网页抓取" sub="直接抓目标网站公开页面，不走搜索源密钥">
         <div style={{ display: "grid", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
             直接抓目标网站的公开页面（公司名录、黄页、展会名录等），按 CSS 选择器抽出公司与联系方式，一键同步为线索（公司 + 国家自动去重）。
