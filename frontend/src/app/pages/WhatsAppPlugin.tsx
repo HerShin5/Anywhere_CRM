@@ -76,7 +76,12 @@ export function WhatsAppPlugin() {
             </>
           ) : (
             <>
-              <Spinner />
+              <div className="skeleton-wrap" aria-hidden="true">
+                <div className="skeleton skeleton-row" style={{ width: "38%" }} />
+                <div className="skeleton skeleton-row" style={{ width: "72%" }} />
+                <div className="skeleton skeleton-row" style={{ width: "56%" }} />
+                <div className="skeleton skeleton-row" style={{ width: "64%" }} />
+              </div>
               <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>正在加载 WhatsApp…</p>
             </>
           )}

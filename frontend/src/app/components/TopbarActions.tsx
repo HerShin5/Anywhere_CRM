@@ -109,6 +109,13 @@ function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // 新未读到达时徽章过冲弹入一次（700ms），脉冲光环全页只给铃铛、点开即停。
+  const [popKey, setPopKey] = useState(0);
+  const prevUnread = useRef(0);
+  useEffect(() => {
+    if (unread > prevUnread.current) setPopKey((k) => k + 1);
+    prevUnread.current = unread;
+  }, [unread]);
 
   const refreshUnread = useCallback(async () => {
     try {
@@ -188,7 +195,7 @@ function NotificationBell() {
       <button
         type="button"
         ref={btnRef}
-        className="topbar-icon-btn"
+        className={`topbar-icon-btn topbar-bell-btn${unread > 0 && !open ? " has-unread" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={unread > 0 ? `站内通知，${unread} 条未读` : "站内通知，没有未读"}
@@ -196,7 +203,7 @@ function NotificationBell() {
         onClick={toggle}
       >
         {ICONS.bell ? <ICONS.bell size={19} /> : null}
-        {unread > 0 && <span className="topbar-badge" aria-hidden="true">{badge}</span>}
+        {unread > 0 && <span key={popKey} className="topbar-badge is-pop" aria-hidden="true">{badge}</span>}
       </button>
       {open && (
         <div className="topbar-dropdown topbar-dropdown-bell" role="menu" aria-label="站内通知">

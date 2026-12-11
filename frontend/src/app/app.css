@@ -1931,3 +1931,84 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 .deep-grid > .acc-section, .page-grid > .acc-section {
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
 }
+
+/* ============ 动效与控件统一小修（2026-12-12 学习：ui-ux-pro-max / anthropics frontend-design /
+   unslop / LottieFiles motion-design-skill / Linear 高密度极简 / 抖音动廊 BeiYu北煜） ============
+   原则：先排主次再加动效，强动效一页≤2处（只给铃铛徽章+脉冲），其余克制；
+   展开/箭头同频 320ms 同一缓动；下拉 140ms；悬停 120ms；reduced-motion 全尊重。 */
+:root {
+  --motion-acc: 320ms;
+  --ease-acc: cubic-bezier(0.2, 0, 0, 1);
+  --motion-hover: 120ms;
+  --motion-dropdown: 140ms;
+}
+/* 顶栏毛玻璃吸顶，搜索常驻不隐藏 */
+.topbar {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+}
+/* 手风琴：grid 0fr→1fr 与箭头同频同缓动，不写死 max-height；标题行整行可点≥44px（现 56px） */
+.acc-body { transition: grid-template-rows var(--motion-acc) var(--ease-acc), visibility 0s linear var(--motion-acc); }
+.acc-body.is-open { transition: grid-template-rows var(--motion-acc) var(--ease-acc); }
+.acc-chev { transition: transform var(--motion-acc) var(--ease-acc), color var(--motion-hover) var(--ease-standard); }
+.acc-head { transition: background-color var(--motion-hover) var(--ease-standard); }
+/* 展开项提亮、其余降灰（靠字重灰度分层，不堆边框） */
+.acc-group-wrap:has(.acc-head[aria-expanded="true"]) .acc-head[aria-expanded="false"] .acc-name {
+  color: var(--muted); font-weight: 600;
+}
+/* 铃铛徽章：新消息过冲弹入一次 700ms，0.6 倍起、过冲 15% */
+@keyframes badge-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.15); }
+  75% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+.topbar-badge.is-pop { animation: badge-pop 700ms var(--ease-acc); transform-origin: center; }
+/* 脉冲光环全页只给铃铛一处：1600ms 扩 1.8 倍，点开（aria-expanded）即停 */
+.topbar-bell-btn.has-unread::after {
+  content: ""; position: absolute; inset: 4px; border-radius: 9px;
+  border: 2px solid var(--rose); opacity: 0; pointer-events: none;
+  animation: bell-pulse 1600ms var(--ease-acc) infinite;
+}
+@keyframes bell-pulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  70% { transform: scale(1.8); opacity: 0; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+/* 下拉入场 140ms 淡入+微移，悬停 120ms */
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.topbar-dropdown { animation: dropdown-in var(--motion-dropdown) var(--ease-out); transform-origin: top right; }
+.topbar-menu-item, .topbar-notif-item, .topbar-icon-btn, .topbar-avatar-btn {
+  transition: background-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+}
+/* 控件令牌：输入/选择/按钮同高 44px 同圆角同边框；聚焦边框变深+柔光环 */
+.input:focus { border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-ring); }
+select.input {
+  appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+/* 开关/分段/页签共用胶囊滑块时长缓动 */
+.deep-tabs button, .color-mode-switch button, .ua-switch, [role="tab"] {
+  transition: background-color var(--motion-hover) var(--ease-standard), color var(--motion-hover) var(--ease-standard);
+}
+/* 加载骨架扫光占位（贴近真实版式，不只转圈） */
+.skeleton-wrap { display: grid; gap: 10px; width: min(520px, 80%); justify-items: start; }
+.skeleton {
+  border-radius: 8px; background: var(--surface-muted); position: relative; overflow: hidden;
+}
+.skeleton-row { height: 18px; }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  transform: translateX(-100%); animation: skeleton-sweep 1400ms var(--ease-standard) infinite;
+}
+@keyframes skeleton-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .acc-body, .acc-body.is-open, .acc-chev, .acc-head { transition: none; }
+  .topbar-badge.is-pop, .topbar-bell-btn.has-unread::after, .topbar-dropdown, .skeleton::after { animation: none; }
+}

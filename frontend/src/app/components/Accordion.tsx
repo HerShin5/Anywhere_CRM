@@ -4,7 +4,7 @@
  * 收起时子内容保持挂载（只视觉折叠），表单填了一半收起再展开不丢状态，功能不减。
  * forceOpen：搜索命中时自动展开（调用方传 true），用户仍可手动收起后以手动为准需调用方处理。
  */
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 export function AccordionGroup({ children, label }: { children: ReactNode; label?: string }) {
@@ -38,10 +38,12 @@ export function AccordionSection({
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const open = manualOpen ?? forceOpen ?? defaultOpen;
   const panelId = useId();
+  const headRef = useRef<HTMLButtonElement>(null);
   return (
     <section className="acc-section">
       <h2 className="acc-title">
         <button
+          ref={headRef}
           type="button"
           className="acc-head"
           aria-expanded={open}
@@ -59,6 +61,12 @@ export function AccordionSection({
         role="region"
         aria-label={typeof title === "string" ? title : undefined}
         className={`acc-body${open ? " is-open" : ""}`}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && open) {
+            setManualOpen(false);
+            headRef.current?.focus();
+          }
+        }}
         aria-hidden={!open}
         // @ts-expect-error inert 是标准属性，React 类型未收录时兜底
         inert={!open ? "" : undefined}
