@@ -500,7 +500,18 @@ export function registerOrdersRoutes(app: Express) {
     if (body.expectedShipAt !== undefined) order.expectedShipAt = body.expectedShipAt;
     if (body.currency !== undefined && order.status === "pending") order.currency = body.currency;
     if (body.remark !== undefined) order.remark = body.remark;
-    if (body.milestoneIndex !== undefined) order.milestoneIndex = body.milestoneIndex;
+    // 交付里程碑推满 7/7（尾款到账）= 这单走完了：状态自动跟上标「已完成」，
+    // 不再出现「交付 7/7 还挂待确认、请编辑改状态」。存量这类订单点前端
+    // 「一键标记完成」也是走这里（milestoneIndex=7）。已取消的不动。
+    let autoCompletedFrom: OrderStatus | null = null;
+    if (body.milestoneIndex !== undefined) {
+      order.milestoneIndex = body.milestoneIndex;
+      if (body.milestoneIndex >= 7 && order.status !== "completed" && order.status !== "cancelled") {
+        autoCompletedFrom = order.status;
+        order.status = "completed";
+        order.completedAt = now;
+      }
+    }
 
     if (body.items) {
       const existing = store.orderItems.filter((item) => item.orderId === order.id);
@@ -539,6 +550,18 @@ export function registerOrdersRoutes(app: Express) {
       operatorId: req.user!.id,
       createdAt: now
     });
+    if (autoCompletedFrom) {
+      store.orderEvents.push({
+        id: `orde_${order.id}_${Date.now()}_status_${randomIdSuffix()}`,
+        orderId: order.id,
+        type: "status",
+        fromStatus: autoCompletedFrom,
+        toStatus: "completed",
+        content: `交付里程碑已满 7/7（尾款到账），状态自动同步：${ORDER_STATUS_LABELS[autoCompletedFrom]} → 已完成`,
+        operatorId: req.user!.id,
+        createdAt: now
+      });
+    }
     await store.persist();
     res.json({ order: orderView(store, order) });
   }));
