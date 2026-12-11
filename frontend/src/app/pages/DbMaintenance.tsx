@@ -16,7 +16,7 @@ import { SystemDeep } from "./deep/SystemDeep";
 interface MaintenanceStatus {
   store: string;
   migration: { enabled: boolean; sourceStoredOnServer?: boolean; acceptedExtensions?: string[]; maxFileSize?: number; maxBatchRows?: number };
-  backup: { enabled: boolean; retentionDays?: number; reason?: string };
+  backup: { enabled: boolean; retentionDays?: number; reason?: string; encryption?: { configured: boolean; recipientFingerprint?: string; error?: string } };
   latest: MaintenanceJob | null;
 }
 
@@ -27,6 +27,8 @@ interface MaintenanceJob {
   createdAt?: string;
   fileName?: string;
   fileSize?: number;
+  encrypted?: boolean;
+  encryptionRecipient?: string;
   errorMessage?: string;
   [key: string]: unknown;
 }
@@ -171,6 +173,13 @@ export function DbMaintenance() {
                   ? `保留 ${status.backup.retentionDays ?? "—"} 天`
                   : status?.backup.reason || "当前模式不支持本地备份"}
               </p>
+              <p style={{ color: "var(--muted)", fontSize: 13 }}>
+                {status?.backup.encryption?.error
+                  ? `加密公钥配置错误，备份会失败（不退明文）：${status.backup.encryption.error}`
+                  : status?.backup.encryption?.configured
+                    ? `新备份 GPG 加密（.sql.gz.gpg），指纹 ${status.backup.encryption.recipientFingerprint || "—"}`
+                    : "新备份未加密（明文 .sql.gz），未配置备份加密公钥"}
+              </p>
             </>
           )}
         </Card>
@@ -231,6 +240,7 @@ export function DbMaintenance() {
               { key: "status", label: "状态", render: (j) => j.status || "—" },
               { key: "fileName", label: "文件", render: (j) => j.fileName || "—" },
               { key: "fileSize", label: "大小", render: (j) => fmtSize(j.fileSize) },
+              { key: "encrypted", label: "加密", render: (j) => j.type !== "backup" ? "—" : j.encrypted ? <Badge tone="green">GPG 加密</Badge> : <Badge tone="amber">未加密</Badge> },
               { key: "createdAt", label: "创建时间", render: (j) => fmt(j.createdAt) },
               { key: "errorMessage", label: "备注", render: (j) => j.errorMessage || "—" },
               {

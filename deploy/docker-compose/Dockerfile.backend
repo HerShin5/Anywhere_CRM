@@ -28,13 +28,14 @@ ENV NODE_ENV=production \
 #   2. 中文字体（Noto CJK + 文泉驿兜底）—— 否则中文整段消失
 #   3. Carlito/Caladea —— 分别等价于 Calibri/Cambria（Office 默认字体），决定版式保真度
 # poppler-utils 只为缩略图（pdftoppm）；不装也能预览正文，只是列表没有缩略图。
+# gnupg 为应用内备份加密（database-backup.ts 流式 gpg --encrypt）；只有公钥进镜像，私钥永不上服务器。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       ca-certificates curl dumb-init \
       libreoffice-writer libreoffice-impress libreoffice-calc \
       fonts-noto-cjk fonts-wqy-zenhei \
       fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation \
-      poppler-utils \
+      poppler-utils gnupg \
     && rm -rf /var/lib/apt/lists/*
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
@@ -70,6 +71,8 @@ COPY --chown=node:node agent-skills agent-skills
 # 容器用 Linux 那份 fontconfig（中文别名映射：宋体→Noto Serif CJK、微软雅黑→Noto Sans CJK）。
 # 路径要与 backend/dist/file-derive.js 里 `../../deploy/fontconfig` 的解析结果一致。
 COPY --chown=node:node deploy/fontconfig deploy/fontconfig
+# 备份加密公钥（非秘密，可公开）：compose 默认 BACKUP_GPG_PUBLIC_KEY_PATH 指向它。
+COPY --chown=node:node deploy/docker-compose/backup-public-key.asc deploy/backup-public-key.asc
 
 EXPOSE 4188
 ENTRYPOINT ["/usr/bin/dumb-init", "--", "/usr/local/bin/service-crm-backend-entrypoint"]

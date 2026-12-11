@@ -12,7 +12,7 @@ import { type TradeDocumentOcrProvider, type TradeDocumentOcrProviderConfig } fr
 import { type CompanyProfile, type SessionUser, type TeamSystemSettings } from "../types.js";
 import { encryptProviderConfiguration } from "../credential-security.js";
 import { assertMysqlDataImportToken, beginMysqlDataImport, cancelMysqlDataImport, completeMysqlDataImport, failMysqlDataImport, getMysqlDataImport, importMysqlDataBatch, listMysqlDataImports, mysqlDataImportEnabled, MysqlDataImportError, mysqlImportableSchema } from "../mysql-data-import.js";
-import { beginDatabaseBackup, cancelDatabaseBackup, databaseBackupDownload, deleteDatabaseBackup, getDatabaseBackupJob, listDatabaseBackupJobs, mysqlLocalBackupConfig } from "../database-backup.js";
+import { backupGpgConfig, backupGpgRecipientFingerprint, beginDatabaseBackup, cancelDatabaseBackup, databaseBackupDownload, deleteDatabaseBackup, getDatabaseBackupJob, listDatabaseBackupJobs, mysqlLocalBackupConfig } from "../database-backup.js";
 import { getStore } from "../store.js";
 import { getTodayExchangeRates } from "../exchange-rates.js";
 import { applyUpdate, checkForUpdate, getLastCheckResult, getMirrorConfig, getUpdateProgress, setMirrorUrl } from "../auto-updater.js";
@@ -174,6 +174,14 @@ export function registerSystemRoutes(app: Express) {
       return;
     }
     const backup = mysqlLocalBackupConfig();
+    // 备份加密状态明示：配置了公钥显示指纹；没配置明说未加密；公钥坏了明说会失败（不退明文）。
+    let backupEncryption: { configured: boolean; recipientFingerprint: string; error: string } = { configured: false, recipientFingerprint: "", error: "" };
+    try {
+      const gpgConfig = await backupGpgConfig();
+      if (gpgConfig) backupEncryption = { configured: true, recipientFingerprint: await backupGpgRecipientFingerprint(gpgConfig), error: "" };
+    } catch (error) {
+      backupEncryption = { configured: true, recipientFingerprint: "", error: error instanceof Error ? error.message : "备份加密公钥配置错误" };
+    }
     // N6 FIX (2026-12-06): Pass actorId to filter by requesting user.
     // Previously, status endpoint returned all tenants' latest backup/import tasks,
     // leaking metadata like actorId, fileName, fileSize, errorMessage.
@@ -194,6 +202,7 @@ export function registerSystemRoutes(app: Express) {
       backup: {
         enabled: backup.enabled && getStore().mode === "mysql",
         retentionDays: backup.retentionDays,
+        encryption: backupEncryption,
         reason: backup.enabled ? "" : "服务器已禁止本地备份"
       },
       latest: latest || null
