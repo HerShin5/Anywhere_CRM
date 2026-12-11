@@ -45,7 +45,9 @@ function managedNodeCandidates(): string[] {
  */
 export function resolveCliBinary(extraPath = ""): string {
   const explicit = extraPath.trim();
-  if (explicit && existsSync(explicit)) return explicit;
+  // 显式指定就认它：不存在时由调用方如实报「CLI 不存在」，
+  // 不能静默改跑 PATH 里的另一个二进制（指定错了要暴露，不要掩盖）。
+  if (explicit) return explicit;
   for (const directory of String(process.env.PATH || "").split(path.delimiter)) {
     if (!directory) continue;
     const candidate = path.join(directory, "codebuddy");
@@ -211,7 +213,8 @@ const CHATGPT_CODEX_BINARY = "/Applications/ChatGPT.app/Contents/Resources/codex
 /** 解析 Codex 可执行文件：显式指定 > SERVICE_CRM_CODEX_BIN > PATH 里的 codex > ChatGPT 桌面端自带 > 裸名字 */
 export function resolveCodexCliBinary(extraPath = ""): string {
   const explicit = extraPath.trim() || String(process.env.SERVICE_CRM_CODEX_BIN || "").trim();
-  if (explicit && existsSync(explicit)) return explicit;
+  // 同 resolveCliBinary：显式指定/SERVICE_CRM_CODEX_BIN 写错要如实报错，不静默回落 PATH。
+  if (explicit) return explicit;
   for (const directory of String(process.env.PATH || "").split(path.delimiter)) {
     if (!directory) continue;
     const candidate = path.join(directory, "codex");

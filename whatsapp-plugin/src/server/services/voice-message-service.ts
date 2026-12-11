@@ -142,8 +142,10 @@ export class VoiceMessageService {
         sampleRate: 16_000,
         language: options.language ?? "auto"
       });
-      if (!result.text) return null;
-      return { text: result.text, language: result.language };
+      // 空白转写（静音/纯噪声）与空串同等对待：trim 后为空不进 AI。
+      const text = result.text?.trim();
+      if (!text) return null;
+      return { text, language: result.language };
     } catch {
       return null;
     }

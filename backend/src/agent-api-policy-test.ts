@@ -26,6 +26,23 @@ const denied = [
 ];
 denied.forEach((path) => assert.ok(deniedAgentApiReason(path), `${path} 必须被拒绝`));
 
+// 凭据/控制面/公开接口：读写都不向 Agent 开放
+["/api/mcp/keys", "/api/public/sites/demo/inquiry", "/api/feishu/config", "/api/wecom/config",
+ "/api/telegram/webhook", "/api/ai-integration/config", "/api/scrapling/scrape",
+ "/api/agent-reach/search", "/api/ai-steward/confirm", "/api/independent-sites/site1/publish"
+].forEach((path) => {
+  assert.ok(deniedAgentApiReason(path, "GET"), `${path} GET 必须被拒绝`);
+  assert.ok(deniedAgentApiReason(path, "POST"), `${path} POST 必须被拒绝`);
+});
+// 组织/自动搜客等：写拒绝、读开放
+["/api/teams", "/api/auto-search/configs", "/api/google-maps/search", "/api/product-listing/generate"
+].forEach((path) => {
+  assert.ok(deniedAgentApiReason(path, "POST"), `${path} POST 必须被拒绝`);
+  assert.equal(deniedAgentApiReason(path, "GET"), "", `${path} GET 应保持开放`);
+  assert.throws(() => classifyAgentApiRequest("POST", path));
+  assert.equal(classifyAgentApiRequest("GET", path), "read");
+});
+
 assert.equal(classifyAgentApiRequest("GET", "/api/customers"), "read");
 assert.equal(classifyAgentApiRequest("POST", "/api/customers"), "write");
 assert.equal(classifyAgentApiRequest("PATCH", "/api/deals/d1"), "write");

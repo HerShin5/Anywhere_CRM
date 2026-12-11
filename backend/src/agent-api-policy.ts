@@ -12,7 +12,10 @@ export const agentApiRequestSchema = z.object({
   body: z.unknown().optional()
 });
 
-const deniedPatterns: Array<{ pattern: RegExp; reason: string }> = [
+// writeOnly = 只拒绝写操作（POST/PUT/PATCH/DELETE），GET 读仍开放。
+// 这类接口此前没有 Agent 契约、本就不可执行；显式登记是把「隐式挡住」变成
+// 「明说不开放」，避免以后有人为了让契约测试变绿而盲目给敏感面补契约。
+const deniedPatterns: Array<{ pattern: RegExp; reason: string; writeOnly?: boolean }> = [
   { pattern: /^\/api\/auth(?:\/|$)/u, reason: "登录与会话接口不向 Agent 开放" },
   { pattern: /^\/api\/accounts(?:\/|$)/u, reason: "用户账号管理接口不向 Agent 开放" },
   { pattern: /^\/api\/system\/database-import(?:\/|$)/u, reason: "数据库迁移只允许人工管理员使用服务器授权码执行" },
@@ -36,7 +39,21 @@ const deniedPatterns: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /^\/api\/agent\/(?:plan|execute|runs|conversations|missions)(?:\/|$)/u, reason: "Agent 不能递归调用自身控制面" },
   { pattern: /^\/api\/agent\/api(?:\/|$)/u, reason: "Agent 不能递归调用通用 API 网关" },
   { pattern: /^\/api\/v1\//u, reason: "IAM、组织和审批控制面只能由人工用户配置和确认" },
-  { pattern: /^\/api\/platform\/v1\//u, reason: "平台运维和支持访问控制面不向租户 Agent 开放" }
+  { pattern: /^\/api\/platform\/v1\//u, reason: "平台运维和支持访问控制面不向租户 Agent 开放" },
+  { pattern: /^\/api\/mcp(?:\/|$)/u, reason: "MCP 密钥的创建与吊销是凭据控制面，不向 Agent 开放" },
+  { pattern: /^\/api\/public(?:\/|$)/u, reason: "公开询盘/订单同步接口靠签名校验接收，不向 Agent 开放" },
+  { pattern: /^\/api\/feishu(?:\/|$)/u, reason: "飞书渠道配置、webhook 与推送不向 Agent 开放" },
+  { pattern: /^\/api\/wecom(?:\/|$)/u, reason: "企业微信渠道配置与消息发送不向 Agent 开放" },
+  { pattern: /^\/api\/telegram(?:\/|$)/u, reason: "Telegram 渠道配置、webhook 与消息发送不向 Agent 开放" },
+  { pattern: /^\/api\/ai-integration(?:\/|$)/u, reason: "AI 集成配置持有模型密钥，不向 Agent 开放" },
+  { pattern: /^\/api\/scrapling(?:\/|$)/u, reason: "抓取配置与抓取执行是外部采集控制面，不向 Agent 开放" },
+  { pattern: /^\/api\/agent-reach(?:\/|$)/u, reason: "外部渠道搜索/读取配置不向 Agent 开放" },
+  { pattern: /^\/api\/ai-steward(?:\/|$)/u, reason: "Agent 不能递归调用 AI 管家控制面（含动作确认）" },
+  { pattern: /^\/api\/independent-sites(?:\/|$)/u, reason: "独立站发布与 webhook 密钥是站点控制面，不向 Agent 开放" },
+  { pattern: /^\/api\/teams(?:\/|$)/u, reason: "团队组织管理写操作只能由人工用户执行", writeOnly: true },
+  { pattern: /^\/api\/auto-search(?:\/|$)/u, reason: "自动搜客的配置与触发只能由人工用户执行", writeOnly: true },
+  { pattern: /^\/api\/google-maps(?:\/|$)/u, reason: "Google Maps 搜索与同步入库只能由人工用户触发", writeOnly: true },
+  { pattern: /^\/api\/product-listing(?:\/|$)/u, reason: "产品上架内容生成只能由人工用户触发", writeOnly: true }
 ];
 
 const externalPatterns = [
@@ -79,13 +96,16 @@ export function normalizeAgentApiPath(rawPath: string) {
   return path.replace(/\/{2,}/gu, "/").replace(/\/$/u, "") || "/";
 }
 
-export function deniedAgentApiReason(path: string) {
-  return deniedPatterns.find((item) => item.pattern.test(path))?.reason || "";
+export function deniedAgentApiReason(path: string, method?: string) {
+  const upper = method?.toUpperCase();
+  return deniedPatterns.find((item) =>
+    item.pattern.test(path) && (!item.writeOnly || (upper !== undefined && upper !== "GET" && upper !== "HEAD" && upper !== "OPTIONS"))
+  )?.reason || "";
 }
 
 export function classifyAgentApiRequest(method: string, rawPath: string): AgentRisk {
   const path = normalizeAgentApiPath(rawPath);
-  const denied = deniedAgentApiReason(path);
+  const denied = deniedAgentApiReason(path, method);
   if (denied) throw new Error(denied);
   if (method.toUpperCase() === "GET") return "read";
   if (readOnlyPostPatterns.some((pattern) => pattern.test(path))) return "read";

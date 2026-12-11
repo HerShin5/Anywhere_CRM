@@ -42,14 +42,19 @@ function websiteDomain(raw: string) {
 }
 
 async function login(email: string) {
-  const { response, json } = await request("/api/auth/login", {
+  // 网页登录令牌只在 HttpOnly cookie 里（不回 JSON body）；插件令牌有作用域限制
+  // （/api/import-export、/api/accounts 等敏感面 403），自测走的是完整网页 API 面，
+  // 必须用网页会话令牌，不能图省事拿插件令牌。
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
-    // P2-3 FIX (2026-12-06): Web login no longer returns token in JSON body
-    // (only HttpOnly cookie). Tests must use client:"plugin" to get token.
-    body: JSON.stringify({ email, password: "goodjob123", client: "plugin" })
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "goodjob123" })
   });
-  if (!response.ok) throw new Error(`login failed ${email}`);
-  return json.token as string;
+  await response.json().catch(() => ({}));
+  const sessionCookie = response.headers.getSetCookie().find((value) => value.startsWith("gj_session=")) ?? "";
+  const token = sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0].slice("gj_session=".length)) : "";
+  if (!response.ok || !token) throw new Error(`login failed ${email}`);
+  return token;
 }
 
 async function qualifyCandidateForSelfTest(candidateId: string) {
@@ -504,7 +509,9 @@ try {
       outboundEmail: "shirley.sender@example.com",
       emailSenderName: "Shirley Sender",
       emailSignature: "Best regards,\\nShirley Sender",
-      smtpHost: "smtp.test.local",
+      // 安全修复后保存时校验公网主机，.local 按设计被拒（SSRF 防护）。
+      // 用文档保留段公网 IP 字面量：过校验、不依赖 DNS；NODE_ENV=test 走 streamTransport 不真连接。
+      smtpHost: "203.0.113.10",
       smtpPort: 465,
       smtpSecure: true,
       smtpUser: "shirley.sender@example.com",
@@ -3089,10 +3096,16 @@ try {
   });
   if (!salesExamAttempt.response.ok || salesExamAttempt.json.attempt.score !== 100) throw new Error("multi-select exam scoring failed");
 
+  // 2026-12-07 起销售主管可内部添加成员（member.manage/member.read 在主管专属集），
+  // 主管能进账号管理是现行设计；销售仍无权，这条边界继续断言。
   const managerAccounts = await request("/api/accounts", {
     headers: { authorization: `Bearer ${managerToken}` }
   });
-  if (managerAccounts.response.status !== 403) throw new Error("manager must not access account management");
+  if (!managerAccounts.response.ok || !Array.isArray(managerAccounts.json.accounts)) throw new Error("manager should access account management");
+  const salesAccounts = await request("/api/accounts", {
+    headers: { authorization: `Bearer ${salesToken}` }
+  });
+  if (salesAccounts.response.status !== 403) throw new Error("sales must not access account management");
 
   const accountList = await request("/api/accounts", {
     headers: { authorization: `Bearer ${adminToken}` }
@@ -3116,6 +3129,18 @@ try {
     body: JSON.stringify({ name: "Auto Sales", email: `auto.${Date.now()}@service-crm.com`, password: "Start1234!@#", role: "sales", teamId: "europe" })
   });
   if (!account.response.ok || account.json.account.name !== "Auto Sales") throw new Error("account create failed");
+
+  // 4B-2 成员审批（2026-12-08）：新成员默认 pending，批准前登不进，批准后才能登录。
+  const loginPending = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email: account.json.account.email, password: "Start1234!@#" })
+  });
+  if (loginPending.response.status !== 401) throw new Error("pending account must not login before approval");
+  const approved = await request(`/api/accounts/${account.json.account.id}/approve`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${adminToken}` }
+  });
+  if (!approved.response.ok || approved.json.account?.status !== "active") throw new Error("account approve failed");
 
   const passwordChanged = await request(`/api/accounts/${account.json.account.id}/password`, {
     method: "PATCH",
@@ -3192,7 +3217,8 @@ try {
     accountCreated: account.json.account.name,
     accountPasswordLogin: loginCreated.response.ok,
     accountDeleted: deleted.json.ok,
-    managerAccountForbidden: managerAccounts.response.status,
+    managerAccountsStatus: managerAccounts.response.status,
+    salesAccountsForbidden: salesAccounts.response.status,
     adminSuperForbidden: forbiddenSuper.response.status
   }, null, 2));
 } finally {
