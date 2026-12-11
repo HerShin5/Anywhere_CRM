@@ -10,6 +10,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { DateTimePicker } from "../components/DatePicker";
 
 interface PlanTask {
   id: string;
@@ -218,7 +219,7 @@ export function PlanTasks() {
             {actionKind === "reschedule" && (
               <label>
                 新的计划时间
-                <Input type="datetime-local" value={actionDue} onChange={(e) => setActionDue(e.target.value)} style={{ width: 220, marginTop: 4 }} />
+                <span style={{ display: "block", width: 220, marginTop: 4 }}><DateTimePicker value={actionDue} onChange={setActionDue} /></span>
               </label>
             )}
             <label>
@@ -320,7 +321,7 @@ export function PlanTasks() {
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 计划时间
-                <Input type="datetime-local" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} style={{ width: 200 }} />
+                <span style={{ display: "block", width: 200 }}><DateTimePicker value={form.dueAt} onChange={(v) => setForm({ ...form, dueAt: v })} /></span>
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

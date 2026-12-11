@@ -21,6 +21,7 @@ import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Produc
 import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { providerErrorFromUnknown } from "../provider-contract.js";
 import { syncOrderFulfillment } from "../order-service.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { recognizeTrackingCode } from "../shipment-ocr.js";
 import {
   asyncRoute,
@@ -694,10 +695,15 @@ export function registerToolsRoutes(app: Express) {
 
   app.get("/api/tools/products", requireAuth, (req, res) => {
     const store = getStore();
-    const products = store.products
+    // 服务端搜索+opt-in 分页（客户变多时不全量拉前端过滤；老调用方不带参数仍全量）。
+    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const filtered = store.products
       .filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId))
+      .filter((item) => !keyword || [item.nameZh, item.nameEn, item.model, item.category]
+        .some((v) => (v || "").toLowerCase().includes(keyword)))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-    res.json({ products, categories: productCategoriesForUser(req.user!) });
+    const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
+    res.json({ products: result.items, categories: productCategoriesForUser(req.user!), ...pageMeta(result) });
   });
 
   app.post("/api/tools/product-categories", requireAuth, asyncRoute(async (req, res) => {
@@ -863,10 +869,17 @@ export function registerToolsRoutes(app: Express) {
 
   app.get("/api/tools/shipments", requireAuth, (req, res) => {
     const store = getStore();
-    const shipments = store.shipments
+    // 服务端搜索+opt-in 分页（同产品列表口径；老调用方不带参数仍全量）。
+    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const status = String(req.query.status || "");
+    const filtered = store.shipments
       .filter((item) => item.ownerId === req.user!.id)
+      .filter((item) => !status || item.status === status)
+      .filter((item) => !keyword || [item.trackingCode, item.shipmentNo, item.customerName, item.courier, item.dealTitle, item.orderId]
+        .some((v) => (v || "").toLowerCase().includes(keyword)))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-    res.json({ shipments });
+    const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
+    res.json({ shipments: result.items, ...pageMeta(result) });
   });
 
   app.post("/api/tools/shipments", requireAuth, asyncRoute(async (req, res) => {
@@ -1046,22 +1059,29 @@ export function registerToolsRoutes(app: Express) {
     const mine = store.shipments.filter((item) => item.ownerId === req.user!.id);
     const targets = mine.filter((s) => isSyncable(s.status, s.trackingCode) && s.status !== "delivered");
     let updated = 0;
-    for (const shipment of targets) {
-      try {
-        const provider = getTrackingProvider(shipment.courier);
-        const snapshot = await provider.query({
-          courier: shipment.courier,
-          trackingCode: shipment.trackingCode.trim(),
-          shippedAt: shipment.shippedAt
-        });
-        const update = buildTrackingUpdate(shipment, snapshot);
-        Object.assign(shipment, update);
-        shipment.updatedAt = new Date().toISOString();
-        updated += 1;
-      } catch (err) {
-        shipment.syncError = err instanceof Error ? err.message : "同步失败";
+    // 并行同步（限 5 路）：原来逐单串行，每单外部查询最长 20 秒，
+    // 单子一多整页同步能挂几分钟；并行后最长约 ceil(单数/5)×20 秒。
+    let cursor = 0;
+    async function syncWorker() {
+      while (cursor < targets.length) {
+        const shipment = targets[cursor++];
+        try {
+          const provider = getTrackingProvider(shipment.courier);
+          const snapshot = await provider.query({
+            courier: shipment.courier,
+            trackingCode: shipment.trackingCode.trim(),
+            shippedAt: shipment.shippedAt
+          });
+          const update = buildTrackingUpdate(shipment, snapshot);
+          Object.assign(shipment, update);
+          shipment.updatedAt = new Date().toISOString();
+          updated += 1;
+        } catch (err) {
+          shipment.syncError = err instanceof Error ? err.message : "同步失败";
+        }
       }
     }
+    await Promise.all(Array.from({ length: Math.min(5, targets.length) }, () => syncWorker()));
     await store.persistShipments().catch((err) => console.error("shipments sync-all persist failed:", err));
     res.json({
       updated,

@@ -7,11 +7,11 @@
  * 注意：后端没有单独的 PATCH /api/tools/shipments/:id，编辑走 POST 带 id 的 upsert。
  * 注意：关联订单时订单须已确认（pending / 已取消 / 已完成的订单后端会 409 拒绝建发货单）。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -80,18 +80,17 @@ export function Shipments() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const q = useQuery("shipments", () => apiClient<{ shipments: Shipment[] }>("/api/tools/shipments"));
-
-  const rows = useMemo(() => {
-    const list = q.data?.shipments ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((s) =>
-      [s.trackingCode, s.shipmentNo, s.customerName, s.courier, s.dealTitle, s.orderId].some((v) =>
-        (v || "").toLowerCase().includes(kw),
-      ),
-    );
-  }, [q.data, keyword]);
+  // 服务端分页+搜索：客户/发货单变多时不全量拉到前端过滤渲染。
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [debouncedKeyword]);
+  const q = useQuery(`shipments-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ shipments: Shipment[]; total: number }>(
+      `/api/tools/shipments?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.shipments ?? [];
+  const total = q.data?.total ?? 0;
 
   async function syncAll() {
     setSyncing(true);
@@ -99,10 +98,13 @@ export function Shipments() {
     try {
       const result = await apiClient<{ updated: number; total: number }>("/api/tools/shipments/sync-all", {
         method: "POST",
+        timeoutMs: 120_000,
       });
       setSyncNote(`已同步 ${result.updated} / ${result.total} 单`);
       invalidateQueries("shipments");
       await q.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "同步失败，请重试");
     } finally {
       setSyncing(false);
     }
@@ -180,7 +182,7 @@ export function Shipments() {
         <div>
           <h1>发货跟踪</h1>
           <p>
-            {q.data ? `${rows.length} 张发货单` : "加载中"}
+            {q.data ? `${total} 张发货单` : "加载中"}
             {syncNote ? ` · ${syncNote}` : ""}
           </p>
         </div>
@@ -239,6 +241,7 @@ export function Shipments() {
               },
             ]}
             rows={rows}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>

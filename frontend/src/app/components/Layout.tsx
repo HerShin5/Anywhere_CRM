@@ -20,6 +20,32 @@ import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, COLOR_MODES, loadModuleConfig, saveModuleConfig } from "../modules/themes";
 import type { ColorMode } from "../modules/themes";
 
+/**
+ * 导航预取：鼠标悬停/键盘聚焦到菜单项时提前下载该页 chunk，
+ * 点下去不用再等下载（慢网下页面 chunk 曾经要等几秒才出内容）。
+ * 只预取高频核心页，避免一悬停就把全部页面都拉下来。
+ */
+const PREFETCH: Partial<Record<RouteName, () => Promise<unknown>>> = {
+  dashboard: () => import("../pages/Dashboard"),
+  customers: () => import("../pages/Customers"),
+  leads: () => import("../pages/Leads"),
+  deals: () => import("../pages/Deals"),
+  orders: () => import("../pages/Orders"),
+  shipments: () => import("../pages/Shipments"),
+  products: () => import("../pages/Products"),
+  documents: () => import("../pages/Documents"),
+  reports: () => import("../pages/Reports"),
+  pool: () => import("../pages/CustomerPool"),
+  todo: () => import("../pages/Todo"),
+  mail: () => import("../pages/Mail"),
+};
+const prefetched = new Set<RouteName>();
+function prefetchRoute(name: RouteName) {
+  if (prefetched.has(name) || !PREFETCH[name]) return;
+  prefetched.add(name);
+  void PREFETCH[name]!().catch(() => prefetched.delete(name));
+}
+
 interface NavGroup {
   key: string;
   label: string;
@@ -230,7 +256,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="brand">
           <img
             className={`brand-mark${logoLoaded ? " logo-clear" : " logo-blur"}`}
-            src="/assets/anywhere-logo.webp"
+            src="/assets/anywhere-logo-256.webp"
             alt="Anywhere_CRM"
             onLoad={() => setLogoLoaded(true)}
             ref={(el) => {
@@ -271,6 +297,8 @@ export function Layout({ children }: { children: ReactNode }) {
                           /* 费纸张第 7 集：选中高亮的 view-transition-name 按分组取，
                              同组同名＝滑动，跨组不同名＝淡入淡出 */
                           style={route.name === r.name ? { viewTransitionName: `pill-crm-${g.key}` } : undefined}
+                          onMouseEnter={() => prefetchRoute(r.name)}
+                          onFocus={() => prefetchRoute(r.name)}
                           onClick={() => navigate(r.path)}
                         >
                           <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>
@@ -297,6 +325,8 @@ export function Layout({ children }: { children: ReactNode }) {
                       key={r.name}
                       className={`nav-item ${route.name === r.name ? "active" : ""}`}
                       style={route.name === r.name ? { viewTransitionName: "pill-crm-other" } : undefined}
+                      onMouseEnter={() => prefetchRoute(r.name)}
+                      onFocus={() => prefetchRoute(r.name)}
                       onClick={() => navigate(r.path)}
                     >
                       <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>

@@ -1,5 +1,6 @@
 /**
- * 界面开通（2026-12-11 重做）：给某个角色开/关功能模块。
+ * 界面开通（2026-12-11 重做，2026-12-12 改一级/二级手风琴）：给某个角色开/关功能模块。
+ * 一级是 5 个分组菜单（默认全收起），点开才显示二级模块，模块再展开细项权限。
  * 参考：Twenty 权限页（按对象分组、展开改细项、角色与成员分配分开）、
  * EspoCRM 角色（每项权限带 own/team/all 范围分级）、shadcn Switch/Accordion 形态。
  *
@@ -189,7 +190,10 @@ export function UiAccess() {
   const [roleId, setRoleId] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [groupFilter, setGroupFilter] = useState("全部");
+  // 一级菜单（分组）展开状态：默认全部收起，一屏只看 5 行分组。
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  // 搜索/筛选时命中分组自动展开；这里记用户在筛选态手动收起的分组。
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState("");
   const [formError, setFormError] = useState("");
@@ -232,6 +236,8 @@ export function UiAccess() {
 
   function pickRole(id: string) {
     setRoleId(id);
+    setOpenGroups(new Set());
+    setClosedGroups(new Set());
     setExpanded(new Set());
     setFormError("");
     setFormMsg("");
@@ -283,11 +289,20 @@ export function UiAccess() {
     );
   };
   const visibleModules = modules.filter(
-    (m) =>
-      (groupFilter === "全部" || m.group === groupFilter) &&
-      (statusFilter === "all" || m.status === statusFilter) &&
-      matchesQuery(m),
+    (m) => (statusFilter === "all" || m.status === statusFilter) && matchesQuery(m),
   );
+  const filtering = Boolean(query.trim()) || statusFilter !== "all";
+  const isGroupOpen = (group: string) =>
+    filtering ? !closedGroups.has(group) : openGroups.has(group);
+  function toggleGroup(group: string) {
+    const setter = filtering ? setClosedGroups : setOpenGroups;
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  }
   const statusCounts = useMemo(() => {
     const base = modules.filter(matchesQuery);
     return {
@@ -298,15 +313,11 @@ export function UiAccess() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modules, query]);
-  const groupCounts = useMemo(() => {
-    const base = modules.filter(
-      (m) => (statusFilter === "all" || m.status === statusFilter) && matchesQuery(m),
-    );
-    const counts: Record<string, number> = { 全部: base.length };
-    for (const m of base) counts[m.group] = (counts[m.group] || 0) + 1;
-    return counts;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modules, query, statusFilter]);
+
+  // 搜索/筛选变化时，命中分组重新自动展开（清掉手动收起记录）。
+  useEffect(() => {
+    setClosedGroups(new Set());
+  }, [query, statusFilter]);
 
   // 搜权限名（如「导出」）时自动展开命中的模块，不用逐个点开找。
   useEffect(() => {
@@ -611,24 +622,6 @@ export function UiAccess() {
                 </button>
               ))}
             </div>
-          <div className="ua-groups" role="group" aria-label="按分组筛选">
-            {groupNames.map((g) => (
-              <button
-                key={g}
-                type="button"
-                className={`ua-group-tab${groupFilter === g ? " is-on" : ""}`}
-                aria-pressed={groupFilter === g}
-                onClick={() => setGroupFilter(g)}
-              >
-                {g}
-                {g !== "全部" && (
-                  <span className="ua-count" style={{ marginLeft: 4, opacity: 0.75 }}>
-                    {groupCounts[g] || 0}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
 
           <details className="ua-scope-help">
             <summary>范围说明</summary>
@@ -659,7 +652,6 @@ export function UiAccess() {
                   onClick={() => {
                     setQuery("");
                     setStatusFilter("all");
-                    setGroupFilter("全部");
                   }}
                 >
                   清掉搜索和筛选
@@ -667,21 +659,47 @@ export function UiAccess() {
               </div>
             </div>
           ) : (
-            groupNames
+            <div className="ua-accordion">
+            {groupNames
               .filter((g) => g !== "全部")
               .map((group) => {
                 const rows = visibleModules.filter((m) => m.group === group);
                 if (!rows.length) return null;
+                const allRows = modules.filter((m) => m.group === group);
+                const groupOpen = isGroupOpen(group);
+                const panelId = `ua-group-panel-${group}`;
                 return (
-                  <section key={group} aria-label={`${group}分组`}>
-                    <div className="ua-group-head">
-                      <h2>{group}</h2>
-                      <span>
-                        全开 {rows.filter((m) => m.status === "open").length} · 部分{" "}
-                        {rows.filter((m) => m.status === "partial").length} · 未开{" "}
-                        {rows.filter((m) => m.status === "closed").length}
-                      </span>
-                    </div>
+                  <section key={group} className="ua-group" aria-label={`${group}分组`}>
+                    <h2 className="ua-group-title">
+                      <button
+                        type="button"
+                        className="ua-group-head"
+                        aria-expanded={groupOpen}
+                        aria-controls={panelId}
+                        onClick={() => toggleGroup(group)}
+                      >
+                        <span className="ua-chev" aria-hidden="true">›</span>
+                        <span className="ua-group-name">{group}</span>
+                        <span className="ua-group-preview">
+                          {allRows.map((m) => m.name).join(" · ")}
+                        </span>
+                        <span className="ua-group-counts">
+                          全开 {allRows.filter((m) => m.status === "open").length} · 部分{" "}
+                          {allRows.filter((m) => m.status === "partial").length} · 未开{" "}
+                          {allRows.filter((m) => m.status === "closed").length}
+                          {filtering && rows.length !== allRows.length
+                            ? ` · 命中 ${rows.length}`
+                            : ""}
+                        </span>
+                      </button>
+                    </h2>
+                    <div
+                      id={panelId}
+                      role="region"
+                      aria-label={`${group}的模块`}
+                      className={`ua-group-body${groupOpen ? " is-open" : ""}`}
+                    >
+                      <div className="ua-group-body-inner">
                     <div className="ua-list">
                       {rows.map((m) => {
                         const isOpen = expanded.has(m.name);
@@ -709,12 +727,25 @@ export function UiAccess() {
                                   ›
                                 </span>
                               </button>
-                              <div className="ua-module-main">
-                                <div className="ua-module-name">{m.name}</div>
-                                <div className="ua-module-desc">
+                              <button
+                                type="button"
+                                className="ua-module-main"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? "收起" : "展开"}「${m.name}」的权限细项`}
+                                onClick={() =>
+                                  setExpanded((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(m.name)) next.delete(m.name);
+                                    else next.add(m.name);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <span className="ua-module-name">{m.name}</span>
+                                <span className="ua-module-desc">
                                   {MODULE_DESC[m.name] || "该模块的权限项"}
-                                </div>
-                              </div>
+                                </span>
+                              </button>
                               {!removable && <span className="ua-lock-note">🔒 基础锁定</span>}
                               <span className="ua-module-count">
                                 <b>{m.granted}</b>/{m.perms.length} 项
@@ -813,9 +844,12 @@ export function UiAccess() {
                         );
                       })}
                     </div>
+                      </div>
+                    </div>
                   </section>
                 );
-              })
+              })}
+            </div>
           )}
         </>
       )}

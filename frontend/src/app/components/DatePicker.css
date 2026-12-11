@@ -1,5 +1,5 @@
-/* DatePicker 独立样式（2026-12-08 桌面反馈第 3b 项）：跟组件放一起，样式只用 app.css 的 token。 */
-/* 日历网格 2026-12-09 换成 react-day-picker v9：classNames 映射到下面的 .dp-*，不引库默认样式。 */
+/* 全站统一日期选择器（2026-12-12 大哥截图样式）：白底圆角细边框、扁平无重阴影。
+   选中日品牌橙圆角方块白字、非本月浅灰、今天品牌描边、底部清除/今天品牌色文字。 */
 .dp-wrap { position: relative; width: 100%; }
 .dp-input { cursor: pointer; padding-right: 32px; }
 .dp-input:disabled { cursor: not-allowed; }
@@ -9,49 +9,50 @@
 }
 .dp-panel {
   position: fixed; z-index: 70; width: 288px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
-  box-shadow: var(--shadow-modal); padding: 10px 12px 12px;
-  animation: dp-in 150ms var(--ease-standard);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); padding: 12px;
+  animation: dp-in 150ms ease;
 }
 @keyframes dp-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
 }
-/* react-day-picker 结构：.dp-month > 上月按钮 + 月标题 + 下月按钮 + 表格；‹ › 按钮绝对定位到标题行两侧 */
-.dp-month { position: relative; }
-.dp-caption { display: flex; align-items: center; justify-content: center; height: 28px; margin-bottom: 6px; }
-.dp-title { font-size: 13px; font-weight: 600; }
+.dp-head { display: flex; align-items: center; justify-content: space-between; height: 32px; margin-bottom: 4px; }
+.dp-title { font-size: 14px; font-weight: 600; color: var(--ink); }
 .dp-nav {
-  width: 28px; height: 28px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--ink);
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
 }
-.dp-nav:hover { background: var(--surface-muted); }
-.dp-nav-prev { position: absolute; left: 0; top: 0; }
-.dp-nav-next { position: absolute; right: 0; top: 0; }
-.dp-chevron { width: 16px; height: 16px; }
-.dp-grid { width: 100%; border-collapse: separate; border-spacing: 2px; }
-.dp-week th { text-align: center; font-size: 12px; font-weight: 400; color: var(--muted); padding: 4px 0; }
-/* v9 的修饰类（today/selected/other/disabled）落在 td 上，按钮在内层，所以状态用后代选择器 */
-.dp-day { padding: 0; }
+.dp-nav:hover { background: var(--surface-muted); color: var(--ink); }
+.dp-nav:focus-visible, .dp-day-btn:focus-visible, .dp-foot button:focus-visible {
+  outline: 2px solid var(--brand); outline-offset: 1px;
+}
+.dp-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 2px; }
+.dp-week span { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+.dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dp-day-btn {
-  width: 100%; height: 32px; border: 0; border-radius: 6px;
-  background: transparent; font: inherit; font-size: 13px; color: var(--ink);
-  cursor: pointer; padding: 0;
+  height: 34px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; padding: 0;
+  font-variant-numeric: tabular-nums;
 }
 .dp-day-btn:hover { background: var(--surface-muted); }
-.dp-day.other .dp-day-btn { color: var(--muted); opacity: 0.55; }
-.dp-day.disabled .dp-day-btn { opacity: 0.4; cursor: not-allowed; }
-/* 今天：琥珀描边 + 琥珀字；选中日：琥珀底白字 */
-.dp-day.today .dp-day-btn { color: var(--brand-strong); font-weight: 700; box-shadow: inset 0 0 0 1px var(--brand); }
-.dp-day.selected .dp-day-btn { background: var(--brand); color: #fff; font-weight: 600; }
-.dp-day.selected.today .dp-day-btn { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.dp-day-btn.other { color: var(--faint, var(--muted)); opacity: 0.55; }
+.dp-day-btn.today { color: var(--brand-strong, var(--brand)); font-weight: 700; box-shadow: inset 0 0 0 1px var(--brand); }
+.dp-day-btn.selected { background: var(--brand); color: #fff; font-weight: 600; }
+.dp-day-btn.selected:hover { background: var(--brand); filter: brightness(0.95); }
+.dp-time-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.dp-time-row label { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.dp-time { flex: 1; height: 34px; }
 .dp-foot {
-  display: flex; justify-content: space-between;
+  display: flex; justify-content: space-between; align-items: center;
   margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft);
 }
 .dp-foot button {
-  border: 0; background: transparent; color: var(--brand-strong);
-  font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+  border: 0; background: transparent; color: var(--brand-strong, var(--brand));
+  font: inherit; font-size: 13px; cursor: pointer; padding: 4px 8px; border-radius: 6px;
 }
 .dp-foot button:hover { background: var(--brand-tint); }
+.dp-foot-right { display: inline-flex; gap: 4px; align-items: center; }
+.dp-foot button.dp-confirm { background: var(--brand); color: #fff; font-weight: 600; padding: 5px 14px; }
+.dp-foot button.dp-confirm:hover { background: var(--brand); filter: brightness(0.95); }

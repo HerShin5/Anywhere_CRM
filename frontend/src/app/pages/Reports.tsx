@@ -1,7 +1,7 @@
 /**
  * 经营报表：本月经营快照（KPI + 商机漏斗 + 风险商机）。
  * 数据来自 GET /api/reports/executive（后端 reports.ts），
- * 客户总数来自 GET /api/customers?scope=team。
+ * 客户总数来自 GET /api/customers?scope=team&page=1&pageSize=1 的 total（不全量拉客户）。
  * 金额按原币分列，不跨币种合计（与后端口径一致）。
  * 本页是只读 KPI 报表，没有可增删改的业务记录；唯一可配置项是
  * 「经营备注」：GET 返回 reportNote，编辑走 PATCH /api/reports/executive/note。
@@ -67,7 +67,7 @@ function moneyRows(rows: MoneyRow[]): string {
 
 export function Reports() {
   const report = useQuery("reports-executive", () => apiClient<ExecutiveReport>("/api/reports/executive"));
-  const customers = useQuery("reports-customers", () => apiClient<{ customers: Customer[] }>("/api/customers?scope=team"));
+  const customers = useQuery("reports-customers", () => apiClient<{ customers: Customer[]; total: number }>("/api/customers?scope=team&page=1&pageSize=1"));
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [noteSaving, setNoteSaving] = useState(false);
@@ -165,7 +165,7 @@ export function Reports() {
       </div>
 
       <div className="stats-row">
-        <StatCard label="客户总数" value={customers.data ? String(customers.data.customers.length) : "—"} sub={customers.error ? "客户数加载失败，点刷新重试" : "团队范围"} />
+        <StatCard label="客户总数" value={customers.data ? String(customers.data.total ?? customers.data.customers.length) : "—"} sub={customers.error ? "客户数加载失败，点刷新重试" : "团队范围"} />
         <StatCard label="活跃商机" value={String(m?.activeDealCount ?? 0)} sub="未成交、未丢单" />
         <StatCard label="本月成交金额" value={moneyRows(m?.wonThisMonth ?? [])} sub={`${m?.closedCount ?? 0} 个本月已关闭商机`} />
         <StatCard label="本月赢单率" value={winRate} sub={`风险商机 ${m?.riskDealCount ?? 0} 个`} />

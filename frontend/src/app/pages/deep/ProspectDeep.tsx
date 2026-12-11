@@ -12,6 +12,7 @@ import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
+import { DatePicker } from "../../components/DatePicker";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
   Unavailable, asArr, asObj, errMsg, fmtTime, s, type AnyObj,
@@ -703,7 +704,7 @@ function TouchTab({ id, onChanged }: { id: string; onChanged?: () => void }) {
             <Field label="渠道"><Select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}><option value="email">邮件</option><option value="whatsapp">WhatsApp</option><option value="call">电话</option></Select></Field>
             <Field label="联系方式"><Input value={form.contactValue} onChange={(e) => setForm({ ...form, contactValue: e.target.value })} /></Field>
             <Field label="主题"><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
-            <Field label="下次跟进（日期）"><Input type="date" value={form.nextFollowAt} onChange={(e) => setForm({ ...form, nextFollowAt: e.target.value })} /></Field>
+            <Field label="下次跟进（日期）"><DatePicker value={form.nextFollowAt} onChange={(v) => setForm({ ...form, nextFollowAt: v })} /></Field>
           </div>
           <Field label="内容"><textarea className="input" rows={3} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></Field>
           <div><SmallButton disabled={Boolean(busy)} onClick={() => act("touch", `/api/prospect-list/${id}/touchpoints`, {
@@ -747,7 +748,7 @@ function TouchTab({ id, onChanged }: { id: string; onChanged?: () => void }) {
 
       <div className="deep-cols">
         <Field label="跟进渠道"><Select value={follow.channel} onChange={(e) => setFollow({ ...follow, channel: e.target.value })}><option value="email">邮件</option><option value="whatsapp">WhatsApp</option><option value="call">电话</option></Select></Field>
-        <Field label="跟进日期"><Input type="date" value={follow.dueAt} onChange={(e) => setFollow({ ...follow, dueAt: e.target.value })} /></Field>
+        <Field label="跟进日期"><DatePicker value={follow.dueAt} onChange={(v) => setFollow({ ...follow, dueAt: v })} /></Field>
         <Field label="优先级"><Select value={follow.priority} onChange={(e) => setFollow({ ...follow, priority: e.target.value })}><option value="high">高</option><option value="medium">中</option><option value="normal">普通</option></Select></Field>
       </div>
       <div><SmallButton disabled={Boolean(busy)} onClick={() => act("follow", `/api/prospect-list/${id}/follow-up`, {

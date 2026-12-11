@@ -5,11 +5,11 @@
  * 注意：产品档案没有库存字段，「库存/状态」列暂无数据可填，显示为 —。
  * 注意：后端没有单独的 PATCH /api/tools/products/:id，编辑走 POST 带 id 的 upsert。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Product {
@@ -52,15 +52,17 @@ export function Products() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const q = useQuery("products", () => apiClient<{ products: Product[]; categories: string[] }>("/api/tools/products"));
-  const rows = useMemo(() => {
-    const list = q.data?.products ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((p) =>
-      [p.nameZh, p.nameEn, p.model, p.category].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  // 服务端分页+搜索（同发货页口径）。
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  useEffect(() => { setPage(1); }, [debouncedKeyword]);
+  const q = useQuery(`products-${debouncedKeyword}-${page}`, () =>
+    apiClient<{ products: Product[]; categories: string[]; total: number }>(
+      `/api/tools/products?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.products ?? [];
+  const total = q.data?.total ?? 0;
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -131,7 +133,7 @@ export function Products() {
       <div className="page-head">
         <div>
           <h1>产品</h1>
-          <p>{q.data ? `${rows.length} 个产品` : "加载中"} · 产品档案，用于报价、商机与独立站上架</p>
+          <p>{q.data ? `${total} 个产品` : "加载中"} · 产品档案，用于报价、商机与独立站上架</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
@@ -187,6 +189,7 @@ export function Products() {
               },
             ]}
             rows={rows}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>

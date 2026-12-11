@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
+import { DateTimePicker } from "../../components/DatePicker";
 import {
   createIntegrationClient,
   type IntegrationApproval,
@@ -732,10 +733,10 @@ function WorkspaceTab() {
         <div className="deep-item-head"><strong>{label} 日历</strong></div>
         <div className="deep-cols" style={{ marginTop: 8 }}>
           <Field label="开始时间">
-            <Input type="datetime-local" value={calForm.start} onChange={(e) => setCalForm({ ...calForm, start: e.target.value })} />
+            <DateTimePicker value={calForm.start} onChange={(v) => setCalForm({ ...calForm, start: v })} />
           </Field>
           <Field label="结束时间">
-            <Input type="datetime-local" value={calForm.end} onChange={(e) => setCalForm({ ...calForm, end: e.target.value })} />
+            <DateTimePicker value={calForm.end} onChange={(v) => setCalForm({ ...calForm, end: v })} />
           </Field>
           <Field label="参会人邮箱" hint="查忙闲/建日程用，逗号分隔">
             <Input value={calForm.attendees} onChange={(e) => setCalForm({ ...calForm, attendees: e.target.value })} placeholder="a@example.com, b@example.com" />
