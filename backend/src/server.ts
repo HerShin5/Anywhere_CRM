@@ -55,10 +55,14 @@ import { registerAiIntegrationRoutes } from "./routes/ai-integration.js";
 import { registerScraplingRoutes } from "./routes/scrapling.js";
 import { registerAgentReachRoutes } from "./routes/agent-reach.js";
 import { registerDuplicateRoutes } from "./routes/duplicates.js";
+import { roleGateMiddleware } from "./role-gate.js";
 
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection] 后台异步任务失败（已记录，进程继续运行）:", reason);
 });
+
+// 中央接口角色闸：菜单看不到的功能直达接口一律 403（公开/机器通道豁免，见 role-gate.ts）。
+app.use(roleGateMiddleware);
 
 registerCommunicationRoutes(app);
 registerProspectListRoutes(app);

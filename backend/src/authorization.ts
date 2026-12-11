@@ -1,5 +1,5 @@
 import type { SessionUser } from "./types.js";
-import { legacyPermissionScope } from "./iam/iam-foundation.js";
+import { clampScopesToRoleCeiling, isWithinRoleCeiling, legacyPermissionScope } from "./iam/iam-foundation.js";
 
 export type AuthorizationAction =
   | "read"
@@ -118,7 +118,11 @@ function platformIdentity(actor: SessionUser) {
 }
 
 function permissionScopes(actor: SessionUser, permissionCode: string) {
-  if (actor.iamPermissions) return actor.iamPermissions[permissionCode] || [];
+  // 带团队的 owner super_admin 是本公司最高权限（集成中心归 super 后必须能用）；
+  // 纯平台运维（无团队）只认平台权限快照。
+  if (actor.role === "super_admin" && actor.teamId) return ["tenant"];
+  if (actor.role !== "super_admin" && !isWithinRoleCeiling(actor.role, permissionCode)) return [];
+  if (actor.iamPermissions) return clampScopesToRoleCeiling(actor.role, permissionCode, actor.iamPermissions[permissionCode] || []);
   if (platformIdentity(actor)) return [];
   if (actor.role === "super_admin") return [];
   const scope = legacyPermissionScope(actor.role, permissionCode);
@@ -144,7 +148,7 @@ export function resolveDataScope(
     if (requested.ownerId || requested.ownerIds?.length || requested.teamId) denied("DATA_SCOPE_DENIED", "平台范围不能混入个人或团队范围");
     return { type: "platform" };
   }
-  if (platformIdentity(actor)) denied("DATA_SCOPE_DENIED", "平台运维身份不能访问公司数据范围");
+  if (platformIdentity(actor) && !(actor.role === "super_admin" && actor.teamId)) denied("DATA_SCOPE_DENIED", "平台运维身份不能访问公司数据范围");
   const scopes = permissionScopes(actor, permissionCode);
   if (!scopes.length) denied("AUTHORIZATION_DENIED", "当前账号没有执行该操作的权限");
   const resolved = actor.iamDataScope?.permissionCode === permissionCode ? actor.iamDataScope : undefined;

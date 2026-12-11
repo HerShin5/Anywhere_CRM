@@ -9,7 +9,7 @@ import { applyModuleConfig, loadModuleConfig } from "./modules/themes";
 import { AuthProvider, useAuth } from "./store";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/Confirm";
-import { useRoute } from "./router";
+import { ROUTES, navigate, useRoute } from "./router";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Dashboard } from "./pages/Dashboard";
@@ -78,6 +78,19 @@ function AppInner() {
   if (route.name === "login") return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
   if (loading) return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>;
   if (!user) return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
+  // 直达 hash 也要过角色名单：菜单看不到的页面不渲染（后端接口闸同口径 403 兜底）。
+  const routeDef = ROUTES.find((r) => r.name === route.name);
+  if (routeDef && !routeDef.allowedRoles.includes(user.role)) {
+    return (
+      <Layout>
+        <div style={{ padding: 32 }}>
+          <h2>无权访问该功能</h2>
+          <p>当前账号角色（{user.role}）不在该功能的开放范围内。</p>
+          <button type="button" onClick={() => navigate("/dashboard")}>回到仪表盘</button>
+        </div>
+      </Layout>
+    );
+  }
   return (
     <Layout>
       <ErrorBoundary key={route.name} variant="page">

@@ -249,7 +249,7 @@ function collectKnowledgeAssets(store: CrmStore, actor: SessionUser): HubResourc
     .filter((asset) => asset.status === "published")
     .filter((asset) => {
       const teamId = knowledgeAssetTeamId(store, asset);
-      if (teamId !== actor.teamId || isPlatformIdentity(actor)) return false;
+      if (teamId !== actor.teamId || (isPlatformIdentity(actor) && !actor.teamId)) return false;
       return true;
     })
     .map((asset) => {

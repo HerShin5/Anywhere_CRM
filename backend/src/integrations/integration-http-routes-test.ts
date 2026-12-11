@@ -12,7 +12,8 @@ function sessionUser(role: SessionUser["role"], id: string, teamId: string): Ses
   return { id, role, teamId, name: id, email: `${id}@example.com`, avatar: id[0], authVersion: 1 };
 }
 
-const adminA = sessionUser("admin", "http_admin_a", "http_team_a");
+// 集成中心仅 super_admin（2026-12-11 收紧）：主角换成带团队的 owner，sales 只验拒绝。
+const adminA = sessionUser("super_admin", "http_admin_a", "http_team_a");
 const salesA = sessionUser("sales", "http_sales_a", "http_team_a");
 const store = getStore();
 for (const user of [adminA, salesA]) {
@@ -100,13 +101,13 @@ const fakeService = {
     return { id };
   },
   async linkWebhookEventCustomer(actor: SessionUser, id: string, customerId: string) {
-    assert.equal(actor.id, salesA.id);
+    assert.equal(actor.id, adminA.id);
     assert.equal(id, "event_needs_match");
     assert.equal(customerId, "customer_a");
     return { id, status: "processed", writebackStatus: "completed", linkedObjectId: customerId };
   },
   async dailyUsage(actor: SessionUser, usageDate: string) {
-    assert.equal(actor.id, salesA.id);
+    assert.equal(actor.id, adminA.id);
     assert.equal(usageDate, "2026-08-07");
     return [{ usageDate, teamId: actor.teamId, connectionId: "icx_usage", toolSnapshotId: "its_usage", callCount: 2 }];
   },
@@ -176,7 +177,9 @@ try {
   assert.equal(salesReview.response.status, 403);
   assert.equal(salesReview.body.errorCode, "INTEGRATION_PERMISSION_DENIED");
 
-  const crossTeam = await request("/api/integrations/connections/foreign_connection", salesA);
+  const salesCatalog = await request("/api/integrations/catalog", salesA);
+  assert.equal(salesCatalog.response.status, 403);
+  const crossTeam = await request("/api/integrations/connections/foreign_connection", adminA);
   assert.equal(crossTeam.response.status, 404);
   assert.equal(crossTeam.body.errorCode, "INTEGRATION_CONNECTION_NOT_FOUND");
 
@@ -187,26 +190,26 @@ try {
   assert.equal(invalid.response.status, 400);
   assert.equal(invalid.body.errorCode, "INTEGRATION_INPUT_INVALID");
 
-  const invalidMail = await request("/api/integrations/microsoft/mail/send", salesA, {
+  const invalidMail = await request("/api/integrations/microsoft/mail/send", adminA, {
     method: "POST",
     body: JSON.stringify({ customerId: "customer_a", to: ["not-an-email"], subject: "Test", body: "Body" })
   });
   assert.equal(invalidMail.response.status, 400);
   assert.equal(invalidMail.body.errorCode, "INTEGRATION_INPUT_INVALID");
-  const invalidGoogleMail = await request("/api/integrations/google/mail/send", salesA, {
+  const invalidGoogleMail = await request("/api/integrations/google/mail/send", adminA, {
     method: "POST",
     body: JSON.stringify({ customerId: "customer_a", to: ["not-an-email"], subject: "Test", body: "Body" })
   });
   assert.equal(invalidGoogleMail.response.status, 400);
   assert.equal(invalidGoogleMail.body.errorCode, "INTEGRATION_INPUT_INVALID");
 
-  const linkedEvent = await request("/api/integrations/events/event_needs_match/link-customer", salesA, {
+  const linkedEvent = await request("/api/integrations/events/event_needs_match/link-customer", adminA, {
     method: "POST",
     body: JSON.stringify({ customerId: "customer_a" })
   });
   assert.equal(linkedEvent.response.status, 200);
   assert.equal((linkedEvent.body.data as Record<string, unknown>).writebackStatus, "completed");
-  const usage = await request("/api/integrations/usage?date=2026-08-07", salesA);
+  const usage = await request("/api/integrations/usage?date=2026-08-07", adminA);
   assert.equal(usage.response.status, 200);
   assert.equal((usage.body.data as Array<Record<string, unknown>>)[0]?.callCount, 2);
 } finally {

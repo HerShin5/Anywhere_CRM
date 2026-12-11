@@ -12,7 +12,12 @@ const users: User[] = [
 const actor = (id: string) => users.find((user) => user.id === id) as SessionUser;
 const profiles = [{ teamId: "tenant_a", companyName: "A Company", website: "", productSummary: "", address: "", phone: "", email: "", updatedBy: "", updatedAt: "" }];
 
-const overview = buildAccessControlOverview({ actor: actor("admin_a"), users, companyProfiles: profiles });
+// 成员授权/组织/角色仅 super_admin（2026-12-11 收紧）：admin 也被拒。
+assert.throws(
+  () => buildAccessControlOverview({ actor: actor("admin_a"), users, companyProfiles: profiles }),
+  /没有组织与权限查看权限/u
+);
+const overview = buildAccessControlOverview({ actor: actor("root"), users, companyProfiles: profiles, requestedTeamId: "tenant_a" });
 assert.equal(overview.company?.id, "tenant_a");
 assert.equal(overview.members.length, 3);
 assert.equal(overview.metrics?.activeMemberCount, 2);
@@ -21,10 +26,7 @@ assert.equal(overview.permissions.find((permission) => permission.code === "lead
 assert.equal(overview.permissions.find((permission) => permission.code === "lead.read")?.introducedVersion, "iam-foundation-v1");
 assert.equal(overview.members.some((member) => member.id === "admin_b"), false);
 
-assert.throws(
-  () => buildAccessControlOverview({ actor: actor("admin_a"), users, companyProfiles: profiles, requestedTeamId: "tenant_b" }),
-  /公司不存在/u
-);
+
 const platform = buildAccessControlOverview({ actor: actor("root"), users, companyProfiles: profiles });
 assert.equal(platform.company, null);
 assert.equal(platform.companies.length, 2);

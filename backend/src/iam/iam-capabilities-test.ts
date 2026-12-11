@@ -16,13 +16,24 @@ const sales = buildLegacyCapabilitySnapshot(actor("sales"));
 assert.ok(sales.permissions["customer.read"]?.includes("self"));
 assert.ok(sales.permissions["customer.export"]?.includes("self"));
 assert.ok(sales.permissions["customer.pool.claim"]?.includes("public_pool"));
+assert.equal(sales.permissions["prospect.read"], undefined);
+assert.equal(sales.permissions["integration.read"], undefined);
 
 const manager = buildLegacyCapabilitySnapshot(actor("manager"));
 assert.ok(manager.permissions["customer.export"]?.includes("org_subtree"));
 assert.equal(manager.permissions["role.manage"], undefined);
 
 const admin = buildLegacyCapabilitySnapshot(actor("admin"));
-assert.ok(admin.permissions["role.manage"]?.includes("tenant"));
+assert.equal(admin.permissions["role.manage"], undefined);
+assert.ok(admin.permissions["customer.read"]?.includes("tenant"));
+assert.ok(admin.permissions["commission.manage"]?.includes("tenant"));
+assert.equal(admin.permissions["prospect.read"], undefined);
+assert.equal(admin.permissions["integration.read"], undefined);
+
+const finance = buildLegacyCapabilitySnapshot(actor("finance"));
+assert.ok(finance.permissions["approval.task.act"]?.includes("self"));
+assert.ok(finance.permissions["document.approve"]?.includes("tenant"));
+assert.equal(finance.permissions["lead.read"], undefined);
 
 const platform = buildLegacyCapabilitySnapshot(actor("super_admin"));
 assert.equal(platform.source, "platform");

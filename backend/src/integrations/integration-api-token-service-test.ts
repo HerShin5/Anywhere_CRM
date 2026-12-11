@@ -7,8 +7,8 @@ import type { SessionUser } from "../types.js";
 
 const now = "2026-08-07T00:00:00.000Z";
 const encryptionKey = "api-token-service-test-key-at-least-32-characters";
-const adminA: SessionUser = { id: "admin_a", teamId: "team_a", role: "admin", name: "A", email: "a@example.test", avatar: "A", authVersion: 1 };
-const adminB: SessionUser = { id: "admin_b", teamId: "team_b", role: "admin", name: "B", email: "b@example.test", avatar: "B", authVersion: 1 };
+const adminA: SessionUser = { id: "admin_a", teamId: "team_a", role: "super_admin", name: "A", email: "a@example.test", avatar: "A", authVersion: 1 };
+const adminB: SessionUser = { id: "admin_b", teamId: "team_b", role: "super_admin", name: "B", email: "b@example.test", avatar: "B", authVersion: 1 };
 const connector: ConnectorDefinition = {
   id: "icn_system_easypost", code: "international-logistics", version: "1.0.0", type: "official_api",
   trust: "system", status: "active", teamId: "", name: "EasyPost 国际物流", description: "test",

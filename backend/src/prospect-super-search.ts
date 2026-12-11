@@ -952,7 +952,7 @@ export async function createProspectSuperSearch(input: {
   body: z.infer<typeof createProspectSuperSearchSchema>;
   onRunCreated?: () => void | Promise<void>;
 }) {
-  if (isPlatformIdentity(input.user)) {
+  if (isPlatformIdentity(input.user) && !input.user.teamId) {
     throw new ProspectSuperSearchError(403, "SUPER_SEARCH_FORBIDDEN", "超级管理员默认不能创建团队搜客任务");
   }
   const body = createProspectSuperSearchSchema.parse(input.body);

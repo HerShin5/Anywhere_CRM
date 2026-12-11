@@ -97,7 +97,7 @@ assert.equal(listFileLinks(realFileId, "team_audit2").length, 1, "关联应可�
 assert.equal(listFileLinks(realFileId, "other_team").length, 0, "关联按团队隔离");
 assert.equal(unlinkFile(realFileId, link.id, "team_audit2"), true, "测完清理关联");
 
-// #8b 文件中心 IAM 闸：sales 有 training.read 可读；临时改 finance（无 training.read）应 403
+// #8b 文件中心 IAM 闸：document.read 可读；finance 有 document.read（财务要查单据附件）也可读
 const sales = await login("shirley@service-crm.com");
 assert.equal(sales.status, 200);
 const salesUser = store.users.find((user) => user.email === "shirley@service-crm.com")!;
@@ -111,9 +111,7 @@ try {
   const denied = await fetch(`${baseUrl}/api/file-center/categories`, {
     headers: { cookie: `gj_session=${encodeURIComponent(sales.token)}` },
   });
-  assert.equal(denied.status, 403, `无 training.read 应被 IAM 闸拦下，实际 ${denied.status}`);
-  const deniedJson = await denied.json() as Record<string, unknown>;
-  assert.equal(deniedJson.permissionCode, "training.read");
+  assert.equal(denied.status, 200, `finance 有 document.read 应可读文件中心，实际 ${denied.status}`);
 } finally {
   salesUser.role = originalRole;
 }

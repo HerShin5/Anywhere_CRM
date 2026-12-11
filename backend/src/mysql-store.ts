@@ -86,7 +86,7 @@ import {
   ensureKnowledgeGovernanceSchema,
   setKnowledgeGovernanceRepository
 } from "./knowledge-governance.js";
-import { ensureIamFoundationSchema } from "./iam/iam-foundation.js";
+import { clampScopesToRoleCeiling, ensureIamFoundationSchema } from "./iam/iam-foundation.js";
 import { loadIamCapabilitySnapshot } from "./iam/iam-capabilities.js";
 import { createIamManagementService } from "./iam/iam-management-service.js";
 import { createMysqlApprovalService, ensureApprovalIndexes, ensureApprovalSchema } from "./iam/approval-service.js";
@@ -1851,7 +1851,13 @@ export async function createMysqlStore(
          WHERE tm.tenant_id = ? AND tm.user_id = ? AND tm.status = 'active'`,
         [permissionCode, actor.teamId, actor.id, permissionCode, actor.teamId, actor.id]
       );
-      const scopes = scopeRows as Array<{ scope_mode: string; anchor_org_unit_id: string | null }>;
+      // 权限天花板：DB 绑定/临时授权的范围不能超过角色矩阵给该权限的范围。
+      const allowedScopeModes = new Set(clampScopesToRoleCeiling(
+        actor.role, permissionCode,
+        (scopeRows as Array<{ scope_mode: string }>).map((row) => row.scope_mode)
+      ));
+      const scopes = (scopeRows as Array<{ scope_mode: string; anchor_org_unit_id: string | null }>)
+        .filter((scope) => allowedScopeModes.has(scope.scope_mode as never));
       if (scopes.some((scope) => scope.scope_mode === "tenant")) return { tenantWide: true, ownerIds: [] };
       const ownerIds = new Set<string>(scopes.some((scope) => scope.scope_mode === "self") ? [actor.id] : []);
       const exactAnchors = [...new Set(scopes.filter((scope) => scope.scope_mode === "org_unit" && scope.anchor_org_unit_id).map((scope) => String(scope.anchor_org_unit_id)))];

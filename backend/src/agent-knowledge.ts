@@ -149,7 +149,8 @@ export function systemAgentKnowledge() {
 }
 
 function canManageTeam(actor: AgentActor) {
-  return hasIamPermission(actor, "agent.manage");
+  // 团队知识发布是主管职能；agent.manage 已收紧为仅 super_admin（AI 智能体配置）。
+  return ["manager", "admin", "super_admin"].includes(actor.role);
 }
 
 function sameTeam(actor: AgentActor, teamId: string) {

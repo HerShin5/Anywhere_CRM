@@ -23,11 +23,20 @@ const customRoleActor: SessionUser = {
   iamDataScope: { permissionCode: "document.manage", tenantWide: false, ownerIds: ["custom_manager", "sales_child"] }
 };
 
-assert.equal(canManageAccounts(customRoleActor), true);
-assert.equal(hasIamPermission(customRoleActor, "commission.manage"), true);
-assert.equal(hasIamPermission(customRoleActor, "training.manage"), true);
-assert.equal(hasIamPermission(customRoleActor, "integration.manage"), true);
-assert.equal(hasIamScope(customRoleActor, "document.manage", ["org_subtree", "tenant"]), true);
+// 权限天花板（2026-12-11）：自定义角色超出 sales 矩阵的部分不生效。
+assert.equal(canManageAccounts(customRoleActor), false);
+assert.equal(hasIamPermission(customRoleActor, "commission.manage"), false);
+assert.equal(hasIamPermission(customRoleActor, "training.manage"), false);
+assert.equal(hasIamPermission(customRoleActor, "integration.manage"), false);
+// 矩阵内权限可用，但范围不能放大到 org_subtree（sales 的 document.manage 只有 self）。
+assert.equal(hasIamPermission(customRoleActor, "document.manage"), true);
+assert.equal(hasIamScope(customRoleActor, "document.manage", ["org_subtree", "tenant"]), false);
+assert.equal(hasIamScope(customRoleActor, "document.manage", ["self"]), true);
+// 同一份自定义授权挂在 manager 身上：矩阵内部分生效。
+const customManager = { ...customRoleActor, role: "manager" as const };
+assert.equal(canManageAccounts(customManager), true);
+assert.equal(hasIamPermission(customManager, "commission.manage"), true);
+assert.equal(hasIamPermission(customManager, "integration.manage"), false);
 assert.equal(canSeeOwner(customRoleActor, "sales_child", "tenant_a"), true);
 assert.equal(canSeeOwner(customRoleActor, "sales_outside", "tenant_a"), false);
 assert.equal(canSeeOwner(customRoleActor, "sales_child", "tenant_b"), false);

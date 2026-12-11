@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
+import { clampScopesToRoleCeiling } from "../iam/iam-foundation.js";
 import { getStore } from "../store.js";
 import { getIntegrationControlPlaneService } from "./integration-runtime.js";
 import { localRunnerAgentRouter, localRunnerWebRouter } from "./local-runner-http-routes.js";
@@ -146,7 +147,7 @@ router.use(async (req, res, next) => {
   try {
     const connectorReviewRequest = req.path === "/connectors/reviews"
       || /^\/connectors\/[^/]+\/review$/u.test(req.path);
-    if (isPlatformIdentity(req.user)) {
+    if (isPlatformIdentity(req.user) && !req.user?.teamId) {
       const permissionCode = "platform.integration.connector.review";
       if (!connectorReviewRequest || !hasIamPermission(req.user, permissionCode)) {
         res.status(403).json({ requestId: requestId(req), errorCode: "INTEGRATION_PERMISSION_DENIED", message: "平台运维身份不能直接管理公司集成", permissionCode, recoverable: false, action: "" });
@@ -175,7 +176,7 @@ router.use(async (req, res, next) => {
     if (getStore().resolveIamDataScope) {
       req.user!.iamDataScope = { permissionCode, ...await getStore().resolveIamDataScope!(req.user!, permissionCode) };
     } else {
-      const scopes = req.user!.iamPermissions?.[permissionCode] || [];
+      const scopes = clampScopesToRoleCeiling(req.user!.role, permissionCode, req.user!.iamPermissions?.[permissionCode] || []);
       const organizationWide = scopes.includes("org_unit") || scopes.includes("org_subtree");
       req.user!.iamDataScope = {
         permissionCode,

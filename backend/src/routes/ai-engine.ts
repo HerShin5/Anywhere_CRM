@@ -41,7 +41,7 @@ function engineJobVisible(user: SessionUser, job: AiEngineJob) {
   if (job.ownerId && job.ownerId === user.id) return true;
   if (job.teamId && job.teamId !== user.teamId) return false;
   if (user.iamDataScope) return canSeeOwner(user, job.ownerId, job.teamId);
-  if (isPlatformIdentity(user)) return false;
+  if (isPlatformIdentity(user) && !user.teamId) return false;
   return user.role === "admin" || user.role === "super_admin" || user.role === "manager";
 }
 

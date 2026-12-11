@@ -22,7 +22,8 @@ const poolHits = retrieveAgentKnowledge(memoryStore, sales, "把这个客户扔�
 if (!poolHits.some((hit) => hit.document.id === "workflow.customer-pool.v1")) throw new Error("customer pool knowledge retrieval failed");
 const navigationHits = retrieveAgentKnowledge(memoryStore, sales, "我要写 PI 和商业发票，应该去哪个页面", { activeView: "ai-agent", trackUsage: false });
 if (!navigationHits.some((hit) => hit.document.id === "workflow.navigation.v1")) throw new Error("navigation knowledge retrieval failed");
-const semanticProspectingHits = retrieveAgentKnowledge(memoryStore, sales, "帮我推进德国市场，找一批当地买家", { trackUsage: false });
+// 搜客仅 super_admin：销售检索不到 prospecting 工作流，用 super 验证语义重排本身
+const semanticProspectingHits = retrieveAgentKnowledge(memoryStore, { id: "knowledge_super", teamId: "europe", role: "super_admin" as const }, "帮我推进德国市场，找一批当地买家", { trackUsage: false });
 if (semanticProspectingHits[0]?.document.id !== "workflow.prospecting.v1") throw new Error("semantic prospecting knowledge rerank failed");
 if (!semanticProspectingHits[0]?.reasons.some((reason) => reason.includes("目标域"))) throw new Error("semantic prospecting rerank reason missing");
 

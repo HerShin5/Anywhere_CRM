@@ -215,7 +215,7 @@ function createRequestHash(input: {
 }
 
 function assertRunRole(user: SessionUser) {
-  if (isPlatformIdentity(user)) {
+  if (isPlatformIdentity(user) && !user.teamId) {
     throw new ProspectRunRequestError(
       403,
       "RUN_ACCESS_FORBIDDEN",

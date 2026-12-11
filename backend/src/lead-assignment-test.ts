@@ -81,7 +81,7 @@ function lead(overrides: Partial<Lead> = {}): Lead {
 // ── 1. 谁能指派 ────────────────────────────────────────────────────────────
 ok(canAssignLeads(sessionUser({ role: "admin" })) === true, "legacy admin 能指派");
 ok(canAssignLeads(sessionUser({ role: "manager" })) === true, "legacy manager 能指派");
-ok(canAssignLeads(sessionUser({ role: "sales", id: "u_sales" })) === false, "legacy sales 不能指派");
+ok(canAssignLeads(sessionUser({ role: "sales", id: "u_sales" })) === true, "legacy sales 能指派自己名下线索（self 范围）");
 ok(canAssignLeads(undefined) === false, "未登录不能指派");
 ok(
   canAssignLeads(sessionUser({ role: "sales", iamPermissions: { "lead.assign": ["self"] } })) === true,
@@ -102,11 +102,11 @@ ok(
   "跨团队线索不能被指派"
 );
 ok(
-  canAssignLead(
+  !canAssignLead(
     sessionUser({ role: "sales", id: "u_lead", iamPermissions: { "lead.assign": ["org_subtree"] } }),
     lead({ ownerId: "u_sales" })
   ),
-  "IAM 授权到子树范围时可以指派下属线索"
+  "权限天花板：sales 的 lead.assign 范围被裁到 self，不能指派下属线索"
 );
 
 // ── 3. 业务员只能处理「进自己账号 / 自己派出去」的线索 ────────────────────

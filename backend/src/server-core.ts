@@ -24,6 +24,7 @@ import "node:events"; // 保持模块加载顺序与拆分前一致
 import { resolveTxt } from "node:dns/promises";
 import "./auth.js"; // 保持模块加载顺序与拆分前一致
 import { AUTH_COOKIE_NAME, canSeeOwner, hasIamPermission, isPlatformIdentity, publicUser, requireAuth, signToken, userExpired, validateAuthSecurity, verifySessionToken } from "./auth.js";
+import { clampScopesToRoleCeiling } from "./iam/iam-foundation.js";
 import "./access-control-overview.js"; // 保持模块加载顺序与拆分前一致
 import "./ai-http-security.js"; // 保持模块加载顺序与拆分前一致
 import {
@@ -358,6 +359,11 @@ app.use(cors({
 // plugin path without its own check would be exposed too). requireAuth accepts
 // the HttpOnly session cookie (same-origin CRM frontend) or a Bearer token.
 app.use("/whatsapp-plugin/api", requireAuth, (req, res) => {
+  // 角色收紧：WhatsApp 是销售沟通功能，财务角色不进插件通道。
+  if (req.user?.role === "finance") {
+    res.status(403).json({ message: "当前账号角色无权访问该功能" });
+    return;
+  }
   req.url = `/api${req.url}`;
   communicationProxy.web(req, res);
 });
@@ -475,7 +481,7 @@ export async function enforceIamTenantPermission(req: Request, res: Response, ne
       ...await getStore().resolveIamDataScope!(req.user!, permissionCode)
     };
   } else {
-    const scopes = req.user!.iamPermissions?.[permissionCode] || [];
+    const scopes = clampScopesToRoleCeiling(req.user!.role, permissionCode, req.user!.iamPermissions?.[permissionCode] || []);
     const organizationWide = scopes.includes("org_unit") || scopes.includes("org_subtree");
     req.user!.iamDataScope = {
       permissionCode,
@@ -589,7 +595,9 @@ app.use("/api/agent", requireAuth, asyncRoute(async (req, res, next) => {
     await enforceIamTenantPermission(req, res, next, req.method === "GET" || personalPlaybookAction ? "training.read" : "training.manage");
     return;
   }
-  const manage = req.method !== "GET" && (req.path.includes("knowledge") || req.path.includes("triggers") || req.path.includes("governance"));
+  // 知识文档写/触发器/治理才算 agent.manage（仅 super）；resources/knowledge/:id/reveal
+  // 是 AI 管家取资料，属 agent.use，不能因路径含 knowledge 被误拦。
+  const manage = req.method !== "GET" && (req.path.startsWith("/knowledge") || req.path.includes("triggers") || req.path.includes("governance"));
   await enforceIamTenantPermission(req, res, next, manage ? "agent.manage" : "agent.use");
 }));
 app.use(["/api/knowledge", "/api/exams", "/api/exam-questions", "/api/exam-attempts"], requireAuth, asyncRoute(async (req, res, next) => {
@@ -621,22 +629,22 @@ app.use("/api/shipments", requireAuth, asyncRoute(async (req, res, next) => {
 app.use("/api/orders", requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "order.read" : "order.manage");
 }));
-// 文件存储层：读用 training.read（业务员默认有），写用 document.manage。
+// 文件存储层：读用 document.read（销售/主管/财务/管理员都有），写用 document.manage。
 // 必须走 enforceIamTenantPermission —— 它会填充 iamDataScope，而 canSeeOwner 在 IAM 账号下
 // 只认 iamDataScope（漏了这道闸，所有文件的可见性判定会一律 false 且不报错）。
 app.use("/api/files", requireAuth, asyncRoute(async (req, res, next) => {
   const readLike = req.method === "GET" || req.method === "HEAD";
-  await enforceIamTenantPermission(req, res, next, readLike ? "training.read" : "document.manage");
+  await enforceIamTenantPermission(req, res, next, readLike ? "document.read" : "document.manage");
 }));
-// 文件中心（分类/版本/关联/统计）：与 /api/files 同口径，读 training.read、写 document.manage。
+// 文件中心（分类/版本/关联/统计）：与 /api/files 同口径，读 document.read、写 document.manage。
 // 此前只有 requireAuth + teamId 过滤，无 IAM 权限闸（审计批次B #8）；
 // Agent 写接口的 deny 名单（agent-api-policy）不变，不扩大 Agent 写权限。
 app.use("/api/file-center", requireAuth, asyncRoute(async (req, res, next) => {
   const readLike = req.method === "GET" || req.method === "HEAD";
-  await enforceIamTenantPermission(req, res, next, readLike ? "training.read" : "document.manage");
+  await enforceIamTenantPermission(req, res, next, readLike ? "document.read" : "document.manage");
 }));
 app.use("/api/storage", requireAuth, asyncRoute(async (req, res, next) => {
-  await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "training.read" : "system.settings.manage");
+  await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "document.read" : "system.settings.manage");
 }));
 app.use("/api/import-export", requireAuth, asyncRoute(async (req, res, next) => {
   const permission = req.path.includes("/customers/import") ? "customer.create"
@@ -856,7 +864,7 @@ export function canManageTraining(user?: SessionUser) {
 
 export function canSeeKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getStore>["knowledgeAssets"][number]) {
   const teamId = knowledgeAssetTeamId(getStore(), asset);
-  if (teamId !== user.teamId || isPlatformIdentity(user)) return false;
+  if (teamId !== user.teamId || (isPlatformIdentity(user) && !user.teamId)) return false;
   if (asset.status === "published") return true;
   return canSeeOwner(user, asset.ownerId, teamId);
 }

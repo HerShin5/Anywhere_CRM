@@ -53,7 +53,7 @@ export function prospectScheduleEtag(
 }
 
 function assertScheduleRole(user: SessionUser) {
-  if (isPlatformIdentity(user)) {
+  if (isPlatformIdentity(user) && !user.teamId) {
     throw new ProspectScheduleRequestError(
       403,
       "SCHEDULE_ACCESS_FORBIDDEN",

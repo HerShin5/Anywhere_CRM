@@ -7,8 +7,8 @@ import type { ConnectorDefinition, IntegrationAuthTransaction, IntegrationConnec
 
 const now = "2026-08-07T00:00:00.000Z";
 const key = "integration-oauth-service-test-key-with-32-characters";
-const adminA: SessionUser = { id: "admin_a", teamId: "team_a", role: "admin", name: "A", email: "a@example.test", avatar: "A", authVersion: 1 };
-const adminB: SessionUser = { id: "admin_b", teamId: "team_b", role: "admin", name: "B", email: "b@example.test", avatar: "B", authVersion: 1 };
+const adminA: SessionUser = { id: "admin_a", teamId: "team_a", role: "super_admin", name: "A", email: "a@example.test", avatar: "A", authVersion: 1 };
+const adminB: SessionUser = { id: "admin_b", teamId: "team_b", role: "super_admin", name: "B", email: "b@example.test", avatar: "B", authVersion: 1 };
 const connector: ConnectorDefinition = {
   id: "icn_oauth", code: "oauth-mcp", version: "1.0.0", type: "native_mcp", trust: "system",
   status: "active", teamId: "", name: "OAuth MCP", description: "test", manifestHash: "hash", createdBy: "system",

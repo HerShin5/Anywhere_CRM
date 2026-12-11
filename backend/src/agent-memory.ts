@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AgentActor } from "./ai-agent.js";
-import { canSeeOwner, hasIamPermission } from "./auth.js";
+import { canSeeOwner } from "./auth.js";
 import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type { AgentMemoryRecord, AgentMemoryScope, AgentMemoryStatus, AgentMemoryType } from "./types.js";
 
@@ -18,7 +18,9 @@ const memoryInputSchema = z.object({
 });
 
 function canManageTeam(actor: AgentActor) {
-  return hasIamPermission(actor, "agent.manage");
+  // 团队/公司记忆是主管职能；agent.manage 已收紧为仅 super_admin（AI 智能体配置），
+  // 不能再借它判断主管，否则 manager/admin 维护不了团队记忆。
+  return ["manager", "admin", "super_admin"].includes(actor.role);
 }
 
 function canSeeCustomer(store: CrmStore, actor: AgentActor, customerId: string) {
