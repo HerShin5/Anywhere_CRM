@@ -1927,3 +1927,7 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 @media (prefers-reduced-motion: reduce) { .acc-body, .acc-chev { transition: none; } }
 @media (max-width: 720px) { .acc-summary { display: none; } .acc-body-pad { padding: 12px; } }
 .acc-hide-card-head > .card > .card-head { display: none; }
+/* 独立手风琴行（不在 AccordionGroup 里时）自带外框 */
+.deep-grid > .acc-section, .page-grid > .acc-section {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
