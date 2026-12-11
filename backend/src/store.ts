@@ -392,6 +392,13 @@ export interface CrmStore {
   commissionItems: CommissionItem[];
   commissionExports: CommissionExport[];
   persist(): Promise<void>;
+  /**
+   * 登记「显式删除的账号 id」，下一次 persist 时同步删 DB 行。
+   * 止血第 2 件：persistAll 对 users 只 upsert 不删，删账号重启复活；
+   * 删除同步只认这里登记的 id，绝不按「内存里没有」推断删除——
+   * 内存为空/加载失败时不能误删全部用户。内存模式为 no-op。
+   */
+  markUsersDeleted?(userIds: string[]): void;
   persistProducts(): Promise<void>;
   persistShipments(): Promise<void>;
   persistLogs(): Promise<void>;
@@ -644,6 +651,9 @@ export const memoryStore: CrmStore = {
   commissionExports,
   async persist() {
     // Memory mode intentionally keeps current in-process state only.
+  },
+  markUsersDeleted() {
+    // Memory mode: users 数组删掉即删掉，没有 DB 行要同步。
   },
   async persistProducts() {
     // Memory mode intentionally keeps current in-process state only.

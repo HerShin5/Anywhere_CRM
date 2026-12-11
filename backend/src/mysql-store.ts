@@ -715,9 +715,16 @@ export async function createMysqlStore(
 
   let store!: CrmStore;
   const enqueuePersistence = createSerializedTaskQueue();
-  const persist = () => enqueuePersistence(
-    () => persistAll(pool, persistenceSnapshot(store))
-  );
+  // 止血第 2 件：显式删除的账号 id 登记表。只删登记过的 id，
+  // 绝不按内存差集推断——内存为空/加载失败时不会误删全部用户。
+  // persist 成功后清除；失败保留，下次 persist 重试。
+  const pendingDeletedUserIds = new Set<string>();
+  const persistAllWithUserDeletes = async () => {
+    const deletedUserIds = [...pendingDeletedUserIds];
+    await persistAll(pool, persistenceSnapshot(store), { deletedUserIds });
+    for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
+  };
+  const persist = () => enqueuePersistence(persistAllWithUserDeletes);
   const persistProspectSuperSearches = () => {
     const state = {
       prospectSuperSearchMissions: structuredClone(
@@ -824,7 +831,7 @@ export async function createMysqlStore(
   ) => enqueuePersistence(async () => {
     const applied = mutation();
     try {
-      await persistAll(pool, persistenceSnapshot(store));
+      await persistAllWithUserDeletes();
       return applied.value;
     } catch (error) {
       applied.rollback();
@@ -1967,6 +1974,11 @@ export async function createMysqlStore(
 		    whatsappBindings: await loadWhatsAppBindings(pool),
 		    whatsappMessages: await loadWhatsAppMessages(pool),
         persist,
+        markUsersDeleted: (userIds: string[]) => {
+          for (const id of userIds) {
+            if (id) pendingDeletedUserIds.add(id);
+          }
+        },
         persistProducts,
         persistShipments,
         persistLogs,
@@ -12545,7 +12557,69 @@ async function loadInternalMessages(pool: mysql.Pool): Promise<InternalMessage[]
   }));
 }
 
-async function persistAll(pool: mysql.Pool, store: CrmStore) {
+/**
+ * 止血第 2 件：删除同步只认显式登记的 id。
+ *
+ * 护栏（防误删全部用户）：
+ * - 没有登记 id 时一条 SQL 都不发——内存 users 为空、加载失败、
+ *   快照异常都不会触发任何删除；
+ * - 登记 id 若仍在内存 users 里（删了又恢复/重建同 id），跳过不删；
+ * - 先删 IAM 依赖行（成员关系/角色/授权/平台运维，外键指向 users），
+ *   再删 users 本行，与 iam-management member.delete 同口径；
+ *   全部在 persistAll 的同一事务里，失败整体回滚。
+ */
+export async function deleteExplicitUsers(
+  connection: { query(sql: string, params?: unknown[]): Promise<unknown> },
+  deletedUserIds: string[],
+  presentUserIds: ReadonlySet<string>
+): Promise<string[]> {
+  const ids = [...new Set(deletedUserIds.filter(Boolean))].filter(
+    (id) => !presentUserIds.has(id)
+  );
+  if (!ids.length) return [];
+  const chunkSize = 500;
+  for (let start = 0; start < ids.length; start += chunkSize) {
+    const chunk = ids.slice(start, start + chunkSize);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const membershipSubquery =
+      `(SELECT id FROM tenant_memberships WHERE user_id IN (${placeholders}))`;
+    await connection.query(
+      `DELETE FROM member_permission_grants WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM member_role_assignments WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM organization_memberships WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM authorization_revisions WHERE membership_id IN ${membershipSubquery}`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM tenant_memberships WHERE user_id IN (${placeholders})`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM platform_operators WHERE user_id IN (${placeholders})`,
+      chunk
+    );
+    await connection.query(
+      `DELETE FROM users WHERE id IN (${placeholders})`,
+      chunk
+    );
+  }
+  return ids;
+}
+
+async function persistAll(
+  pool: mysql.Pool,
+  store: CrmStore,
+  options: { deletedUserIds?: string[] } = {}
+) {
   validateProspectCampaignPersistence(store);
   validateProspectRunPersistence(store);
   validateFormalCampaignNamespace(store);
@@ -12554,6 +12628,12 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
   try {
     await connection.beginTransaction();
     await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
+    // 止血第 2 件：只删显式登记的账号（见 deleteExplicitUsers 护栏）。
+    await deleteExplicitUsers(
+      connection,
+      options.deletedUserIds || [],
+      new Set(store.users.map((item) => item.id))
+    );
     await replaceRows(connection, "company_profiles", store.companyProfiles, (item) => [item.teamId, item.companyName, item.website, item.productSummary, item.address, item.phone, item.email, item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,company_name,website,product_summary,address,phone,email,updated_by,updated_at)");
   await replaceRows(connection, "document_letterheads", store.documentLetterheads, (item) => [item.id, item.teamId, item.name, item.companyName, item.address, item.phone, item.email, item.website, item.bankInfo, item.contact || "", item.taxNo || "", item.logoUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.logoPlacement)), JSON.stringify(normalizeDocumentLogoPlacements(item.logoPlacements)), JSON.stringify(item.matchCountries || []), JSON.stringify(item.matchCurrencies || []), JSON.stringify(item.matchDocumentTypes || []), item.matchPriority || 0, item.stampId || "", item.signatureId || "", item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,company_name,address,phone,email,website,bank_info,seller_contact,tax_no,logo_url,logo_placement_json,logo_placements_json,match_countries_json,match_currencies_json,match_document_types_json,match_priority,stamp_id,signature_id,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_stamps", store.documentStamps, (item) => [item.id, item.teamId, item.name, item.imageUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.placement)), item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,image_url,placement_json,is_default,enabled,updated_by,updated_at)");

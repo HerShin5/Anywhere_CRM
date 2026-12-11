@@ -733,6 +733,8 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     store.users.splice(index, 1);
+    // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
+    store.markUsersDeleted?.([user.id]);
     await store.persist();
     res.json({ ok: true, id: user.id });
   }));
@@ -911,6 +913,8 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     store.users.splice(index, 1);
+    // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
+    store.markUsersDeleted?.([user.id]);
     await store.persist();
     res.json({ ok: true, id: req.params.id });
   }));
