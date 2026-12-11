@@ -11,6 +11,7 @@ import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/Confirm";
 import { useRoute } from "./router";
 import { Layout } from "./components/Layout";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Dashboard } from "./pages/Dashboard";
 import { Customers } from "./pages/Customers";
 import { Leads } from "./pages/Leads";
@@ -73,11 +74,12 @@ import { ModuleConfig } from "./pages/ModuleConfig";
 function AppInner() {
   const route = useRoute();
   const { user, loading } = useAuth();
-  if (route.name === "login") return <Login />;
+  if (route.name === "login") return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
   if (loading) return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>;
-  if (!user) return <Login />;
+  if (!user) return (<ErrorBoundary key="login" variant="page"><Login /></ErrorBoundary>);
   return (
     <Layout>
+      <ErrorBoundary key={route.name} variant="page">
       {route.name === "dashboard" && <Dashboard />}
       {route.name === "customers" && <Customers />}
       {route.name === "leads" && <Leads />}
@@ -135,12 +137,14 @@ function AppInner() {
       {route.name === "maintenance-center" && <MaintenanceCenter />}
       {route.name === "sales-distillation" && <SalesDistillation />}
       {route.name === "module-config" && <ModuleConfig />}
+      </ErrorBoundary>
     </Layout>
   );
 }
 
 function App() {
   return (
+    <ErrorBoundary variant="app">
     <AuthProvider>
       <ToastProvider>
         <ConfirmProvider>
@@ -148,6 +152,7 @@ function App() {
         </ConfirmProvider>
       </ToastProvider>
     </AuthProvider>
+    </ErrorBoundary>
   );
 }
 
