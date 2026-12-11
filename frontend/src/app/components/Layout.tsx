@@ -27,7 +27,11 @@ interface NavGroup {
   items: RouteName[];
 }
 
-// 一级分组：全部 56 个路由都在这里，一个不少（新增路由没进表会落到“其他”兜底组）。
+// 一级分组（巡检 C 批导航去重）：与同组页面高度重复的入口不再占侧边栏——
+ // 组织架构（成员管理/成员授权已覆盖）、同行管理（竞争公司页互链）、对接中心
+ //（集成中心互链）、数据库维护（维护中心互链）只保留路由与页首互链，不删功能；
+ // 新增路由没进表会落到“其他”兜底组，NAV_HIDDEN 里的不会。
+const NAV_HIDDEN = new Set<RouteName>(["org", "peers", "exchange", "db-maintenance"]);
 const NAV_GROUPS: NavGroup[] = [
   { key: "overview", label: "概览", icon: "dashboard", items: ["dashboard"] },
   {
@@ -46,7 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "org",
     label: "组织管理",
     icon: "users",
-    items: ["roles", "member-auth", "org", "members", "approvals", "approval-workflows", "permission-audit"],
+    items: ["roles", "member-auth", "members", "approvals", "approval-workflows", "permission-audit"],
   },
   {
     key: "office",
@@ -64,7 +68,7 @@ const NAV_GROUPS: NavGroup[] = [
     key: "intel",
     label: "竞争情报",
     icon: "customers",
-    items: ["competitors", "cases", "problems", "peers", "leaderboard"],
+    items: ["competitors", "cases", "problems", "leaderboard"],
   },
   {
     key: "ai",
@@ -76,13 +80,13 @@ const NAV_GROUPS: NavGroup[] = [
     key: "integrations",
     label: "集成设置",
     icon: "settings",
-    items: ["exchange", "integration-center", "wecom", "knowledge", "settings"],
+    items: ["integration-center", "wecom", "knowledge", "settings"],
   },
   {
     key: "system",
     label: "系统管理",
     icon: "wrench",
-    items: ["plan-tasks", "db-maintenance", "logs", "ui-access", "maintenance-center", "profile", "tools", "module-config", "platform-ops"],
+    items: ["plan-tasks", "logs", "ui-access", "maintenance-center", "profile", "tools", "module-config", "platform-ops"],
   },
 ];
 
@@ -127,7 +131,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // 兜底：将来 router 新增页面但没进分组表，也要能点到，不丢功能。
   const groupedNames = new Set(NAV_GROUPS.flatMap((g) => g.items));
-  const ungrouped = visibleRoutes.filter((r) => !groupedNames.has(r.name));
+  const ungrouped = visibleRoutes.filter((r) => !groupedNames.has(r.name) && !NAV_HIDDEN.has(r.name));
 
   // 默认只展开当前页所在分组，其余收起，侧边栏一屏能看到全部 10 个分组。
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {

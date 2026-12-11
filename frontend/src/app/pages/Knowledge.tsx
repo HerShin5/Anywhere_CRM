@@ -9,6 +9,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 interface KnowledgeAsset {
   id: string;
@@ -166,6 +167,10 @@ export function Knowledge() {
         </div>
       </div>
 
+      <PageRelationNotice links={[{ label: "知识库训练", path: "/kb-training" }]}>
+        本页管资料本身（文章/产品资料/链接的新建编辑发布）；把资料喂给 AI 训练去「知识库训练」。
+        先在这里把资料维护好，再去训练。
+      </PageRelationNotice>
       <div className="toolbar">
         <Input placeholder="搜索标题、类目、标签…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>

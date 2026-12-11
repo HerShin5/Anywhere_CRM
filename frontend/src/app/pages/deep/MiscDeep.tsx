@@ -20,7 +20,7 @@ type Tab = "card" | "website" | "relation" | "deal" | "intel" | "packing";
 export function MiscDeep() {
   const [tab, setTab] = useState<Tab>("card");
   return (
-    <Card title="深水小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
+    <Card title="高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
       <div className="deep-grid">
         <DeepTabs
           tabs={[

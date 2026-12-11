@@ -20,7 +20,7 @@ import {
   type LocalRunner,
 } from "../../../integrations/integration-api";
 import {
-  DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
+  CustomerSelect, DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
   Unavailable, asObj, errMsg, fmtTime, s, splitList, type AnyObj,
 } from "./DeepShared";
 
@@ -51,7 +51,7 @@ type TabKey = "connectors" | "tools" | "workspace" | "runner";
 export function IntegrationDeep() {
   const [tab, setTab] = useState<TabKey>("connectors");
   return (
-    <Card title="连接器与外部账号（深水）" sub="授权、工具审批、Google/Microsoft、本地运行器">
+    <Card title="连接器与外部账号（高级）" sub="授权、工具审批、Google/Microsoft、本地运行器">
       <div className="deep-grid">
         <DeepTabs<TabKey>
           tabs={[
@@ -669,7 +669,7 @@ function WorkspaceTab() {
       />
       <p className="deep-muted" style={{ margin: 0 }}>
         这里用的是已授权连接的 {label} 账号。还没连的话先去「连接器与连接」授权；
-        发信和建日程必须关联一个 CRM 客户（填客户 ID），高风险调用会先进人工审批。
+        发信和建日程必须关联一个 CRM 客户（从下拉里选），高风险调用会先进人工审批。
       </p>
 
       <div className="deep-item">
@@ -708,8 +708,8 @@ function WorkspaceTab() {
         {messageDetail ? <JsonView title="邮件全文（原文）" data={messageDetail} /> : null}
 
         <div className="deep-cols" style={{ marginTop: 12 }}>
-          <Field label="关联客户 ID *" hint="发信必须关联客户，防乱发">
-            <Input value={sendForm.customerId} onChange={(e) => setSendForm({ ...sendForm, customerId: e.target.value })} placeholder="客户 ID" />
+          <Field label="关联客户 *" hint="发信必须关联客户，防乱发">
+            <CustomerSelect value={sendForm.customerId} onChange={(id) => setSendForm({ ...sendForm, customerId: id })} />
           </Field>
           <Field label="收件人 *">
             <Input value={sendForm.to} onChange={(e) => setSendForm({ ...sendForm, to: e.target.value })} placeholder="邮箱，多个逗号分隔" />
@@ -740,8 +740,8 @@ function WorkspaceTab() {
           <Field label="参会人邮箱" hint="查忙闲/建日程用，逗号分隔">
             <Input value={calForm.attendees} onChange={(e) => setCalForm({ ...calForm, attendees: e.target.value })} placeholder="a@example.com, b@example.com" />
           </Field>
-          <Field label="关联客户 ID" hint="建日程必填">
-            <Input value={calForm.customerId} onChange={(e) => setCalForm({ ...calForm, customerId: e.target.value })} placeholder="客户 ID" />
+          <Field label="关联客户" hint="建日程必填">
+            <CustomerSelect value={calForm.customerId} onChange={(id) => setCalForm({ ...calForm, customerId: id })} />
           </Field>
           <Field label="日程标题">
             <Input value={calForm.subject} onChange={(e) => setCalForm({ ...calForm, subject: e.target.value })} placeholder="例如：与客户视频会议" />

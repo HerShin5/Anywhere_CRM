@@ -118,7 +118,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "exams", path: "/exams", label: "在线考试", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales"] },
   { name: "wecom", path: "/wecom", label: "企业微信", icon: "mail", allowedRoles: ["super_admin", "admin", "manager", "sales"] },
   { name: "tools", path: "/tools", label: "小工具", icon: "settings", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
-  { name: "global-map", path: "/global-map", label: "全球航线", icon: "leads", allowedRoles: ["super_admin"] },
+  { name: "global-map", path: "/global-map", label: "地图搜商家", icon: "leads", allowedRoles: ["super_admin"] },
   { name: "ai-agent", path: "/ai-agent", label: "AI 智能体", icon: "ai", allowedRoles: ["super_admin"] },
   { name: "agent-skills", path: "/agent-skills", label: "智能体技能", icon: "ai", allowedRoles: ["super_admin"] },
   { name: "profile", path: "/profile", label: "个人主页", icon: "users", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },

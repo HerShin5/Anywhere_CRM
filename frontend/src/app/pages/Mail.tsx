@@ -12,6 +12,8 @@ import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DeepTabs } from "./deep/DeepShared";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { statusLabel } from "../labels";
 import { MailDeep, type MailTabKey } from "./deep/MailDeep";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -55,6 +57,10 @@ export function Mail() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const templates = q.data?.templates ?? [];
+  const accountsQ = useQuery("mail-accounts-status", () =>
+    apiClient<{ accounts?: unknown[] }>("/api/mail-center/accounts"),
+  );
+  const mailBound = (accountsQ.data?.accounts ?? []).length > 0;
   const [tab, setTab] = useState<MailTabKey | "templates">("inbox");
 
   const openCreate = () => {
@@ -152,6 +158,18 @@ export function Mail() {
         ) : null}
       </div>
 
+      {accountsQ.data && !mailBound && (
+        <NotEnabledNotice title="邮箱未绑定，收件/发信未开通。" badge="未配置">
+          先到「账号与签名」绑定发件邮箱（需要邮箱授权码），收件箱同步和写信才能用；
+          邮件模板可以先写，不受影响。没绑之前不会假装同步成功。
+        </NotEnabledNotice>
+      )}
+      {accountsQ.error && (
+        <NotEnabledNotice title="邮件服务未开通或不可用。">
+          邮箱账号读不到，收件/发信暂时不能用；模板仍可编辑。服务恢复后刷新本页即可。
+        </NotEnabledNotice>
+      )}
+
       <DeepTabs
         value={tab}
         onChange={setTab}
@@ -188,8 +206,8 @@ export function Mail() {
           <Table<MailTemplate>
             columns={[
               { key: "name", label: "模板名", render: (r) => <span className="cell-primary">{r.name}</span> },
-              { key: "category", label: "分类", render: (r) => <Badge tone="muted">{CATEGORY_LABEL[r.category] || r.category}</Badge> },
-              { key: "language", label: "语言", render: (r) => LANGUAGE_LABEL[r.language] || r.language },
+              { key: "category", label: "分类", render: (r) => <Badge tone="muted">{CATEGORY_LABEL[r.category] || statusLabel(r.category, "其他分类")}</Badge> },
+              { key: "language", label: "语言", render: (r) => LANGUAGE_LABEL[r.language] || "其他语言" },
               { key: "subject", label: "主题" },
               { key: "usageCount", label: "使用次数", render: (r) => <span className="num">{r.usageCount}</span> },
               {

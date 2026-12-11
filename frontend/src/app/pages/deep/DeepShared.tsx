@@ -5,8 +5,9 @@
  * button 默认 border-style 不是 solid，不写死边框会消失/变 outset）。
  */
 import type { ReactNode } from "react";
-import { Badge, Button } from "../../components/ui";
+import { Badge, Button, Select } from "../../components/ui";
 import { formatShanghaiDateTime } from "../../local-date";
+import { statusLabel } from "../../labels";
 
 export type AnyObj = Record<string, unknown>;
 
@@ -36,6 +37,7 @@ export function errMsg(e: unknown, fallback = "操作失败"): string {
 /** 状态徽章：成功绿、进行中琥珀、失败/取消红、其余灰。 */
 export function StatusBadge({ value }: { value: unknown }) {
   const t = s(value) || "—";
+  const label = t === "—" ? t : statusLabel(t);
   const tone = /succeed|success|completed|done|ready|active|approved|sent|ok|verified|contactable|replied|opened|clicked/i.test(t)
     ? "green"
     : /fail|error|cancel|rejected|excluded|bounced|blocked|disabled|invalid/i.test(t)
@@ -43,7 +45,7 @@ export function StatusBadge({ value }: { value: unknown }) {
       : /running|queued|pending|paused|draft|preview|processing|scheduled|waiting/i.test(t)
         ? "amber"
         : "muted";
-  return <Badge tone={tone} dot>{t}</Badge>;
+  return <Badge tone={tone} dot>{label}</Badge>;
 }
 
 /** 键值行：深水接口返回字段多，先把关键字段平铺，完整原文放 JsonView 折叠。 */
@@ -63,7 +65,7 @@ export function Kv({ rows }: { rows: Array<[string, ReactNode]> }) {
 }
 
 /** 完整返回原文（折叠）：字段没在界面上逐个画时，也能核对后端真给了什么，不假装。 */
-export function JsonView({ title = "完整返回（原文）", data }: { title?: string; data: unknown }) {
+export function JsonView({ title = "高级信息（原始返回）", data }: { title?: string; data: unknown }) {
   if (data === null || data === undefined) return null;
   let text = "";
   try {
@@ -161,6 +163,38 @@ export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true)
   }, deps);
   useEffect(() => { if (auto) void reload(); }, [reload, auto]);
   return { data, error, loading, reload, setData };
+}
+
+/** 客户选择器（巡检 C 批：手填客户 ID 改下拉，选不到就如实说）。 */
+export function CustomerSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const q = useLoader(() => apiClient<{ customers: AnyObj[] }>("/api/customers?scope=team"), []);
+  const customers = asArr(q.data?.customers);
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{q.loading ? "客户加载中…" : q.error ? "客户列表读不到（无权限或服务未开通）" : "— 请选择客户 —"}</option>
+      {customers.map((c) => (
+        <option key={s(c.id)} value={s(c.id)}>
+          {s(c.company) || s(c.name) || "未命名客户"}{s(c.country) ? `（${s(c.country)}）` : ""}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+/** 成员选择器（手填用户 ID 改下拉）。 */
+export function MemberSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const q = useLoader(() => apiClient<{ accounts: AnyObj[] }>("/api/accounts"), []);
+  const members = asArr(q.data?.accounts);
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{q.loading ? "成员加载中…" : q.error ? "成员列表读不到（无权限）" : "— 请选择成员 —"}</option>
+      {members.map((m) => (
+        <option key={s(m.id)} value={s(m.id)}>
+          {s(m.name) || s(m.email) || "未命名成员"}
+        </option>
+      ))}
+    </Select>
+  );
 }
 
 export function fmtSize(bytes: unknown): string {

@@ -11,6 +11,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 interface Endpoint {
   id: string;
@@ -267,6 +268,9 @@ export function Exchange() {
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
       {formError && <ErrorState error={new Error(formError)} />}
 
+      <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }]}>
+        本页管和外部系统互发消息的对接方与报文台账；看集成连接状态、管接口密钥去「集成中心」。
+      </PageRelationNotice>
       <Card title="对接方">
         {endpointsQ.loading ? (
           <Spinner />

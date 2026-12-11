@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { PageRelationNotice } from "../components/StatusNotice";
 import { safeUrl } from "../../utils/safe-url";
 
 interface Competitor {
@@ -154,6 +155,10 @@ export function Competitors() {
         </div>
       </div>
 
+      <PageRelationNotice links={[{ label: "同行管理", path: "/peers" }]}>
+        本页记「抢单的竞争对手」档案和威胁等级；友商/渠道商这类同行去「同行管理」（仅超级管理员）。
+        侧边栏只留本页入口，同行管理从这里进。
+      </PageRelationNotice>
       <div className="toolbar">
         <Input placeholder="搜索公司、国家、细分市场…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>

@@ -12,6 +12,8 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
+import { roleLabel } from "../labels";
 
 const ROLE_LABEL: Record<string, string> = {
   super_admin: "最高所有者",
@@ -76,11 +78,11 @@ export function OrgStructure() {
     );
   }, [members, keyword]);
   const groups = useMemo(() => {
-    const order = [...DEPARTMENTS, "未分配"];
+    const order = [...DEPARTMENTS, "未设置部门"];
     return order
       .map((dept) => ({
         dept,
-        members: filtered.filter((m) => (m.department || "未分配") === dept),
+        members: filtered.filter((m) => (m.department || "未设置部门") === dept),
       }))
       .filter((g) => g.members.length > 0);
   }, [filtered]);
@@ -210,7 +212,11 @@ export function OrgStructure() {
       <div className="page-head">
         <div>
           <h1>组织架构</h1>
-          <p>{q.data ? `${filtered.length} 名成员` : "加载中"} · 按部门分组，上级经理一目了然</p>
+          <p>
+            {q.data ? `${filtered.length} 名成员` : "加载中"}
+            {q.data ? ` · 待审核 ${members.filter((m) => m.status === "pending").length} 名（与成员管理/成员授权同源）` : ""}
+            {" "}· 按部门分组，上级经理一目了然
+          </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
@@ -225,6 +231,11 @@ export function OrgStructure() {
           <Button magnetic onClick={openCreate}>新建成员</Button>
         </div>
       </div>
+
+      <PageRelationNotice links={[{ label: "成员管理", path: "/members" }, { label: "成员授权", path: "/member-auth" }, { label: "角色管理", path: "/roles" }]}>
+        本页管「部门分组和上级经理」；账号新建/批准/停用去「成员管理」，给成员换角色去「成员授权」，
+        角色权限去「角色管理」。团队或上级显示「未设置」时，点该行「编辑」在这里补。
+      </PageRelationNotice>
 
       <div className="toolbar">
         <Input placeholder="搜索姓名、用户名、邮箱、部门…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -251,12 +262,15 @@ export function OrgStructure() {
                 {
                   key: "role",
                   label: "角色",
-                  render: (m) => <Badge tone={ROLE_TONE[m.role] || "muted"}>{ROLE_LABEL[m.role] || m.role}</Badge>,
+                  render: (m) => <Badge tone={ROLE_TONE[m.role] || "muted"}>{roleLabel(m.role)}</Badge>,
                 },
                 {
                   key: "managerId",
                   label: "上级经理",
-                  render: (m) => (m.managerId ? nameById.get(m.managerId) || "—" : "—"),
+                  render: (m) =>
+                    m.managerId
+                      ? nameById.get(m.managerId) || "上级已不存在（点编辑重设）"
+                      : "未设置（点编辑设置上级经理）",
                 },
                 {
                   key: "status",
@@ -336,7 +350,7 @@ export function OrgStructure() {
                   .filter((m) => m.id !== editing?.id)
                   .map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name}（{ROLE_LABEL[m.role] || m.role}）
+                      {m.name}（{roleLabel(m.role)}）
                     </option>
                   ))}
               </Select>

@@ -14,6 +14,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 type SkillStatus = "active" | "published" | "draft" | "archived";
 
@@ -258,6 +259,9 @@ export function AgentSkills() {
         </div>
       </div>
 
+      <PageRelationNotice links={[{ label: "销售技能中心", path: "/sales-skill-center" }]}>
+        本页是管理员维护智能体技能的地方（上架/发布/归档）；销售看技能、跑训练去「销售技能中心」。
+      </PageRelationNotice>
       <div className="toolbar">
         <Input
           placeholder="搜索技能名、分类、简介…"

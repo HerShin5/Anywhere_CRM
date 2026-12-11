@@ -24,7 +24,8 @@ const roleDefinitions: Array<{
 }> = [
   { code: "admin", name: "公司管理员", summary: "当前公司的成员、配置与全部业务数据" },
   { code: "manager", name: "销售主管", summary: "当前公司的业务协作与经营数据" },
-  { code: "sales", name: "业务员", summary: "本人负责的客户、线索、商机与日常工作" }
+  { code: "sales", name: "业务员", summary: "本人负责的客户、线索、商机与日常工作" },
+  { code: "finance", name: "财务", summary: "全公司订单、单据与报表，不碰销售获客" }
 ];
 
 const permissionDefinitions: Array<{
@@ -113,6 +114,7 @@ export function buildAccessControlOverview(input: {
       source: "legacy_policy" as const
     };
   });
+  const nameById = new Map(users.map((user) => [user.id, user.name]));
   const members = companyUsers.map((user) => {
     const role = roles.find((item) => item.code === user.role);
     return {
@@ -124,8 +126,11 @@ export function buildAccessControlOverview(input: {
       roleId: role?.id || "",
       roleCode: user.role,
       roleName: role?.name || user.role,
+      department: user.department || "",
+      managerId: user.managerId || "",
+      managerName: user.managerId ? nameById.get(user.managerId) || "" : "",
       organizationUnitId: "",
-      organizationUnitName: "未分配组织"
+      organizationUnitName: user.department || "未设置"
     };
   });
   return {
@@ -139,6 +144,7 @@ export function buildAccessControlOverview(input: {
     metrics: {
       memberCount: members.length,
       activeMemberCount: members.filter((member) => member.status === "active").length,
+      pendingMemberCount: members.filter((member) => member.status === "pending").length,
       roleCount: roles.length,
       organizationUnitCount: 1,
       unassignedMemberCount: members.length

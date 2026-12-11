@@ -11,7 +11,7 @@ import { apiClient } from "../../api";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
-  DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
+  DeepTabs, Field, JsonView, Kv, MemberSelect, Notice, RowActions, SmallButton, StatusBadge,
   asArr, asObj, chunkedUpload, downloadViaApi, errMsg, fmtSize, fmtTime, s, uploadRaw, useLoader, type AnyObj,
 } from "./DeepShared";
 
@@ -20,7 +20,7 @@ type Tab = "upload" | "manage" | "share" | "audit" | "category";
 export function FilesDeep() {
   const [tab, setTab] = useState<Tab>("upload");
   return (
-    <Card title="文件深水：分片上传 · 版本 · 分享 · 打包 · 审计" sub="大文件走分片续传；分享链接是公开出口，创建前请确认有效期与密码">
+    <Card title="文件高级功能：分片上传 · 版本 · 分享 · 打包 · 审计" sub="大文件走分片续传；分享链接是公开出口，创建前请确认有效期与密码">
       <div className="deep-grid">
         <DeepTabs
           tabs={[
@@ -244,12 +244,12 @@ function ManageTab() {
           <div className="deep-item deep-grid">
             <strong>转移文件归属（管理员）</strong>
             <div className="deep-cols">
-              <Field label="原归属用户 ID"><Input value={transfer.fromUserId} onChange={(e) => setTransfer({ ...transfer, fromUserId: e.target.value })} /></Field>
-              <Field label="接收用户 ID"><Input value={transfer.toUserId} onChange={(e) => setTransfer({ ...transfer, toUserId: e.target.value })} /></Field>
+              <Field label="原归属成员"><MemberSelect value={transfer.fromUserId} onChange={(id) => setTransfer({ ...transfer, fromUserId: id })} /></Field>
+              <Field label="接收成员"><MemberSelect value={transfer.toUserId} onChange={(id) => setTransfer({ ...transfer, toUserId: id })} /></Field>
             </div>
             <RowActions>
               <SmallButton disabled={!!busy} onClick={() => void act("transfer", async () => {
-                if (!transfer.fromUserId.trim() || !transfer.toUserId.trim()) throw new Error("请填写原归属与接收用户 ID。");
+                if (!transfer.fromUserId.trim() || !transfer.toUserId.trim()) throw new Error("请选择原归属成员与接收成员。");
                 if (!await confirmDialog("确定把原归属名下全部文件转给接收人吗？")) return "已取消。";
                 const r = await apiClient<AnyObj>("/api/files/transfer-owner", {
                   method: "POST", body: JSON.stringify(transfer),

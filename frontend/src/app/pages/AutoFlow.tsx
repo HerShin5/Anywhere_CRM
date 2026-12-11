@@ -14,6 +14,8 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { statusLabel } from "../labels";
 
 interface AutoSearchConfig {
   id: string;
@@ -221,7 +223,7 @@ export function AutoFlow() {
           <h1>自动流获客</h1>
           <p>
             {q.data ? `${configs.length} 条自动搜客规则` : "加载中"}
-            {statsText ? ` · ${statsText}` : ""} · 规则按间隔自动搜索，候选自动同步为线索
+            {statsText ? ` · ${statsText}` : ""} · 定时自动跑尚未开通，当前手动触发
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -232,12 +234,10 @@ export function AutoFlow() {
         </div>
       </div>
 
-      <Card title="说明">
-        <p style={{ margin: 0, color: "var(--muted)" }}>
-          触发方式为每 N 小时跑一次，但后端定时调度尚未实现，当前需手动点“立即运行”。
-          后端也没有启用 / 停用接口，停用即删除规则；删除不影响已跑出的候选和线索。
-        </p>
-      </Card>
+      <NotEnabledNotice title="定时自动获客未开通（建设中）。" badge="建设中">
+        规则可以先建好、手动点「立即运行」搜客；「每 N 小时自动跑」的定时调度后端还没接通，
+        间隔设置暂时不生效。停用即删除规则（后端没有单独的停用开关），不影响已跑出的候选和线索。
+      </NotEnabledNotice>
 
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
       {formError && <ErrorState error={new Error(formError)} />}
@@ -248,7 +248,7 @@ export function AutoFlow() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : configs.length === 0 ? (
-          <EmptyState title="没有自动搜客规则" hint="点右上角“新建规则”，让系统按条件自动搜客。" />
+          <EmptyState title="没有自动搜客规则" hint="点右上角“新建规则”建好条件，手动点「立即运行」搜客；定时自动跑建设中。" />
         ) : (
           <Table<AutoSearchConfig>
             columns={[
@@ -260,7 +260,7 @@ export function AutoFlow() {
                     {c.name}
                     <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                       {c.industry}
-                      {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || c.companySize}企业` : ""} · 每 {c.intervalHours} 小时
+                      {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || "不限规模"}企业` : ""} · 计划每 {c.intervalHours} 小时（定时未开通）
                     </span>
                   </span>
                 ),
@@ -288,7 +288,7 @@ export function AutoFlow() {
               {
                 key: "status",
                 label: "状态",
-                render: (c) => <Badge tone={c.status === "active" ? "green" : "muted"} dot>{c.status === "active" ? "启用中" : c.status}</Badge>,
+                render: (c) => <Badge tone={c.status === "active" ? "green" : "muted"} dot>{statusLabel(c.status)}</Badge>,
               },
               { key: "createdAt", label: "创建时间", render: (c) => fmt(c.createdAt) },
               {

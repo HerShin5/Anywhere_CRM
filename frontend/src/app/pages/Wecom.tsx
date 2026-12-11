@@ -9,7 +9,8 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { NotEnabledNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
 
 interface WecomMessage {
@@ -165,6 +166,14 @@ export function Wecom() {
         </div>
       </div>
 
+      {endpointsQ.data && endpoints.length === 0 && (
+        <NotEnabledNotice title="企业微信未开通（未配置回调）。" badge="未配置">
+          还没有指令回调端点，企微消息不会同步进来、也不能在企微里发指令操作 CRM。
+          需要企业微信后台的企业 ID、回调口令和 43 位密钥，点右上角「新建回调端点」配置后开通；
+          没有这些凭证就先保持未开通，不要填假的。
+        </NotEnabledNotice>
+      )}
+
       {formError && <ErrorState error={new Error(formError)} />}
       {formMsg && (
         <Card>
@@ -181,10 +190,12 @@ export function Wecom() {
           <p style={{ fontSize: 24, margin: "4px 0" }}>{archived}</p>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>已归档摘要</p>
         </Card>
-        <Card title="授权状态">
-          <p style={{ fontSize: 24, margin: "4px 0" }}>—</p>
+        <Card title="开通状态">
+          <p style={{ fontSize: 24, margin: "4px 0" }}>
+            {endpointsQ.data ? (endpoints.some((e) => !(e.disabled === true || e.enabled === false)) ? "已开通" : "未开通") : "加载中"}
+          </p>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-            当前接口未提供授权状态
+            按指令回调端点是否启用判断
           </p>
         </Card>
       </div>
@@ -274,23 +285,36 @@ export function Wecom() {
         <Modal title="新建指令回调端点" onClose={() => setShowCreate(false)}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              连接 ID *
-              <Input placeholder="企业微信连接的 ID" value={connectionId} onChange={(e) => setConnectionId(e.target.value)} />
+              连接（更新已有或新建）*
+              {endpoints.length > 0 ? (
+                <Select
+                  value={endpoints.some((e) => e.id === connectionId) ? connectionId : "__new__"}
+                  onChange={(e) => setConnectionId(e.target.value === "__new__" ? "" : e.target.value)}
+                >
+                  <option value="__new__">新建连接（在下面填新编号）</option>
+                  {endpoints.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      更新已有：{e.name || e.id}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              <Input placeholder="连接编号（自己起名，如 wecom-main；更新已有时选上面即可）" value={connectionId} onChange={(e) => setConnectionId(e.target.value)} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               企业 ID（CorpId）*
               <Input placeholder="企业微信后台的企业 ID" value={corpId} onChange={(e) => setCorpId(e.target.value)} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              回调 Token *
-              <Input type="password" autoComplete="new-password" placeholder="企业微信后台配置的 Token" value={callbackToken} onChange={(e) => setCallbackToken(e.target.value)} />
+              回调口令 *
+              <Input type="password" autoComplete="new-password" placeholder="企业微信后台配置的回调口令" value={callbackToken} onChange={(e) => setCallbackToken(e.target.value)} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              EncodingAESKey（43 位）*
+              消息加密密钥（43 位）*
               <Input type="password" autoComplete="new-password" placeholder="企业微信后台生成的 43 位密钥" value={encodingAesKey} onChange={(e) => setEncodingAesKey(e.target.value)} />
             </label>
             <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
-              同一连接 ID 重复提交会更新凭证并重新启用该端点；Token 与密钥只保存在服务端加密存储，本页不回显。
+              选已有连接重复提交会更新凭证并重新启用该端点；口令与密钥只保存在服务端加密存储，本页不回显。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>

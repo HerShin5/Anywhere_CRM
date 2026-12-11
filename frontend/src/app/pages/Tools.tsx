@@ -10,6 +10,8 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
 import { MiscDeep } from "./deep/MiscDeep";
+import { shanghaiToday } from "../local-date";
+import { PageRelationNotice } from "../components/StatusNotice";
 
 interface TranslationRecord {
   id: string;
@@ -106,7 +108,7 @@ export function Tools() {
       <div className="page-head">
         <div>
           <h1>小工具</h1>
-          <p>在线翻译与今日参考汇率 · 轻量工具合集</p>
+          <p>在线翻译与参考汇率（按汇率日期标注）· 轻量工具合集</p>
         </div>
         <Button
           variant="subtle"
@@ -119,6 +121,9 @@ export function Tools() {
         </Button>
       </div>
 
+      <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }, { label: "对接中心", path: "/exchange" }]}>
+        小工具只放日常轻功能（翻译、汇率）；外部系统连接状态和密钥去「集成中心」，互发消息的对接方去「对接中心」。
+      </PageRelationNotice>
       <Card title="在线翻译">
         <div style={{ display: "grid", gap: 12 }}>
           <label>
@@ -219,7 +224,7 @@ export function Tools() {
         翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
       </p>
 
-      <Card title="今日参考汇率" extra={ratesQ.data ? <Badge tone="muted">{ratesQ.data.source}</Badge> : undefined}>
+      <Card title={ratesQ.data ? `参考汇率（${ratesQ.data.date === shanghaiToday() ? "今日" : ratesQ.data.date}）` : "参考汇率"} extra={ratesQ.data ? <Badge tone="muted">{ratesQ.data.source}</Badge> : undefined}>
         {ratesQ.loading ? (
           <Spinner />
         ) : ratesQ.error ? (
@@ -229,7 +234,8 @@ export function Tools() {
         ) : (
           <div>
             <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 0 }}>
-              基准 {ratesQ.data.base} · 日期 {ratesQ.data.date}
+              基准 {ratesQ.data.base} · 汇率日期 {ratesQ.data.date}
+              {ratesQ.data.date !== shanghaiToday() ? "（不是今日汇率，是该日期的参考价）" : "（今日）"}
               {ratesQ.data.fetchedAt ? ` · 获取于 ${fmtTime(ratesQ.data.fetchedAt)}` : ""}
             </p>
             <table className="table">
