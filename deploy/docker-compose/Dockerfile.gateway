@@ -25,6 +25,7 @@ USER root
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 # 前端单入口 index.html（React 新版）；旧版前端已退役删除，不再需要覆盖 hack。
 COPY --from=build /app/whatsapp-plugin/dist /usr/share/nginx/html/whatsapp-plugin
+COPY deploy/docker-compose/nginx-log-format.conf /etc/nginx/conf.d/00-log-format.conf
 COPY deploy/docker-compose/nginx.conf /etc/nginx/conf.d/default.conf
 
 USER 101
