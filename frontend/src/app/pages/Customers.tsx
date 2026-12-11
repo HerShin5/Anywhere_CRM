@@ -8,6 +8,7 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
+import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { CustomerDetailView } from "../components/CustomerDetail";
 import { SavedViewsBar } from "../components/SavedViews";
@@ -319,11 +320,11 @@ export function Customers() {
               </div>
             </div>
             {filtered.length === 0 ? (
-              <EmptyState title="没有符合的客户" hint="换个签页、范围或关键词试试，也可以新建一个客户。" />
+              <EmptyState compact title="没有符合的客户" hint="换个签页、范围或关键词试试，也可以新建一个客户。" />
             ) : (
           <Table<Customer>
             columns={[
-              { key: "company", label: "公司", render: (r) => <span className="cell-primary">{r.company}</span> },
+              { key: "company", label: "公司", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
               { key: "country", label: "国家" },
               { key: "contact", label: "联系人" },
               {

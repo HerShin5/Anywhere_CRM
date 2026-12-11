@@ -204,7 +204,7 @@ export function PlanTasks() {
       <div className="page-head">
         <div>
           <h1>计划任务</h1>
-          <p>{q.data ? `${rows.length} 个任务 · ${pendingCount} 个待执行` : "加载中"} · 按计划推进的执行任务</p>
+          <p>{q.data ? `${rows.length} 个任务 · ${pendingCount} 个待执行` : "加载中"} · 个人计划：自己排的执行任务（不是系统定时任务）</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>

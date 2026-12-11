@@ -283,7 +283,6 @@ export interface CustomerDetail {
     items: { id: string; orderNo: string; companyOrderNo?: string; status: string; amount: number; currency: string; createdAt?: string; expectedShipAt?: string }[];
     summary: { count: number; activeCount: number; amountByCurrency: Record<string, number> };
   };
-
   meta: { whatsappIncluded: boolean; whatsappSource: "stored"; timelineTotal: number; timelineLimit?: number; financeView: boolean };
 }
 export type SavedViewFilters = Record<string, string | boolean | string[]>;

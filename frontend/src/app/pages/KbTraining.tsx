@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 
 type KbRunStatus = "running" | "succeeded" | "partial" | "failed" | "cancelled";
@@ -266,7 +267,7 @@ export function KbTraining() {
               ) : assetsQ.error ? (
                 <ErrorState error={assetsQ.error} onRetry={() => assetsQ.refetch()} />
               ) : assets.length === 0 ? (
-                <EmptyState title="没有知识资产" hint="请先在知识库上传资料，再回来新建训练。" />
+                <EmptyState compact title="没有知识资产" hint="请先在知识库上传资料，再回来新建训练。" />
               ) : (
                 <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
                   {assets.map((a) => (
@@ -296,7 +297,7 @@ export function KbTraining() {
         ) : runsQ.error ? (
           <ErrorState error={runsQ.error} onRetry={() => runsQ.refetch()} />
         ) : runs.length === 0 ? (
-          <EmptyState title="没有训练批次" hint="点右上角“新建训练”，用知识资产发起第一次提炼。" />
+          <EmptyState compact title="没有训练批次" hint="点右上角“新建训练”，用知识资产发起第一次提炼；训练完成后下方会出现知识库。" />
         ) : (
           <Table<KbTrainingRun>
             columns={[
@@ -344,11 +345,11 @@ export function KbTraining() {
         ) : kbQ.error ? (
           <ErrorState error={kbQ.error} onRetry={() => kbQ.refetch()} />
         ) : bases.length === 0 ? (
-          <EmptyState title="没有知识库" hint="训练完成后，提炼成果会沉淀为知识库。" />
+          <div className="empty-inline">还没有知识库——完成一次训练后，提炼成果会沉淀到这里。</div>
         ) : (
           <Table<KbKnowledgeBase>
             columns={[
-              { key: "name", label: "知识库", render: (b) => <span className="cell-primary">{b.name}</span> },
+              { key: "name", label: "知识库", render: (b) => <span className="cell-primary">{b.name}<SampleBadge name={b.name} /></span> },
               { key: "visibility", label: "可见范围", render: (b) => (b.visibility === "team" ? "团队" : "仅自己") },
               { key: "ownerName", label: "所有者", render: (b) => b.ownerName || "—" },
               {

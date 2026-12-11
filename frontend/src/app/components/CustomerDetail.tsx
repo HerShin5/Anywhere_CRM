@@ -148,7 +148,7 @@ export function CustomerDetailView({
   }, [id, whatsappIncluded, detail?.meta.timelineTotal]);
 
   const timeline = useMemo(() => {
-    const merged = [...(detail?.timeline ?? []), ...liveWa];
+    const merged = [...(detail?.timeline ?? []).filter((x) => (x.type as string) !== "commission"), ...liveWa];
     merged.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
     return merged;
   }, [detail, liveWa]);

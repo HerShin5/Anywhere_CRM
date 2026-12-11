@@ -490,7 +490,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 
 /* ============ Kanban ============ */
 .kanban { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
-.kanban-col { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--r-card); padding: 10px; min-height: 200px; }
+.kanban-col { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--r-card); padding: 10px; min-height: 160px; height: 100%; box-sizing: border-box; }
 .kanban-col-head { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px 10px; }
 .kanban-col-title { font-size: var(--fs-meta); font-weight: 600; color: var(--text); }
 .kanban-col-count { font-size: var(--fs-caption); color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -535,7 +535,25 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
 .spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 0.8s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.empty { padding: 48px 16px; text-align: center; }
+.empty { padding: 24px 16px; text-align: center; }
+.empty-compact { padding: 14px 16px; }
+.empty-compact .empty-title { font-size: var(--fs-body); }
+.empty-inline { padding: 10px 4px; color: var(--muted); font-size: var(--fs-meta); text-align: center; }
+/* 巡检 D 批：卡片等高对齐 + 按钮行对齐（扁平，无立体阴影） */
+.stats-row { align-items: stretch; }
+.stats-row > .stat-card { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+.card-equal-row { display: grid; gap: 12px; align-items: stretch; }
+.card-equal-row > .card { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+.card-equal-row > .card > .card-body { flex: 1; display: flex; flex-direction: column; }
+.btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn-row .btn { height: 36px; }
+.sample-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 6px; height: 18px; border: 1px solid var(--line-strong, var(--line)); border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--surface-2); vertical-align: 1px; white-space: nowrap; }
+.section-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.section-guide-item { border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; background: var(--surface); }
+.section-guide-item strong { display: block; font-size: var(--fs-body); color: var(--ink); margin-bottom: 4px; }
+.section-guide-item p { margin: 0; font-size: var(--fs-meta); color: var(--muted); line-height: 1.6; }
+.tab-guide { margin: 0; font-size: var(--fs-meta); color: var(--muted); line-height: 1.6; }
+.kanban-col-empty { padding: 14px 4px; text-align: center; color: var(--faint); font-size: var(--fs-meta); }
 .empty-title { font-size: var(--fs-section); font-weight: 600; color: var(--ink); }
 .empty-hint { margin-top: 4px; font-size: var(--fs-meta); color: var(--muted); }
 .error-state { padding: 24px; text-align: center; color: var(--rose); font-size: var(--fs-body); display: flex; flex-direction: column; gap: 12px; align-items: center; }

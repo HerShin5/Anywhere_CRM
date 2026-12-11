@@ -358,7 +358,7 @@ export function ModuleConfig() {
       <div className="page-head">
         <div>
           <h1>模块化配置</h1>
-          <p>点一下就全站换上，刷新、重新登录后还保持</p>
+          <p>界面外观与仪表盘模块（不是业务模块开关）· 点一下就全站换上，刷新、重新登录后还保持</p>
           {/* H1：非管理员只管自己的仪表盘模块，样式区隐藏时给一句说明 */}
           {!canManageStyles && (
             <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>

@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { SampleBadge, maskContactInfo } from "../components/SampleTag";
 import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
 
 interface Opportunity {
@@ -223,7 +224,7 @@ export function ProspectList() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有候选" hint="先去「搜客」页搜索，或等自动搜客跑出候选。" />
+          <EmptyState compact title="没有候选" hint="先去「搜客」页搜索，或等自动搜客跑出候选。" />
         ) : (
           <Table<Opportunity>
             columns={[
@@ -232,7 +233,7 @@ export function ProspectList() {
                 label: "公司",
                 render: (o) => (
                   <span className="cell-primary">
-                    {o.company}
+                    {o.company}<SampleBadge name={o.company} />
                     {o.website ? (
                       <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                         {o.website}
@@ -245,7 +246,7 @@ export function ProspectList() {
               {
                 key: "contact",
                 label: "联系方式",
-                render: (o) => o.contactInfo || o.contact || "—",
+                render: (o) => maskContactInfo(o.contactInfo || o.contact),
               },
               {
                 key: "sourceLabel",
@@ -262,7 +263,7 @@ export function ProspectList() {
                 key: "action",
                 label: "操作",
                 render: (o) => (
-                  <span style={{ display: "flex", gap: 6 }}>
+                  <span className="btn-row" style={{ gap: 6 }}>
                     {o.status === "excluded" ? (
                       <>
                         <Button variant="subtle" onClick={() => setDeep(deep?.id === o.id ? null : o)}>

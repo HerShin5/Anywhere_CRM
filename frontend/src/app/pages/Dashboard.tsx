@@ -378,7 +378,7 @@ export function Dashboard() {
         return (
           <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数" dragHandle={gripFor("trend")} extra={editTitleControls("trend")}>
             {stats.leads === 0 ? (
-              <EmptyState title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
+              <EmptyState compact title="暂无线索" hint="新建线索后，这里会显示近 6 个月每月新增线索数。" />
             ) : (
               <TrendChart data={stats.trend.map((t) => ({ label: t.label, value: t.count }))} kind={config.trendKind} barStyle={config.barStyle} lineStyle={config.lineStyle} />
             )}
@@ -403,7 +403,7 @@ export function Dashboard() {
         return (
           <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数" dragHandle={gripFor("funnel")} extra={editTitleControls("funnel")}>
             {stats.funnel.every((s) => s.count === 0) ? (
-              <EmptyState title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
+              <EmptyState compact title="本月暂无获客进展" hint="新建线索并推进商机后，这里会显示本月漏斗。" />
             ) : (
               <div>
                 {stats.funnel.map((s) => (
@@ -429,7 +429,7 @@ export function Dashboard() {
         return (
           <Card title="最新动态" dragHandle={gripFor("feed")} extra={editTitleControls("feed")}>
             {stats.feedEvents.length === 0 ? (
-              <EmptyState title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
+              <EmptyState compact title="暂无动态" hint="商机阶段变化、跟进记录会显示在这里。" />
             ) : (
               <div onMouseEnter={() => setFeedPaused(true)} onMouseLeave={() => setFeedPaused(false)}>
                 {feedVisible.map((e, i) => (

@@ -397,7 +397,7 @@ function CustomerIoSection() {
           <SmallButton onClick={() => void jobsQ.reload()}>刷新任务</SmallButton>
         </RowActions>
         <strong>导入导出任务记录</strong>
-        {jobsQ.loading ? <Spinner /> : jobs.length === 0 ? <EmptyState title="暂无导入导出记录" /> : jobs.slice(0, 20).map((j) => (
+        {jobsQ.loading ? <Spinner /> : jobs.length === 0 ? <div className="empty-inline">暂无导入导出记录——导入或导出一次后，任务记录会出现在这里。</div> : jobs.slice(0, 20).map((j) => (
           <RowActions key={s(j.id)}>
             <span>{s(j.name)} · {s(j.type) === "import" ? "导入" : "导出"} · {s(j.rows)} 行 · {s(j.createdAt)}</span>
             <StatusBadge value={s(j.status)} />
