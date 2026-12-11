@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AgentActor } from "./ai-agent.js";
 import { canSeeOwner, hasIamPermission } from "./auth.js";
-import type { CrmStore } from "./store.js";
+import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type { AgentMemoryRecord, AgentMemoryScope, AgentMemoryStatus, AgentMemoryType } from "./types.js";
 
 const memoryInputSchema = z.object({
@@ -113,7 +113,7 @@ export async function deleteAgentMemory(store: CrmStore, actor: AgentActor, id: 
   const item = store.agentMemories.find((entry) => entry.id === id);
   if (!item) throw new Error("业务记忆不存在或无权访问");
   assertManageable(store, actor, item);
-  store.agentMemories = store.agentMemories.filter((entry) => entry.id !== id);
+  store.agentMemories = filterRowsAndMarkDeleted(store, "agent_memories", store.agentMemories, (entry) => entry.id !== id);
   await store.persist();
   return item;
 }

@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, hasIamPermission, publicUser, requireAuth } from "../auth.js";
 import { type PeerRelation, type PlanTask, type PlanTemplate, type Reminder, type SessionUser } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import {
   archiveExpiredTodos,
@@ -1414,7 +1414,7 @@ export function registerWorkspaceRoutes(app: Express) {
       res.status(403).json({ message: "只有归属人可以删除同行" });
       return;
     }
-    store.peers = store.peers.filter((item) => item.id !== peer.id);
+    store.peers = filterRowsAndMarkDeleted(store, "peers", store.peers, (item) => item.id !== peer.id);
     await store.persist();
     res.json({ deleted: peer.id, peers: store.peers.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)) });
   }));

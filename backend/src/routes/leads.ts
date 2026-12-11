@@ -18,7 +18,7 @@ import {
   leadAssignmentRows
 } from "../lead-assignment.js";
 import { type Customer, type Deal, type Lead, type SessionUser } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { readWebsiteLeadIngressSettings } from "../website-lead-ingress-settings.js";
 import { PROSPECT_LEAD_SOURCE_CHANNEL } from "../prospect-lead-conversion.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
@@ -564,9 +564,9 @@ export function registerLeadsRoutes(app: Express) {
       return;
     }
     const sourceEventsDeleted = store.leadSourceEvents.filter((item) => item.leadId === lead.id).length;
-    store.leads = store.leads.filter((item) => item.id !== lead.id);
-    store.leadActivities = store.leadActivities.filter((item) => item.leadId !== lead.id);
-    store.leadSourceEvents = store.leadSourceEvents.filter((item) => item.leadId !== lead.id);
+    store.leads = filterRowsAndMarkDeleted(store, "leads", store.leads, (item) => item.id !== lead.id);
+    store.leadActivities = filterRowsAndMarkDeleted(store, "lead_activities", store.leadActivities, (item) => item.leadId !== lead.id);
+    store.leadSourceEvents = filterRowsAndMarkDeleted(store, "lead_source_events", store.leadSourceEvents, (item) => item.leadId !== lead.id);
     await store.persist();
     res.json({ ok: true, id: lead.id, sourceEventsDeleted });
   }));

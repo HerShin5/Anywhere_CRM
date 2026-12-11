@@ -21,7 +21,11 @@ import { getIntegrationRepository } from "../integrations/integration-runtime.js
 import { decryptIntegrationValue, encryptIntegrationValue } from "../integrations/integration-credential-vault.js";
 import { assertWeComSignature, buildWeComEncryptedReply, decryptWeComMessage, encryptWeComMessage, fastWeComCommand, looksLikeWriteCommand, parseWeComEncryptedXml, type WeComCallbackConfig } from "../wecom-command-gateway.js";
 import { recordWeComExternalCustomerMessage } from "../wecom.js";
-import { type CrmStore, getStore } from "../store.js";
+import {
+  type CrmStore,
+  filterRowsAndMarkDeleted,
+  getStore
+} from "../store.js";
 import { isPublicCustomer } from "../customer-public-pool.js";
 import { assertCrmOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { twilioManager, whatsappWebManager } from "../whatsapp-service.js";
@@ -1145,7 +1149,7 @@ export function registerCommunicationRoutes(app: Express) {
       res.status(403).json({ message: "无权访问该消息" });
       return;
     }
-    store.whatsappMessages = store.whatsappMessages.filter((m) => m.id !== message.id);
+    store.whatsappMessages = filterRowsAndMarkDeleted(store, "whatsapp_messages", store.whatsappMessages, (m) => m.id !== message.id);
     await store.persist();
     res.json({ ok: true, id: message.id });
   }));

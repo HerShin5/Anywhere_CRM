@@ -12,7 +12,7 @@ import {
   type OutreachWritingTarget,
   type ProspectOutreachBatchRuntime
 } from "./prospect-outreach-batch.js";
-import type { CrmStore } from "./store.js";
+import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type {
   ProspectOutreachBatch,
   ProspectOutreachBatchItem,
@@ -254,7 +254,7 @@ export async function deleteProspectOutreachPlan(store: CrmStore, user: Prospect
   if (plan.status === "running" || plan.status === "paused") {
     throw Object.assign(new Error("运行中/暂停中的方案不能删除，请先停止"), { statusCode: 409 });
   }
-  store.prospectOutreachPlans = store.prospectOutreachPlans.filter((item) => item.id !== plan.id);
+  store.prospectOutreachPlans = filterRowsAndMarkDeleted(store, "prospect_outreach_plans", store.prospectOutreachPlans, (item) => item.id !== plan.id);
   await store.persist();
   return plan;
 }

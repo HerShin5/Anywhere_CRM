@@ -18,7 +18,7 @@ import { buildTrackingUpdate, getTrackingProvider, isSyncable } from "../trackin
 import { callAiModel, callAiModelWithWebSearch } from "../ai-model-runtime.js";
 import { aiWebSearchPolicy } from "../ai-web-search-policy.js";
 import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Product, type SessionUser, type Shipment, type ShipmentItem, type TeamSystemSettings } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { providerErrorFromUnknown } from "../provider-contract.js";
 import { syncOrderFulfillment } from "../order-service.js";
 import { recognizeTrackingCode } from "../shipment-ocr.js";
@@ -409,7 +409,7 @@ export function registerToolsRoutes(app: Express) {
     }
     await Promise.all(jobs.flatMap((job) => ocrImageCandidates(job).map((candidate) => rm(candidate.path, { force: true }))));
     const ids = new Set(jobs.map((job) => job.id));
-    store.ocrJobs = store.ocrJobs.filter((job) => !ids.has(job.id));
+    store.ocrJobs = filterRowsAndMarkDeleted(store, "ocr_jobs", store.ocrJobs, (job) => !ids.has(job.id));
     await store.persist();
     res.json({ deleted: jobs.length });
   }));
