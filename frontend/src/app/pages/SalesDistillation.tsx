@@ -16,6 +16,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 type TrainingStatus =
   | "queued"
@@ -312,7 +313,7 @@ export function SalesDistillation() {
       {formError && <ErrorState error={new Error(formError)} />}
       {formOk && <p style={{ margin: 0, color: "green" }}>{formOk}</p>}
 
-      <Card title="开始训练">
+      <AccordionSection title="开始训练" summary="选一位业务员，从他的成交记录里提炼打法" hideCardHead><Card title="开始训练">
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
           <label>
             训练对象
@@ -340,9 +341,9 @@ export function SalesDistillation() {
           </label>
           <Button magnetic onClick={createRun}>开始训练</Button>
         </div>
-      </Card>
+      </Card></AccordionSection>
 
-      <Card title="训练任务">
+      <AccordionSection title="训练任务" summary="任务收行，点查看详情展开" defaultOpen hideCardHead><Card title="训练任务">
         {training.loading ? (
           <Spinner />
         ) : training.error ? (
@@ -400,7 +401,7 @@ export function SalesDistillation() {
             rows={runs}
           />
         )}
-      </Card>
+      </Card></AccordionSection>
       <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         训练任务暂不支持彻底删除（后端未提供删除训练任务的接口）；不需要的任务请用“取消”结束，记录会保留在列表中。
       </p>
@@ -523,7 +524,7 @@ export function SalesDistillation() {
         </Card>
       )}
 
-      <Card title="已发布能力（团队打法）">
+      <AccordionSection title="已发布能力（团队打法）" summary="已发布的团队打法能力" hideCardHead><Card title="已发布能力（团队打法）">
         {distillations.loading ? (
           <Spinner />
         ) : distillations.error ? (
@@ -606,10 +607,10 @@ export function SalesDistillation() {
             })}
           </div>
         )}
-      </Card>
+      </Card></AccordionSection>
 
       {(distillations.data?.distillations ?? []).filter((d) => d.status === "draft").length > 0 && (
-        <Card title="未发布的能力（草稿）">
+        <AccordionSection title="未发布的能力（草稿）" summary="还没发布的草稿能力" hideCardHead><Card title="未发布的能力（草稿）">
           <Table<Distillation>
             columns={[
               { key: "sourceUserName", label: "来源", render: (d) => <span className="cell-primary">{d.sourceUserName}</span> },
@@ -627,7 +628,7 @@ export function SalesDistillation() {
             ]}
             rows={(distillations.data?.distillations ?? []).filter((d) => d.status === "draft")}
           />
-        </Card>
+        </Card></AccordionSection>
       )}
     </div>
   );
