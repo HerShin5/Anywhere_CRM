@@ -43,6 +43,22 @@ const loaders = new Map<string, ModuleStateLoader>();
 
 let writeTail: Promise<unknown> = Promise.resolve();
 
+/**
+ * 大修第 3 件：module_state_records 本来就是逐条 write-through，
+ * 再加一层未变更跳写——同一记录 payload 没变就不发 SQL。
+ * 缓存只记本进程成功排队写入的哈希；重启后缓存为空，首次写入
+ * 照常落库。删除时清缓存，删后重建同 id 不会被误跳过。
+ */
+const lastWrittenHash = new Map<string, string>();
+
+function payloadHash(payloadJson: string): string {
+  let hash = 5381;
+  for (let i = 0; i < payloadJson.length; i += 1) {
+    hash = ((hash << 5) + hash + payloadJson.charCodeAt(i)) | 0;
+  }
+  return `${payloadJson.length}:${hash}`;
+}
+
 function enqueueWrite(operation: () => Promise<void>): Promise<void> {
   const current = writeTail.then(operation);
   writeTail = current.catch(() => undefined);
@@ -149,6 +165,10 @@ export function persistModuleRecord(
   const clean: Record<string, unknown> = { ...payload };
   for (const field of stripFields) delete clean[field];
   const payloadJson = JSON.stringify(clean);
+  const cacheKey = `${collection}\u0001${recordId}\u0001${teamId}`;
+  const hash = payloadHash(payloadJson);
+  if (lastWrittenHash.get(cacheKey) === hash) return;
+  lastWrittenHash.set(cacheKey, hash);
   void enqueueWrite(async () => {
     await pool.query(
       `INSERT INTO module_state_records (collection, record_id, team_id, payload_json, updated_at)
@@ -157,6 +177,10 @@ export function persistModuleRecord(
       [collection, recordId, teamId, payloadJson, mysqlNow()]
     );
   }).catch((error) => {
+    // 写失败清跳写缓存，下次同内容 persist 能重试，不假装已落库。
+    if (lastWrittenHash.get(cacheKey) === hash) {
+      lastWrittenHash.delete(cacheKey);
+    }
     console.error(`[module-state] ${collection}/${recordId} 落库失败:`, error);
   });
 }
@@ -165,6 +189,11 @@ export function deleteModuleRecord(
   collection: string,
   recordId: string
 ): void {
+  for (const key of [...lastWrittenHash.keys()]) {
+    if (key.startsWith(`${collection}\u0001${recordId}\u0001`)) {
+      lastWrittenHash.delete(key);
+    }
+  }
   if (!poolRef) return;
   const pool = poolRef;
   void enqueueWrite(async () => {
