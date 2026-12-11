@@ -7,12 +7,14 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import type { Lead } from "../api";
+import type { Lead, SavedViewFilters } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { SavedViewsBar } from "../components/SavedViews";
+import { useRoute } from "../router";
 
 const STATUS_LABEL: Record<string, string> = {
   new: "新线索",
@@ -47,7 +49,9 @@ const EMPTY_FORM: FormState = {
 
 export function Leads() {
   const toast = useToast();
+  const route = useRoute();
   const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Lead | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -56,12 +60,17 @@ export function Leads() {
   const [convertingId, setConvertingId] = useState("");
   const [page, setPage] = useState(1);
   const debouncedKeyword = useDebouncedValue(keyword.trim());
-  useEffect(() => { setPage(1); }, [debouncedKeyword]);
-  const q = useQuery(`leads-${debouncedKeyword}-${page}`, () =>
+  useEffect(() => { setPage(1); }, [debouncedKeyword, status]);
+  const q = useQuery(`leads-${debouncedKeyword}-${status}-${page}`, () =>
     apiClient<{ leads: Lead[]; total: number }>(
-      `/api/leads?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+      `/api/leads?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
     ),
   );
+  // 保存视图：线索页现有筛选只有关键词+状态（均在后端白名单内），应用时恢复这两项。
+  const applySavedView = (filters: SavedViewFilters) => {
+    setKeyword(typeof filters.keyword === "string" ? filters.keyword : "");
+    setStatus(typeof filters.status === "string" && STATUS_LABEL[filters.status] ? filters.status : "");
+  };
   const rows = q.data?.leads ?? [];
   const total = q.data?.total ?? 0;
 
@@ -184,7 +193,18 @@ export function Leads() {
 
       <div className="toolbar">
         <Input placeholder="搜索公司、联系人、邮箱…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="线索状态" style={{ width: 140 }}>
+          <option value="">全部状态</option>
+          {Object.entries(STATUS_LABEL).map(([v, label]) => (
+            <option key={v} value={v}>{label}</option>
+          ))}
+        </Select>
       </div>
+      <SavedViewsBar
+        scope="leads"
+        currentFilters={{ keyword: keyword.trim(), status }}
+        onApply={applySavedView}
+      />
 
       <Card title={<>线索 <span className="count-pill">{total}</span></>}>
         {q.loading ? (
@@ -244,6 +264,7 @@ export function Leads() {
             rows={rows}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
+            selectedRowId={route.query.get("id") || undefined}
           />
         )}
       </Card>

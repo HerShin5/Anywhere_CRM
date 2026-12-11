@@ -67,7 +67,9 @@ const deniedPatterns: Array<{ pattern: RegExp; reason: string; writeOnly?: boole
   { pattern: /^\/api\/file-center(?:\/|$)/u, reason: "文件中心写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
   // 治理第 2 批：查重接口此前未注册、本就不可执行；接上人工/API Key 入口时
   // 不顺带向 Agent 开放，开放须单独批准。
-  { pattern: /^\/api\/duplicates(?:\/|$)/u, reason: "查重接口此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true }
+  { pattern: /^\/api\/duplicates(?:\/|$)/u, reason: "查重接口此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  // 优化第二批：保存视图是个人界面偏好，写操作不向 Agent 开放（读仍开放）。
+  { pattern: /^\/api\/saved-views(?:\/|$)/u, reason: "保存视图是个人界面偏好，写操作不向 Agent 开放", writeOnly: true }
 ];
 
 const externalPatterns = [

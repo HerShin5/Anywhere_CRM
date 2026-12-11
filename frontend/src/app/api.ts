@@ -260,6 +260,53 @@ export interface AgentReachResult {
   durationMs: number;
 }
 
+/* ---- 优化第二批：客户详情 / 保存视图 / 全局搜索（后端 customer-detail.ts） ---- */
+
+export type TimelineType = "activity" | "email" | "whatsapp" | "deal" | "order" | "payment" | "commission";
+export interface TimelineItem {
+  id: string;
+  type: TimelineType;
+  title: string;
+  content: string;
+  at: string;
+  direction?: "inbound" | "outbound";
+  meta?: Record<string, unknown>;
+}
+export interface CustomerDetail {
+  customer: Customer & { ownerName?: string };
+  timeline: TimelineItem[];
+  deals: {
+    items: { id: string; title: string; stage: string; amount: number; currency: string; product?: string; nextAction?: string; nextActionAt?: string; expectedCloseAt?: string }[];
+    summary: { count: number; activeCount: number; wonCount: number; activeAmountByCurrency: Record<string, number>; wonAmountByCurrency: Record<string, number> };
+  };
+  orders: {
+    items: { id: string; orderNo: string; companyOrderNo?: string; status: string; amount: number; currency: string; createdAt?: string; expectedShipAt?: string }[];
+    summary: { count: number; activeCount: number; amountByCurrency: Record<string, number> };
+  };
+  commission: {
+    items: { id: string; month: string; ownerName?: string; productName?: string; salesAmount: number; currency: string; settlementAmount: number; settlementCurrency: string; status: string; basisDate?: string }[];
+    summary: { count: number; salesAmountByCurrency: Record<string, number>; settlementAmountByCurrency: Record<string, number>; byStatus: Record<string, number> };
+  };
+  meta: { whatsappIncluded: boolean; whatsappSource: "stored"; timelineTotal: number; timelineLimit?: number; financeView: boolean };
+}
+export type SavedViewFilters = Record<string, string | boolean | string[]>;
+export interface SavedView {
+  id: string;
+  name: string;
+  scope: "customers" | "leads";
+  filters: SavedViewFilters;
+  createdAt: string;
+}
+export interface GlobalSearchItem { id: string; title: string; subtitle: string; path: string }
+export interface GlobalSearchResult {
+  q: string;
+  customers: GlobalSearchItem[];
+  leads: GlobalSearchItem[];
+  deals: GlobalSearchItem[];
+  orders: GlobalSearchItem[];
+  files: GlobalSearchItem[];
+}
+
 /* ===================== dataProvider：资源方法组 ===================== */
 
 function qs(params: Record<string, string | number | undefined>): string {
