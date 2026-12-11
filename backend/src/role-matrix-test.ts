@@ -1,0 +1,214 @@
+/**
+ * 权限全面收紧专项测试（2026-12-11）：
+ * 1) 每角色矩阵断言（sales/manager/finance/admin 并集关系与禁区）；
+ * 2) 权限天花板：DB 快照/自定义角色/临时授权超出矩阵不生效、范围不能放大；
+ * 3) 中央接口闸映射表 403/放行（含公开接口豁免）；
+ * 4) 前端 router.tsx 每路由显式 allowedRoles 且与角色口径一致。
+ * 只用测试数据，不连数据库。
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { hasIamPermission, hasIamScope } from "./auth.js";
+import { authorize, resolveDataScope } from "./authorization.js";
+import {
+  IAM_PERMISSION_CATALOG,
+  clampPermissionsToRoleCeiling,
+  isWithinRoleCeiling,
+  legacyPermissionScope,
+  rolePermissionCodes,
+  type LegacyRole
+} from "./iam/iam-foundation.js";
+import { evaluateRoleGate, isRoleGatePublicPath } from "./role-gate.js";
+import type { SessionUser } from "./types.js";
+
+const ROLES: LegacyRole[] = ["sales", "manager", "finance", "admin"];
+const codes = Object.fromEntries(ROLES.map((role) => [role, new Set(rolePermissionCodes(role))])) as Record<LegacyRole, Set<string>>;
+
+// ---- 1) 矩阵关系 ----
+for (const code of codes.sales) assert.ok(codes.manager.has(code), `manager 应包含 sales 的 ${code}`);
+for (const code of [...codes.sales, ...codes.manager, ...codes.finance]) {
+  assert.ok(codes.admin.has(code), `admin 应为三者并集，缺 ${code}`);
+}
+for (const code of codes.admin) {
+  assert.ok(codes.sales.has(code) || codes.manager.has(code) || codes.finance.has(code), `admin 不应有并集外权限 ${code}`);
+}
+// 禁区：获客/集成/Agent 管理/审批流程/组织/角色/权限/审计/系统/数据库仅 super_admin
+const SUPER_ONLY = [
+  "prospect.read", "prospect.execute",
+  "integration.read", "integration.connect", "integration.execute",
+  "integration.approval.act", "integration.manage",
+  "agent.manage", "approval.workflow.manage",
+  "org.read", "org.manage", "role.read", "role.manage", "permission.assign",
+  "audit.read", "system.settings.manage", "database.maintain"
+];
+for (const role of ROLES) {
+  for (const code of SUPER_ONLY) assert.ok(!codes[role].has(code), `${role} 不应有 ${code}`);
+}
+// sales 本职与边界
+for (const code of ["lead.read", "customer.read", "deal.read", "communication.send", "agent.use", "commission.read", "document.manage", "approval.read"]) {
+  assert.ok(codes.sales.has(code), `sales 应有 ${code}`);
+}
+for (const code of ["member.manage", "member.read", "commission.manage", "document.approve", "approval.task.act", "report.export", "training.manage", "product.manage"]) {
+  assert.ok(!codes.sales.has(code), `sales 不应有 ${code}`);
+  assert.ok(codes.manager.has(code), `manager 应有 ${code}`);
+}
+// finance 只管钱 + 三方审批
+for (const code of ["order.manage", "document.approve", "commission.manage", "report.export", "approval.read", "approval.task.act", "message.read", "message.send", "customer.read"]) {
+  assert.ok(codes.finance.has(code), `finance 应有 ${code}`);
+}
+for (const code of ["lead.read", "deal.read", "customer.create", "customer.update", "communication.send", "daily_report.create", "training.read", "agent.use", "member.read"]) {
+  assert.ok(!codes.finance.has(code), `finance 不应有 ${code}`);
+}
+// 范围：sales 本人、manager 团队、finance/admin 全公司
+assert.equal(legacyPermissionScope("sales", "customer.read"), "self");
+assert.equal(legacyPermissionScope("manager", "customer.read"), "org_subtree");
+assert.equal(legacyPermissionScope("finance", "customer.read"), "tenant");
+assert.equal(legacyPermissionScope("admin", "customer.read"), "tenant");
+assert.equal(legacyPermissionScope("finance", "approval.task.act"), "self");
+assert.equal(legacyPermissionScope("sales", "customer.pool.claim"), "public_pool");
+// lead.assign：销售指派自己名下（self），主管指派团队（org_subtree）
+assert.equal(legacyPermissionScope("sales", "lead.assign"), "self");
+assert.equal(legacyPermissionScope("manager", "lead.assign"), "org_subtree");
+// 矩阵内权限都必须在目录里
+const catalog = new Set(IAM_PERMISSION_CATALOG.map((item) => item.code));
+for (const role of ROLES) for (const code of codes[role]) assert.ok(catalog.has(code), `${role} 矩阵含目录外权限 ${code}`);
+
+// ---- 2) 天花板 ----
+function actor(role: SessionUser["role"], iamPermissions?: SessionUser["iamPermissions"]): SessionUser {
+  return {
+    id: `u_${role}`, name: role, email: `${role}@example.test`, role,
+    teamId: "team_a", avatar: "T", authVersion: 1,
+    ...(iamPermissions ? { iamSource: "iam" as const, iamPermissions } : {})
+  };
+}
+// 自定义角色给 sales 塞主管/集成权限：不生效
+const inflatedSales = actor("sales", {
+  "customer.read": ["tenant"], "member.manage": ["tenant"],
+  "integration.manage": ["tenant"], "prospect.execute": ["tenant"], "commission.manage": ["tenant"]
+});
+assert.equal(hasIamPermission(inflatedSales, "member.manage"), false);
+assert.equal(hasIamPermission(inflatedSales, "integration.manage"), false);
+assert.equal(hasIamPermission(inflatedSales, "prospect.execute"), false);
+assert.equal(hasIamPermission(inflatedSales, "commission.manage"), false);
+assert.equal(hasIamPermission(inflatedSales, "customer.read"), true);
+// 范围放大不生效：sales customer.read 只有 self
+assert.equal(hasIamScope(inflatedSales, "customer.read", ["tenant"]), false);
+assert.equal(hasIamScope(inflatedSales, "customer.read", ["self"]), true);
+// admin 塞系统类权限：不生效；并集内生效
+const inflatedAdmin = actor("admin", { "system.settings.manage": ["tenant"], "role.manage": ["tenant"], "customer.read": ["tenant"] });
+assert.equal(hasIamPermission(inflatedAdmin, "system.settings.manage"), false);
+assert.equal(hasIamPermission(inflatedAdmin, "role.manage"), false);
+assert.equal(hasIamPermission(inflatedAdmin, "customer.read"), true);
+// super_admin 不受天花板
+assert.equal(hasIamPermission(actor("super_admin", {}), "system.settings.manage"), true);
+assert.equal(isWithinRoleCeiling("sales", "prospect.read"), false);
+// 快照裁剪
+assert.deepEqual(
+  clampPermissionsToRoleCeiling("sales", { "customer.read": ["tenant", "self"], "prospect.read": ["tenant"] }),
+  { "customer.read": ["self"] }
+);
+// authorization.ts 同天花板：集成资源对非 super 全拒，owner super 可用
+assert.throws(() => authorize({ actor: actor("manager"), resource: "integration.connection", action: "read" }), /没有执行/u);
+assert.throws(() => authorize({ actor: inflatedSales, resource: "integration.tool", action: "manage" }), /没有执行/u);
+assert.deepEqual(
+  authorize({ actor: actor("super_admin"), resource: "integration.connection", action: "read" }).scope,
+  { type: "team", teamId: "team_a" }
+);
+assert.throws(() => resolveDataScope(actor("sales"), { type: "team", teamId: "team_a" }, "customer.read"), /不能扩大/u);
+
+// ---- 3) 中央接口闸 ----
+const gate = (method: string, pathName: string, role: string) => evaluateRoleGate(method, pathName, role).allowed;
+// 搜客/集成/AI 智能体/系统类仅 super
+for (const pathName of [
+  "/api/lead-finder/search", "/api/prospect-list", "/api/prospect-runs", "/api/auto-search/configs",
+  "/api/lead-ads/settings", "/api/integrations/connections", "/api/ai-integration/config",
+  "/api/independent-sites", "/api/scrapling/status", "/api/agent-reach/status",
+  "/api/system/database-maintenance/status", "/api/admin/updates/check", "/api/platform/v1/overview",
+  "/api/access-control/overview", "/api/v1/members", "/api/v1/organization-units", "/api/v1/roles",
+  "/api/tools/logs", "/api/exchange/endpoints", "/api/teams"
+]) {
+  for (const role of ["sales", "manager", "finance", "admin"]) {
+    assert.equal(gate("GET", pathName, role), false, `${role} 不应直达 ${pathName}`);
+  }
+  assert.equal(gate("GET", pathName, "super_admin"), true, `super_admin 应可达 ${pathName}`);
+}
+// 财务边界：线索/商机全禁，客户只读，订单/提成/单据/报表可达
+assert.equal(gate("GET", "/api/leads", "finance"), false);
+assert.equal(gate("GET", "/api/deals", "finance"), false);
+assert.equal(gate("GET", "/api/customers", "finance"), true);
+assert.equal(gate("POST", "/api/customers", "finance"), false);
+assert.equal(gate("PATCH", "/api/customers/123", "finance"), false);
+assert.equal(gate("GET", "/api/orders", "finance"), true);
+assert.equal(gate("POST", "/api/orders", "finance"), true);
+assert.equal(gate("GET", "/api/commission/calculations", "finance"), true);
+assert.equal(gate("GET", "/api/trade-documents", "finance"), true);
+assert.equal(gate("GET", "/api/reports/executive", "finance"), true);
+assert.equal(gate("GET", "/api/dashboard/summary", "finance"), true);
+assert.equal(gate("GET", "/api/files", "finance"), true);
+assert.equal(gate("GET", "/api/v1/approval-tasks", "finance"), true);
+assert.equal(gate("GET", "/api/mail-center/messages", "finance"), false);
+assert.equal(gate("GET", "/api/accounts", "finance"), false);
+// 销售线
+assert.equal(gate("GET", "/api/leads", "sales"), true);
+assert.equal(gate("POST", "/api/customers", "sales"), true);
+assert.equal(gate("GET", "/api/accounts", "sales"), false);
+assert.equal(gate("GET", "/api/accounts", "manager"), true);
+assert.equal(gate("GET", "/api/ai-steward/conversation", "sales"), true);
+assert.equal(gate("POST", "/api/ai-integration/kb/ask", "sales"), true);
+assert.equal(gate("POST", "/api/agent/plan", "sales"), true);
+// admin = 三者并集，但系统类仍禁
+assert.equal(gate("GET", "/api/leads", "admin"), true);
+assert.equal(gate("GET", "/api/commission/calculations", "admin"), true);
+assert.equal(gate("GET", "/api/accounts", "admin"), true);
+assert.equal(gate("PUT", "/api/system-settings", "admin"), false);
+assert.equal(gate("GET", "/api/system-settings", "admin"), true);
+assert.equal(gate("POST", "/api/v1/approval-workflows", "admin"), false);
+assert.equal(gate("GET", "/api/v1/approval-workflows", "admin"), true);
+assert.equal(gate("POST", "/api/v1/approval-workflows/resolve", "finance"), true);
+// 公开/机器通道豁免（无角色也放行给各自的签名校验）
+for (const pathName of [
+  "/api/health", "/api/auth/login", "/api/public/sites/x/inquiry", "/api/share/abc",
+  "/api/website-leads", "/api/lead-ads/webhook", "/api/exchange/in/key123",
+  "/api/feishu/webhook", "/api/telegram/webhook", "/api/whatsapp/webhook/twilio",
+  "/api/wecom/commands/cb1", "/api/email/track/open/tok",
+  "/api/integrations/webhooks/google/conn1", "/api/integrations/oauth/callback/google",
+  "/api/integrations/runner-agent/heartbeat", "/api/mcp", "/api/mcp/tools"
+]) {
+  assert.equal(isRoleGatePublicPath(pathName), true, `${pathName} 应豁免`);
+  assert.equal(evaluateRoleGate("POST", pathName, undefined).allowed, true, `${pathName} 无会话不应被角色闸拦`);
+}
+assert.equal(isRoleGatePublicPath("/api/mcp/keys"), false);
+assert.equal(gate("POST", "/api/mcp/keys", "sales"), false);
+assert.equal(gate("GET", "/api/mcp/keys", "sales"), true);
+// 段边界：前缀不误伤相似路径
+assert.equal(evaluateRoleGate("GET", "/api/leads-x", "finance").rule, undefined);
+
+// ---- 4) 前端路由表一致性 ----
+const here = path.dirname(fileURLToPath(import.meta.url));
+const routerSource = readFileSync(path.join(here, "../../frontend/src/app/router.tsx"), "utf8");
+assert.ok(!routerSource.includes("adminOnly"), "router 不应再有 adminOnly 缺省口径");
+const routeEntries = [...routerSource.matchAll(/\{ name: "([^"]+)", path: "[^"]+", label: "[^"]+", icon: "[^"]+", allowedRoles: \[([^\]]*)\]/gu)]
+  .map((match) => ({ name: match[1], roles: [...match[2].matchAll(/"([^"]+)"/gu)].map((item) => item[1]) }));
+assert.equal(routeEntries.length, 58, `前端路由应 58 条全显式，实际 ${routeEntries.length}`);
+const byName = new Map(routeEntries.map((entry) => [entry.name, entry.roles]));
+for (const name of ["platform-ops", "maintenance-center", "ui-access", "logs", "db-maintenance", "member-auth", "org", "lead-finder", "integration-center", "ai-agent", "roles", "permission-audit", "approval-workflows", "ai-config", "exchange"]) {
+  assert.deepEqual(byName.get(name), ["super_admin"], `${name} 应仅 super_admin`);
+}
+for (const name of ["dashboard", "todo", "approvals", "files", "settings", "profile", "module-config", "orders", "commission", "documents", "reports"]) {
+  assert.ok(byName.get(name)?.includes("finance"), `${name} 财务应可见`);
+}
+for (const name of ["leads", "deals", "pool", "mail", "ai", "daily-reports", "reminders"]) {
+  assert.ok(!byName.get(name)?.includes("finance"), `${name} 财务不应可见`);
+  assert.ok(byName.get(name)?.includes("sales"), `${name} 销售应可见`);
+}
+assert.deepEqual(byName.get("members"), ["super_admin", "admin", "manager"]);
+
+console.log(JSON.stringify({
+  ok: true,
+  roleMatrix: Object.fromEntries(ROLES.map((role) => [role, codes[role].size])),
+  ceiling: true,
+  roleGate: true,
+  frontendRoutes: routeEntries.length
+}, null, 2));

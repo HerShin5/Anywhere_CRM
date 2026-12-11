@@ -323,7 +323,7 @@ function publicStrategyEvent(event: ProspectStrategyEvent) {
 }
 
 function assertStrategyRole(user: SessionUser) {
-  if (isPlatformIdentity(user)) {
+  if (isPlatformIdentity(user) && !user.teamId) {
     throw new ProspectStrategyRequestError(
       403,
       "STRATEGY_CRUD_FORBIDDEN",

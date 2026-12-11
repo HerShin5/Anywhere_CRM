@@ -21,7 +21,7 @@ export const IAM_PERMISSION_CATALOG: IamPermissionDefinition[] = [
   { code: "lead.create", module: "线索", name: "创建线索", riskLevel: "normal", scopeModes: ["self", "org_unit", "tenant"] },
   { code: "lead.update", module: "线索", name: "维护线索", riskLevel: "normal", scopeModes: ["self", "org_unit", "org_subtree", "tenant"] },
   { code: "lead.delete", module: "线索", name: "删除线索", riskLevel: "high", scopeModes: ["self", "org_subtree", "tenant"] },
-  { code: "lead.assign", module: "线索", name: "分配线索", riskLevel: "sensitive", scopeModes: ["org_unit", "org_subtree", "tenant"] },
+  { code: "lead.assign", module: "线索", name: "分配线索", riskLevel: "sensitive", scopeModes: ["self", "org_unit", "org_subtree", "tenant"] },
   { code: "lead.export", module: "线索", name: "导出线索", riskLevel: "high", scopeModes: ["self", "org_subtree", "tenant"] },
   { code: "customer.read", module: "客户", name: "查看客户", riskLevel: "normal", scopeModes: ["self", "org_unit", "org_subtree", "tenant", "public_pool"] },
   { code: "customer.create", module: "客户", name: "创建客户", riskLevel: "normal", scopeModes: ["self", "org_unit", "tenant"] },
@@ -108,15 +108,16 @@ export const PLATFORM_PERMISSION_CODES = [
 
 const salesPermissions = new Set([
   "workspace.dashboard.read", "workspace.dashboard.manage", "lead.read", "lead.create", "lead.update", "lead.delete",
+  // 销售可指派自己名下线索（2026-11-11 确认口径），范围 self；主管 org_subtree、admin tenant。
+  "lead.assign",
   "customer.read", "customer.create", "customer.update", "customer.delete", "customer.pool.claim",
   "customer.pool.release", "customer.export", "supplier.read", "supplier.create", "supplier.update",
   "deal.read", "deal.create", "deal.update", "deal.delete",
   "deal.stage.advance", "deal.quote.create", "report.read", "daily_report.read",
   "daily_report.create", "daily_report.comment", "message.read", "message.send",
   "reminder.read", "reminder.manage",
-  "document.read", "document.manage", "commission.read", "prospect.read", "prospect.execute",
-  "communication.read", "communication.send", "agent.use", "integration.read", "integration.connect",
-  "integration.execute", "training.read",
+  "document.read", "document.manage", "commission.read",
+  "communication.read", "communication.send", "agent.use", "training.read",
   "product.read", "shipment.read", "shipment.manage", "approval.read",
   "order.read", "order.manage"
 ]);
@@ -125,8 +126,8 @@ const managerExtraPermissions = new Set([
   "lead.assign", "lead.export", "customer.assign", "report.export", "supplier.delete",
   "deal.stage.override",
   "order.status.override",
-  "commission.manage", "document.approve", "agent.manage", "integration.manage", "integration.approval.act", "training.manage",
-  "product.manage", "approval.task.act", "approval.workflow.manage",
+  "commission.manage", "document.approve", "training.manage",
+  "product.manage", "approval.task.act",
   // 二开改动 2026-12-07：销售主管可以内部添加成员（super_admin / admin / manager 可加人，销售不行）。
   // member.manage 不在 sales 权限集里，所以销售仍会被 legacyPermissionScope 拒绝。
   "member.manage",
@@ -145,38 +146,106 @@ const financePermissions = new Set([
   "workspace.dashboard.read",
   "customer.read", "supplier.read", "product.read", "shipment.read",
   "order.read", "order.manage",
-  "document.read", "document.manage",
+  "document.read", "document.manage", "document.approve",
   "commission.read", "commission.manage",
   "report.read", "report.export",
+  // 财务参与三方审批（销售发起 / 主管审 / 财务审），并能站内沟通对账事项。
+  "approval.read", "approval.task.act", "message.read", "message.send",
 ]);
 
+export type LegacyRole = "sales" | "manager" | "admin" | "finance";
+
+/**
+ * 角色权限矩阵（2026-12-11 大哥定版，参考 EspoCRM own/team/all 分级、
+ * ERPNext Sales/Accounts/System Manager 分离、Odoo own/all/administrator）：
+ * - sales：只做销售本职（本人范围），不含获客（prospect.*）与集成（integration.*）；
+ * - manager：sales + 主管（团队范围、分配/导出/审批/培训/成员管理），
+ *   不含集成管理、Agent 管理、审批流程配置；
+ * - finance：只管钱（全公司财务范围 + 三方审批），不碰线索/商机/获客；
+ * - admin：sales + manager + finance 三者并集（全公司业务范围），
+ *   不含组织/角色/权限/审计/系统/数据库/获客/集成/Agent 管理/审批流程配置；
+ * - super_admin：全部（含平台运营与系统控制面），不在本矩阵内、单独放行。
+ * 本矩阵同时是权限天花板：DB 绑定、自定义角色、临时授权超出矩阵的部分不生效
+ * （见 auth.ts hasIamPermission/hasIamScope、authorization.ts、iam-capabilities.ts）。
+ */
+const rolePermissionSets: Record<LegacyRole, ReadonlySet<string>> = {
+  sales: salesPermissions,
+  manager: new Set([...salesPermissions, ...managerExtraPermissions]),
+  finance: financePermissions,
+  admin: new Set([...salesPermissions, ...managerExtraPermissions, ...financePermissions])
+};
+
+export function rolePermissionCodes(role: LegacyRole): string[] {
+  return [...rolePermissionSets[role]].sort();
+}
+
+/** 权限码是否在该角色矩阵内（天花板判定）；super_admin 不走这里。 */
+export function isWithinRoleCeiling(role: string, permissionCode: string): boolean {
+  const set = rolePermissionSets[role as LegacyRole];
+  return Boolean(set?.has(permissionCode));
+}
+
+const scopeRank: Record<IamScopeMode, number> = {
+  self: 1, org_unit: 2, org_subtree: 3, tenant: 4, public_pool: 5
+};
+
+/**
+ * 把数据范围裁剪到角色矩阵给该权限的范围以内：矩阵外权限一律空，
+ * 矩阵内权限也不能被 DB 绑定放大范围（如 sales 的 customer.read 只能 self，
+ * 自定义角色给 tenant 也不生效）。public_pool 只认 public_pool 本身。
+ */
+export function clampScopesToRoleCeiling(
+  role: string,
+  permissionCode: string,
+  scopes: readonly string[]
+): IamScopeMode[] {
+  if (role === "super_admin") return scopes as IamScopeMode[];
+  const ceiling = legacyPermissionScope(role as LegacyRole, permissionCode);
+  if (!ceiling) return [];
+  const byRank = (Object.entries(scopeRank) as Array<[IamScopeMode, number]>)
+    .sort((a, b) => a[1] - b[1]).map(([mode]) => mode);
+  const clamped = new Set<IamScopeMode>();
+  for (const scope of scopes as IamScopeMode[]) {
+    if (ceiling === "public_pool") {
+      if (scope === "public_pool") clamped.add(scope);
+    } else if (scope !== "public_pool" && scopeRank[scope] !== undefined) {
+      // 超出天花板的范围降档到天花板，而不是整条丢弃。
+      clamped.add(byRank[Math.min(scopeRank[scope], scopeRank[ceiling]) - 1]);
+    }
+  }
+  return [...clamped];
+}
+
+/** 把一份权限快照裁剪到角色矩阵内（含范围宽度）；super_admin 原样返回。 */
+export function clampPermissionsToRoleCeiling(
+  role: string,
+  permissions: Record<string, IamScopeMode[]>
+): Record<string, IamScopeMode[]> {
+  if (role === "super_admin") return permissions;
+  const clamped: Record<string, IamScopeMode[]> = {};
+  for (const [code, scopes] of Object.entries(permissions)) {
+    const kept = clampScopesToRoleCeiling(role, code, scopes);
+    if (kept.length) clamped[code] = kept;
+  }
+  return clamped;
+}
+
 export function legacyPermissionScope(
-  role: "sales" | "manager" | "admin" | "finance",
+  role: LegacyRole,
   permissionCode: string
 ): IamScopeMode | null {
-  if (role === "finance") {
-    if (!financePermissions.has(permissionCode)) return null;
-    const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
-    if (!definition) return null;
-    if (definition.scopeModes.includes("tenant")) return "tenant";
-    return definition.scopeModes[0] || null;
-  }
-  if (role === "admin") {
-    const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
-    if (!definition) return null;
+  if (!rolePermissionSets[role]?.has(permissionCode)) return null;
+  const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
+  if (!definition) return null;
+  if (permissionCode === "customer.pool.claim") return "public_pool";
+  if (permissionCode === "daily_report.create") return "self";
+  if (permissionCode === "message.send" && role !== "finance") return "tenant";
+  if (role === "finance" || role === "admin") {
     if (definition.scopeModes.includes("tenant")) return "tenant";
     if (definition.scopeModes.includes("public_pool")) return "public_pool";
     return definition.scopeModes[0] || null;
   }
-  if (!salesPermissions.has(permissionCode) && !managerExtraPermissions.has(permissionCode)) return null;
-  if (role === "sales" && managerExtraPermissions.has(permissionCode)) return null;
-  if (permissionCode === "customer.pool.claim") return "public_pool";
-  if (permissionCode === "daily_report.create") return "self";
-  if (permissionCode === "message.send") return "tenant";
-  if (role === "manager" && permissionCode === "integration.connect") return "tenant";
   if (role === "manager" && permissionCode === "reminder.manage") return "self";
-  const definition = IAM_PERMISSION_CATALOG.find((permission) => permission.code === permissionCode);
-  if (!definition) return null;
   if (role === "sales") return definition.scopeModes.includes("self") ? "self" : definition.scopeModes[0] || null;
   if (definition.scopeModes.includes("org_subtree")) return "org_subtree";
   if (definition.scopeModes.includes("tenant")) return "tenant";
@@ -586,6 +655,14 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
       UNION ALL SELECT 'legacy_finance', '财务', '迁移期财务角色'
     ) templates ON TRUE
     ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description), updated_at=NOW(3)`);
+  // 种子对账（2026-12-11 权限收紧）：legacy 预设角色绑定以代码矩阵为准，
+  // 先删光旧绑定再按新矩阵重种。旧版 INSERT IGNORE 只增不删，矩阵收紧后
+  // 旧权限（如 sales 的 prospect/integration、admin 的系统类）会残留生效；
+  // 自定义角色不在此列（天花板在运行时裁剪，见 clampPermissionsToRoleCeiling）。
+  await pool.query(`DELETE rpb FROM role_permission_bindings rpb
+    JOIN roles r ON r.tenant_id = rpb.tenant_id AND r.id = rpb.role_id
+    WHERE r.code IN ('legacy_sales', 'legacy_manager', 'legacy_admin', 'legacy_finance',
+      'sales_rep', 'sales_manager', 'company_admin')`);
   for (const role of ["sales", "manager", "admin", "finance"] as const) {
     for (const permission of IAM_PERMISSION_CATALOG) {
       const scope = legacyPermissionScope(role, permission.code);
@@ -598,6 +675,17 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
          FROM roles r WHERE r.code = ?`,
         [permission.code, scope, permission.code, scope, `legacy_${role}`]
       );
+      const templateCode = { sales: "sales_rep", manager: "sales_manager", admin: "company_admin" }[role as string];
+      if (templateCode) {
+        await pool.query(
+          `INSERT IGNORE INTO role_permission_bindings
+            (id, tenant_id, role_id, permission_code, scope_mode, created_at)
+           SELECT CONCAT('rpb_', LEFT(SHA2(CONCAT(r.tenant_id, ':', r.id, ':', ?, ':', ?), 256), 40)),
+             r.tenant_id, r.id, ?, ?, NOW(3)
+           FROM roles r WHERE r.code = ?`,
+          [permission.code, scope, permission.code, scope, templateCode]
+        );
+      }
     }
   }
   await pool.query(`INSERT INTO member_role_assignments
@@ -608,7 +696,7 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
     FROM tenant_memberships tm
     JOIN users u ON u.id = tm.user_id
     JOIN roles r ON r.tenant_id = tm.tenant_id AND r.code = CONCAT('legacy_', u.role)
-    WHERE u.role IN ('sales','manager','admin')
+    WHERE u.role IN ('sales','manager','admin','finance')
     ON DUPLICATE KEY UPDATE status='active', scope_anchor_org_unit_id=VALUES(scope_anchor_org_unit_id)`);
   await pool.query(`INSERT INTO authorization_revisions (tenant_id, membership_id, revision, changed_at)
     SELECT id, '', authz_revision, NOW(3) FROM tenants

@@ -4,6 +4,7 @@ import {
   IAM_FOUNDATION_SCHEMA_VERSION,
   IAM_PERMISSION_CATALOG,
   PLATFORM_PERMISSION_CODES,
+  clampPermissionsToRoleCeiling,
   legacyPermissionScope,
   type IamScopeMode
 } from "./iam-foundation.js";
@@ -56,7 +57,7 @@ export function buildLegacyCapabilitySnapshot(actor: SessionUser): IamCapability
     revision: `legacy:${actor.authVersion}`,
     source: "legacy_compatibility",
     permissions,
-    roleNames: [actor.role === "admin" ? "公司管理员" : actor.role === "manager" ? "销售主管" : "业务员"],
+    roleNames: [actor.role === "admin" ? "公司管理员" : actor.role === "manager" ? "销售主管" : actor.role === "finance" ? "财务" : "业务员"],
     generatedAt: new Date().toISOString()
   };
 }
@@ -138,11 +139,13 @@ export async function loadIamCapabilitySnapshot(
        AND mpg.valid_until > NOW(3)`,
     [membership.tenant_id, membership.id]
   );
-  const permissions: Record<string, IamScopeMode[]> = {};
+  const rawPermissions: Record<string, IamScopeMode[]> = {};
   for (const row of [...roleRows as Array<{ permission_code: string; scope_mode: IamScopeMode }>,
     ...grantRows as Array<{ permission_code: string; scope_mode: IamScopeMode }>]) {
-    addScope(permissions, row.permission_code, row.scope_mode);
+    addScope(rawPermissions, row.permission_code, row.scope_mode);
   }
+  // 权限天花板：DB 绑定/自定义角色/临时授权超出角色矩阵的部分不进快照。
+  const permissions = clampPermissionsToRoleCeiling(actor.role, rawPermissions);
   return {
     schemaVersion: IAM_FOUNDATION_SCHEMA_VERSION,
     tenantId: membership.tenant_id,

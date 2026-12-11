@@ -138,7 +138,7 @@ function publicEvent(event: ProspectCampaignEvent) {
 }
 
 function assertCampaignCrudRole(user: SessionUser) {
-  if (isPlatformIdentity(user)) {
+  if (isPlatformIdentity(user) && !user.teamId) {
     throw new ProspectCampaignRequestError(
       403,
       "CAMPAIGN_CRUD_FORBIDDEN",
@@ -901,7 +901,7 @@ export function resolveMarketCampaignReference(input: {
   if (!campaign
     || campaign.teamId !== input.user.teamId
     || campaign.ownerId !== input.user.id
-    || isPlatformIdentity(input.user)) {
+    || (isPlatformIdentity(input.user) && !input.user.teamId)) {
     throw new ProspectCampaignRequestError(
       404,
       "CAMPAIGN_NOT_FOUND",

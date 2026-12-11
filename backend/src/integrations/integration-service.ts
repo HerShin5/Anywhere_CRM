@@ -196,8 +196,10 @@ export class IntegrationControlPlaneService {
       snapshot: await store.getIamCapabilitySnapshot?.(publicUser(user))
     })));
     return rows.filter(({ user, snapshot }) => Boolean(
-      snapshot?.permissions[permissionCode]?.length
-      && (teamId ? snapshot.source !== "platform" && snapshot.tenantId === teamId : snapshot.source === "platform")
+      // 带团队的 owner super_admin 是本公司集成权限持有者（快照是平台口径，单独认）。
+      (teamId && user.role === "super_admin" && user.teamId === teamId)
+      || (snapshot?.permissions[permissionCode]?.length
+        && (teamId ? snapshot.source !== "platform" && snapshot.tenantId === teamId : snapshot.source === "platform"))
     )).map(({ user }) => user);
   }
 
@@ -389,7 +391,7 @@ export class IntegrationControlPlaneService {
     manifest: Record<string, unknown>;
   }) {
     authorize({ actor, resource: "integration.connector", action: "create" });
-    if (isPlatformIdentity(actor) || !hasIamPermission(actor, "integration.manage")) error("INTEGRATION_PERMISSION_DENIED", "当前账号不能提交私有连接器", 403);
+    if ((isPlatformIdentity(actor) && !actor.teamId) || !hasIamPermission(actor, "integration.manage")) error("INTEGRATION_PERMISSION_DENIED", "当前账号不能提交私有连接器", 403);
     const requestedTeamId = String(input.teamId || "").trim();
     if (requestedTeamId && requestedTeamId !== actor.teamId) {
       error("INTEGRATION_PERMISSION_DENIED", "不能为其他团队提交连接器", 403);

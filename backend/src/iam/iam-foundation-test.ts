@@ -10,7 +10,11 @@ assert.equal(new Set(IAM_PERMISSION_CATALOG.map((item) => item.code)).size, IAM_
 assert.equal(legacyPermissionScope("sales", "customer.read"), "self");
 assert.equal(legacyPermissionScope("sales", "customer.export"), "self");
 assert.equal(legacyPermissionScope("manager", "customer.export"), "org_subtree");
-assert.equal(legacyPermissionScope("admin", "role.manage"), "tenant");
+assert.equal(legacyPermissionScope("admin", "role.manage"), null);
+assert.equal(legacyPermissionScope("admin", "customer.read"), "tenant");
+assert.equal(legacyPermissionScope("sales", "prospect.read"), null);
+assert.equal(legacyPermissionScope("manager", "integration.manage"), null);
+assert.equal(legacyPermissionScope("finance", "approval.task.act"), "self");
 assert.equal(legacyPermissionScope("sales", "customer.pool.claim"), "public_pool");
 assert.ok(IAM_PERMISSION_CATALOG.every((item) => item.code.includes(".") && item.scopeModes.length > 0));
 

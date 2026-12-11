@@ -16,7 +16,7 @@ const owner: User = {
   name: "Lead Finder Launch Owner",
   email: "lead-finder-launch@example.test",
   password: "test-only",
-  role: "sales",
+  role: "super_admin", // 搜客仅 super_admin（2026-12-11 收紧）
   teamId: "lead-finder-launch-team",
   avatar: "LF",
   status: "active",

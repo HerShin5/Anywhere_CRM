@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { getStore } from "./store.js";
 import type { McpApiKey, SessionUser } from "./types.js";
-import { legacyPermissionScope } from "./iam/iam-foundation.js";
+import { clampScopesToRoleCeiling, isWithinRoleCeiling, legacyPermissionScope } from "./iam/iam-foundation.js";
 
 export {
   assertObjectScope,
@@ -515,6 +515,8 @@ export function hasIamPermission(user: IamActor | undefined, permissionCode: str
   // 必须放最前面：用户可能有空的 iamPermissions 对象，之前的代码先查 iamPermissions
   // 直接 return false，导致 super_admin 零权限，仪表盘/客户全看不了。
   if (user.role === "super_admin") return true;
+  // 权限天花板（2026-12-11）：DB 绑定/自定义角色/临时授权超出角色矩阵的部分不生效。
+  if (!isWithinRoleCeiling(user.role, permissionCode)) return false;
   if (user.iamPermissions) return Boolean(user.iamPermissions[permissionCode]?.length);
   return Boolean(legacyPermissionScope(user.role as "sales" | "manager" | "admin" | "finance", permissionCode));
 }
@@ -530,8 +532,12 @@ export function hasIamScope(
   // 否则下面的 `user.iamPermissions || super_admin → false` 会让 owner 连指派线索、
   // 跨阶段推进商机、看提成等操作全被拒绝。只放行有 teamId 的 owner，不管 iamSource。
   if (user.role === "super_admin" && user.teamId) return true;
-  const scopes = user.iamPermissions?.[permissionCode];
-  if (scopes) return scopes.some((scope) => acceptedScopes.includes(scope));
+  if (user.role !== "super_admin" && !isWithinRoleCeiling(user.role, permissionCode)) return false;
+  const rawScopes = user.iamPermissions?.[permissionCode];
+  if (rawScopes) {
+    const scopes = clampScopesToRoleCeiling(user.role, permissionCode, rawScopes);
+    return scopes.some((scope) => acceptedScopes.includes(scope));
+  }
   if (user.iamPermissions || user.role === "super_admin") return false;
   const legacyScope = legacyPermissionScope(user.role, permissionCode);
   return Boolean(legacyScope && acceptedScopes.includes(legacyScope));
@@ -654,8 +660,8 @@ export function canManageRole(operator: SessionUser, targetRole: string) {
   // 纯平台运维（无团队）不能在任何公司里建账号；有 teamId 的 owner 可以。
   if (isPlatformIdentity(operator) && !operator.teamId) return false;
   // owner（super_admin）还可以建一名公司管理员；其他管理员只能建销售/主管。
-  if (operator.role === "super_admin" && operator.teamId) return ["sales", "manager", "admin"].includes(targetRole);
-  return ["sales", "manager"].includes(targetRole);
+  if (operator.role === "super_admin" && operator.teamId) return ["sales", "manager", "admin", "finance"].includes(targetRole);
+  return ["sales", "manager", "finance"].includes(targetRole);
 }
 
 export function canManageAccount(operator: SessionUser, target: SessionUser) {

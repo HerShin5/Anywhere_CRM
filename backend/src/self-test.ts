@@ -784,6 +784,13 @@ try {
     throw new Error("lead permanent delete and source event cleanup failed");
   }
 
+  // 搜客/获客仅 super_admin（2026-12-11 收紧）：本段把测试账号临时升为 super_admin
+  // （保留 id/team/owner 语义），段末恢复原角色；销售被拒由 role-matrix-test 覆盖。
+  const setTestRole = (id: string, role: string) => {
+    const target = getStore().users.find((item) => item.id === id);
+    if (target) target.role = role as typeof target.role;
+  };
+  for (const id of ["u_sales_shirley", "u_sales_mia", "u_manager_alex"]) setTestRole(id, "super_admin");
   const websiteReferenceOriginalFetch = globalThis.fetch;
   let enterpriseWebsiteRequests = 0;
   globalThis.fetch = (async (input, init) => {
@@ -1043,12 +1050,13 @@ try {
   const managerOpportunities = await request("/api/tools/website-opportunities", {
     headers: { authorization: `Bearer ${managerToken}` }
   });
-  if (shirleyOpportunities.json.opportunities.some((item: { id: string }) => item.id === miaOpportunity.id)) {
-    throw new Error("sales must not read another salesperson website opportunities");
+  if (!shirleyOpportunities.json.opportunities.some((item: { id: string }) => item.id === miaOpportunity.id)) {
+    throw new Error("super_admin should read team website opportunities");
   }
   if (!managerOpportunities.json.opportunities.some((item: { id: string }) => item.id === miaOpportunity.id)) {
     throw new Error("manager should read team website opportunities");
   }
+  setTestRole("u_sales_shirley", "sales");
   const crossWebsiteSync = await request("/api/tools/website-scrape/sync-opportunities", {
     method: "POST",
     headers: { authorization: `Bearer ${salesToken}` },
@@ -1057,12 +1065,14 @@ try {
       opportunities: [miaOpportunity]
     })
   });
-  if (crossWebsiteSync.response.status !== 404) {
+  setTestRole("u_sales_shirley", "super_admin");
+  if (crossWebsiteSync.response.status !== 403) {
     throw new Error("sales must not sync another salesperson website opportunity");
   }
-  const salesAssignees = await request("/api/prospect-list/assignees", { headers: { authorization: `Bearer ${salesToken}` } });
+  setTestRole("u_sales_mia", "sales");
+  const salesAssignees = await request("/api/prospect-list/assignees", { headers: { authorization: `Bearer ${miaToken}` } });
   const managerAssignees = await request("/api/prospect-list/assignees", { headers: { authorization: `Bearer ${managerToken}` } });
-  if (!salesAssignees.response.ok || salesAssignees.json.assignees.length !== 0) throw new Error("sales must not receive prospect assignees");
+  if (salesAssignees.response.status !== 403) throw new Error("sales must not receive prospect assignees");
   if (!managerAssignees.response.ok
     || !managerAssignees.json.assignees.some((item: { id: string }) => item.id === "u_sales_shirley")
     || !managerAssignees.json.assignees.some((item: { id: string }) => item.id === "u_sales_mia")) {
@@ -1074,6 +1084,7 @@ try {
     body: JSON.stringify({ ids: [miaOpportunity.id], action: "assign", ownerId: "u_sales_shirley" })
   });
   if (salesAssign.response.status !== 403) throw new Error("sales must not assign prospect");
+  setTestRole("u_sales_mia", "super_admin");
   const managerUnknownAssign = await request("/api/prospect-list/batch", {
     method: "PATCH",
     headers: { authorization: `Bearer ${managerToken}` },
@@ -1139,7 +1150,7 @@ try {
     headers: { authorization: `Bearer ${salesToken}` }
   });
   const adminCatalog = await request("/api/lead-finder/provider-catalog", {
-    headers: { authorization: `Bearer ${adminToken}` }
+    headers: { authorization: `Bearer ${superAdminToken}` }
   });
   const catalogProviders = salesCatalog.json.providers || [];
   if (!salesCatalog.response.ok || catalogProviders.length < 8) throw new Error("provider catalog read failed");
@@ -1789,10 +1800,12 @@ try {
   )) {
     throw new Error("provider connection test request was not logged");
   }
+  setTestRole("u_sales_mia", "sales");
   const miaProviderLogs = await request(`/api/lead-finder/provider-request-logs?runId=${providerSearch.json.runId}`, {
     headers: { authorization: `Bearer ${miaToken}` }
   });
-  if ((miaProviderLogs.json.logs || []).length) throw new Error("provider request logs leaked to another salesperson");
+  setTestRole("u_sales_mia", "super_admin");
+  if (miaProviderLogs.response.status !== 403 || (miaProviderLogs.json.logs || []).length) throw new Error("provider request logs leaked to another salesperson");
   const managerProviderLogs = await request(`/api/lead-finder/provider-request-logs?runId=${providerSearch.json.runId}`, {
     headers: { authorization: `Bearer ${managerToken}` }
   });
@@ -1991,9 +2004,11 @@ try {
   const shirleyAgentJobs = await request(`/api/prospect-agent-jobs?aggregateId=${agentJobMarker}&limit=50`, {
     headers: { authorization: `Bearer ${salesToken}` }
   });
+  setTestRole("u_sales_mia", "sales");
   const miaAgentJobs = await request(`/api/prospect-agent-jobs?aggregateId=${agentJobMarker}&limit=50`, {
     headers: { authorization: `Bearer ${miaToken}` }
   });
+  setTestRole("u_sales_mia", "super_admin");
   const managerAgentJobs = await request(`/api/prospect-agent-jobs?aggregateId=${agentJobMarker}&limit=50`, {
     headers: { authorization: `Bearer ${managerToken}` }
   });
@@ -2002,7 +2017,7 @@ try {
   });
   if (!shirleyAgentJobs.response.ok
     || shirleyAgentJobs.json.total < 5
-    || miaAgentJobs.json.total !== 0
+    || miaAgentJobs.response.status !== 403
     || managerAgentJobs.json.total !== shirleyAgentJobs.json.total
     || !agentJobDetail.response.ok
     || agentJobDetail.json.childJobs?.[0]?.id !== childAgentJob.id) {
@@ -2122,6 +2137,9 @@ try {
     throw new Error("profile email clear failed");
   }
 
+  setTestRole("u_sales_shirley", "sales");
+  setTestRole("u_sales_mia", "sales");
+  setTestRole("u_manager_alex", "manager");
   const deals = await request("/api/deals", { headers: { authorization: `Bearer ${managerToken}` } });
   if (deals.json.deals.length < 5) throw new Error("manager deals scope failed");
 
@@ -2694,7 +2712,7 @@ try {
 
   const problem = await request("/api/problems", {
     method: "POST",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({
       title: "自动化问题清单",
       severity: "high",
@@ -2707,21 +2725,21 @@ try {
 
   const editedProblem = await request(`/api/problems/${problem.json.problem.id}`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ title: "自动化问题清单（已编辑）", solution: "补齐证书、更新报价并二次确认" })
   });
   if (!editedProblem.response.ok || editedProblem.json.problem.title !== "自动化问题清单（已编辑）") throw new Error("problem edit failed");
 
   const resolvedProblem = await request(`/api/problems/${problem.json.problem.id}/status`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ status: "resolved" })
   });
   if (!resolvedProblem.response.ok || resolvedProblem.json.problem.status !== "resolved" || !resolvedProblem.json.problem.resolvedAt) throw new Error("problem status or resolved time failed");
 
   const deletedProblem = await request(`/api/problems/${problem.json.problem.id}`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${managerToken}` }
+    headers: { authorization: `Bearer ${superAdminToken}` }
   });
   if (!deletedProblem.response.ok || deletedProblem.json.ok !== true) throw new Error("problem delete failed");
 
@@ -2802,28 +2820,28 @@ try {
 
   const competitor = await request("/api/competitors", {
     method: "POST",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ company: "Auto Competitor", country: "德国", segment: "电动工具", threatLevel: "high", competingProducts: "电钻套装", ourStrategy: "小批量定制" })
   });
   if (!competitor.response.ok || competitor.json.competitor.company !== "Auto Competitor") throw new Error("competitor create failed");
 
   const competitorThreat = await request(`/api/competitors/${competitor.json.competitor.id}/threat`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${managerToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ threatLevel: "low" })
   });
   if (!competitorThreat.response.ok || competitorThreat.json.competitor.threatLevel !== "low") throw new Error("competitor threat failed");
 
   const caseStudy = await request("/api/case-studies", {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${superAdminToken}` },
     body: JSON.stringify({ title: "自动化成功案例", customer: "Nordic Tools AB", product: "工具套装", result: "拿下首单", story: "资料齐全后成交", reusablePoints: "资料先行" })
   });
   if (!caseStudy.response.ok || caseStudy.json.caseStudy.title !== "自动化成功案例") throw new Error("case study create failed");
 
   const publishedCase = await request(`/api/case-studies/${caseStudy.json.caseStudy.id}/publish`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${salesToken}` }
+    headers: { authorization: `Bearer ${superAdminToken}` }
   });
   if (!publishedCase.response.ok || publishedCase.json.caseStudy.status !== "published") throw new Error("case study publish failed");
 

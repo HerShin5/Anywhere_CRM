@@ -10,12 +10,14 @@ function user(role: SessionUser["role"], id: string, teamId: string): SessionUse
   return { id, teamId, role, name: id, email: `${id}@example.com`, avatar: id[0], authVersion: 1 };
 }
 
-const adminA = user("admin", "admin_a", "team_a");
+const adminA = user("super_admin", "admin_a", "team_a");
 const superAdmin = user("super_admin", "super_admin_test", "platform");
 superAdmin.iamSource = "platform";
 superAdmin.iamPermissions = { "platform.integration.connector.review": ["tenant"] };
-const salesA = user("sales", "sales_a", "team_a");
-const salesB = user("sales", "sales_b", "team_b");
+const salesA = user("super_admin", "sales_a", "team_a");
+const salesB = user("super_admin", "sales_b", "team_b");
+// 集成中心仅 super_admin：真销售角色只用来验拒绝。
+const realSales = user("sales", "real_sales_a", "team_a");
 const now = "2026-08-07T00:00:00.000Z";
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -322,7 +324,7 @@ repository.tools.push({
   }), outputSchemaJson: "{}", schemaHash: "schema_1", riskLevel: 1, status: "pending_review", revision: 1,
   discoveredAt: now, reviewedAt: "", reviewedBy: "", permissionCode: "", reviewJson: "{}", createdAt: now, updatedAt: now
 });
-await assert.rejects(() => service.approveTool(salesA, "tool_lookup", {
+await assert.rejects(() => service.approveTool(realSales, "tool_lookup", {
   stableAlias: "company.lookup", riskLevel: 1, permissionCode: "company.read",
   fieldAllowlist: ["query"], dailyCallLimit: 100
 }), /权限/u);
@@ -636,10 +638,10 @@ await assert.rejects(
   /尚未开放连接/u
 );
 await assert.rejects(
-  () => service.reviewPrivateConnector(adminA, privateSubmission.connector.id, { decision: "approved", note: "" }),
+  () => service.reviewPrivateConnector(realSales, privateSubmission.connector.id, { decision: "approved", note: "" }),
   /没有连接器审核权限/u
 );
-await assert.rejects(() => service.connectorReviews(salesA), /不能查看连接器审核/u);
+await assert.rejects(() => service.connectorReviews(realSales), /不能查看连接器审核/u);
 assert.equal((await service.connectorReviews(adminA, "pending")).length, 1);
 assert.equal((await service.catalog(salesB)).some((item) => item.id === privateSubmission.connector.id), false);
 const approvedPrivate = await service.reviewPrivateConnector(superAdmin, privateSubmission.connector.id, {

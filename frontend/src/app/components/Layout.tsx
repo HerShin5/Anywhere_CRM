@@ -109,11 +109,10 @@ export function Layout({ children }: { children: ReactNode }) {
       .catch(() => { if (!cancelled) setIsPlatform(false); });
     return () => { cancelled = true; };
   }, [user?.id, user?.role]);
-  // 仅管理员可见的导航（如成员管理）对普通成员隐藏；带 allowedRoles 的路由按名单放行
-  // （成员管理：super_admin / admin / 销售主管可见，销售不可见）。
+  // 导航按路由 allowedRoles 放行（每个路由都显式声明，见 router.tsx 角色口径）。
   const visibleRoutes = ROUTES.filter(
     (r) => (!r.platformOnly || isPlatform)
-      && (!r.adminOnly || (user && (r.allowedRoles ?? ["admin", "super_admin"]).includes(user.role))),
+      && Boolean(user && r.allowedRoles.includes(user.role)),
   );
   const byName = new Map(visibleRoutes.map((r) => [r.name, r]));
 

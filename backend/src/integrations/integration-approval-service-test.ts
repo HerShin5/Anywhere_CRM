@@ -8,9 +8,9 @@ import type { IntegrationApproval, IntegrationConnection, IntegrationToolCall, T
 
 const now = "2026-08-07T00:00:00.000Z";
 const key = "integration-stage3-approval-test-key-at-least-32-characters";
-const sales: SessionUser = { id: "stage3_sales", teamId: "stage3_team", role: "sales", name: "Sales", email: "sales@stage3.test", avatar: "S", authVersion: 1 };
-const manager: SessionUser = { id: "stage3_manager", teamId: "stage3_team", role: "manager", name: "Manager", email: "manager@stage3.test", avatar: "M", authVersion: 1 };
-const foreignManager: SessionUser = { id: "stage3_foreign", teamId: "other_team", role: "manager", name: "Foreign", email: "foreign@stage3.test", avatar: "F", authVersion: 1 };
+const sales: SessionUser = { id: "stage3_sales", teamId: "stage3_team", role: "super_admin", name: "Sales", email: "sales@stage3.test", avatar: "S", authVersion: 1 };
+const manager: SessionUser = { id: "stage3_manager", teamId: "stage3_team", role: "super_admin", name: "Manager", email: "manager@stage3.test", avatar: "M", authVersion: 1 };
+const foreignManager: SessionUser = { id: "stage3_foreign", teamId: "other_team", role: "super_admin", name: "Foreign", email: "foreign@stage3.test", avatar: "F", authVersion: 1 };
 const store = getStore();
 for (const user of [sales, manager, foreignManager]) {
   if (!store.users.some((item) => item.id === user.id)) store.users.push({ ...user, password: "unused", status: "active" });
@@ -23,7 +23,7 @@ const connection: IntegrationConnection = {
   createdAt: now, updatedAt: now, disconnectedAt: ""
 };
 const review = {
-  allowedRoles: ["sales", "manager"],
+  allowedRoles: ["super_admin"],
   fieldAllowlist: ["recipient", "subject", "body", "apiToken"],
   approvalPolicy: "always",
   completionEvidence: ["external_receipt_id"],

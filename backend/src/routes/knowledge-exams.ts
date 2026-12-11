@@ -36,7 +36,7 @@ import {
 
 function canEditKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getStore>["knowledgeAssets"][number]) {
   const teamId = knowledgeAssetTeamId(getStore(), asset);
-  if (teamId !== user.teamId || isPlatformIdentity(user)) return false;
+  if (teamId !== user.teamId || (isPlatformIdentity(user) && !user.teamId)) return false;
   if (asset.ownerId === user.id) return true;
   return canManageTraining(user) && canSeeOwner(user, asset.ownerId, teamId);
 }
