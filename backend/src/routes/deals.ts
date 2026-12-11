@@ -10,7 +10,7 @@ import { type Response } from "express";
 import { z } from "zod";
 import { canSeeOwner, hasIamScope, requireAuth } from "../auth.js";
 import { type Deal, type DealEvent, type SessionUser } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { generateCustomsDocumentFromDeal } from "../customs-export.js";
 import { dismissDealRecommendation, linkRecommendationToDeal, resolveRecommendationCustomerId } from "../procurement-signals.js";
 import { recordAcquisitionOutcomeFeedback } from "../prospect-outcome-feedback.js";
@@ -575,10 +575,10 @@ export function registerDealsRoutes(app: Express) {
     const removedEvents = store.dealEvents.filter((event) => event.dealId === deal.id).length;
     const removedTodos = store.todos.filter((todo) => todo.dealId === deal.id).length;
     const removedQuotes = store.quoteHistory.filter((record) => record.dealId === deal.id).length;
-    store.deals = store.deals.filter((item) => item.id !== deal.id);
-    store.dealEvents = store.dealEvents.filter((event) => event.dealId !== deal.id);
-    store.quoteHistory = store.quoteHistory.filter((record) => record.dealId !== deal.id);
-    store.todos = store.todos.filter((todo) => todo.dealId !== deal.id);
+    store.deals = filterRowsAndMarkDeleted(store, "deals", store.deals, (item) => item.id !== deal.id);
+    store.dealEvents = filterRowsAndMarkDeleted(store, "deal_events", store.dealEvents, (event) => event.dealId !== deal.id);
+    store.quoteHistory = filterRowsAndMarkDeleted(store, "quote_history", store.quoteHistory, (record) => record.dealId !== deal.id);
+    store.todos = filterRowsAndMarkDeleted(store, "todos", store.todos, (todo) => todo.dealId !== deal.id);
     await store.persist();
     res.json({
       ok: true,

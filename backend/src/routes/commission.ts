@@ -9,7 +9,7 @@ import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { hasIamPermission, hasIamScope, requireAuth } from "../auth.js";
 import { type CommissionCalculation, type CommissionItem, type CommissionProduct, type CommissionRule, type MonthlySalesRecord, type SalesRecordAudit, type SessionUser } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { asyncRoute, roundMoneyValue } from "../server-core.js";
 import { excelNumber, sendMultiSheetXlsxDownload } from "../excel-export.js";
 import { shanghaiDateKey } from "../local-date.js";
@@ -668,7 +668,7 @@ export function registerCommissionRoutes(app: Express) {
         res.status(409).json({ message: "已复核或已锁定的提成单不能覆盖重算；如需修正，请先解锁生成新版本" });
         return;
       }
-      store.commissionItems = store.commissionItems.filter((item) => item.calculationId !== calculation.id || item.sourceType !== "auto");
+      store.commissionItems = filterRowsAndMarkDeleted(store, "commission_items", store.commissionItems, (item) => item.calculationId !== calculation.id || item.sourceType !== "auto");
       ownerRecords.forEach((record, index) => {
         const product = visibleCommissionProducts(req.user!).find((item) => item.id === record.productId) || findCommissionProduct(record.productName, req.user!);
         const rule = product ? activeCommissionRule(product.id, month) : undefined;

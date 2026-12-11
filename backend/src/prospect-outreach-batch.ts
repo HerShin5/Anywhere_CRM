@@ -9,7 +9,7 @@ import {
   type OutreachWritingResearch,
   type OutreachWritingSender
 } from "./outreach-email-sequencer.js";
-import type { CrmStore } from "./store.js";
+import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type {
   Lead,
   OutreachStageKey,
@@ -657,7 +657,7 @@ export async function deleteProspectOutreachBatch(store: CrmStore, user: Prospec
   if (batch.status !== "draft" && batch.status !== "cancelled") {
     throw Object.assign(new Error("仅草稿或已取消的批次可以删除"), { statusCode: 409 });
   }
-  store.prospectOutreachBatches = store.prospectOutreachBatches.filter((item) => item.id !== batch.id);
+  store.prospectOutreachBatches = filterRowsAndMarkDeleted(store, "prospect_outreach_batches", store.prospectOutreachBatches, (item) => item.id !== batch.id);
   await store.persist();
   return batch;
 }

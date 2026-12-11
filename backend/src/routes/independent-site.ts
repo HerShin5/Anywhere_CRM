@@ -23,7 +23,7 @@ import type { Express } from "express";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import {
   asyncRoute,
   createLeadFromSource,
@@ -127,7 +127,7 @@ function regeneratePages(
   site: IndependentSite,
 ): SitePage[] {
   const now = new Date().toISOString();
-  store.sitePages = store.sitePages.filter((p) => p.siteId !== site.id);
+  store.sitePages = filterRowsAndMarkDeleted(store, "site_pages", store.sitePages, (p) => p.siteId !== site.id);
   const generated = generatePagesForSite(
     site.name,
     site.description,
@@ -305,11 +305,12 @@ export function registerIndependentSiteRoutes(app: Express) {
       res.status(404).json({ message: "站点不存在" });
       return;
     }
-    store.independentSites = store.independentSites.filter((s) => s.id !== site.id);
-    store.sitePages = store.sitePages.filter((p) => p.siteId !== site.id);
-    store.siteInquiries = store.siteInquiries.filter((i) => i.siteId !== site.id);
-    store.siteVisits = store.siteVisits.filter((v) => v.siteId !== site.id);
-    store.siteOrderSyncs = store.siteOrderSyncs.filter((o) => o.siteId !== site.id);
+    // 级联删光子集合必须显式登记，否则空集合护栏拦下、重启复活。
+    store.independentSites = filterRowsAndMarkDeleted(store, "independent_sites", store.independentSites, (s) => s.id !== site.id);
+    store.sitePages = filterRowsAndMarkDeleted(store, "site_pages", store.sitePages, (p) => p.siteId !== site.id);
+    store.siteInquiries = filterRowsAndMarkDeleted(store, "site_inquiries", store.siteInquiries, (i) => i.siteId !== site.id);
+    store.siteVisits = filterRowsAndMarkDeleted(store, "site_visits", store.siteVisits, (v) => v.siteId !== site.id);
+    store.siteOrderSyncs = filterRowsAndMarkDeleted(store, "site_order_syncs", store.siteOrderSyncs, (o) => o.siteId !== site.id);
     await getStore().persist();
     res.json({ success: true, deletedSiteId: site.id });
   }));
@@ -708,7 +709,7 @@ export function registerIndependentSiteRoutes(app: Express) {
     const siteVisits = store.siteVisits.filter((v) => v.siteId === site.id);
     if (siteVisits.length > 5000) {
       const keep = new Set(siteVisits.slice(0, 5000).map((v) => v.id));
-      store.siteVisits = store.siteVisits.filter((v) => v.siteId !== site.id || keep.has(v.id));
+      store.siteVisits = filterRowsAndMarkDeleted(store, "site_visits", store.siteVisits, (v) => v.siteId !== site.id || keep.has(v.id));
     }
     await getStore().persist();
     res.json({ success: true });

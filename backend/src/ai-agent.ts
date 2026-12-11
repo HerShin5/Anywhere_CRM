@@ -37,7 +37,7 @@ import {
   type AgentMissionContextSnapshot,
   type AgentTurnDecision
 } from "./agent-turn-decision.js";
-import type { CrmStore } from "./store.js";
+import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type { AgentMissionCheckpointRecord, AgentRunEventRecord, AgentRunRecord, AgentRunStatus, AgentRunStepRecord, AiModelConfig, Customer, CustomerActivity, Lead, SessionUser, Todo, User } from "./types.js";
 import { shanghaiToday } from "./local-date.js";
 
@@ -1582,7 +1582,7 @@ function persistAgentRunRecords(store: CrmStore, run: AgentRun) {
   const runIndex = store.agentRuns.findIndex((item) => item.id === run.id);
   if (runIndex >= 0) store.agentRuns[runIndex] = runRecord;
   else store.agentRuns.unshift(runRecord);
-  store.agentRunSteps = store.agentRunSteps.filter((item) => item.runId !== run.id);
+  store.agentRunSteps = filterRowsAndMarkDeleted(store, "agent_run_steps", store.agentRunSteps, (item) => item.runId !== run.id);
   store.agentRunSteps.push(...run.steps.map((step, index): AgentRunStepRecord => ({
     id: step.id,
     key: step.key || step.id,
@@ -1602,7 +1602,7 @@ function persistAgentRunRecords(store: CrmStore, run: AgentRun) {
     createdAt: new Date(new Date(run.createdAt).getTime() + index).toISOString(),
     updatedAt: new Date().toISOString()
   })));
-  store.agentRunEvents = store.agentRunEvents.filter((item) => item.runId !== run.id);
+  store.agentRunEvents = filterRowsAndMarkDeleted(store, "agent_run_events", store.agentRunEvents, (item) => item.runId !== run.id);
   store.agentRunEvents.push(...run.events.map((item): AgentRunEventRecord => ({
     id: item.id,
     runId: run.id,
@@ -1641,7 +1641,7 @@ function persistAgentRunRecords(store: CrmStore, run: AgentRun) {
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       .slice(0, 80);
     const retainedIds = new Set(retained.map((item) => item.id));
-    store.agentMissionCheckpoints = store.agentMissionCheckpoints.filter((item) => item.runId !== run.id || retainedIds.has(item.id));
+    store.agentMissionCheckpoints = filterRowsAndMarkDeleted(store, "agent_mission_checkpoints", store.agentMissionCheckpoints, (item) => item.runId !== run.id || retainedIds.has(item.id));
   }
 }
 

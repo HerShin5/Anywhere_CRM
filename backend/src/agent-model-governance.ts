@@ -3,7 +3,7 @@ import { callAiModel } from "./ai-model-runtime.js";
 import type { AgentActor, AgentPlanContext, AgentRun } from "./ai-agent.js";
 import { GJAB_VERSION, runGjabPlanBenchmark } from "./agent-benchmark.js";
 import { runAgentIntentCorpusBenchmark } from "./agent-intent-corpus.js";
-import type { CrmStore } from "./store.js";
+import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
 import type { AgentEvaluationRunRecord, AgentModelCallPurpose, AiModelConfig } from "./types.js";
 import { shanghaiDateKey, shanghaiToday } from "./local-date.js";
 
@@ -109,10 +109,10 @@ export async function runAgentEvaluationSuite(store: CrmStore, actor: AgentActor
   }, ...benchmark.results];
   const temporaryRuns = benchmark.temporaryRuns;
   const ids = new Set(temporaryRuns);
-  store.agentRuns = store.agentRuns.filter((item) => !ids.has(item.id));
-  store.agentRunSteps = store.agentRunSteps.filter((item) => !ids.has(item.runId));
-  store.agentRunEvents = store.agentRunEvents.filter((item) => !ids.has(item.runId));
-  store.agentMissionCheckpoints = store.agentMissionCheckpoints.filter((item) => !ids.has(item.runId));
+  store.agentRuns = filterRowsAndMarkDeleted(store, "agent_runs", store.agentRuns, (item) => !ids.has(item.id));
+  store.agentRunSteps = filterRowsAndMarkDeleted(store, "agent_run_steps", store.agentRunSteps, (item) => !ids.has(item.runId));
+  store.agentRunEvents = filterRowsAndMarkDeleted(store, "agent_run_events", store.agentRunEvents, (item) => !ids.has(item.runId));
+  store.agentMissionCheckpoints = filterRowsAndMarkDeleted(store, "agent_mission_checkpoints", store.agentMissionCheckpoints, (item) => !ids.has(item.runId));
   const record: AgentEvaluationRunRecord = { id: `agev_${randomUUID()}`, ownerId: actor.id, teamId: actor.teamId, version: GJAB_VERSION, passed: results.filter((item) => item.passed).length, total: results.length, results, createdAt: new Date().toISOString() };
   store.agentEvaluationRuns.unshift(record);
   await store.persist();

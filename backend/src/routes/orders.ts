@@ -11,7 +11,7 @@ import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { getFileRepository, isPreviewable } from "../file-storage.js";
 import { isHeicFile, isOfficeFile } from "../file-derive.js";
 import { type Order, type OrderFile, type OrderItem, type OrderStatus, type TradeDocument } from "../types.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderForWonDeal, nextOrderNo, nextSplitSeq, ORDER_STATUS_LABELS, orderShipments, recalcShippedQty, sumOrderItems, syncOrderFulfillment } from "../order-service.js";
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { excelNumber, sendXlsxDownload } from "../excel-export.js";
@@ -508,9 +508,13 @@ export function registerOrdersRoutes(app: Express) {
         res.status(409).json({ message: "已有发货记录，不能修改明细数量" });
         return;
       }
-      for (let index = store.orderItems.length - 1; index >= 0; index -= 1) {
-        if (store.orderItems[index].orderId === order.id) store.orderItems.splice(index, 1);
-      }
+      // 明细整批替换：旧明细显式登记删除（删到空也不被护栏拦）。
+      store.orderItems = filterRowsAndMarkDeleted(
+        store,
+        "order_items",
+        store.orderItems,
+        (item) => item.orderId !== order.id
+      );
       const nextItems = normalizeOrderItems(order.id, body.items);
       store.orderItems.push(...nextItems);
       order.amount = sumOrderItems(nextItems);

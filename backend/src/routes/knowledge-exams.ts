@@ -13,7 +13,11 @@ import { canSeeOwner, hasIamPermission, isPlatformIdentity, requireAuth } from "
 import { emptyEventCounts, getResourceHubRepository, knowledgeAssetTeamId } from "../resource-hub.js";
 import { getKnowledgeGovernanceRepository, normalizeVocabularyValue } from "../knowledge-governance.js";
 import { type Exam, type ExamAssignment, type ExamAttempt, type ExamQuestion, type Order, type OrderFile, type SessionUser } from "../types.js";
-import { getStore } from "../store.js";
+import {
+  filterCompositeRowsAndMarkDeleted,
+  filterRowsAndMarkDeleted,
+  getStore
+} from "../store.js";
 import {
   asyncRoute,
   bankQuestions,
@@ -929,7 +933,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       return;
     }
     const [question] = store.examQuestions.splice(index, 1);
-    store.examQuestionLinks = store.examQuestionLinks.filter((link) => link.questionId !== question.id);
+    store.examQuestionLinks = filterCompositeRowsAndMarkDeleted(store, "exam_question_links", store.examQuestionLinks, (link) => link.questionId !== question.id, (link) => [link.examId, link.questionId]);
     store.exams.forEach(refreshExamStats);
     await store.persist();
     res.json({ question, report: examReport(req.user!) });
@@ -1084,7 +1088,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     if (body.questionIds) {
       const ids = [...new Set(body.questionIds)];
       if (ids.some((id) => !store.examQuestions.some((question) => question.id === id && canUseExamQuestion(req.user!, question)))) return void res.status(400).json({ message: "试卷包含无效题目" });
-      store.examQuestionLinks = store.examQuestionLinks.filter((item) => item.examId !== exam.id);
+      store.examQuestionLinks = filterCompositeRowsAndMarkDeleted(store, "exam_question_links", store.examQuestionLinks, (item) => item.examId !== exam.id, (item) => [item.examId, item.questionId]);
       store.examQuestionLinks.push(...ids.map((questionId, index) => ({ examId: exam.id, questionId, sortOrder: index + 1 })));
     }
     Object.assign(exam, {
@@ -1160,7 +1164,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       else store.examSnapshots.push(nextSnapshot);
     }
     const preservedUserIds = new Set(requestedIds);
-    store.examAssignments = store.examAssignments.filter((item) => item.examId !== exam.id || preservedUserIds.has(item.userId) || item.attemptCount > 0);
+    store.examAssignments = filterRowsAndMarkDeleted(store, "exam_assignments", store.examAssignments, (item) => item.examId !== exam.id || preservedUserIds.has(item.userId) || item.attemptCount > 0);
     for (const assignee of assignees) {
       if (!assignee) continue;
       if (!examAssignmentFor(exam.id, assignee.id)) {
@@ -1222,11 +1226,11 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       return;
     }
     const deletedIds = new Set(deleted.map((exam) => exam.id));
-    store.exams = store.exams.filter((exam) => !deletedIds.has(exam.id));
-    store.examQuestionLinks = store.examQuestionLinks.filter((link) => !deletedIds.has(link.examId));
-    store.examAttempts = store.examAttempts.filter((attempt) => !deletedIds.has(attempt.examId));
-    store.examAssignments = store.examAssignments.filter((assignment) => !deletedIds.has(assignment.examId));
-    store.examSnapshots = store.examSnapshots.filter((snapshot) => !deletedIds.has(snapshot.examId));
+    store.exams = filterRowsAndMarkDeleted(store, "exams", store.exams, (exam) => !deletedIds.has(exam.id));
+    store.examQuestionLinks = filterCompositeRowsAndMarkDeleted(store, "exam_question_links", store.examQuestionLinks, (link) => !deletedIds.has(link.examId), (link) => [link.examId, link.questionId]);
+    store.examAttempts = filterRowsAndMarkDeleted(store, "exam_attempts", store.examAttempts, (attempt) => !deletedIds.has(attempt.examId));
+    store.examAssignments = filterRowsAndMarkDeleted(store, "exam_assignments", store.examAssignments, (assignment) => !deletedIds.has(assignment.examId));
+    store.examSnapshots = filterCompositeRowsAndMarkDeleted(store, "exam_snapshots", store.examSnapshots, (snapshot) => !deletedIds.has(snapshot.examId), (snapshot) => [snapshot.examId]);
     store.exams.forEach(refreshExamStats);
     await store.persist();
     const scoped = store.exams.filter((exam) => canAccessExam(req.user!, exam));
@@ -1242,10 +1246,10 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       return;
     }
     const [exam] = store.exams.splice(index, 1);
-    store.examQuestionLinks = store.examQuestionLinks.filter((link) => link.examId !== exam.id);
-    store.examAttempts = store.examAttempts.filter((attempt) => attempt.examId !== exam.id);
-    store.examAssignments = store.examAssignments.filter((assignment) => assignment.examId !== exam.id);
-    store.examSnapshots = store.examSnapshots.filter((snapshot) => snapshot.examId !== exam.id);
+    store.examQuestionLinks = filterCompositeRowsAndMarkDeleted(store, "exam_question_links", store.examQuestionLinks, (link) => link.examId !== exam.id, (link) => [link.examId, link.questionId]);
+    store.examAttempts = filterRowsAndMarkDeleted(store, "exam_attempts", store.examAttempts, (attempt) => attempt.examId !== exam.id);
+    store.examAssignments = filterRowsAndMarkDeleted(store, "exam_assignments", store.examAssignments, (assignment) => assignment.examId !== exam.id);
+    store.examSnapshots = filterCompositeRowsAndMarkDeleted(store, "exam_snapshots", store.examSnapshots, (snapshot) => snapshot.examId !== exam.id, (snapshot) => [snapshot.examId]);
     store.exams.forEach(refreshExamStats);
     await store.persist();
     const scoped = store.exams.filter((item) => canAccessExam(req.user!, item));

@@ -24,8 +24,19 @@ import { createHash } from "node:crypto";
  *   按首次写入 upsert 全量对齐），宁可重启后数据回来，不可误删。
  *   逐个删到只剩 0 条（基线 1→0）是正常删除，照常同步；
  *   一次删光多条请走显式登记。
- * - 首次写入（进程启动后该表第一次落库，尚无基线）：只 upsert
- *   全量对齐、绝不推断删除，成功后建立基线。
+ * - 首次写入（该表尚无基线）：只对齐当前行、绝不推断删除，成功后
+ *   建立基线。正常启动时基线由启动加载数据播种（seedBaseline），
+ *   首次 persist 就是真 diff，重启后第一次删除也能落库；只有没播种
+ *   成功/基线被空集合护栏冻结的表才走首次写入对齐。
+ *
+ * 撞键语义（审计第 2 轮修复）：INSERT 撞键只允许主键冲突时按主键
+ * UPDATE 对齐（旁路写入自愈）；撞二级唯一键（如 users.email）说明
+ * 这行与 DB 里另一行冲突，绝不许用 ON DUPLICATE KEY UPDATE 把
+ * 另一行整行覆盖（静默合并/串号），必须报错让事务回滚。判定方法：
+ * 撞键后按主键查 DB——主键行存在才是主键冲突（或同行更新时再撞
+ * 二级键，由 UPDATE 本身报错）；主键行不存在，冲突必然来自二级
+ * 唯一键，直接抛错。users 无邮箱落 NULL（唯一键允许多个 NULL），
+ * 建第二个无邮箱账号不再撞第一个的空串邮箱。
  *
  * 事务一致性：基线变更先暂存（begin/commit/discard），与调用方
  * 的 DB 事务同生共死——commit 后才应用到基线，rollback 直接丢弃
@@ -40,7 +51,8 @@ import { createHash } from "node:crypto";
  *   失败回滚，fail-safe）；
  * - 删除行：批量 DELETE WHERE 主键 IN (...)，且在 INSERT 之前
  *   执行，先释放唯一键值；
- * - 首次写入：批量 INSERT ... ON DUPLICATE KEY UPDATE 对齐。
+ * - 首次写入/撞键对齐：批量 INSERT，撞键逐行甄别（见上），
+ *   只有主键冲突才 UPDATE，二级唯一键冲突报错。
  *
  * 已知代价（如实说明）：映射里含随机 IV 加密的列（users 的
  * smtp/imap/dkim 密文、13 类集合里带 secret 的行）每次哈希都
@@ -171,10 +183,40 @@ export class IncrementalPersistence {
     this.staged = null;
   }
 
-  /** 新 store 启动时调用：清掉旧基线，首次写入重新对齐。 */
+  /** 新 store 启动时调用：清掉旧基线，随后用加载数据播种。 */
   reset(): void {
     this.baseline.clear();
     this.staged = null;
+  }
+
+  /**
+   * 用启动时从 DB 加载的数据播种基线（审计第 2 轮修复）：内存与 DB
+   * 此刻一致，基线即「上次成功落库状态」，重启后第一次 persist 就是
+   * 真 diff——第一次删除能落库、不复活。播种只记哈希不发 SQL；
+   * 加载子集（如带 LIMIT 的集合）也安全：没进基线的 DB 行永远不会
+   * 被推断删除。重复主键与 syncRows 同语义抛错，调用方应捕获并
+   * 退回首次写入对齐（不许播种失败拖垮启动）。
+   */
+  seedBaseline(
+    table: string,
+    columns: string,
+    rows: unknown[][],
+    options: { keyColumnCount?: number } = {}
+  ): void {
+    void columns;
+    const keyCount =
+      options.keyColumnCount ?? TABLE_KEY_COLUMN_COUNT[table] ?? 1;
+    const rowMap: RowMap = new Map();
+    for (const values of rows) {
+      const key = keyString(values.slice(0, keyCount));
+      if (rowMap.has(key)) {
+        throw new Error(
+          `增量落库基线播种 ${table} 存在重复主键 ${key}，拒绝播种`
+        );
+      }
+      rowMap.set(key, hashRowValues(values));
+    }
+    this.baseline.set(table, rowMap);
   }
 
   /** 本事务已同步的表（commit 前调用，用于只清已消费的显式登记）。 */
@@ -264,8 +306,10 @@ export class IncrementalPersistence {
     };
 
     if (base === undefined) {
-      // 首次写入：无基线可比，只 upsert 对齐 + 显式登记删除，
+      // 首次写入：无基线可比，只对齐当前行 + 显式登记删除，
       // 绝不推断删除（加载失败/内存为空时 DB 行原样保留）。
+      // 对齐也守撞键语义：主键冲突 UPDATE，二级唯一键冲突报错，
+      // 绝不覆盖另一行。
       if (explicitKeys.size) {
         stats.deleted = await this.deleteKeys(
           executor,
@@ -274,8 +318,15 @@ export class IncrementalPersistence {
           [...explicitKeys].map((key) => explicitKeyValues.get(key)!)
         );
       }
-      await this.upsertAll(executor, table, names, prepared);
-      stats.inserted = prepared.length;
+      const aligned = await this.insertOrUpdateByPrimaryKey(
+        executor,
+        table,
+        names,
+        keyCount,
+        prepared
+      );
+      stats.inserted = aligned.inserted;
+      stats.updated = aligned.updated;
       this.stageBaseline(table, current);
       return stats;
     }
@@ -334,18 +385,23 @@ export class IncrementalPersistence {
         stats.inserted = inserts.length;
       } catch (error) {
         if (!isDuplicateKeyError(error)) throw error;
-        // 基线与 DB 分叉自愈：有旁路写入（覆盖记忆转换、IAM 直写等）
-        // 先把行插进 DB 又刷回内存，基线不知道。整表 upsert 对齐
-        // 一次并重建基线，不让一次分叉毒化后续所有 persist。
+        // 撞键逐行甄别（审计第 2 轮修复）：旁路写入（覆盖记忆转换、
+        // IAM 直写等）先把行插进 DB 又刷回内存时撞的是主键，逐行
+        // 按主键 UPDATE 对齐自愈；撞二级唯一键（与 DB 另一行冲突）
+        // 直接报错回滚，绝不整表 upsert 把另一行覆盖成这一行。
         logWarn(
-          `[incremental-persist] ${table} 新增行撞主键（疑似旁路写入），` +
-            `整表 upsert 对齐并重建基线`
+          `[incremental-persist] ${table} 新增行撞唯一键，` +
+            `逐行甄别：主键冲突对齐、二级唯一键冲突报错`
         );
-        await this.upsertAll(executor, table, names, prepared);
-        stats.inserted = inserts.length;
-        stats.updated = updates.length;
-        this.stageBaseline(table, freezeBaseline ? null : current);
-        return stats;
+        const aligned = await this.insertOrUpdateByPrimaryKey(
+          executor,
+          table,
+          names,
+          keyCount,
+          inserts
+        );
+        stats.inserted = aligned.inserted;
+        stats.updated += aligned.updated;
       }
     }
     for (const row of updates) {
@@ -358,11 +414,18 @@ export class IncrementalPersistence {
       );
       if (affected === 0) {
         // DB 行已被旁路删除、或旁路已写入相同值（UPDATE 无变化
-        // affectedRows 也是 0）：单行 upsert 补齐，内存为准。
-        await this.upsertAll(executor, table, names, [row]);
+        // affectedRows 也是 0）：单行补插/按主键对齐，内存为准；
+        // 若二级唯一键已被另一行占用，报错不覆盖。
+        await this.insertOrUpdateByPrimaryKey(
+          executor,
+          table,
+          names,
+          keyCount,
+          [row]
+        );
       }
     }
-    stats.updated = updates.length;
+    stats.updated += updates.length;
 
     this.stageBaseline(table, freezeBaseline ? null : current);
     return stats;
@@ -419,28 +482,107 @@ export class IncrementalPersistence {
     }
   }
 
-  private async upsertAll(
+  /**
+   * 插入一批行，撞键时逐行甄别冲突来源（审计第 2 轮修复）：
+   * - 主键冲突（DB 里已有同主键行，旁路写入/首次对齐）：按主键
+   *   UPDATE 对齐这一行；
+   * - 二级唯一键冲突（主键行不存在、唯一键值被另一行占用）：抛错，
+   *   绝不覆盖另一行（旧版整表 ON DUPLICATE KEY UPDATE 会把另一行
+   *   整行改成新行数据，静默合并/串号，如第二个无邮箱账号覆盖
+   *   第一个）。
+   * 先整批 INSERT（正常路径一条 SQL）；只有撞键才逐行重试甄别。
+   */
+  private async insertOrUpdateByPrimaryKey(
     executor: IncrementalExecutor,
     table: string,
     names: string[],
+    keyCount: number,
     rows: PreparedRow[]
-  ): Promise<void> {
-    if (!rows.length) return;
-    const updates = names
-      .slice(1)
-      .map((name) => `${name}=VALUES(${name})`)
-      .join(",");
+  ): Promise<{ inserted: number; updated: number }> {
+    let inserted = 0;
+    let updated = 0;
     for (let start = 0; start < rows.length; start += WRITE_CHUNK_SIZE) {
       const chunk = rows.slice(start, start + WRITE_CHUNK_SIZE);
-      const placeholders = chunk
-        .map((row) => `(${row.values.map(() => "?").join(",")})`)
-        .join(",");
-      await executor.query(
-        `INSERT INTO ${table} (${names.join(",")}) VALUES ${placeholders}` +
-          (updates ? ` ON DUPLICATE KEY UPDATE ${updates}` : ""),
-        chunk.flatMap((row) => row.values)
+      try {
+        await this.insertRows(executor, table, names, chunk);
+        inserted += chunk.length;
+        continue;
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+      }
+      // 批量查出本批哪些主键已在 DB：已存在的按主键 UPDATE 对齐，
+      // 不存在的再 INSERT；INSERT 还撞键的，主键不在 DB，冲突必然
+      // 来自二级唯一键，报错不覆盖另一行。
+      const existingKeys = await this.existingPrimaryKeys(
+        executor,
+        table,
+        names,
+        keyCount,
+        chunk
       );
+      const fresh: PreparedRow[] = [];
+      for (const row of chunk) {
+        if (!existingKeys.has(row.key)) {
+          fresh.push(row);
+          continue;
+        }
+        // 主键冲突：只更新同主键这一行。UPDATE 若再撞二级唯一键
+        // （把唯一字段改成另一行的值），由 DB 报错、事务回滚。
+        await this.updateRow(executor, table, names, keyCount, row);
+        updated += 1;
+      }
+      if (!fresh.length) continue;
+      try {
+        await this.insertRows(executor, table, names, fresh);
+        inserted += fresh.length;
+      } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+        // 逐行定位是哪一行撞二级唯一键，报清主键方便排查；
+        // 能插的行先插上，最终抛错由调用方事务整体回滚。
+        for (const row of fresh) {
+          try {
+            await this.insertRows(executor, table, names, [row]);
+            inserted += 1;
+          } catch (rowError) {
+            if (!isDuplicateKeyError(rowError)) throw rowError;
+            const conflict = new Error(
+              `增量落库 ${table} 行 ${row.key} 与数据库中另一行撞二级唯一键，` +
+                `拒绝覆盖另一行（请检查唯一字段是否重复，如邮箱/用户名/单号）`
+            ) as Error & { code: string; errno: number };
+            conflict.code = "ER_DUP_ENTRY";
+            conflict.errno = 1062;
+            throw conflict;
+          }
+        }
+      }
     }
+    return { inserted, updated };
+  }
+
+  private async existingPrimaryKeys(
+    executor: IncrementalExecutor,
+    table: string,
+    names: string[],
+    keyCount: number,
+    rows: PreparedRow[]
+  ): Promise<Set<string>> {
+    const keyNames = names.slice(0, keyCount);
+    const where =
+      keyCount === 1
+        ? `${keyNames[0]} IN (${rows.map(() => "?").join(", ")})`
+        : `(${keyNames.join(", ")}) IN (${rows
+            .map(() => `(${keyNames.map(() => "?").join(", ")})`)
+            .join(", ")})`;
+    const result = (await executor.query(
+      `SELECT ${keyNames.join(", ")} FROM ${table} WHERE ${where}`,
+      rows.flatMap((row) => row.keyValues)
+    )) as [Array<Record<string, unknown>>, unknown] | undefined;
+    const resultRows = Array.isArray(result?.[0]) ? result[0] : [];
+    return new Set(
+      resultRows.map((row) =>
+        keyString(keyNames.map((name) => row[name]))
+      )
+    );
   }
 
   private async updateRow(

@@ -195,32 +195,53 @@ const INSERT_CHUNK_SIZE = 200;
  * 基线/显式登记、空集合护栏同 replaceRows）；不传引擎时保持原
  * 全表重写语义（独立调用方/测试兼容）。
  */
+const COLLECTION_COLUMNS =
+  "(id,team_id,owner_id,payload_json,secret_encrypted,updated_at)";
+
+function encodeCollectionRows(
+  def: MemoryCollectionDef,
+  items: AnyRecord[]
+): unknown[][] {
+  return items.map((item) => {
+    const row = encodeCollectionItem(def, item);
+    return [
+      row.id,
+      row.teamId,
+      row.ownerId,
+      row.payloadJson,
+      row.secretEncrypted || null,
+      row.updatedAt
+    ];
+  });
+}
+
+/**
+ * 启动播种：用加载进内存的集合给增量引擎播基线（与 persist 同一套
+ * 行编码，保证哈希可比），重启后第一次删除也能落库。
+ */
+export function seedMemoryCollectionBaseline(
+  engine: IncrementalPersistence,
+  def: MemoryCollectionDef,
+  items: AnyRecord[]
+): void {
+  engine.seedBaseline(def.table, COLLECTION_COLUMNS, encodeCollectionRows(def, items));
+}
+
 export async function persistMemoryCollection(
   executor: CollectionQueryExecutor,
   def: MemoryCollectionDef,
   items: AnyRecord[],
   incremental?: {
     engine: IncrementalPersistence;
-    explicitDeletedKeys?: string[];
+    explicitDeletedKeys?: Array<string | string[]>;
   }
 ): Promise<void> {
   if (incremental) {
-    const rows = items.map((item) => {
-      const row = encodeCollectionItem(def, item);
-      return [
-        row.id,
-        row.teamId,
-        row.ownerId,
-        row.payloadJson,
-        row.secretEncrypted || null,
-        row.updatedAt
-      ];
-    });
     await incremental.engine.syncRows(
       executor,
       def.table,
-      "(id,team_id,owner_id,payload_json,secret_encrypted,updated_at)",
-      rows,
+      COLLECTION_COLUMNS,
+      encodeCollectionRows(def, items),
       { explicitDeletedKeys: incremental.explicitDeletedKeys }
     );
     return;

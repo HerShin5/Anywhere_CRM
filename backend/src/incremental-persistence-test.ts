@@ -8,8 +8,11 @@
  * 3) 删除无登记不删（DB 有、基线没有、没显式登记的行绝不删）；
  * 4) 空内存不误删（空集合护栏 + 基线冻结）；
  * 5) 失败回滚不毒化（事务失败丢弃基线暂存，修复后重试成功）；
- * 6) 旁路写入分叉自愈（撞主键整表对齐、UPDATE 0 行补插）；
- * 7) 复合主键、users 不推断删除、13 类集合与 module_state 覆盖。
+ * 6) 旁路写入分叉自愈（撞主键按主键对齐、UPDATE 0 行补插）；
+ * 7) 复合主键、users 不推断删除、13 类集合与 module_state 覆盖；
+ * 8) 撞二级唯一键报错不覆盖另一行（无邮箱双账号不串号）；
+ * 9) 启动播种基线后第一次删除落库不复活；
+ * 10) 删光显式登记（filterRowsAndMarkDeleted）+ 空内存护栏保留。
  * 全部测试数据/假库，不碰真实记录。
  */
 import assert from "node:assert/strict";
@@ -17,8 +20,14 @@ import { IncrementalPersistence } from "./incremental-persistence.js";
 import {
   memoryCollectionDef,
   persistMemoryCollection,
-  loadMemoryCollection
+  loadMemoryCollection,
+  seedMemoryCollectionBaseline
 } from "./memory-collections-persistence.js";
+import {
+  filterCompositeRowsAndMarkDeleted,
+  filterRowsAndMarkDeleted
+} from "./store.js";
+import { userEmailForDb } from "./mysql-store.js";
 import {
   deleteModuleRecord,
   flushModuleStateWrites,
@@ -29,6 +38,21 @@ import {
 type Row = Record<string, unknown>;
 
 const KEY_COUNT: Record<string, number> = { exam_question_links: 2 };
+/** 二级唯一键（NULL 可重复，与 MySQL 一致）：users 邮箱/用户名等。 */
+const UNIQUE_COLUMNS: Record<string, string[]> = {
+  users: ["email", "username"],
+  widgets: ["code"]
+};
+
+function duplicateKeyError(): Error & { code: string; errno: number } {
+  const error = new Error("Duplicate entry") as Error & {
+    code: string;
+    errno: number;
+  };
+  error.code = "ER_DUP_ENTRY";
+  error.errno = 1062;
+  return error;
+}
 
 class FakeDb {
   tables = new Map<string, Map<string, Row>>();
@@ -93,14 +117,28 @@ class FakeDb {
           row[column] = params[i * columns.length + index];
         });
         const key = this.keyOf(table, columns, row);
-        if (tableMap.has(key) && !odku) {
-          const error = new Error("Duplicate entry") as Error & {
-            code: string;
-            errno: number;
-          };
-          error.code = "ER_DUP_ENTRY";
-          error.errno = 1062;
-          throw error;
+        // 冲突行：同主键，或二级唯一键值被另一行占用（NULL 不冲突）。
+        let conflict: Row | undefined = tableMap.get(key);
+        if (!conflict) {
+          for (const uniqueColumn of UNIQUE_COLUMNS[table] ?? []) {
+            const value = row[uniqueColumn];
+            if (value === null || value === undefined) continue;
+            conflict = [...tableMap.values()].find(
+              (existing) => existing[uniqueColumn] === value
+            );
+            if (conflict) break;
+          }
+        }
+        if (conflict && !odku) throw duplicateKeyError();
+        if (conflict && odku) {
+          // 真实 MySQL ODKU 语义：更新冲突的那一行（可能是另一行！）
+          // ——旧版整表 upsert 正是这样把另一行整行覆盖的。
+          const assignments = odku
+            .replace(/^ ON DUPLICATE KEY UPDATE /, "")
+            .split(",")
+            .map((part) => part.split("=")[0].trim());
+          for (const column of assignments) conflict[column] = row[column];
+          continue;
         }
         tableMap.set(key, row);
       }
@@ -119,6 +157,17 @@ class FakeDb {
       const key = JSON.stringify(keyValues.map((v) => String(v ?? "")));
       const existing = this.table(table).get(key);
       if (!existing) return [{ affectedRows: 0 }, []];
+      for (const uniqueColumn of UNIQUE_COLUMNS[table] ?? []) {
+        const index = setColumns.indexOf(uniqueColumn);
+        if (index < 0) continue;
+        const value = params[index];
+        if (value === null || value === undefined) continue;
+        const clash = [...this.table(table).entries()].some(
+          ([otherKey, other]) =>
+            otherKey !== key && other[uniqueColumn] === value
+        );
+        if (clash) throw duplicateKeyError();
+      }
       const changed = setColumns.some(
         (column, index) => existing[column] !== params[index]
       );
@@ -147,6 +196,31 @@ class FakeDb {
         }
       }
       return [{ affectedRows: params.length }, []];
+    }
+    match = normalized.match(/^SELECT .+ FROM (\w+) WHERE .+ IN \(.+\)$/);
+    if (match) {
+      const table = match[1];
+      const keyCount = KEY_COUNT[table] ?? 1;
+      const wanted = new Set<string>();
+      for (let i = 0; i < params.length; i += keyCount) {
+        wanted.add(
+          JSON.stringify(
+            params.slice(i, i + keyCount).map((v) => String(v ?? ""))
+          )
+        );
+      }
+      return [
+        this.rows(table).filter((row) =>
+          wanted.has(
+            JSON.stringify(
+              Object.values(row)
+                .slice(0, keyCount)
+                .map((v) => String(v ?? ""))
+            )
+          )
+        ),
+        []
+      ];
     }
     match = normalized.match(/^SELECT .* FROM (\w+) ORDER BY/);
     if (match) return [this.rows(match[1]), []];
@@ -327,7 +401,7 @@ async function main() {
       customer("l_1"),
       customer("l_2", "Bypass")
     ]);
-    assert.equal(healed.inserted, 1);
+    assert.equal(healed.updated, 1, "撞主键按主键对齐（计 updated）");
     assert.equal(db.rows("leads").length, 2, "撞主键自愈不丢行");
     // 旁路删 DB 行，内存又改了它：UPDATE 0 行补插，内存为准
     await db.query("DELETE FROM leads WHERE id IN (?)", ["l_1"]);
@@ -464,6 +538,323 @@ async function main() {
     );
     setModuleStatePoolForTest(null);
     console.log("✓ 13 类集合增量 / module_state 跳写");
+  }
+
+  // 7) 撞二级唯一键：报错不覆盖另一行；无邮箱双账号不串号
+  {
+    // 邮箱落库映射：空串/纯空白 -> NULL（唯一键允许多个 NULL）
+    assert.equal(userEmailForDb(""), null);
+    assert.equal(userEmailForDb("   "), null);
+    assert.equal(userEmailForDb(null), null);
+    assert.equal(userEmailForDb(" a@test "), "a@test");
+
+    const userCols = "(id,name,email)";
+    const noEmail = (id: string, name: string) => [
+      id,
+      name,
+      userEmailForDb("")
+    ];
+
+    // 第一个无邮箱账号已在 DB（老数据邮箱还是空串），建第二个：
+    // 首次对齐不得覆盖第一个，两个账号各自独立。
+    {
+      const engine = new IncrementalPersistence();
+      const db = new FakeDb();
+      await db.query(
+        "INSERT INTO users (id,name,email) VALUES (?,?,?)",
+        ["u_1", "First", ""]
+      );
+      await persist(
+        engine,
+        db,
+        "users",
+        userCols,
+        [noEmail("u_1", "First"), noEmail("u_2", "Second")],
+        { allowInferredDeletes: false }
+      );
+      const byId = new Map(db.rows("users").map((r) => [r.id, r]));
+      assert.equal(db.rows("users").length, 2, "两个无邮箱账号都要在");
+      assert.equal(byId.get("u_1")?.name, "First", "第一个账号不许被覆盖");
+      assert.equal(byId.get("u_1")?.email, null, "老空串邮箱对齐为 NULL");
+      assert.equal(byId.get("u_2")?.name, "Second");
+      // 再建第三个无邮箱账号（增量 inserts 路径）同样不撞
+      await persist(
+        engine,
+        db,
+        "users",
+        userCols,
+        [
+          noEmail("u_1", "First"),
+          noEmail("u_2", "Second"),
+          noEmail("u_3", "Third")
+        ],
+        { allowInferredDeletes: false }
+      );
+      assert.equal(db.rows("users").length, 3);
+    }
+
+    // 新账号邮箱与已有账号重复（增量 inserts）：报错，另一行原样
+    {
+      const engine = new IncrementalPersistence();
+      const db = new FakeDb();
+      await persist(engine, db, "users", userCols, [["u_1", "First", "a@test"]], {
+        allowInferredDeletes: false
+      });
+      await assert.rejects(
+        persist(
+          engine,
+          db,
+          "users",
+          userCols,
+          [
+            ["u_1", "First", "a@test"],
+            ["u_2", "Impostor", "a@test"]
+          ],
+          { allowInferredDeletes: false }
+        ),
+        /二级唯一键/,
+        "撞邮箱唯一键必须报错"
+      );
+      assert.equal(db.rows("users").length, 1, "事务回滚，不留半行");
+      assert.equal(db.rows("users")[0].name, "First", "另一行不许被覆盖");
+    }
+
+    // 首次写入时内存行撞 DB 另一行邮箱：同样报错不覆盖
+    {
+      const engine = new IncrementalPersistence();
+      const db = new FakeDb();
+      await db.query(
+        "INSERT INTO users (id,name,email) VALUES (?,?,?)",
+        ["u_1", "First", "a@test"]
+      );
+      await assert.rejects(
+        persist(engine, db, "users", userCols, [["u_2", "Impostor", "a@test"]], {
+          allowInferredDeletes: false
+        }),
+        /二级唯一键/
+      );
+      assert.equal(db.rows("users").length, 1);
+      assert.equal(db.rows("users")[0].name, "First");
+    }
+
+    // 改邮箱改成另一账号的邮箱：UPDATE 撞唯一键报错，两行都不动
+    {
+      const engine = new IncrementalPersistence();
+      const db = new FakeDb();
+      await persist(
+        engine,
+        db,
+        "users",
+        userCols,
+        [
+          ["u_1", "First", "a@test"],
+          ["u_2", "Second", "b@test"]
+        ],
+        { allowInferredDeletes: false }
+      );
+      await assert.rejects(
+        persist(
+          engine,
+          db,
+          "users",
+          userCols,
+          [
+            ["u_1", "First", "a@test"],
+            ["u_2", "Second", "a@test"]
+          ],
+          { allowInferredDeletes: false }
+        ),
+        /Duplicate entry/
+      );
+      const byId = new Map(db.rows("users").map((r) => [r.id, r]));
+      assert.equal(byId.get("u_1")?.email, "a@test");
+      assert.equal(byId.get("u_2")?.email, "b@test", "回滚后原邮箱还在");
+    }
+
+    // 通用表（代表 28 张带二级唯一键的表）：code 唯一，撞键不覆盖
+    {
+      const engine = new IncrementalPersistence();
+      const db = new FakeDb();
+      const widgetCols = "(id,code,name)";
+      await persist(engine, db, "widgets", widgetCols, [["w_1", "A", "One"]]);
+      await assert.rejects(
+        persist(engine, db, "widgets", widgetCols, [
+          ["w_1", "A", "One"],
+          ["w_2", "A", "Two"]
+        ]),
+        /二级唯一键/
+      );
+      assert.equal(db.rows("widgets").length, 1);
+      assert.equal(db.rows("widgets")[0].name, "One");
+      // UPDATE 0 行补插时唯一键已被另一行占用：报错不覆盖
+      await db.query("DELETE FROM widgets WHERE id IN (?)", ["w_1"]);
+      await db.query(
+        "INSERT INTO widgets (id,code,name) VALUES (?,?,?)",
+        ["w_9", "A", "Bypass"]
+      );
+      await assert.rejects(
+        persist(engine, db, "widgets", widgetCols, [["w_1", "A", "Renamed"]]),
+        /二级唯一键/
+      );
+      assert.equal(
+        db.rows("widgets").find((r) => r.id === "w_9")?.name,
+        "Bypass",
+        "旁路行不许被补插覆盖"
+      );
+    }
+    console.log("✓ 二级唯一键冲突报错不覆盖 / 无邮箱双账号不串号");
+  }
+
+  // 8) 启动播种基线：重启后第一次删除落库不复活；护栏保留
+  {
+    const engine = new IncrementalPersistence();
+    const db = new FakeDb();
+    // 模拟上次运行落库 + 本次启动加载进内存
+    for (const row of [customer("c_1"), customer("c_2"), customer("c_3")]) {
+      await db.query(
+        "INSERT INTO customers (id,company,country) VALUES (?,?,?)",
+        row
+      );
+    }
+    engine.seedBaseline("customers", COLS, [
+      customer("c_1"),
+      customer("c_2"),
+      customer("c_3")
+    ]);
+    // 重启后第一次 persist 就删一行：必须落库（旧版首次写入不推断
+    // 删除，删掉的行重启复活）
+    const first = await persist(engine, db, "customers", COLS, [
+      customer("c_1"),
+      customer("c_3")
+    ]);
+    assert.equal(first.firstWrite, false, "播种后不是首次写入");
+    assert.equal(first.deleted, 1, "第一次删除必须落库");
+    assert.ok(
+      !db.rows("customers").some((r) => r.id === "c_2"),
+      "删掉的重启不许回来"
+    );
+    // 无变更 persist 零写 SQL（播种哈希与落库哈希可比）
+    db.queries = [];
+    const noop = await persist(engine, db, "customers", COLS, [
+      customer("c_1"),
+      customer("c_3")
+    ]);
+    assert.equal(noop.unchanged, 2);
+    assert.equal(db.writeQueries().length, 0);
+    // 播种后空内存仍不误删（防误删护栏保留）
+    const guarded = await persist(engine, db, "customers", COLS, [], {
+      logWarn: () => undefined
+    });
+    assert.equal(guarded.deleted, 0);
+    assert.equal(guarded.skippedDeletes, 2);
+    assert.equal(db.rows("customers").length, 2);
+    console.log("✓ 播种后首次删除落库 / 空内存护栏保留");
+  }
+
+  // 9) 删光显式登记：独立站级联场景 + 复合主键 + 集合播种
+  {
+    const engine = new IncrementalPersistence();
+    const db = new FakeDb();
+    const def = memoryCollectionDef("sitePages");
+    const pages = [
+      { id: "p_1", siteId: "s_1", teamId: "t_1", title: "首页", updatedAt: "2026-12-11T00:00:00.000Z" },
+      { id: "p_2", siteId: "s_1", teamId: "t_1", title: "产品", updatedAt: "2026-12-11T00:00:00.000Z" },
+      { id: "p_3", siteId: "s_1", teamId: "t_1", title: "联系", updatedAt: "2026-12-11T00:00:00.000Z" }
+    ];
+    engine.begin();
+    db.beginTx();
+    await persistMemoryCollection(db, def, pages, { engine });
+    db.commitTx();
+    engine.commit();
+    assert.equal(db.rows("site_pages").length, 3);
+
+    // 删站点连带清页面：filterRowsAndMarkDeleted 登记被删 id，
+    // 集合删到空也照常落库（旧版零调用登记，被护栏拦下复活）
+    const registered = new Map<string, Array<string | string[]>>();
+    const fakeStore = {
+      markRowsDeleted: (table: string, ids: Array<string | string[]>) => {
+        registered.set(table, [...(registered.get(table) ?? []), ...ids]);
+      }
+    };
+    const remaining = filterRowsAndMarkDeleted(
+      fakeStore,
+      "site_pages",
+      pages,
+      (page) => page.siteId !== "s_1"
+    );
+    assert.equal(remaining.length, 0);
+    assert.deepEqual(registered.get("site_pages"), ["p_1", "p_2", "p_3"]);
+    engine.begin();
+    db.beginTx();
+    await persistMemoryCollection(db, def, remaining, {
+      engine,
+      explicitDeletedKeys: registered.get("site_pages")
+    });
+    db.commitTx();
+    engine.commit();
+    assert.equal(db.rows("site_pages").length, 0, "显式登记删光必须落库");
+
+    // 集合播种 + 复合主键显式删光
+    const engine2 = new IncrementalPersistence();
+    const db2 = new FakeDb();
+    const linkCols = "(exam_id,question_id,sort_order)";
+    for (const row of [["e_1", "q_1", 1], ["e_1", "q_2", 2]]) {
+      await db2.query(
+        "INSERT INTO exam_question_links (exam_id,question_id,sort_order) VALUES (?,?,?)",
+        row
+      );
+    }
+    engine2.seedBaseline("exam_question_links", linkCols, [
+      ["e_1", "q_1", 1],
+      ["e_1", "q_2", 2]
+    ]);
+    const links = [
+      { examId: "e_1", questionId: "q_1" },
+      { examId: "e_1", questionId: "q_2" }
+    ];
+    const registered2 = new Map<string, Array<string | string[]>>();
+    const remainingLinks = filterCompositeRowsAndMarkDeleted(
+      {
+        markRowsDeleted: (table: string, ids: Array<string | string[]>) => {
+          registered2.set(table, ids);
+        }
+      },
+      "exam_question_links",
+      links,
+      (link) => link.examId !== "e_1",
+      (link) => [link.examId, link.questionId]
+    );
+    assert.equal(remainingLinks.length, 0);
+    const cleared = await persist(
+      engine2,
+      db2,
+      "exam_question_links",
+      linkCols,
+      [],
+      { explicitDeletedKeys: registered2.get("exam_question_links") }
+    );
+    assert.equal(cleared.deleted, 2, "复合主键显式删光必须落库");
+    assert.equal(db2.rows("exam_question_links").length, 0);
+
+    // 13 类集合播种：加载后删一行第一次 persist 就落库
+    const engine3 = new IncrementalPersistence();
+    const db3 = new FakeDb();
+    engine3.begin();
+    db3.beginTx();
+    await persistMemoryCollection(db3, def, pages, { engine: engine3 });
+    db3.commitTx();
+    engine3.commit();
+    const restarted = new IncrementalPersistence();
+    seedMemoryCollectionBaseline(restarted, def, pages);
+    restarted.begin();
+    db3.beginTx();
+    await persistMemoryCollection(db3, def, pages.slice(0, 2), {
+      engine: restarted
+    });
+    db3.commitTx();
+    restarted.commit();
+    assert.equal(db3.rows("site_pages").length, 2, "播种后首次删除落库");
+    console.log("✓ 删光显式登记落库 / 复合主键删光 / 集合播种");
   }
 
   console.log("incremental-persistence-test: 全部通过");

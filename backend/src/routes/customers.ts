@@ -21,7 +21,7 @@ import { getSupplierRepository, SupplierCodeConflictError, supplierDuplicateKey,
 import { getFileRepository, sniffFileType } from "../file-storage.js";
 import { type Customer, type CustomerIntelligenceFieldKey, type SessionUser } from "../types.js";
 import { getLocalRunnerService } from "../integrations/integration-runtime.js";
-import { getStore } from "../store.js";
+import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { acceptCustomerIntelligence, rejectCustomerIntelligence } from "../customer-intelligence.js";
 import { CustomerOwnershipError, isPublicCustomer } from "../customer-public-pool.js";
 import { notifyCustomerClaimed } from "../team-notifications.js";
@@ -1037,16 +1037,18 @@ export function registerCustomersRoutes(app: Express) {
     }
     const deletedIds = new Set(deleted.map((customer) => customer.id));
     const deletedNames = deleted.map((customer) => customer.company);
-    store.customers = store.customers.filter((customer) => !deletedIds.has(customer.id));
-    store.customerActivities = store.customerActivities.filter((activity) => !deletedIds.has(activity.customerId));
-    store.customerIntelligenceSuggestions =
-      store.customerIntelligenceSuggestions.filter(
-        (suggestion) => !deletedIds.has(suggestion.customerId)
-      );
+    store.customers = filterRowsAndMarkDeleted(store, "customers", store.customers, (customer) => !deletedIds.has(customer.id));
+    store.customerActivities = filterRowsAndMarkDeleted(store, "customer_activities", store.customerActivities, (activity) => !deletedIds.has(activity.customerId));
+    store.customerIntelligenceSuggestions = filterRowsAndMarkDeleted(
+      store,
+      "customer_intelligence_suggestions",
+      store.customerIntelligenceSuggestions,
+      (suggestion) => !deletedIds.has(suggestion.customerId)
+    );
     const deletedDealIds = new Set(store.deals.filter((deal) => deletedIds.has(deal.customerId)).map((deal) => deal.id));
-    store.deals = store.deals.filter((deal) => !deletedIds.has(deal.customerId));
-    store.dealEvents = store.dealEvents.filter((event) => !deletedDealIds.has(event.dealId));
-    store.todos = store.todos.filter((todo) => {
+    store.deals = filterRowsAndMarkDeleted(store, "deals", store.deals, (deal) => !deletedIds.has(deal.customerId));
+    store.dealEvents = filterRowsAndMarkDeleted(store, "deal_events", store.dealEvents, (event) => !deletedDealIds.has(event.dealId));
+    store.todos = filterRowsAndMarkDeleted(store, "todos", store.todos, (todo) => {
       const currentUserTodo = canSeePersonalData(req.user!, todo.ownerId);
       const relatedToDeletedCustomer = deletedNames.some((name) => todo.related.includes(name) || todo.title.includes(name));
       return !currentUserTodo || !relatedToDeletedCustomer;

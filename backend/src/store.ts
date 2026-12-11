@@ -405,7 +405,7 @@ export interface CrmStore {
    * 会拦推断删除）或删基线外行时必须登记。users 不走这里，
    * 删账号用 markUsersDeleted。内存模式为 no-op。
    */
-  markRowsDeleted?(table: string, ids: string[]): void;
+  markRowsDeleted?(table: string, ids: Array<string | string[]>): void;
   persistProducts(): Promise<void>;
   persistShipments(): Promise<void>;
   persistLogs(): Promise<void>;
@@ -727,6 +727,54 @@ export const memoryStore: CrmStore = {
 };
 
 let activeStore: CrmStore = memoryStore;
+
+/**
+ * 从集合里过滤掉一批行，并把被删行的 id 显式登记给增量落库
+ * （审计第 2 轮修复：删光逃生门接线）。
+ *
+ * 为什么必须登记：增量落库的空集合护栏分不清「用户把集合删光了」
+ * 和「内存异常变空」，无登记时拒绝推断删除——级联删除（如删站点
+ * 连带清页面/询盘、删商机连带清事件）把子集合删到 0 时，不登记
+ * 就会被护栏拦下，重启后旧行复活。登记后护栏放行显式删除；
+ * 无登记的空内存仍然一条不删，防误删护栏保留。
+ *
+ * 用法：store.sitePages = filterRowsAndMarkDeleted(store, "site_pages",
+ *   store.sitePages, (page) => page.siteId !== site.id);
+ * 复合主键表（如 exam_question_links）没有单 id，用
+ * filterCompositeRowsAndMarkDeleted 传键提取函数。
+ */
+export function filterRowsAndMarkDeleted<T extends { id: string }>(
+  store: Pick<CrmStore, "markRowsDeleted">,
+  table: string,
+  items: T[],
+  keep: (item: T) => boolean
+): T[] {
+  const kept: T[] = [];
+  const removedIds: string[] = [];
+  for (const item of items) {
+    if (keep(item)) kept.push(item);
+    else removedIds.push(item.id);
+  }
+  if (removedIds.length) store.markRowsDeleted?.(table, removedIds);
+  return kept;
+}
+
+export function filterCompositeRowsAndMarkDeleted<T>(
+  store: Pick<CrmStore, "markRowsDeleted">,
+  table: string,
+  items: T[],
+  keep: (item: T) => boolean,
+  keyOf: (item: T) => string[]
+): T[] {
+  const kept: T[] = [];
+  const removedKeys: string[][] = [];
+  for (const item of items) {
+    if (keep(item)) kept.push(item);
+    else removedKeys.push(keyOf(item));
+  }
+  if (removedKeys.length) store.markRowsDeleted?.(table, removedKeys);
+  return kept;
+}
 
 export function getStore() {
   return activeStore;

@@ -63,7 +63,8 @@ import {
   ensureMemoryCollectionsSchema,
   loadMemoryCollection,
   memoryCollectionDef,
-  persistMemoryCollection
+  persistMemoryCollection,
+  seedMemoryCollectionBaseline
 } from "./memory-collections-persistence.js";
 import { initModuleStatePersistence } from "./module-state-persistence.js";
 import { IncrementalPersistence } from "./incremental-persistence.js";
@@ -217,27 +218,54 @@ async function acquireProductionInstanceLock(
  * 空集合护栏防误删。基线暂存与 DB 事务同生共死，失败丢弃不毒化。
  */
 const incrementalPersistence = new IncrementalPersistence();
-const pendingDeletedRows = new Map<string, Set<string>>();
-let activeDeletedRows: Map<string, string[]> | null = null;
+// 显式删除登记：表 -> (键的 JSON -> 键)。单主键键是 id 字符串，
+// 复合主键（如 exam_question_links）键是字符串数组。
+const pendingDeletedRows = new Map<
+  string,
+  Map<string, string | string[]>
+>();
+let activeDeletedRows: Map<string, Array<string | string[]>> | null = null;
+// 启动播种模式：replaceRows/upsertRows 只记基线哈希、不发 SQL。
+// 只在 createMysqlStore 末尾、store 尚未对外服务时短暂开启。
+let seedingIncrementalBaseline = false;
 
-export function markRowsDeletedInDb(table: string, ids: string[]): void {
+/** users.email 落库值：无邮箱（空串/纯空白）落 NULL，唯一键允许多个
+ * NULL，多个无邮箱账号互不撞键；旧版落空串，第二个无邮箱账号撞
+ * 唯一键后被整表 upsert 静默覆盖第一个（串号）。 */
+export function userEmailForDb(email: string | null | undefined): string | null {
+  const trimmed = (email || "").trim();
+  return trimmed ? trimmed : null;
+}
+
+export function markRowsDeletedInDb(
+  table: string,
+  ids: Array<string | string[]>
+): void {
   if (table === "users") {
     // 删账号必须走 markUsersDeleted 的 IAM 依赖级联，不走通用登记。
     console.error("[incremental-persist] users 删除请用 markUsersDeleted");
     return;
   }
-  let set = pendingDeletedRows.get(table);
-  if (!set) {
-    set = new Set();
-    pendingDeletedRows.set(table, set);
+  let pending = pendingDeletedRows.get(table);
+  if (!pending) {
+    pending = new Map();
+    pendingDeletedRows.set(table, pending);
   }
-  for (const id of ids) if (id) set.add(id);
+  for (const id of ids) {
+    if (Array.isArray(id)) {
+      if (id.length && id.every(Boolean)) {
+        pending.set(JSON.stringify(id), id);
+      }
+    } else if (id) {
+      pending.set(JSON.stringify([id]), id);
+    }
+  }
 }
 
 function beginIncrementalSync(): void {
   incrementalPersistence.begin();
   activeDeletedRows = new Map(
-    [...pendingDeletedRows].map(([table, ids]) => [table, [...ids]])
+    [...pendingDeletedRows].map(([table, ids]) => [table, [...ids.values()]])
   );
 }
 
@@ -251,7 +279,9 @@ function commitIncrementalSync(): void {
       if (!syncedTables.has(table)) continue;
       const pending = pendingDeletedRows.get(table);
       if (!pending) continue;
-      for (const id of ids) pending.delete(id);
+      for (const id of ids) {
+        pending.delete(JSON.stringify(Array.isArray(id) ? id : [id]));
+      }
       if (!pending.size) pendingDeletedRows.delete(table);
     }
     activeDeletedRows = null;
@@ -263,7 +293,9 @@ function discardIncrementalSync(): void {
   activeDeletedRows = null;
 }
 
-function explicitDeletedKeysFor(table: string): string[] | undefined {
+function explicitDeletedKeysFor(
+  table: string
+): Array<string | string[]> | undefined {
   const ids = activeDeletedRows?.get(table);
   return ids?.length ? ids : undefined;
 }
@@ -913,12 +945,8 @@ export async function createMysqlStore(
         connection,
         "logs",
         logsSnapshot,
-        (item) => [
-          item.id, item.level, item.category, item.action, item.message,
-          item.actorId, item.actorName, JSON.stringify(item.meta || {}),
-          item.createdAt, item.ownerId, item.teamId, mysqlDate(item.createdAt)
-        ],
-        "(id,level,category,action,message,actor_id,actor_name,meta,created_at,owner_id,team_id,updated_at)"
+        logRowValues,
+        LOG_ROW_COLUMNS
       );
       await connection.commit();
       commitIncrementalSync();
@@ -2089,7 +2117,7 @@ export async function createMysqlStore(
             if (id) pendingDeletedUserIds.add(id);
           }
         },
-        markRowsDeleted: (table: string, ids: string[]) => {
+        markRowsDeleted: (table: string, ids: Array<string | string[]>) => {
           markRowsDeletedInDb(table, ids);
         },
         persistProducts,
@@ -2352,6 +2380,9 @@ export async function createMysqlStore(
 
   // DB 读出（+种子）的状态即上次成功快照，首次落库失败也能回滚。
   persistGuard.setInitialGoodSnapshot(persistenceSnapshot(store));
+  // 审计第 2 轮修复：用启动加载数据播种增量基线，重启后第一次
+  // persist 即真 diff，第一次删除落库不复活。
+  await seedIncrementalBaseline(pool, store);
   return store;
 }
 
@@ -2518,7 +2549,7 @@ async function ensureSchema(pool: mysql.Pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(64) PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
-    email VARCHAR(180) NOT NULL UNIQUE,
+    email VARCHAR(180) NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL,
     team_id VARCHAR(64) NOT NULL,
@@ -2566,6 +2597,10 @@ async function ensureSchema(pool: mysql.Pool) {
   } catch (err) {
     console.warn("[schema] uniq_users_username 创建失败（可能已有重复用户名），应用层仍会校验唯一性：", (err as Error)?.message);
   }
+  // 审计第 2 轮修复：邮箱选填，无邮箱落 NULL（唯一键允许多个 NULL）。
+  // 老库 email 是 NOT NULL，空串占唯一键，第二个无邮箱账号会撞键。
+  await pool.query("ALTER TABLE users MODIFY email VARCHAR(180) NULL");
+  await pool.query("UPDATE users SET email = NULL WHERE email = ''");
   await ensureColumn(pool, "users", "manager_id", "VARCHAR(64) DEFAULT ''");
   await ensureColumn(pool, "users", "department", "VARCHAR(40) DEFAULT ''");
   await ensureColumn(pool, "users", "imap_host", "VARCHAR(180) DEFAULT ''");
@@ -6681,7 +6716,7 @@ async function loadUsers(pool: mysql.Pool): Promise<User[]> {
   return (await rows<Record<string, any>>(pool, "SELECT * FROM users")).map((row) => ({
     id: row.id,
     name: row.name,
-    email: row.email,
+    email: row.email || "",
     password: row.password_hash,
     role: row.role,
     teamId: row.team_id,
@@ -12730,26 +12765,49 @@ export async function deleteExplicitUsers(
   return ids;
 }
 
+const LOG_ROW_COLUMNS =
+  "(id,level,category,action,message,actor_id,actor_name,meta,created_at,owner_id,team_id,updated_at)";
+
+function logRowValues(item: CrmStore["logs"][number]): unknown[] {
+  return [
+    item.id, item.level, item.category, item.action, item.message,
+    item.actorId, item.actorName, JSON.stringify(item.meta || {}),
+    item.createdAt, item.ownerId, item.teamId, mysqlDate(item.createdAt)
+  ];
+}
+
 async function persistAll(
   pool: mysql.Pool,
   store: CrmStore,
-  options: { deletedUserIds?: string[] } = {}
+  options: { deletedUserIds?: string[]; seedOnly?: boolean } = {}
 ) {
   validateProspectCampaignPersistence(store);
   validateProspectRunPersistence(store);
   validateFormalCampaignNamespace(store);
   validateMarketOpportunityPersistence(store);
-  const connection = await pool.getConnection();
+  // seedOnly（启动播种）：复用 persistAll 的全部行映射，只给增量
+  // 引擎记基线哈希、不发任何 SQL、不开事务；非引擎的 append/sync
+  // 写入全部跳过。映射与落库共用一份，播种哈希与首次 persist 可比。
+  const seedOnly = options.seedOnly === true;
+  const connection = seedOnly
+    ? (null as unknown as mysql.PoolConnection)
+    : await pool.getConnection();
   try {
-    beginIncrementalSync();
-    await connection.beginTransaction();
-    await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
+    if (seedOnly) {
+      seedingIncrementalBaseline = true;
+    } else {
+      beginIncrementalSync();
+      await connection.beginTransaction();
+    }
+    await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, userEmailForDb(item.email), item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
     // 止血第 2 件：只删显式登记的账号（见 deleteExplicitUsers 护栏）。
-    await deleteExplicitUsers(
-      connection,
-      options.deletedUserIds || [],
-      new Set(store.users.map((item) => item.id))
-    );
+    if (!seedOnly) {
+      await deleteExplicitUsers(
+        connection,
+        options.deletedUserIds || [],
+        new Set(store.users.map((item) => item.id))
+      );
+    }
     await replaceRows(connection, "company_profiles", store.companyProfiles, (item) => [item.teamId, item.companyName, item.website, item.productSummary, item.address, item.phone, item.email, item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,company_name,website,product_summary,address,phone,email,updated_by,updated_at)");
   await replaceRows(connection, "document_letterheads", store.documentLetterheads, (item) => [item.id, item.teamId, item.name, item.companyName, item.address, item.phone, item.email, item.website, item.bankInfo, item.contact || "", item.taxNo || "", item.logoUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.logoPlacement)), JSON.stringify(normalizeDocumentLogoPlacements(item.logoPlacements)), JSON.stringify(item.matchCountries || []), JSON.stringify(item.matchCurrencies || []), JSON.stringify(item.matchDocumentTypes || []), item.matchPriority || 0, item.stampId || "", item.signatureId || "", item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,company_name,address,phone,email,website,bank_info,seller_contact,tax_no,logo_url,logo_placement_json,logo_placements_json,match_countries_json,match_currencies_json,match_document_types_json,match_priority,stamp_id,signature_id,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_stamps", store.documentStamps, (item) => [item.id, item.teamId, item.name, item.imageUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.placement)), item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,image_url,placement_json,is_default,enabled,updated_by,updated_at)");
@@ -12837,27 +12895,32 @@ async function persistAll(
 	    ], "(id,order_id,customer_id,amount,currency,received_at,kind,note,recorded_by,team_id,created_at)");
 	    await replaceRows(connection, "provider_catalog", store.providerCatalog, (item) => [item.id, item.code, item.name, item.category, item.sourceLevel, item.accessMode, item.baseUrl || "", item.officialDocsUrl || "", JSON.stringify(item.capabilities), JSON.stringify(item.allowedFields), JSON.stringify(item.licensePolicy), JSON.stringify(item.defaultRatePolicy), JSON.stringify(item.retentionPolicy), item.status, item.version, item.reviewedAt ? mysqlDate(item.reviewedAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,code,name,category,source_level,access_mode,base_url,official_docs_url,capability_json,allowed_fields_json,license_policy_json,default_rate_policy_json,retention_policy_json,status,version,reviewed_at,created_at,updated_at)");
 	    await replaceRows(connection, "provider_connections", store.providerConnections, (item) => [item.id, item.providerId, item.scope, item.credentialRef, item.configurationEncrypted, item.status, JSON.stringify(item.quotaPolicy), JSON.stringify(item.budgetPolicy), item.lastHealthAt ? mysqlDate(item.lastHealthAt) : null, item.lastHealthStatus, item.lastErrorCode || "", item.lastHealthMessage || "", item.usage || "", item.ownerId, item.teamId, item.createdBy, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,provider_id,scope,credential_ref,configuration_encrypted,status,quota_policy_json,budget_policy_json,last_health_at,last_health_status,last_error_code,last_health_message,usage_text,owner_id,team_id,created_by,created_at,updated_at)");
-		    await appendProviderRequestLogRows(connection, store.providerRequestLogs);
+		    if (!seedOnly) await appendProviderRequestLogRows(connection, store.providerRequestLogs);
 		    await replaceRows(connection, "provider_response_cache", store.providerResponseCache, (item) => [item.id, item.providerId, item.providerVersion, item.requestFingerprint, item.payloadEncrypted, item.payloadHash, mysqlDate(item.fetchedAt), mysqlDate(item.expiresAt), item.licenseScope, item.status], "(id,provider_id,provider_version,request_fingerprint,payload_encrypted,payload_hash,fetched_at,expires_at,license_scope,status)");
-      await syncProspectCampaignRows(connection, store.prospectCampaigns);
-      await appendProspectCampaignHistoryRows(connection, store);
-      await syncProspectStrategyRows(connection, store.prospectStrategies);
-      await appendProspectStrategyHistoryRows(connection, store);
-      await syncProspectScheduleRows(connection, store.prospectSchedules);
+      if (!seedOnly) {
+        await syncProspectCampaignRows(connection, store.prospectCampaigns);
+        await appendProspectCampaignHistoryRows(connection, store);
+        await syncProspectStrategyRows(connection, store.prospectStrategies);
+        await appendProspectStrategyHistoryRows(connection, store);
+        await syncProspectScheduleRows(connection, store.prospectSchedules);
+      }
+      // 超搜 missions 走 replaceRows/增量引擎，播种时也要记基线。
       await persistProspectSuperSearchState(connection, store);
-      await appendProspectRunFeedRows(connection, store);
+      if (!seedOnly) await appendProspectRunFeedRows(connection, store);
 		    await replaceRows(connection, "market_trade_observations", store.marketTradeObservations, (item) => [item.id, item.teamId, item.ownerId, item.campaignId, item.providerId, item.reporterCountry, item.partnerCountry, item.reporterCode || "", item.partnerCode || "", item.tradeFlow, item.classification, item.commodityCode, item.commodityDescription || "", item.period, item.tradeValueUsd, item.netWeightKg, item.quantity, item.quantityUnit || "", item.isAggregate, item.suppressed, JSON.stringify(item.statusFlags || []), item.rawRecordId, item.payloadHash, item.adapterVersion, item.sourceRevision || "", mysqlDate(item.observedAt), mysqlDate(item.createdAt)], "(id,team_id,owner_id,campaign_id,provider_id,reporter_country,partner_country,reporter_code,partner_code,trade_flow,classification,commodity_code,commodity_description,period_value,trade_value_usd,net_weight_kg,quantity_value,quantity_unit,is_aggregate,suppressed,status_flags_json,raw_record_id,payload_hash,adapter_version,source_revision,observed_at,created_at)");
-      await appendMarketOpportunityRows(connection, store);
-      await syncAgentJobRows(
-        connection,
-        store.agentJobs,
-        (item) => !isProspectRunBridgeJob(item)
-      );
-      await syncAgentJobIdempotencyAliasRows(
-        connection,
-        store.agentJobIdempotencyAliases,
-        (item) => !isProspectRunBridgeJob(item)
-      );
+      if (!seedOnly) {
+        await appendMarketOpportunityRows(connection, store);
+        await syncAgentJobRows(
+          connection,
+          store.agentJobs,
+          (item) => !isProspectRunBridgeJob(item)
+        );
+        await syncAgentJobIdempotencyAliasRows(
+          connection,
+          store.agentJobIdempotencyAliases,
+          (item) => !isProspectRunBridgeJob(item)
+        );
+      }
       await replaceRows(connection, "agent_runs", store.agentRuns, (item) => [item.id, item.conversationId || "", item.ownerId, item.teamId, item.goal, item.goalSpec ? canonicalJsonStringify(item.goalSpec) : null, item.summary, item.status, item.iteration || 1, item.maxIterations || 6, item.progress || 0, item.currentAction || "", item.stopReason || "", mysqlDate(item.createdAt), mysqlDate(item.updatedAt || item.createdAt), mysqlDate(item.expiresAt)], "(id,conversation_id,owner_id,team_id,goal,goal_spec_json,summary,status,iteration_no,max_iterations,progress_percent,current_action,stop_reason,created_at,updated_at,expires_at)");
       await replaceRows(connection, "agent_run_steps", store.agentRunSteps, (item) => {
         const inputJson = canonicalJsonStringify(item.input || {});
@@ -13007,24 +13070,77 @@ async function persistAll(
     // 大修第 3 件起同样走增量 diff，只写变更行。
     for (const def of MEMORY_COLLECTIONS) {
       const items = (store as unknown as Record<string, unknown[]>)[def.storeKey] || [];
-      await persistMemoryCollection(
-        connection,
-        def,
-        items as Array<Record<string, unknown>>,
-        {
-          engine: incrementalPersistence,
-          explicitDeletedKeys: explicitDeletedKeysFor(def.table)
-        }
-      );
+      if (seedOnly) {
+        seedMemoryCollectionBaseline(
+          incrementalPersistence,
+          def,
+          items as Array<Record<string, unknown>>
+        );
+      } else {
+        await persistMemoryCollection(
+          connection,
+          def,
+          items as Array<Record<string, unknown>>,
+          {
+            engine: incrementalPersistence,
+            explicitDeletedKeys: explicitDeletedKeysFor(def.table)
+          }
+        );
+      }
     }
-    await connection.commit();
-    commitIncrementalSync();
+    if (!seedOnly) {
+      await connection.commit();
+      commitIncrementalSync();
+    }
   } catch (error) {
-    discardIncrementalSync();
-    await connection.rollback();
+    if (!seedOnly) {
+      discardIncrementalSync();
+      await connection.rollback();
+    }
     throw error;
   } finally {
-    connection.release();
+    if (seedOnly) seedingIncrementalBaseline = false;
+    else connection.release();
+  }
+}
+
+/**
+ * 启动播种（审计第 2 轮修复）：store 加载完成、对外服务前，用内存
+ * 数据给增量引擎播基线。播种后第一次 persist 就是真 diff，重启后
+ * 第一次删除落库不复活；播种失败只记日志退回首次写入对齐，
+ * 绝不拖垮启动。persistAll 覆盖 90 张表 + 13 类集合 + 超搜
+ * missions；logs / website_opportunities 不在 persistAll 内，
+ * 单独补播。
+ */
+async function seedIncrementalBaseline(
+  pool: mysql.Pool,
+  store: CrmStore
+): Promise<void> {
+  try {
+    await persistAll(pool, store, { seedOnly: true });
+    seedingIncrementalBaseline = true;
+    try {
+      const noConnection = null as unknown as mysql.PoolConnection;
+      await persistWebsiteOpportunityRows(
+        noConnection,
+        store.websiteOpportunities
+      );
+      await replaceRows(
+        noConnection,
+        "logs",
+        store.logs,
+        logRowValues,
+        LOG_ROW_COLUMNS
+      );
+    } finally {
+      seedingIncrementalBaseline = false;
+    }
+  } catch (error) {
+    seedingIncrementalBaseline = false;
+    console.error(
+      "[incremental-persist] 启动基线播种失败，退回首次写入对齐",
+      error
+    );
   }
 }
 
@@ -13035,6 +13151,10 @@ async function persistAll(
  * 调用方必须在事务内并配 begin/commit/discardIncrementalSync。
  */
 async function replaceRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
+  if (seedingIncrementalBaseline) {
+    incrementalPersistence.seedBaseline(table, columns, items.map(values));
+    return;
+  }
   await incrementalPersistence.syncRows(
     connection,
     table,
@@ -13049,6 +13169,10 @@ async function replaceRows<T>(connection: mysql.PoolConnection, table: string, i
  * 并走 deleteExplicitUsers 的 IAM 级联，止血第 2 件护栏保留）。
  */
 async function upsertRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
+  if (seedingIncrementalBaseline) {
+    incrementalPersistence.seedBaseline(table, columns, items.map(values));
+    return;
+  }
   await incrementalPersistence.syncRows(
     connection,
     table,
