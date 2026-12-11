@@ -48,7 +48,10 @@ export const MEMORY_COLLECTIONS: MemoryCollectionDef[] = [
     secretKind: "daily-report-webhook"
   },
   { storeKey: "translationHistory", table: "translation_history" },
-  { storeKey: "translationPreferences", table: "translation_preferences" },
+  // 注意：translation_preferences 是老库已有的异构表（id/auto_translate/...，
+  // 现行代码并不读写它），同名会让 CREATE IF NOT EXISTS 跳过建表、随后查
+  // team_id 直接崩启动（2026-12-11 部署实测）。新集合表改名避开，老表不动。
+  { storeKey: "translationPreferences", table: "translation_preference_records" },
   { storeKey: "mailTemplates", table: "mail_templates" },
   { storeKey: "emailClickEvents", table: "email_click_events" },
   { storeKey: "mcpApiKeys", table: "mcp_api_keys" },
