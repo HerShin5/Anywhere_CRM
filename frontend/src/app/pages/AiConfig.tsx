@@ -11,6 +11,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spin
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
+import { AccordionSection } from "../components/Accordion";
 
 interface AiEngineSettings {
   researchSource?: "crm" | "ai" | "cli";
@@ -289,7 +290,7 @@ export function AiConfig() {
         </Card>
       )}
 
-      <Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"} dot>{q.data.cliReady ? "本地工具可用" : "本地工具未就绪"}</Badge> : undefined}>
+      <AccordionSection title="AI 引擎设置" summary={q.data ? (q.data.cliReady ? "本地工具可用" : "本地工具未就绪") : "加载中…"} hideCardHead><Card title="AI 引擎设置" extra={q.data ? <Badge tone={q.data.cliReady ? "green" : "amber"} dot>{q.data.cliReady ? "本地工具可用" : "本地工具未就绪"}</Badge> : undefined}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -392,9 +393,9 @@ export function AiConfig() {
             </div>
           </div>
         )}
-      </Card>
+      </Card></AccordionSection>
 
-      <Card title="业务模型配置">
+      <AccordionSection title="业务模型配置" summary="各业务场景用的模型" defaultOpen hideCardHead><Card title="业务模型配置">
         {modelsQ.loading ? (
           <Spinner />
         ) : modelsQ.error ? (
@@ -444,7 +445,7 @@ export function AiConfig() {
             rows={configs}
           />
         )}
-      </Card>
+      </Card></AccordionSection>
 
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建模型配置" : `编辑模型配置：${editing?.name || editing?.model}`} onClose={closeModelForm}>
