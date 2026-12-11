@@ -101,14 +101,12 @@ export function Login() {
           />
         </div>
         <div className="w-full max-w-[420px]">
-          {/* Header */}
-          <div className="text-center mb-10">
-            <h1 className="text-3xl font-bold tracking-tight mb-2">
+          {/* Header：副标题已删（2026-12-11 大哥指出多余），标题与表单
+              间距收紧到 32px，不留副标题删掉后的大空档 */}
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold tracking-tight">
               欢迎回来！
             </h1>
-            <p className="text-muted-foreground text-sm">
-              请输入您的登录信息
-            </p>
           </div>
 
           {/* Login Form */}
