@@ -13,7 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import "node:fs/promises"; // 保持模块加载顺序与拆分前一致
 import { existsSync } from "node:fs";
 import path from "node:path";
-import nodemailer from "nodemailer";
+import nodemailer, { type SendMailOptions } from "nodemailer";
 import "qrcode"; // 保持模块加载顺序与拆分前一致
 import { z } from "zod";
 import "./advanced-document-templates.js"; // 保持模块加载顺序与拆分前一致
@@ -1075,7 +1075,7 @@ export async function sendOutboundEmail(user: ReturnType<typeof getStore>["users
 }
 
 /** 用内存流 transport 把一封邮件编译成原始 MIME（不产生任何网络请求）。 */
-async function compileOutboundRawMessage(mailOptions: nodemailer.SendMailOptions) {
+async function compileOutboundRawMessage(mailOptions: SendMailOptions) {
   const compiler = nodemailer.createTransport({ streamTransport: true, newline: "unix", buffer: true });
   const compiled = await compiler.sendMail(mailOptions);
   if (!Buffer.isBuffer(compiled.message)) throw new Error("编译邮件原文失败");
