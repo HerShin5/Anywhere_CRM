@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner, StatCard, Table } from "../components/ui";
+import { AccordionSection } from "../components/Accordion";
 
 interface LeaderboardEntry {
   id: string;
@@ -76,10 +77,10 @@ export function Leaderboard() {
         </div>
       )}
 
-      <p className="tab-guide">
+      <AccordionSection title="分数怎么算" summary="综合评分与名次口径"><p className="tab-guide" style={{margin:0}}>
         分数怎么算：综合评分 = 成交金额÷1000 + 成交单数×200 + 新增客户×500 + 跟进次数×20（周期内统计，名次先按成交金额排）。
         待审核、已停用的成员不进排行；转化率 = 历史成交商机 ÷ 未丢单商机。
-      </p>
+      </p></AccordionSection>
       <Card>
         {q.loading ? (
           <Spinner />

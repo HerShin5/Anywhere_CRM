@@ -13,6 +13,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Ta
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { maskTokenTail, statusLabel } from "../labels";
+import { AccordionSection } from "../components/Accordion";
 
 interface FormLead {
   id: string;
@@ -201,7 +202,7 @@ export function LeadAds() {
       )}
 
       {settings && (
-        <Card title="表单接入">
+        <AccordionSection title="表单接入" summary="入站口令与接入设置，列表优先" hideCardHead><Card title="表单接入">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <Badge tone={settings.settings.enabled ? "green" : "rose"} dot>
               {settings.settings.enabled ? "接入已启用" : "接入已停用"}
@@ -249,7 +250,7 @@ export function LeadAds() {
           <p style={{ margin: "8px 0 0", color: "var(--muted)" }}>
             接入开关与口令更换在本页操作；口令尾号也不显示，更换后新口令只显示一次。
           </p>
-        </Card>
+        </Card></AccordionSection>
       )}
       {newToken && (
         <Card title="新入站口令（只显示一次）">

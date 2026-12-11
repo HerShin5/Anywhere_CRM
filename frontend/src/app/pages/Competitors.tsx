@@ -10,6 +10,7 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { safeUrl } from "../../utils/safe-url";
+import { AccordionSection } from "../components/Accordion";
 
 interface Competitor {
   id: string;
@@ -164,7 +165,7 @@ export function Competitors() {
       </div>
 
       {canWrite && (
-      <Card title="社交平台搜索（Agent-Reach）">
+      <AccordionSection title="社交平台搜索（Agent-Reach）" summary="社交平台搜索工具" hideCardHead><Card title="社交平台搜索（Agent-Reach）">
         <div style={{ display: "grid", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
             在 Twitter / Reddit / YouTube / B站 / 小红书 / GitHub 上搜竞品公司与产品的最新动态，不用 API 费。
@@ -222,7 +223,7 @@ export function Competitors() {
             </div>
           )}
         </div>
-      </Card>
+      </Card></AccordionSection>
       )}
 
       <Card>
