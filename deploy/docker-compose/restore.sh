@@ -7,7 +7,39 @@ source "$SCRIPT_DIR/lib.sh"
 load_env
 
 target="${1:-}"
-[[ -n "$target" && -d "$target" ]] || die "用法：$0 /opt/service-crm/shared/backups/时间戳"
+[[ -n "$target" ]] || die "用法：$0 /opt/service-crm/shared/backups/时间戳[.tar.gz.gpg]"
+decrypted_dir=""
+# 加密整包（backup.sh 默认产物）：先用私钥解密解包到备份目录下的临时目录再走原流程。
+# 私钥来源：SERVICE_CRM_BACKUP_GPG_PRIVATE_KEY_FILE 指向私钥文件（临时导入、用完删），
+# 或服务器 keyring 里已导入的私钥。私钥平时不要放服务器，恢复时临时拿来、用完删掉。
+if [[ -f "$target" && "$target" == *.tar.gz.gpg ]]; then
+  command -v gpg >/dev/null || die "恢复加密备份需要 gpg（装 gnupg）"
+  package="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"
+  [[ "$package" == "$BACKUP_DIR/"* ]] || die "只允许恢复 Service CRM 备份目录中的备份"
+  decrypted_dir="$(mktemp -d "$BACKUP_DIR/.restore-decrypted.XXXXXX")"
+  chmod 0700 "$decrypted_dir"
+  gpg_home=""
+  if [[ -n "${SERVICE_CRM_BACKUP_GPG_PRIVATE_KEY_FILE:-}" ]]; then
+    [[ -s "$SERVICE_CRM_BACKUP_GPG_PRIVATE_KEY_FILE" ]] || die "私钥文件读不到：$SERVICE_CRM_BACKUP_GPG_PRIVATE_KEY_FILE"
+    gpg_home="$(mktemp -d)"
+    chmod 0700 "$gpg_home"
+    GNUPGHOME="$gpg_home" gpg --batch --quiet --import "$SERVICE_CRM_BACKUP_GPG_PRIVATE_KEY_FILE" \
+      || die "私钥导入失败"
+  fi
+  log "解密加密备份包（需要备份私钥）"
+  if ! GNUPGHOME="${gpg_home:-$HOME/.gnupg}" gpg --batch --yes --decrypt "$package" \
+      | tar -xzf - -C "$decrypted_dir"; then
+    [[ -n "$gpg_home" ]] && rm -rf "$gpg_home"
+    find "$decrypted_dir" -depth -delete
+    die "加密备份解密/解包失败（私钥不对或包损坏）"
+  fi
+  [[ -n "$gpg_home" ]] && rm -rf "$gpg_home"
+  # 包内只有一个时间戳目录
+  inner="$(find "$decrypted_dir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  [[ -n "$inner" ]] || { find "$decrypted_dir" -depth -delete; die "加密备份包内没有备份目录"; }
+  target="$inner"
+fi
+[[ -d "$target" ]] || die "用法：$0 /opt/service-crm/shared/backups/时间戳[.tar.gz.gpg]"
 target="$(cd "$target" && pwd)"
 [[ "$target" == "$BACKUP_DIR/"* ]] || die "只允许恢复 Service CRM 备份目录中的备份"
 [[ -s "$target/mysql.sql.gz" ]] || die "备份不完整，缺少统一 MySQL 备份 mysql.sql.gz"
@@ -26,7 +58,12 @@ cleanup_legacy_postgres() {
     compose --profile legacy-migration rm -f postgres >/dev/null 2>&1 || true
   fi
 }
-trap cleanup_legacy_postgres EXIT
+cleanup_decrypted() {
+  if [[ -n "${decrypted_dir:-}" && -d "$decrypted_dir" ]]; then
+    find "$decrypted_dir" -depth -delete 2>/dev/null || true
+  fi
+}
+trap 'cleanup_legacy_postgres; cleanup_decrypted' EXIT
 
 warn "恢复会覆盖 Service CRM 自己的统一 MySQL 数据库，但不会操作其他容器或数据库"
 read -r -p "输入 RESTORE-SERVICE-CRM 确认：" confirmation

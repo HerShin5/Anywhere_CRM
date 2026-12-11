@@ -56,20 +56,41 @@ chmod -R go-rwx "$target"
   | LC_ALL=C sort \
   | while IFS= read -r file; do sha256sum "$file"; done \
   > SHA256SUMS)
-# 备份加密（可选，需大哥先定密钥保管方案）：设置 SERVICE_CRM_BACKUP_GPG_RECIPIENT
-# 后整包用 GPG 公钥加密并删除明文目录；未设置时备份是明文（含 secrets 副本），
-# 只有 0700 目录权限保护，必须当密钥文件保管、不要异地明文存放。
-if [[ -n "${SERVICE_CRM_BACKUP_GPG_RECIPIENT:-}" ]]; then
-  command -v gpg >/dev/null || die "已配置备份加密但服务器没有 gpg"
-  tar -C "$BACKUP_DIR" -czf - "$timestamp" \
-    | gpg --batch --yes --trust-model always --encrypt \
-        --recipient "$SERVICE_CRM_BACKUP_GPG_RECIPIENT" \
-        --output "$BACKUP_DIR/$timestamp.tar.gz.gpg"
-  find "$target" -depth -delete
-  log "备份完成（GPG 加密）：$BACKUP_DIR/$timestamp.tar.gz.gpg"
-else
-  warn "备份未加密（含 secrets 明文副本）：$target；配置 SERVICE_CRM_BACKUP_GPG_RECIPIENT 可启用 GPG 加密"
+# 备份加密（2026-12-11 起默认开启）：整包用 GPG 公钥加密成 <时间戳>.tar.gz.gpg 并删除
+# 明文目录。公钥默认用本目录 backup-public-key.asc（非秘密，可进仓库）；私钥永不上服务器，
+# 由大哥离线保管，恢复步骤见 BACKUP-ENCRYPTION.md。
+#   SERVICE_CRM_BACKUP_GPG_RECIPIENT=<指纹>     改用服务器 keyring 里已导入的公钥
+#   SERVICE_CRM_BACKUP_GPG_PUBLIC_KEY_FILE=<路径> 改用指定公钥文件
+#   SERVICE_CRM_BACKUP_GPG_DISABLED=true        主动关加密（明文含 secrets 副本，慎用）
+# 配置了加密却缺 gpg/公钥时直接失败（fail-closed），绝不静默生成明文备份。
+if [[ "${SERVICE_CRM_BACKUP_GPG_DISABLED:-}" == "true" ]]; then
+  warn "备份未加密（已显式关闭 GPG，含 secrets 明文副本）：$target"
   log "备份完成：$target"
+else
+  command -v gpg >/dev/null || die "备份加密已启用但服务器没有 gpg（装 gnupg，或显式 SERVICE_CRM_BACKUP_GPG_DISABLED=true 关加密）"
+  gpg_home=""
+  recipient="${SERVICE_CRM_BACKUP_GPG_RECIPIENT:-}"
+  if [[ -z "$recipient" ]]; then
+    public_key_file="${SERVICE_CRM_BACKUP_GPG_PUBLIC_KEY_FILE:-$SCRIPT_DIR/backup-public-key.asc}"
+    [[ -s "$public_key_file" ]] || die "找不到备份加密公钥文件：$public_key_file（或显式 SERVICE_CRM_BACKUP_GPG_DISABLED=true 关加密）"
+    recipient="$(gpg --batch --with-colons --show-keys "$public_key_file" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')"
+    [[ "$recipient" =~ ^[0-9A-Fa-f]{40}$ ]] || die "备份加密公钥文件解析不出指纹：$public_key_file"
+    gpg_home="$(mktemp -d)"
+    chmod 0700 "$gpg_home"
+    GNUPGHOME="$gpg_home" gpg --batch --quiet --import "$public_key_file" \
+      || { rm -rf "$gpg_home"; die "备份加密公钥导入失败：$public_key_file"; }
+  fi
+  if ! tar -C "$BACKUP_DIR" -czf - "$timestamp" \
+      | GNUPGHOME="${gpg_home:-$HOME/.gnupg}" gpg --batch --yes --trust-model always --encrypt \
+          --recipient "$recipient" \
+          --output "$BACKUP_DIR/$timestamp.tar.gz.gpg"; then
+    [[ -n "$gpg_home" ]] && rm -rf "$gpg_home"
+    rm -f "$BACKUP_DIR/$timestamp.tar.gz.gpg"
+    die "备份 GPG 加密失败，明文目录保留在 $target 供排查（未删除）"
+  fi
+  [[ -n "$gpg_home" ]] && rm -rf "$gpg_home"
+  find "$target" -depth -delete
+  log "备份完成（GPG 加密，收件指纹 $recipient）：$BACKUP_DIR/$timestamp.tar.gz.gpg"
 fi
 
 retention="${SERVICE_CRM_BACKUP_RETENTION_COUNT:-10}"
@@ -78,10 +99,10 @@ retention="${SERVICE_CRM_BACKUP_RETENTION_COUNT:-10}"
 kept=0
 while IFS= read -r candidate; do
   name="$(basename "$candidate")"
-  [[ "$name" =~ ^[0-9]{8}-[0-9]{6}$ ]] || continue
+  [[ "$name" =~ ^[0-9]{8}-[0-9]{6}(\.tar\.gz\.gpg)?$ ]] || continue
   kept=$((kept + 1))
   if (( kept > retention )); then
-    find "$candidate" -depth -delete
+    if [[ -d "$candidate" ]]; then find "$candidate" -depth -delete; else rm -f "$candidate"; fi
     log "已清理超过保留数量的旧备份：$name"
   fi
-done < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -print | LC_ALL=C sort -r)
+done < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 \( -type d -o -name '*.tar.gz.gpg' \) -print | LC_ALL=C sort -r)
