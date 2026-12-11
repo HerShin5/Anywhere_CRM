@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import express, { type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -541,7 +542,7 @@ export function registerCustomersRoutes(app: Express) {
     const companyFullName = body.companyFullName || body.billingName || body.company;
     const now = new Date().toISOString();
     const customer = {
-      id: `c_${Date.now()}`,
+      id: `c_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       nextReminder: "明天 10:00",
@@ -887,7 +888,7 @@ export function registerCustomersRoutes(app: Express) {
     const previous = customer.grade || "C";
     customer.grade = body.grade;
     store.customerActivities.unshift({
-      id: `ca_${Date.now()}`,
+      id: `ca_${Date.now()}_${randomIdSuffix()}`,
       customerId: customer.id,
       type: "note",
       content: `客户分类：${previous} → ${body.grade}${body.reason ? `（${body.reason}）` : ""}`,
@@ -1336,7 +1337,7 @@ export function registerCustomersRoutes(app: Express) {
     const schema = z.object({ name: z.string().min(1), type: z.enum(["import", "export"]), rows: z.number().int().nonnegative() });
     const store = getStore();
     const body = schema.parse(req.body);
-    const job = { id: `io_${Date.now()}`, status: body.type === "export" ? "review" as const : "done" as const, operatorId: req.user!.id, createdAt: "刚刚", ...body };
+    const job = { id: `io_${Date.now()}_${randomIdSuffix()}`, status: body.type === "export" ? "review" as const : "done" as const, operatorId: req.user!.id, createdAt: "刚刚", ...body };
     store.importExportJobs.unshift(job);
     await store.persist();
     res.json({ job });
@@ -1449,7 +1450,7 @@ export function registerCustomersRoutes(app: Express) {
       }
     }
     const job = {
-      id: `io_customer_import_${Date.now()}`,
+      id: `io_customer_import_${Date.now()}_${randomIdSuffix()}`,
       name: `客户导入：${body.fileName}`,
       type: "import" as const,
       rows: body.rows.length,
@@ -1476,7 +1477,7 @@ export function registerCustomersRoutes(app: Express) {
       .filter((customer) => canSeeOwner(_req.user!, customer.ownerId, customer.teamId))
       .map((customer) => customerWithPipeline(customer, _req.user!));
     const job = {
-      id: `io_customer_export_${Date.now()}`,
+      id: `io_customer_export_${Date.now()}_${randomIdSuffix()}`,
       name: "客户清单导出",
       type: "export" as const,
       rows: customers.length,

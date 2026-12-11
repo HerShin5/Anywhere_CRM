@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, isPlatformIdentity, requireAuth } from "../auth.js";
 import { AI_ENGINE_ADAPTERS, AI_ENGINE_CLI_EFFORTS, AI_ENGINE_CLI_MODELS, AI_ENGINE_CODEX_EFFORTS, AI_ENGINE_CODEX_MODELS, EMAIL_ENGINE_SOURCES, readTeamAiEngineSettings, RESEARCH_ENGINE_SOURCES, sanitizeTeamAiEngineSettings, writeTeamAiEngineSettings } from "../ai-engine-settings.js";
@@ -111,7 +112,7 @@ export function registerAiEngineRoutes(app: Express) {
     const result = await runEngineCliJob(req.user!, {
       kind: "search",
       entityType: "prospect-acquisition",
-      entityId: `acq_${Date.now()}`,
+      entityId: `acq_${Date.now()}_${randomIdSuffix()}`,
       request: { query: { ...body } },
       prompt: buildAcquisitionCliPrompt({
         goal: body.goal,

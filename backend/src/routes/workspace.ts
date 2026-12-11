@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { canSeeOwner, canSeePersonalData, hasIamPermission, publicUser, requireAuth } from "../auth.js";
@@ -174,7 +175,7 @@ async function ensurePlanTemplatesForUser(user: SessionUser) {
   const now = new Date().toISOString();
   const drafts = existing.length ? defaultPlanTemplateDrafts.filter((template) => template.section === "execution") : defaultPlanTemplateDrafts;
   const created = drafts.map((template, index) => ({
-    id: `ptpl_${user.id}_${Date.now()}_${index}`,
+    id: `ptpl_${user.id}_${Date.now()}_${index}_${randomIdSuffix()}`,
     ownerId: user.id,
     teamId: user.teamId,
     updatedAt: now,
@@ -554,7 +555,7 @@ export function registerWorkspaceRoutes(app: Express) {
       }
     }
     const todo = {
-      id: `t_${Date.now()}`,
+      id: `t_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       done: false,
@@ -597,7 +598,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const now = new Date().toISOString();
     const store = getStore();
     const task: PlanTask = {
-      id: `pt_${Date.now()}`,
+      id: `pt_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       createdAt: now,
@@ -737,7 +738,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const body = planTemplateSchema.parse(req.body);
     const store = getStore();
     const template: PlanTemplate = {
-      id: `ptpl_${Date.now()}`,
+      id: `ptpl_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       updatedAt: new Date().toISOString(),
@@ -986,7 +987,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const store = getStore();
     const now = new Date().toISOString();
     const problem = {
-      id: `p_${Date.now()}`,
+      id: `p_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       createdAt: now,
@@ -1088,7 +1089,7 @@ export function registerWorkspaceRoutes(app: Express) {
       return;
     }
     const memo = {
-      id: `m_${Date.now()}`,
+      id: `m_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       archived: false,
@@ -1215,7 +1216,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const body = schema.parse(req.body);
     const store = getStore();
     const competitor = {
-      id: `cp_${Date.now()}`,
+      id: `cp_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       updatedAt: new Date().toISOString(),
@@ -1438,7 +1439,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const body = schema.parse(req.body);
     const store = getStore();
     const caseStudy = {
-      id: `cs_${Date.now()}`,
+      id: `cs_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
       teamId: req.user!.teamId,
       updatedAt: new Date().toISOString(),
@@ -1494,7 +1495,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     const generatedCount = matchReminderRule(targetOwnerId, body).length;
     const reminder = {
-      id: `r_${Date.now()}`,
+      id: `r_${Date.now()}_${randomIdSuffix()}`,
       title: body.title || reminderRuleTitle(body.ruleType),
       rule: body.rule || reminderRuleText(body),
       dueAt: body.dueAt,

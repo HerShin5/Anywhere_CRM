@@ -1,4 +1,5 @@
 import type { CustomsDocument, TradeDocument, Deal, Customer } from "./types.js";
+import { randomIdSuffix } from "./ids.js";
 import XLSX from "xlsx";
 
 /**
@@ -15,7 +16,7 @@ export function generateCustomsDocumentFromDeal(
     ? tradeDocument.items
     : deal.items?.length
       ? deal.items.map((item, index) => ({
-        id: item.id || `customs_item_${Date.now()}_${index + 1}`,
+        id: item.id || `customs_item_${Date.now()}_${index + 1}_${randomIdSuffix()}`,
         productId: item.productId || "",
         product: item.product,
         model: item.model || "",
@@ -28,7 +29,7 @@ export function generateCustomsDocumentFromDeal(
         packageCount: 0
       }))
       : [{
-        id: `customs_item_${Date.now()}`,
+        id: `customs_item_${Date.now()}_${randomIdSuffix()}`,
         product: deal.product || deal.title,
         model: "",
         hsCode: "",
@@ -41,7 +42,7 @@ export function generateCustomsDocumentFromDeal(
       }];
 
   return {
-    id: `customs_${Date.now()}`,
+    id: `customs_${Date.now()}_${randomIdSuffix()}`,
     customerId: customer.id,
     dealId: deal.id,
     tradeDocumentId: tradeDocument?.id,

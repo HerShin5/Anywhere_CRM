@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Response } from "express";
 import { z } from "zod";
 import { canSeeOwner, requireAuth } from "../auth.js";
@@ -63,7 +64,7 @@ async function parseWebsiteOpportunity(
   const website = await normalizeWebsiteReference(rawUrl);
   const createdAt = new Date().toISOString();
   return withProspectVerificationReport({
-    id: `web_${Date.now()}_${index}`,
+    id: `web_${Date.now()}_${index}_${randomIdSuffix()}`,
     company: companyNameFromWebsiteReference(website),
     business: "待人工核实",
     country: "待人工核实",

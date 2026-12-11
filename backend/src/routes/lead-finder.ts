@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import { engineCliProfile, otherAiEngineAdapter, readTeamAiEngineSettings } from "../ai-engine-settings.js";
+import { randomIdSuffix } from "../ids.js";
 import { applyCliProfileToPrompt } from "../ai-engine-service.js";
 import type { Express } from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -1101,7 +1102,7 @@ export function registerLeadFinderRoutes(app: Express) {
       return;
     }
     const now = new Date().toISOString();
-    const id = existing?.id || `pc_${provider.id}_${req.user!.id}_${Date.now()}`;
+    const id = existing?.id || `pc_${provider.id}_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`;
     const context = { id, providerId: provider.id, ownerId: req.user!.id, teamId: req.user!.teamId };
     const connection: ProviderConnection = {
       ...context,

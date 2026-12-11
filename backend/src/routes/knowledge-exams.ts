@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import { type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -992,7 +993,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     }
     const now = new Date().toISOString();
     const exam: Exam = {
-      id: `e_${Date.now()}`,
+      id: `e_${Date.now()}_${randomIdSuffix()}`,
       title: body.title,
       category: body.category,
       status: "draft",
@@ -1280,7 +1281,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     const examDeadline = exam.endAt ? new Date(exam.endAt).getTime() : Number.POSITIVE_INFINITY;
     const expiresAt = new Date(Math.min(durationDeadline, examDeadline)).toISOString();
     const attempt: ExamAttempt = {
-      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}`,
+      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       examId: exam.id,
       userId: req.user!.id,
       score: 0,
@@ -1372,7 +1373,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     const score = Math.round((correctCount / questions.length) * 100);
     const now = new Date().toISOString();
     const attempt: ExamAttempt = {
-      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}`,
+      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       examId: exam.id,
       userId: req.user!.id,
       score,

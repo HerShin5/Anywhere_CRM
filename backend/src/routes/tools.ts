@@ -5,6 +5,7 @@
  * 共享逻辑与全局中间件在 ../server-core.ts。
  */
 import type { Express } from "express";
+import { randomIdSuffix } from "../ids.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -639,7 +640,7 @@ export function registerToolsRoutes(app: Express) {
       return;
     }
     const config: AiModelConfig = {
-      id: existing?.id || body.id || `ai_${req.user!.id}_${Date.now()}`,
+      id: existing?.id || body.id || `ai_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       provider: body.provider,
       protocol: body.protocol,
       name: body.name,
@@ -801,7 +802,7 @@ export function registerToolsRoutes(app: Express) {
       ? store.products.find((item) => item.id === body.id && canSeeOwner(req.user!, item.ownerId, item.teamId))
       : undefined;
     const product: Product = {
-      id: existing?.id || body.id || `prod_${req.user!.id}_${Date.now()}`,
+      id: existing?.id || body.id || `prod_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       nameZh: body.nameZh,
       nameEn: body.nameEn,
       model: body.model,
@@ -920,7 +921,7 @@ export function registerToolsRoutes(app: Express) {
       return;
     }
     const shipment: Shipment = {
-      id: existing?.id || body.id || `ship_${req.user!.id}_${Date.now()}`,
+      id: existing?.id || body.id || `ship_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       shipmentNo: body.shipmentNo,
       dealId: body.dealId || linkedOrder?.dealId || "",
       dealTitle: body.dealTitle,

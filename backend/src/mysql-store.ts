@@ -66,6 +66,12 @@ import {
   persistMemoryCollection
 } from "./memory-collections-persistence.js";
 import { initModuleStatePersistence } from "./module-state-persistence.js";
+import {
+  createPersistGuard,
+  repairDuplicateIds,
+  restoreStoreArrays,
+  snapshotDiffSummary
+} from "./persistence-guard.js";
 import { ensureTelegramSchema, setTelegramPool } from "./telegram.js";
 import { ensureAiEngineSchema, MysqlAiEngineJobRepository, setAiEngineJobRepository } from "./ai-engine-jobs.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "./sender-mailbox.js";
@@ -719,12 +725,32 @@ export async function createMysqlStore(
   // 绝不按内存差集推断——内存为空/加载失败时不会误删全部用户。
   // persist 成功后清除；失败保留，下次 persist 重试。
   const pendingDeletedUserIds = new Set<string>();
-  const persistAllWithUserDeletes = async () => {
-    const deletedUserIds = [...pendingDeletedUserIds];
-    await persistAll(pool, persistenceSnapshot(store), { deletedUserIds });
-    for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
+  // 止血第 3 件：落库失败回滚内存快照，不让坏数据毒化后续落库。
+  const persistGuard = createPersistGuard<CrmStore>({
+    repair: () =>
+      repairDuplicateIds(store as unknown as Record<string, unknown>),
+    takeSnapshot: () => persistenceSnapshot(store),
+    persistSnapshot: async (snapshot) => {
+      const deletedUserIds = [...pendingDeletedUserIds];
+      await persistAll(pool, snapshot, { deletedUserIds });
+      for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
+    },
+    restoreSnapshot: (snapshot) =>
+      restoreStoreArrays(
+        store as unknown as Record<string, unknown>,
+        snapshot as unknown as Record<string, unknown>
+      ),
+    diffSummary: (before, after) =>
+      snapshotDiffSummary(
+        before as unknown as Record<string, unknown>,
+        after as unknown as Record<string, unknown>
+      ),
+    logError: (message, error) => console.error(message, error ?? "")
+  });
+  const persist = () => {
+    const seq = persistGuard.nextSeq();
+    return enqueuePersistence(() => persistGuard.run(seq));
   };
-  const persist = () => enqueuePersistence(persistAllWithUserDeletes);
   const persistProspectSuperSearches = () => {
     const state = {
       prospectSuperSearchMissions: structuredClone(
@@ -751,15 +777,18 @@ export async function createMysqlStore(
       }
     });
   };
-  const productPersistenceQueue = createSerializedTaskQueue();
-  const persistProducts = () => productPersistenceQueue(async () => {
+  // 止血第 3 件：products/shipments/logs 原有独立队列，与 persistAll
+  // 并发写同一张表会互相覆盖（旧快照盖新数据）。统一收进主队列串行，
+  // 执行时克隆当前数组，避免事务等待期间被并发修改。
+  const persistProducts = () => enqueuePersistence(async () => {
+    const productsSnapshot = structuredClone(store.products);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "products",
-        store.products,
+        productsSnapshot,
         (item) => [
           item.id, item.nameZh, item.nameEn, item.model, item.category, item.unit,
           item.price, item.currency, item.hsCode, item.descriptionZh, item.descriptionEn,
@@ -775,15 +804,15 @@ export async function createMysqlStore(
       connection.release();
     }
   });
-  const shipmentPersistenceQueue = createSerializedTaskQueue();
-  const persistShipments = () => shipmentPersistenceQueue(async () => {
+  const persistShipments = () => enqueuePersistence(async () => {
+    const shipmentsSnapshot = structuredClone(store.shipments);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "shipments",
-        store.shipments,
+        shipmentsSnapshot,
         (item) => [
           item.id, item.shipmentNo, item.dealId, item.dealTitle, item.customerName,
           item.destinationCountry || "", item.destinationPort || "", item.destinationAddress || "",
@@ -802,15 +831,15 @@ export async function createMysqlStore(
       connection.release();
     }
   });
-  const logPersistenceQueue = createSerializedTaskQueue();
-  const persistLogs = () => logPersistenceQueue(async () => {
+  const persistLogs = () => enqueuePersistence(async () => {
+    const logsSnapshot = structuredClone(store.logs);
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       await replaceRows(
         connection,
         "logs",
-        store.logs,
+        logsSnapshot,
         (item) => [
           item.id, item.level, item.category, item.action, item.message,
           item.actorId, item.actorName, JSON.stringify(item.meta || {}),
@@ -831,7 +860,7 @@ export async function createMysqlStore(
   ) => enqueuePersistence(async () => {
     const applied = mutation();
     try {
-      await persistAllWithUserDeletes();
+      await persistGuard.run(persistGuard.nextSeq());
       return applied.value;
     } catch (error) {
       applied.rollback();
@@ -2237,6 +2266,8 @@ export async function createMysqlStore(
     feedConnection.release();
   }
 
+  // DB 读出（+种子）的状态即上次成功快照，首次落库失败也能回滚。
+  persistGuard.setInitialGoodSnapshot(persistenceSnapshot(store));
   return store;
 }
 
