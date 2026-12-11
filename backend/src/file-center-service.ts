@@ -20,6 +20,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SessionUser } from "./types.js";
+import {
+  deleteModuleRecord,
+  persistModuleRecord,
+  registerModuleStateLoader
+} from "./module-state-persistence.js";
 
 // ============================================================
 // 类型定义
@@ -99,6 +104,33 @@ const categories = new Map<string, FileCenterCategory>();
 const versions = new Map<string, FileVersion[]>(); // fileId -> versions
 const links = new Map<string, FileLink[]>(); // fileId -> links
 
+// 止血第 1 件：分类/版本/关联 write-through 落库，重启按 fileId 重新分组灌回。
+const FILE_CATEGORIES = "file_center_categories";
+const FILE_VERSIONS = "file_center_versions";
+const FILE_LINKS = "file_center_links";
+
+registerModuleStateLoader("file-center", async (load) => {
+  for (const record of await load(FILE_CATEGORIES)) {
+    const cat = record.payload as unknown as FileCenterCategory;
+    if (cat?.id) categories.set(cat.id, cat);
+  }
+  for (const record of await load(FILE_VERSIONS)) {
+    const version = record.payload as unknown as FileVersion;
+    if (!version?.id || !version.fileId) continue;
+    const list = versions.get(version.fileId) ?? [];
+    if (!list.some((item) => item.id === version.id)) list.push(version);
+    list.sort((a, b) => a.version - b.version);
+    versions.set(version.fileId, list);
+  }
+  for (const record of await load(FILE_LINKS)) {
+    const link = record.payload as unknown as FileLink;
+    if (!link?.id || !link.fileId) continue;
+    const list = links.get(link.fileId) ?? [];
+    if (!list.some((item) => item.id === link.id)) list.push(link);
+    links.set(link.fileId, list);
+  }
+});
+
 // ============================================================
 // 分类管理
 // ============================================================
@@ -127,6 +159,8 @@ export function createFileCategory(
     updatedAt: now,
   };
   categories.set(cat.id, cat);
+  persistModuleRecord(FILE_CATEGORIES, cat.id, cat.teamId,
+    cat as unknown as Record<string, unknown>);
   return cat;
 }
 
@@ -145,7 +179,9 @@ export function getFileCategory(id: string, teamId: string): FileCenterCategory 
 export function deleteFileCategory(id: string, teamId: string): boolean {
   const cat = categories.get(id);
   if (!cat || cat.teamId !== teamId) return false;
-  return categories.delete(id);
+  const deleted = categories.delete(id);
+  if (deleted) deleteModuleRecord(FILE_CATEGORIES, id);
+  return deleted;
 }
 
 // ============================================================
@@ -171,6 +207,8 @@ export function addFileVersion(
   };
   list.push(version);
   versions.set(fileId, list);
+  persistModuleRecord(FILE_VERSIONS, version.id, user.teamId,
+    version as unknown as Record<string, unknown>);
   return version;
 }
 
@@ -215,6 +253,8 @@ export function linkFileToEntity(
   if (!list.some((l) => l.linkType === input.linkType && l.linkId === input.linkId)) {
     list.push(link);
     links.set(input.fileId, list);
+    persistModuleRecord(FILE_LINKS, link.id, link.teamId,
+      link as unknown as Record<string, unknown>);
   }
   return link;
 }
@@ -245,7 +285,8 @@ export function unlinkFile(fileId: string, linkId: string, teamId: string): bool
   if (!list) return false;
   const idx = list.findIndex((l) => l.id === linkId && l.teamId === teamId);
   if (idx === -1) return false;
-  list.splice(idx, 1);
+  const [removed] = list.splice(idx, 1);
+  if (removed) deleteModuleRecord(FILE_LINKS, removed.id);
   return true;
 }
 

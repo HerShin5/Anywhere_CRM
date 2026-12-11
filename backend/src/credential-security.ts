@@ -115,6 +115,70 @@ export function decryptMailCredential(context: MailCredentialContext, value: str
   ]).toString("utf8");
 }
 
+interface StoreSecretContext {
+  id: string;
+  teamId: string;
+  /** 字段用途，如 daily-report-webhook / site-webhook-secret，进 AAD 防串用。 */
+  kind: string;
+}
+
+function storeSecretEncryptionKey() {
+  return createHash("sha256")
+    .update("goodjob-store-secret-v1|")
+    .update(credentialSecret())
+    .digest();
+}
+
+function storeSecretAdditionalData(context: StoreSecretContext) {
+  return Buffer.from(
+    ["store-secret", context.id, context.teamId, context.kind].join("|"),
+    "utf8"
+  );
+}
+
+export function isEncryptedStoreSecret(value: string) {
+  return value.startsWith("store-secret-v1.");
+}
+
+/**
+ * 通用落库密钥加密（日报推送 webhookUrl、独立站 webhookSecret 等）。
+ * 与邮箱授权码同口径：AES-256-GCM + PROVIDER_CREDENTIAL_KEY 派生密钥，
+ * AAD 绑定记录 id/teamId/用途，密文不能被挪到别的记录上冒充。
+ */
+export function encryptStoreSecret(context: StoreSecretContext, value: string) {
+  if (!value) return "";
+  if (isEncryptedStoreSecret(value)) return value;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", storeSecretEncryptionKey(), iv);
+  cipher.setAAD(storeSecretAdditionalData(context));
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return [
+    "store-secret-v1",
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url")
+  ].join(".");
+}
+
+export function decryptStoreSecret(context: StoreSecretContext, value: string) {
+  if (!value || !isEncryptedStoreSecret(value)) return value || "";
+  const [version, ivValue, tagValue, payloadValue] = value.split(".");
+  if (version !== "store-secret-v1" || !ivValue || !tagValue || !payloadValue) {
+    throw new Error("落库密钥密文格式无效");
+  }
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    storeSecretEncryptionKey(),
+    Buffer.from(ivValue, "base64url")
+  );
+  decipher.setAAD(storeSecretAdditionalData(context));
+  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(payloadValue, "base64url")),
+    decipher.final()
+  ]).toString("utf8");
+}
+
 export function validateProviderCredentialSecurity() {
   encryptionKey();
 }

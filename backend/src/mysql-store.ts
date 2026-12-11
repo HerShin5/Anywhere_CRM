@@ -58,6 +58,14 @@ import { ensureExchangeSchema, MysqlExchangeRepository, setExchangeRepository } 
 import { ensureKbTrainingSchema, MysqlKbTrainingRepository, setKbTrainingRepository } from "./kb-training/kb-training-repository.js";
 import { ensureOutreachJourneySchema, MysqlBackgroundResearchRepository, setBackgroundResearchRepository } from "./outreach-journey.js";
 import { ensureAppSettingsSchema, setAppSettingsPool } from "./app-settings.js";
+import {
+  MEMORY_COLLECTIONS,
+  ensureMemoryCollectionsSchema,
+  loadMemoryCollection,
+  memoryCollectionDef,
+  persistMemoryCollection
+} from "./memory-collections-persistence.js";
+import { initModuleStatePersistence } from "./module-state-persistence.js";
 import { ensureTelegramSchema, setTelegramPool } from "./telegram.js";
 import { ensureAiEngineSchema, MysqlAiEngineJobRepository, setAiEngineJobRepository } from "./ai-engine-jobs.js";
 import { createMysqlSenderMailboxRepository, ensureSenderMailboxSchema, setSenderMailboxRepository } from "./sender-mailbox.js";
@@ -144,6 +152,7 @@ import type { AgentEvaluationRunRecord, AgentModelCallRecord } from "./types.js"
 import type { AgentKnowledgeDocument } from "./types.js";
 import type { TradeDocumentRecognitionTemplate } from "./types.js";
 import type { SalesDistillation, SalesPlaybookActivation, SalesTrainingRun } from "./types.js";
+import type { DailyReportPushConfig, EmailClickEvent, IndependentSite, MailTemplate, McpApiKey, McpToolCallLog, SiteInquiry, SiteOrderSync, SitePage, SiteVisit, Team, TranslationPreference, TranslationRecord } from "./types.js";
 
 const defaultUrl = "mysql://goodjob:change_me@127.0.0.1:3306/goodjob_crm";
 
@@ -657,6 +666,9 @@ export async function createMysqlStore(
       ? await acquireProductionInstanceLock(pool, processRole)
       : null;
   await ensureSchema(pool);
+  // 止血第 1 件：13 类原只存内存集合的专表 + 三个 Map 模块的状态表。
+  await ensureMemoryCollectionsSchema(pool);
+  await initModuleStatePersistence(pool);
   await ensureIamFoundationSchema(pool);
   await ensureApprovalSchema(pool);
   await ensureApprovalIndexes(pool);
@@ -1744,31 +1756,31 @@ export async function createMysqlStore(
     documentSignatures: await loadDocumentSignatures(pool),
     documentDefaultProfiles: await loadDocumentDefaultProfiles(pool),
     teamSystemSettings: await loadTeamSystemSettings(pool),
-    // 多团队管理 + 日报推送配置（2026-12-06，第三批功能）：MySQL 表持久化待后续迁移，当前内存模式。
-    teams: [],
-    dailyReportPushConfigs: [],
+    // 多团队管理 + 日报推送配置：已落库（teams / daily_report_push_configs），重启不丢。
+    teams: await loadMemoryCollection<Team>(pool, memoryCollectionDef("teams")),
+    dailyReportPushConfigs: await loadMemoryCollection<DailyReportPushConfig>(pool, memoryCollectionDef("dailyReportPushConfigs")),
     dailyReports: await loadDailyReports(pool),
     dailyReportComments: await loadDailyReportComments(pool),
     internalMessages: await loadInternalMessages(pool),
     customers: await loadCustomers(pool),
     customerOwnershipEvents: await loadCustomerOwnershipEvents(pool),
     customerActivities: await loadCustomerActivities(pool),
-    // 翻译插件（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    translationHistory: [],
-    translationPreferences: [],
-    // 邮件模板（第三批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    mailTemplates: [],
-    // 邮件链接点击追踪（2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    emailClickEvents: [],
-    // MCP / CLI 集成 · MCP API 密钥与调用日志（第四批功能：扩展，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    mcpApiKeys: [],
-    mcpToolCallLogs: [],
-    // 独立站（第四批功能，2026-12-06）：MySQL 表持久化待后续迁移，当前内存模式。
-    independentSites: [],
-    sitePages: [],
-    siteInquiries: [],
-    siteVisits: [],
-    siteOrderSyncs: [],
+    // 翻译插件：已落库（translation_history / translation_preferences）。
+    translationHistory: await loadMemoryCollection<TranslationRecord>(pool, memoryCollectionDef("translationHistory")),
+    translationPreferences: await loadMemoryCollection<TranslationPreference>(pool, memoryCollectionDef("translationPreferences")),
+    // 邮件模板：已落库（mail_templates）。
+    mailTemplates: await loadMemoryCollection<MailTemplate>(pool, memoryCollectionDef("mailTemplates")),
+    // 邮件链接点击追踪：已落库（email_click_events）。
+    emailClickEvents: await loadMemoryCollection<EmailClickEvent>(pool, memoryCollectionDef("emailClickEvents")),
+    // MCP API 密钥与调用日志：已落库（mcp_api_keys / mcp_tool_call_logs）；keyHash 为 scrypt 哈希。
+    mcpApiKeys: await loadMemoryCollection<McpApiKey>(pool, memoryCollectionDef("mcpApiKeys")),
+    mcpToolCallLogs: await loadMemoryCollection<McpToolCallLog>(pool, memoryCollectionDef("mcpToolCallLogs")),
+    // 独立站：已落库（independent_sites 等 5 表）；webhookSecret 加密列单独存。
+    independentSites: await loadMemoryCollection<IndependentSite>(pool, memoryCollectionDef("independentSites")),
+    sitePages: await loadMemoryCollection<SitePage>(pool, memoryCollectionDef("sitePages")),
+    siteInquiries: await loadMemoryCollection<SiteInquiry>(pool, memoryCollectionDef("siteInquiries")),
+    siteVisits: await loadMemoryCollection<SiteVisit>(pool, memoryCollectionDef("siteVisits")),
+    siteOrderSyncs: await loadMemoryCollection<SiteOrderSync>(pool, memoryCollectionDef("siteOrderSyncs")),
     customerAcquisitionSourceEvents:
       await loadCustomerAcquisitionSourceEvents(pool),
     customerIntelligenceSuggestions:
@@ -12795,6 +12807,15 @@ async function persistAll(pool: mysql.Pool, store: CrmStore) {
 	    await replaceRows(connection, "commission_exports", store.commissionExports, (item) => [item.id, item.month, item.scopeType, item.scopeOwnerId, item.fileType, item.rows, item.exportedBy, mysqlDate(item.createdAt)], "(id,month_value,scope_type,scope_owner_id,file_type,rows_count,exported_by,created_at)");
 	    await replaceRows(connection, "whatsapp_bindings", store.whatsappBindings, (item) => [item.id, item.customerId, item.phoneNumber, item.waProfileName || "", item.lastMessageAt ? mysqlDate(item.lastMessageAt) : null, item.unreadCount || 0, mysqlDate(item.createdAt), item.bindingMode || "manual", item.userId || "", item.sessionData || "", item.twilioPhoneNumber || "", item.connectionStatus || "disconnected", item.lastConnectedAt ? mysqlDate(item.lastConnectedAt) : null], "(id,customer_id,phone_number,wa_profile_name,last_message_at,unread_count,created_at,binding_mode,user_id,session_data,twilio_phone_number,connection_status,last_connected_at)");
 	    await replaceRows(connection, "whatsapp_messages", store.whatsappMessages, (item) => [item.id, item.customerId, item.direction, item.content || "", item.contentTranslated || "", item.mediaUrl || "", item.status || "", item.waMessageId || "", mysqlDate(item.createdAt)], "(id,customer_id,direction,content,content_translated,media_url,status,wa_message_id,created_at)");
+    // 止血第 1 件：13 类原只存内存集合随 persistAll 同事务全表重写。
+    for (const def of MEMORY_COLLECTIONS) {
+      const items = (store as unknown as Record<string, unknown[]>)[def.storeKey] || [];
+      await persistMemoryCollection(
+        connection,
+        def,
+        items as Array<Record<string, unknown>>
+      );
+    }
 	    await connection.commit();
   } catch (error) {
     await connection.rollback();
