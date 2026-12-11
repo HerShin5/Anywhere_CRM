@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { strFromU8, unzipSync } from "fflate";
 import { app } from "./server.js";
+import { hashPassword } from "./auth.js";
 import { getStore } from "./store.js";
 import type { TradeDocument, User } from "./types.js";
 
@@ -38,7 +39,10 @@ async function login(email: string) {
     body: JSON.stringify({ email, password: "goodjob123" })
   });
   assert.equal(response.status, 200, `login failed: ${email}`);
-  return String((await response.json()).token || "");
+  await response.json().catch(() => ({}));
+  // 网页登录令牌只在 HttpOnly cookie 里（P2-3 起不回 JSON body），从 cookie 取会话令牌
+  const sessionCookie = response.headers.getSetCookie().find((value) => value.startsWith("gj_session=")) ?? "";
+  return sessionCookie ? decodeURIComponent(sessionCookie.split(";")[0]!.slice("gj_session=".length)) : "";
 }
 
 function testDocument(id: string, ownerId: string, teamId: string, status: TradeDocument["status"] = "draft"): TradeDocument {
@@ -212,7 +216,7 @@ try {
     id: "u_excel_other_admin",
     name: "Excel Other Admin",
     email: "excel-other-admin@service-crm.com",
-    password: "goodjob123",
+    password: await hashPassword("goodjob123"),
     role: "admin",
     teamId: "excel-other-team",
     avatar: "EO",
@@ -429,7 +433,7 @@ try {
     body: JSON.stringify({ templateId: "proforma-invoice-dual-currency" })
   });
   assert.equal(directExport.status, 200, "draft Excel must export when approval is disabled");
-  const directHash = directExport.headers.get("x-goodjob-excel-sha256");
+  const directHash = directExport.headers.get("x-anywhere-crm-excel-sha256");
   assert.match(directHash || "", /^[a-f0-9]{64}$/);
   const directBytes = Buffer.from(await directExport.arrayBuffer());
   assert.equal(directBytes.subarray(0, 2).toString(), "PK", "download must be a valid XLSX package");
@@ -464,7 +468,7 @@ try {
     body: JSON.stringify({ templateId: "packing-list-sample" })
   });
   assert.equal(dynamicPackingPreview.status, 200, "packing list preview must accept more than three items");
-  const dynamicPackingPreviewHash = dynamicPackingPreview.headers.get("x-goodjob-excel-sha256");
+  const dynamicPackingPreviewHash = dynamicPackingPreview.headers.get("x-anywhere-crm-excel-sha256");
   const dynamicPackingPreviewBytes = Buffer.from(await dynamicPackingPreview.arrayBuffer());
   assert.equal(dynamicPackingPreviewBytes.subarray(0, 4).toString(), "%PDF");
   assert.ok(dynamicPackingPreviewBytes.length > 1_000, "dynamic packing preview must not be empty");
@@ -474,7 +478,7 @@ try {
     body: JSON.stringify({ templateId: "packing-list-sample" })
   });
   assert.equal(dynamicPackingExport.status, 200, "packing list export must accept more than three items");
-  assert.equal(dynamicPackingExport.headers.get("x-goodjob-excel-sha256"), dynamicPackingPreviewHash, "packing preview and export must use identical XLSX bytes");
+  assert.equal(dynamicPackingExport.headers.get("x-anywhere-crm-excel-sha256"), dynamicPackingPreviewHash, "packing preview and export must use identical XLSX bytes");
   const dynamicPackingBytes = Buffer.from(await dynamicPackingExport.arrayBuffer());
   const dynamicPackingFiles = unzipSync(new Uint8Array(dynamicPackingBytes));
   const dynamicPackingPackage = packageText(dynamicPackingFiles);
@@ -514,7 +518,7 @@ try {
   });
   assert.equal(variablePreview.status, 200, "variable template preview must succeed");
   assert.equal(variablePreview.headers.get("content-type"), "application/pdf");
-  const variablePreviewHash = variablePreview.headers.get("x-goodjob-excel-sha256");
+  const variablePreviewHash = variablePreview.headers.get("x-anywhere-crm-excel-sha256");
   const variablePreviewBytes = Buffer.from(await variablePreview.arrayBuffer());
   assert.equal(variablePreviewBytes.subarray(0, 4).toString(), "%PDF");
   assert.ok(variablePreviewBytes.length > 1_000, "variable template preview PDF must not be empty");
@@ -524,7 +528,7 @@ try {
     body: JSON.stringify({ templateId: "proforma-invoice-variable-base" })
   });
   assert.equal(variableExport.status, 200, "variable template export must succeed");
-  assert.equal(variableExport.headers.get("x-goodjob-excel-sha256"), variablePreviewHash, "variable preview and export must use identical XLSX bytes");
+  assert.equal(variableExport.headers.get("x-anywhere-crm-excel-sha256"), variablePreviewHash, "variable preview and export must use identical XLSX bytes");
   const variableBytes = Buffer.from(await variableExport.arrayBuffer());
   const variableFiles = testVariableTemplatePackage(variableBytes);
   const drawing1 = strFromU8(variableFiles["xl/drawings/drawing1.xml"]);
@@ -559,7 +563,7 @@ try {
       body: JSON.stringify({ templateId })
     });
     assert.equal(oversizedPreview.status, 200, `${templateId} must preview an 11-item document`);
-    const previewHash = oversizedPreview.headers.get("x-goodjob-excel-sha256");
+    const previewHash = oversizedPreview.headers.get("x-anywhere-crm-excel-sha256");
     const previewBytes = Buffer.from(await oversizedPreview.arrayBuffer());
     assert.equal(previewBytes.subarray(0, 4).toString(), "%PDF", `${templateId} 11-item preview must be PDF`);
 
@@ -568,7 +572,7 @@ try {
       body: JSON.stringify({ templateId })
     });
     assert.equal(oversizedExport.status, 200, `${templateId} must export an 11-item document`);
-    assert.equal(oversizedExport.headers.get("x-goodjob-excel-sha256"), previewHash, `${templateId} 11-item preview and export must match`);
+    assert.equal(oversizedExport.headers.get("x-anywhere-crm-excel-sha256"), previewHash, `${templateId} 11-item preview and export must match`);
     const packageXml = packageText(unzipSync(new Uint8Array(await oversizedExport.arrayBuffer())));
     assert.match(packageXml, /Dynamic PI Product 11/, `${templateId} must retain the 11th item`);
     assert.match(packageXml, /DYNAMIC-11/, `${templateId} must retain the 11th item model`);
@@ -593,14 +597,14 @@ try {
     assert.equal(previewBuffer.subarray(0, 4).toString(), "%PDF", `${testCase.templateId} preview must be PDF`);
     const pageCount = [...previewBuffer.toString("latin1").matchAll(/\/Type\s*\/Page\b/g)].length;
     assert.equal(pageCount, testCase.expectedPages, `${testCase.templateId} preview must preserve the template page count`);
-    const previewSha = String(previewResponse.headers.get("x-goodjob-excel-sha256") || "");
+    const previewSha = String(previewResponse.headers.get("x-anywhere-crm-excel-sha256") || "");
 
     const exportResponse = await request(`/api/trade-documents/${testCase.document.id}/export-xlsx`, admin, {
       method: "POST",
       body: JSON.stringify({ templateId: testCase.templateId })
     });
     assert.equal(exportResponse.status, 200, `${testCase.templateId} export must succeed`);
-    assert.equal(exportResponse.headers.get("x-goodjob-excel-sha256"), previewSha, `${testCase.templateId} preview/export XLSX must match`);
+    assert.equal(exportResponse.headers.get("x-anywhere-crm-excel-sha256"), previewSha, `${testCase.templateId} preview/export XLSX must match`);
     const xlsxBuffer = Buffer.from(await exportResponse.arrayBuffer());
     const files = unzipSync(new Uint8Array(xlsxBuffer));
     const packageXml = packageText(files);
@@ -654,7 +658,7 @@ try {
   });
   assert.equal(preview.status, 200, "preview must remain available without approval");
   assert.equal(preview.headers.get("content-type"), "application/pdf");
-  const previewHash = preview.headers.get("x-goodjob-excel-sha256");
+  const previewHash = preview.headers.get("x-anywhere-crm-excel-sha256");
   const previewBytes = Buffer.from(await preview.arrayBuffer());
   assert.equal(previewBytes.subarray(0, 4).toString(), "%PDF");
   assert.ok(previewBytes.length > 1_000, "preview PDF must not be empty");
@@ -666,7 +670,7 @@ try {
     body: JSON.stringify({ templateId: "proforma-invoice-dual-currency" })
   });
   assert.equal(approvedExport.status, 200, "approved Excel must export when approval is enabled");
-  assert.equal(approvedExport.headers.get("x-goodjob-excel-sha256"), previewHash, "preview and download must use the same generated XLSX bytes");
+  assert.equal(approvedExport.headers.get("x-anywhere-crm-excel-sha256"), previewHash, "preview and download must use the same generated XLSX bytes");
 
   const otherSettingsResponse = await request("/api/system-settings", otherTeam);
   assert.equal(otherSettingsResponse.status, 200);

@@ -312,7 +312,7 @@ const lfindSearchReportSchema = z.object({
     status: z.enum(["source_confirmed", "missing", "conflicting", "unverified"]).default("unverified"),
     value: z.string().trim().max(320).default(""),
     sourceUrl: z.string().trim().max(1200).default("")
-  }).passthrough().default({}),
+  }).passthrough().prefault({}),
   nextAction: z.string().trim().max(1000).default("")
 }).passthrough();
 
@@ -327,7 +327,7 @@ export const lfindResultSchema = z.object({
     accepted: z.number().int().min(0).default(0),
     skipped: z.number().int().min(0).default(0),
     noResultReason: z.string().trim().max(1000).default("")
-  }).passthrough().default({}),
+  }).passthrough().prefault({}),
   opportunities: z.array(z.object({
     company: z.string().trim().min(1).max(240),
     business: z.string().trim().max(800).default("待维护"),

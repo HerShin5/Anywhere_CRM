@@ -4,8 +4,8 @@ import type { AgentRisk } from "./ai-agent.js";
 export const agentApiRequestSchema = z.object({
   method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: z.string().trim().min(5).max(300),
-  query: z.record(z.union([z.string(), z.number(), z.boolean(), z.array(z.union([z.string(), z.number(), z.boolean()]))])).optional().default({}),
-  headers: z.record(z.string().trim().min(1).max(2048)).optional().default({}).superRefine((headers, context) => {
+  query: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.union([z.string(), z.number(), z.boolean()]))])).optional().default({}),
+  headers: z.record(z.string(), z.string().trim().min(1).max(2048)).optional().default({}).superRefine((headers, context) => {
     const unsupported = Object.keys(headers).find((key) => !["if-match", "idempotency-key"].includes(key.toLowerCase()));
     if (unsupported) context.addIssue({ code: z.ZodIssueCode.custom, message: `Agent 不允许设置请求头 ${unsupported}` });
   }),

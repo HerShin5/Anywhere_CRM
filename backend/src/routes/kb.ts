@@ -182,7 +182,7 @@ export function registerKbRoutes(app: Express) {
     const repository = kbTrainingRepositoryOr503(res);
     if (!repository) return;
     const body = z.object({
-      sources: kbSourcesSchema.default({}),
+      sources: kbSourcesSchema.prefault({}),
       limit: z.coerce.number().int().min(1).max(200).optional(),
       /** 归属知识库。不给就新建一个（默认私用），名字取自首份语料标题。 */
       kbId: z.string().trim().max(64).optional(),

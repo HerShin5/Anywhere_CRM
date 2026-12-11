@@ -26,7 +26,7 @@ const tickerRecordSchema = z.object({
   title: z.string().min(1).max(300)
 }).strict();
 
-const responseSchema = z.record(tickerRecordSchema);
+const responseSchema = z.record(z.string(), tickerRecordSchema);
 
 const submissionSchema = z.object({
   cik: z.union([

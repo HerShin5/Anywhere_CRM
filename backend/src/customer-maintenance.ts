@@ -17,7 +17,7 @@ const rulesSchema = z.object({
 
 const watchInputSchema = z.object({
   name: z.string().trim().min(1).max(120).default("客户自动维护"),
-  rules: rulesSchema.default({})
+  rules: rulesSchema.prefault({})
 });
 
 function canAccess(watch: CustomerMaintenanceWatch, user: AgentActor) {

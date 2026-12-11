@@ -232,7 +232,7 @@ export function registerSystemRoutes(app: Express) {
       fileSize: z.number().int().min(1).max(500 * 1024 * 1024),
       fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
       conflictMode: z.enum(["skip", "overwrite"]).default("skip"),
-      tableRows: z.record(z.number().int().min(0).max(100_000_000)).refine((value) => Object.keys(value).length <= 500).optional(),
+      tableRows: z.record(z.string(), z.number().int().min(0).max(100_000_000)).refine((value) => Object.keys(value).length <= 500).optional(),
       ignoredStatements: z.number().int().min(0).max(10_000_000).optional()
     }).parse(req.body);
     const job = await beginMysqlDataImport({ ...body, actorId: req.user!.id });
