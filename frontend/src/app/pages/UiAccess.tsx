@@ -127,8 +127,6 @@ const MODULE_DESC: Record<string, string> = {
   系统: "公司设置与数据库维护",
 };
 
-const STATUS_LABEL: Record<ModuleStatus, string> = { open: "已开通", partial: "部分开通", closed: "未开通" };
-const STATUS_TONE: Record<ModuleStatus, "green" | "amber" | "muted"> = { open: "green", partial: "amber", closed: "muted" };
 const LAST_ROLE_KEY = "ui-access-last-role-id";
 
 interface ModuleView {
@@ -477,29 +475,11 @@ export function UiAccess() {
         </Button>
       </div>
 
-      <div className="ua-steps" aria-label="权限配置三步">
-        <button type="button" className="ua-step" onClick={() => navigate("/roles")}>
-          <span className="ua-step-no">1</span>
-          <span>
-            <b>角色管理</b>
-            <span>先建好角色（或复制预设角色）</span>
-          </span>
-        </button>
-        <div className="ua-step is-current" aria-current="step">
-          <span className="ua-step-no">2</span>
-          <span>
-            <b>界面开通（当前页）</b>
-            <span>给这个角色开哪些功能</span>
-          </span>
-        </div>
-        <button type="button" className="ua-step" onClick={() => navigate("/member-auth")}>
-          <span className="ua-step-no">3</span>
-          <span>
-            <b>成员授权</b>
-            <span>把具体的人放进角色</span>
-          </span>
-        </button>
-      </div>
+      <p className="ua-steps-line">
+        配置顺序：<button type="button" className="ua-textlink" onClick={() => navigate("/roles")}>1 角色管理</button>
+        {" → "}<b>2 界面开通（当前页）</b>
+        {" → "}<button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>
+      </p>
 
       {formError && (
         <div className="ua-banner is-err" role="alert">
@@ -585,15 +565,17 @@ export function UiAccess() {
               )}
             </div>
             {selected?.is_protected && (
-              <div className="ua-preset-note">
-                <b>系统预设角色：</b>
+              <details className="ua-preset-note">
+                <summary><b>系统预设角色</b>：基础权限不能关，其余可开关（点开看说明）</summary>
+                <p>
                 带「基础权限」的项是这个角色的底子，不能关、也不能缩小范围；其余项可以开关，
                 整包开通/关闭前会先弹窗列清每一项。超出这个角色定位的权限（比如给业务员开导出），
-                系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。
-              </div>
+                系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。</p>
+              </details>
             )}
           </div>
 
+          <div className="ua-sticky">
           <div className="ua-toolbar">
             <Input
               className="ua-search"
@@ -653,6 +635,7 @@ export function UiAccess() {
               ))}
             </ul>
           </details>
+          </div>
 
           {visibleModules.length === 0 ? (
             <div className="ua-panel">
@@ -724,9 +707,7 @@ export function UiAccess() {
                                   {MODULE_DESC[m.name] || "该模块的权限项"}
                                 </div>
                               </div>
-                              <Badge tone={STATUS_TONE[m.status]} dot>
-                                {STATUS_LABEL[m.status]}
-                              </Badge>
+                              {!removable && <span className="ua-lock-note">🔒 基础锁定</span>}
                               <span className="ua-module-count">
                                 <b>{m.granted}</b>/{m.perms.length} 项
                               </span>
