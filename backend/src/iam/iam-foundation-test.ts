@@ -8,7 +8,7 @@ import {
 assert.equal(IAM_FOUNDATION_SCHEMA_VERSION, "iam-foundation-v1");
 assert.equal(new Set(IAM_PERMISSION_CATALOG.map((item) => item.code)).size, IAM_PERMISSION_CATALOG.length);
 assert.equal(legacyPermissionScope("sales", "customer.read"), "self");
-assert.equal(legacyPermissionScope("sales", "customer.export"), "self");
+assert.equal(legacyPermissionScope("sales", "customer.export"), null); // 2026-12-11 销售导出收掉
 assert.equal(legacyPermissionScope("manager", "customer.export"), "org_subtree");
 assert.equal(legacyPermissionScope("admin", "role.manage"), null);
 assert.equal(legacyPermissionScope("admin", "customer.read"), "tenant");

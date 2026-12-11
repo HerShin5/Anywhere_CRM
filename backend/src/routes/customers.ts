@@ -1530,7 +1530,9 @@ export function registerCustomersRoutes(app: Express) {
     const store = getStore();
     const customers = store.customers
       .filter((customer) => canSeeOwner(_req.user!, customer.ownerId, customer.teamId))
-      .map((customer) => customerWithPipeline(customer, _req.user!));
+      // 导出已由 customer.export 权限闸把关（主管及以上），导出内容应含联系方式；
+      // customerWithPipeline 对非本人客户隐藏 WhatsApp 是列表口径，导出时补回。
+      .map((customer) => ({ ...customerWithPipeline(customer, _req.user!), whatsapp: customer.whatsapp }));
     const job = {
       id: `io_customer_export_${Date.now()}_${randomIdSuffix()}`,
       name: "客户清单导出",

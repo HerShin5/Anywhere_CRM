@@ -50,7 +50,7 @@ for (const role of ROLES) {
 for (const code of ["lead.read", "customer.read", "deal.read", "communication.send", "agent.use", "commission.read", "document.manage", "approval.read"]) {
   assert.ok(codes.sales.has(code), `sales 应有 ${code}`);
 }
-for (const code of ["member.manage", "member.read", "commission.manage", "document.approve", "approval.task.act", "report.export", "training.manage", "product.manage"]) {
+for (const code of ["member.manage", "member.read", "document.approve", "approval.task.act", "report.export", "training.manage", "product.manage"]) {
   assert.ok(!codes.sales.has(code), `sales 不应有 ${code}`);
   assert.ok(codes.manager.has(code), `manager 应有 ${code}`);
 }
@@ -118,6 +118,19 @@ assert.deepEqual(
 );
 assert.throws(() => resolveDataScope(actor("sales"), { type: "team", teamId: "team_a" }, "customer.read"), /不能扩大/u);
 
+// ---- 2b) 2026-12-11 待定项落实 ----
+for (const code of ["customer.export", "customer.delete", "deal.delete"]) {
+  assert.ok(!codes.sales.has(code), `sales 不应有 ${code}`);
+  assert.ok(codes.manager.has(code), `manager 应有 ${code}`);
+  assert.ok(codes.admin.has(code), `admin 应有 ${code}`);
+  assert.ok(!codes.finance.has(code), `finance 不应有 ${code}`);
+}
+assert.ok(codes.sales.has("lead.delete"), "sales 线索软删除保留（进垃圾箱）");
+assert.ok(!codes.manager.has("commission.manage"), "manager 不维护提成计算/规则，只投票+看团队");
+assert.ok(codes.finance.has("commission.manage") && codes.admin.has("commission.manage"), "finance/admin 维护提成");
+assert.equal(legacyPermissionScope("manager", "commission.read"), "org_subtree");
+assert.equal(legacyPermissionScope("sales", "commission.read"), "self");
+
 // ---- 3) 中央接口闸 ----
 const gate = (method: string, pathName: string, role: string) => evaluateRoleGate(method, pathName, role).allowed;
 // 搜客/集成/AI 智能体/系统类仅 super
@@ -167,6 +180,21 @@ assert.equal(gate("GET", "/api/system-settings", "admin"), true);
 assert.equal(gate("POST", "/api/v1/approval-workflows", "admin"), false);
 assert.equal(gate("GET", "/api/v1/approval-workflows", "admin"), true);
 assert.equal(gate("POST", "/api/v1/approval-workflows/resolve", "finance"), true);
+// 排行榜销售团队可见、财务不进；竞争对手/案例销售只读、写仅超管
+for (const role of ["sales", "manager", "admin", "super_admin"]) {
+  assert.equal(gate("GET", "/api/dashboard/leaderboard", role), true, `${role} 应看排行榜`);
+  assert.equal(gate("GET", "/api/competitors", role), true, `${role} 应只读竞争对手`);
+  assert.equal(gate("GET", "/api/case-studies", role), true, `${role} 应只读案例`);
+}
+assert.equal(gate("GET", "/api/dashboard/leaderboard", "finance"), false);
+assert.equal(gate("GET", "/api/competitors", "finance"), false);
+for (const role of ["sales", "manager", "admin", "finance"]) {
+  assert.equal(gate("POST", "/api/competitors", role), false, `${role} 不应写竞争对手`);
+  assert.equal(gate("PATCH", "/api/case-studies/x/publish", role), false, `${role} 不应发布案例`);
+}
+assert.equal(gate("POST", "/api/competitors", "super_admin"), true);
+assert.equal(gate("POST", "/api/commission/export", "sales"), false);
+assert.equal(gate("POST", "/api/commission/export", "manager"), true);
 // 公开/机器通道豁免（无角色也放行给各自的签名校验）
 for (const pathName of [
   "/api/health", "/api/auth/login", "/api/public/sites/x/inquiry", "/api/share/abc",
@@ -204,6 +232,9 @@ for (const name of ["leads", "deals", "pool", "mail", "ai", "daily-reports", "re
   assert.ok(byName.get(name)?.includes("sales"), `${name} 销售应可见`);
 }
 assert.deepEqual(byName.get("members"), ["super_admin", "admin", "manager"]);
+for (const name of ["leaderboard", "competitors", "cases"]) {
+  assert.deepEqual(byName.get(name), ["super_admin", "admin", "manager", "sales"], `${name} 应销售团队可见、财务不进`);
+}
 
 console.log(JSON.stringify({
   ok: true,

@@ -300,7 +300,7 @@ function ProductsTab() {
   return (
     <div className="deep-grid">
       <Notice text={notice} error={error || q.error} />
-      {!canManage && <p className="deep-notice">当前账号只能查看产品与规则，维护需要管理员权限（后端校验）。</p>}
+      {!canManage && <p className="deep-notice">当前账号只能查看产品与规则，维护需要财务或管理员权限（后端校验）。</p>}
       {products.length === 0 ? <EmptyState title="暂无提成产品" hint="新增产品并配规则后，销售记录按产品匹配规则计算提成。" /> : products.map((p) => (
         <div key={s(p.id)} className="deep-item deep-grid">
           <Kv rows={[

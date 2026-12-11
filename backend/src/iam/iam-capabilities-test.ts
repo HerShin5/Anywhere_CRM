@@ -14,7 +14,7 @@ const actor = (role: SessionUser["role"]): SessionUser => ({
 
 const sales = buildLegacyCapabilitySnapshot(actor("sales"));
 assert.ok(sales.permissions["customer.read"]?.includes("self"));
-assert.ok(sales.permissions["customer.export"]?.includes("self"));
+assert.equal(sales.permissions["customer.export"], undefined); // 销售导出收掉
 assert.ok(sales.permissions["customer.pool.claim"]?.includes("public_pool"));
 assert.equal(sales.permissions["prospect.read"], undefined);
 assert.equal(sales.permissions["integration.read"], undefined);

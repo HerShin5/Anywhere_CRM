@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
@@ -41,6 +41,8 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Deals() {
+  const { user } = useAuth();
+  const canDeleteDeal = ["manager", "admin", "super_admin"].includes(user?.role || "");
   const toast = useToast();
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Deal | null>(null);
@@ -247,7 +249,7 @@ export function Deals() {
                         ))}
                       </Select>
                       <button className="btn btn-ghost" onClick={() => openEdit(d)}>编辑</button>
-                      <button className="btn btn-ghost" onClick={() => remove(d)}>删除</button>
+                      {canDeleteDeal && <button className="btn btn-ghost" onClick={() => remove(d)}>删除</button>}
                     </div>
                   </div>
                 ))}

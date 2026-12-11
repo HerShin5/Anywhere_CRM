@@ -14,7 +14,7 @@
 
 ### 1. 应用内数据库备份（backend/src/database-backup.ts）
 
-- 开关：`MYSQL_LOCAL_BACKUP_ENABLED`（compose 默认 `false`，开启需在 deploy.env 设 `true`），
+- 开关：`MYSQL_LOCAL_BACKUP_ENABLED`（2026-12-11 大哥拍板开启，compose 默认 `true`），
   目录 `MYSQL_LOCAL_BACKUP_DIR`（compose 已指向持久卷 `/app/backend/.data/backups/database`），
   保留 `MYSQL_LOCAL_BACKUP_RETENTION_DAYS` 天（默认 7，过期自动删文件、job 标 expired）。
 - 加密配置（任一即可）：

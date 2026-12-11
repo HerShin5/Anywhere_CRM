@@ -41,6 +41,7 @@ interface CalculationsResponse {
   calculations: CommissionCalculation[];
   owners: CommissionOwner[];
   canReview: boolean;
+  canManage?: boolean;
   canSelectOwner: boolean;
   selectedOwnerId: string;
 }
@@ -263,7 +264,7 @@ export function Commission() {
                 render: (r) => {
                   const busy = busyId === r.id;
                   const canVote = r.status === "calculated" && canCastTripleVote(user, r.approvalVotes, [r.ownerId]);
-                  if (!canVote && !q.data?.canReview) return "—";
+                  if (!canVote && !q.data?.canManage) return "—";
                   return (
                     <span style={{ display: "inline-flex", gap: 8 }}>
                       {canVote && (
@@ -276,17 +277,17 @@ export function Commission() {
                           </button>
                         </>
                       )}
-                      {q.data?.canReview && r.status === "reviewed" && (
+                      {q.data?.canManage && r.status === "reviewed" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "lock")}>
                           锁定
                         </button>
                       )}
-                      {q.data?.canReview && r.status === "locked" && (
+                      {q.data?.canManage && r.status === "locked" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => transition(r, "unlock")}>
                           解锁
                         </button>
                       )}
-                      {q.data?.canReview && r.status !== "locked" && r.status !== "reviewed" && (
+                      {q.data?.canManage && r.status !== "locked" && r.status !== "reviewed" && (
                         <button className="btn btn-ghost" disabled={busy} onClick={() => openAdjust(r)}>
                           手动调整
                         </button>

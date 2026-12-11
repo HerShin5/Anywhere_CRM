@@ -19,6 +19,7 @@ import {
 } from "./DeepShared";
 import { parseMysqlDump, readMysqlDumpFile, sha256File, type MysqlDumpBatch, type MysqlDumpPlan } from "./mysqlDump";
 import { rowsToCsv } from "../../../utils/csv-escape";
+import { useAuth } from "../../store";
 
 export type SystemSection = "updates" | "db-import" | "customer-io" | "inbox" | "settings";
 
@@ -325,6 +326,8 @@ function parseCustomerCsv(text: string): AnyObj[] {
 }
 
 function CustomerIoSection() {
+  const { user } = useAuth();
+  const canExportCustomers = ["manager", "admin", "super_admin"].includes(user?.role || "");
   const jobsQ = useLoader(() => apiClient<AnyObj>("/api/import-export/jobs"), []);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState("");
@@ -390,7 +393,7 @@ function CustomerIoSection() {
             }}
           />
           <Button className="deep-btn" disabled={!!busy} onClick={() => void doImport()}>导入客户</Button>
-          <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => void doExport()}>导出客户清单 CSV</Button>
+          {canExportCustomers && <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => void doExport()}>导出客户清单 CSV</Button>}
           <SmallButton onClick={() => void jobsQ.reload()}>刷新任务</SmallButton>
         </RowActions>
         <strong>导入导出任务记录</strong>

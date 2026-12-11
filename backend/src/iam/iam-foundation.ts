@@ -110,9 +110,9 @@ const salesPermissions = new Set([
   "workspace.dashboard.read", "workspace.dashboard.manage", "lead.read", "lead.create", "lead.update", "lead.delete",
   // 销售可指派自己名下线索（2026-11-11 确认口径），范围 self；主管 org_subtree、admin tenant。
   "lead.assign",
-  "customer.read", "customer.create", "customer.update", "customer.delete", "customer.pool.claim",
-  "customer.pool.release", "customer.export", "supplier.read", "supplier.create", "supplier.update",
-  "deal.read", "deal.create", "deal.update", "deal.delete",
+  "customer.read", "customer.create", "customer.update", "customer.pool.claim",
+  "customer.pool.release", "supplier.read", "supplier.create", "supplier.update",
+  "deal.read", "deal.create", "deal.update",
   "deal.stage.advance", "deal.quote.create", "report.read", "daily_report.read",
   "daily_report.create", "daily_report.comment", "message.read", "message.send",
   "reminder.read", "reminder.manage",
@@ -123,10 +123,10 @@ const salesPermissions = new Set([
 ]);
 
 const managerExtraPermissions = new Set([
-  "lead.assign", "lead.export", "customer.assign", "report.export", "supplier.delete",
+  "lead.assign", "lead.export", "customer.assign", "customer.export", "customer.delete", "deal.delete", "report.export", "supplier.delete",
   "deal.stage.override",
   "order.status.override",
-  "commission.manage", "document.approve", "training.manage",
+  "document.approve", "training.manage",
   "product.manage", "approval.task.act",
   // 二开改动 2026-12-07：销售主管可以内部添加成员（super_admin / admin / manager 可加人，销售不行）。
   // member.manage 不在 sales 权限集里，所以销售仍会被 legacyPermissionScope 拒绝。
