@@ -399,6 +399,13 @@ export interface CrmStore {
    * 内存为空/加载失败时不能误删全部用户。内存模式为 no-op。
    */
   markUsersDeleted?(userIds: string[]): void;
+  /**
+   * 登记「显式删除的实体行 id」（大修第 3 件增量落库）。
+   * 下一次 persist 时同步删 DB 行；一次删光整个集合（空集合护栏
+   * 会拦推断删除）或删基线外行时必须登记。users 不走这里，
+   * 删账号用 markUsersDeleted。内存模式为 no-op。
+   */
+  markRowsDeleted?(table: string, ids: string[]): void;
   persistProducts(): Promise<void>;
   persistShipments(): Promise<void>;
   persistLogs(): Promise<void>;
@@ -654,6 +661,9 @@ export const memoryStore: CrmStore = {
   },
   markUsersDeleted() {
     // Memory mode: users 数组删掉即删掉，没有 DB 行要同步。
+  },
+  markRowsDeleted() {
+    // Memory mode: 数组删掉即删掉，没有 DB 行要同步。
   },
   async persistProducts() {
     // Memory mode intentionally keeps current in-process state only.

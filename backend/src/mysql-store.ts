@@ -66,6 +66,7 @@ import {
   persistMemoryCollection
 } from "./memory-collections-persistence.js";
 import { initModuleStatePersistence } from "./module-state-persistence.js";
+import { IncrementalPersistence } from "./incremental-persistence.js";
 import {
   createPersistGuard,
   repairDuplicateIds,
@@ -207,6 +208,64 @@ async function acquireProductionInstanceLock(
       connection.release();
     }
   };
+}
+
+/**
+ * 大修第 3 件：增量落库引擎（单例，与 module-state 的 poolRef 同口径：
+ * 一个进程一个 DB）。replaceRows/upsertRows 全部改走快照 diff，
+ * 只写变更行；删除只认基线登记 + 显式登记（markRowsDeleted），
+ * 空集合护栏防误删。基线暂存与 DB 事务同生共死，失败丢弃不毒化。
+ */
+const incrementalPersistence = new IncrementalPersistence();
+const pendingDeletedRows = new Map<string, Set<string>>();
+let activeDeletedRows: Map<string, string[]> | null = null;
+
+export function markRowsDeletedInDb(table: string, ids: string[]): void {
+  if (table === "users") {
+    // 删账号必须走 markUsersDeleted 的 IAM 依赖级联，不走通用登记。
+    console.error("[incremental-persist] users 删除请用 markUsersDeleted");
+    return;
+  }
+  let set = pendingDeletedRows.get(table);
+  if (!set) {
+    set = new Set();
+    pendingDeletedRows.set(table, set);
+  }
+  for (const id of ids) if (id) set.add(id);
+}
+
+function beginIncrementalSync(): void {
+  incrementalPersistence.begin();
+  activeDeletedRows = new Map(
+    [...pendingDeletedRows].map(([table, ids]) => [table, [...ids]])
+  );
+}
+
+function commitIncrementalSync(): void {
+  // 只清本事务实际同步过的表的显式登记：persistProducts 这类小
+  // 事务不能把 customers 等其他表待删登记误清掉。
+  const syncedTables = new Set(incrementalPersistence.stagedTables());
+  incrementalPersistence.commit();
+  if (activeDeletedRows) {
+    for (const [table, ids] of activeDeletedRows) {
+      if (!syncedTables.has(table)) continue;
+      const pending = pendingDeletedRows.get(table);
+      if (!pending) continue;
+      for (const id of ids) pending.delete(id);
+      if (!pending.size) pendingDeletedRows.delete(table);
+    }
+    activeDeletedRows = null;
+  }
+}
+
+function discardIncrementalSync(): void {
+  incrementalPersistence.discard();
+  activeDeletedRows = null;
+}
+
+function explicitDeletedKeysFor(table: string): string[] | undefined {
+  const ids = activeDeletedRows?.get(table);
+  return ids?.length ? ids : undefined;
 }
 
 export function createSerializedPersistence<T>(
@@ -630,6 +689,10 @@ export async function createMysqlStore(
   const processRole = options.processRole || "api";
   const pool = mysql.createPool({ uri: databaseUrl, connectionLimit: 4, namedPlaceholders: true });
   console.log(`Service CRM CRM database profile: ${profile.profile} (${profile.database})`);
+  // 新 store = 新基线：首次落库按首次写入 upsert 对齐、绝不推断删除。
+  incrementalPersistence.reset();
+  pendingDeletedRows.clear();
+  activeDeletedRows = null;
   // 本项目要求 MySQL 关闭 binlog：生产环境发现开启直接拒绝启动，其他环境只警告
   try {
     await assertBinlogDisabled(pool);
@@ -766,10 +829,13 @@ export async function createMysqlStore(
     return enqueuePersistence(async () => {
       const connection = await pool.getConnection();
       try {
+        beginIncrementalSync();
         await connection.beginTransaction();
         await persistProspectSuperSearchState(connection, state);
         await connection.commit();
+        commitIncrementalSync();
       } catch (error) {
+        discardIncrementalSync();
         await connection.rollback().catch(() => undefined);
         throw error;
       } finally {
@@ -784,6 +850,7 @@ export async function createMysqlStore(
     const productsSnapshot = structuredClone(store.products);
     const connection = await pool.getConnection();
     try {
+      beginIncrementalSync();
       await connection.beginTransaction();
       await replaceRows(
         connection,
@@ -797,7 +864,9 @@ export async function createMysqlStore(
         "(id,name_zh,name_en,model,category,unit,price,currency,hs_code,description_zh,description_en,tags,image_url,owner_id,team_id,updated_at)"
       );
       await connection.commit();
+      commitIncrementalSync();
     } catch (err) {
+      discardIncrementalSync();
       await connection.rollback().catch(() => undefined);
       throw err;
     } finally {
@@ -808,6 +877,7 @@ export async function createMysqlStore(
     const shipmentsSnapshot = structuredClone(store.shipments);
     const connection = await pool.getConnection();
     try {
+      beginIncrementalSync();
       await connection.beginTransaction();
       await replaceRows(
         connection,
@@ -824,7 +894,9 @@ export async function createMysqlStore(
         "(id,shipment_no,deal_id,deal_title,customer_name,destination_country,destination_port,destination_address,courier,tracking_code,tracking_image_url,status,status_source,last_synced_at,sync_error,tracking_events,shipped_at,estimated_arrival,note,items,order_id,owner_id,team_id,updated_at)"
       );
       await connection.commit();
+      commitIncrementalSync();
     } catch (err) {
+      discardIncrementalSync();
       await connection.rollback().catch(() => undefined);
       throw err;
     } finally {
@@ -835,6 +907,7 @@ export async function createMysqlStore(
     const logsSnapshot = structuredClone(store.logs);
     const connection = await pool.getConnection();
     try {
+      beginIncrementalSync();
       await connection.beginTransaction();
       await replaceRows(
         connection,
@@ -848,7 +921,9 @@ export async function createMysqlStore(
         "(id,level,category,action,message,actor_id,actor_name,meta,created_at,owner_id,team_id,updated_at)"
       );
       await connection.commit();
+      commitIncrementalSync();
     } catch (err) {
+      discardIncrementalSync();
       await connection.rollback().catch(() => undefined);
       throw err;
     } finally {
@@ -1252,6 +1327,7 @@ export async function createMysqlStore(
       if (!lockAcquired) {
         throw new Error("候选客户数据库事务锁获取超时");
       }
+      beginIncrementalSync();
       await connection.beginTransaction();
       transactionStarted = true;
       const authoritative = await loadWebsiteOpportunities(connection);
@@ -1280,9 +1356,11 @@ export async function createMysqlStore(
       );
       await appendProspectRunFeedRows(connection, store);
       await connection.commit();
+      commitIncrementalSync();
       transactionStarted = false;
       return applied.value;
     } catch (error) {
+      discardIncrementalSync();
       if (transactionStarted) await connection.rollback();
       applied?.rollback();
       throw error;
@@ -1326,6 +1404,7 @@ export async function createMysqlStore(
         if (!lockAcquired) {
           throw new Error("候选客户数据库事务锁获取超时");
         }
+        beginIncrementalSync();
         await connection.beginTransaction();
         transactionStarted = true;
         const authoritative = await loadWebsiteOpportunities(connection);
@@ -1338,6 +1417,7 @@ export async function createMysqlStore(
         }
         await persistWebsiteOpportunityRows(connection, authoritative);
         await connection.commit();
+        commitIncrementalSync();
         transactionStarted = false;
         store.websiteOpportunities.splice(
           0,
@@ -1345,6 +1425,7 @@ export async function createMysqlStore(
           ...authoritative
         );
       } catch (error) {
+        discardIncrementalSync();
         if (transactionStarted) await connection.rollback();
         const authoritative = await loadWebsiteOpportunities(connection);
         store.websiteOpportunities.splice(
@@ -2007,6 +2088,9 @@ export async function createMysqlStore(
           for (const id of userIds) {
             if (id) pendingDeletedUserIds.add(id);
           }
+        },
+        markRowsDeleted: (table: string, ids: string[]) => {
+          markRowsDeletedInDb(table, ids);
         },
         persistProducts,
         persistShipments,
@@ -12657,6 +12741,7 @@ async function persistAll(
   validateMarketOpportunityPersistence(store);
   const connection = await pool.getConnection();
   try {
+    beginIncrementalSync();
     await connection.beginTransaction();
     await upsertRows(connection, "users", store.users, (item) => [item.id, item.name, item.email, item.password, item.role, item.teamId, item.avatar, item.status, item.authVersion || 1, item.outboundEmail || "", item.emailSenderName ?? "", item.emailSignature || "", item.smtpHost || "", item.smtpPort || 465, item.smtpSecure ?? true, item.smtpUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "smtp" }, item.smtpPassword || ""), item.lastDevelopmentEmailAt ? mysqlDate(item.lastDevelopmentEmailAt) : null, item.lastDevelopmentEmailTo || "", item.lastDevelopmentEmailSubject || "", item.reportNote || "", item.imapHost || "", item.imapPort || 993, item.imapSecure ?? true, item.imapUser || "", encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "imap" }, item.imapPassword || ""), item.inboundSyncEnabled ?? false, item.lastInboundSyncAt ? mysqlDate(item.lastInboundSyncAt) : null, item.lastInboundSyncStatus || "", item.lastInboundSyncError || "", item.lastInboundUid || 0, item.inboundUidValidity || "", item.theme || "", item.expiresAt ? mysqlDate(item.expiresAt) : null, item.dkimDomain || "", item.dkimSelector || "", item.dkimPrivateKey ? encryptMailCredential({ id: item.id, teamId: item.teamId, kind: "dkim" }, item.dkimPrivateKey) : "", item.username || null, item.managerId || "", item.department || ""], "(id,name,email,password_hash,role,team_id,avatar,status,auth_version,outbound_email,email_sender_name,email_signature,smtp_host,smtp_port,smtp_secure,smtp_user,smtp_password,last_development_email_at,last_development_email_to,last_development_email_subject,report_note,imap_host,imap_port,imap_secure,imap_user,imap_password,inbound_sync_enabled,last_inbound_sync_at,last_inbound_sync_status,last_inbound_sync_error,last_inbound_uid,inbound_uid_validity,theme,expires_at,dkim_domain,dkim_selector,dkim_private_key,username,manager_id,department)");
     // 止血第 2 件：只删显式登记的账号（见 deleteExplicitUsers 护栏）。
@@ -12918,17 +13003,24 @@ async function persistAll(
 	    await replaceRows(connection, "commission_exports", store.commissionExports, (item) => [item.id, item.month, item.scopeType, item.scopeOwnerId, item.fileType, item.rows, item.exportedBy, mysqlDate(item.createdAt)], "(id,month_value,scope_type,scope_owner_id,file_type,rows_count,exported_by,created_at)");
 	    await replaceRows(connection, "whatsapp_bindings", store.whatsappBindings, (item) => [item.id, item.customerId, item.phoneNumber, item.waProfileName || "", item.lastMessageAt ? mysqlDate(item.lastMessageAt) : null, item.unreadCount || 0, mysqlDate(item.createdAt), item.bindingMode || "manual", item.userId || "", item.sessionData || "", item.twilioPhoneNumber || "", item.connectionStatus || "disconnected", item.lastConnectedAt ? mysqlDate(item.lastConnectedAt) : null], "(id,customer_id,phone_number,wa_profile_name,last_message_at,unread_count,created_at,binding_mode,user_id,session_data,twilio_phone_number,connection_status,last_connected_at)");
 	    await replaceRows(connection, "whatsapp_messages", store.whatsappMessages, (item) => [item.id, item.customerId, item.direction, item.content || "", item.contentTranslated || "", item.mediaUrl || "", item.status || "", item.waMessageId || "", mysqlDate(item.createdAt)], "(id,customer_id,direction,content,content_translated,media_url,status,wa_message_id,created_at)");
-    // 止血第 1 件：13 类原只存内存集合随 persistAll 同事务全表重写。
+    // 止血第 1 件：13 类原只存内存集合随 persistAll 同事务落库；
+    // 大修第 3 件起同样走增量 diff，只写变更行。
     for (const def of MEMORY_COLLECTIONS) {
       const items = (store as unknown as Record<string, unknown[]>)[def.storeKey] || [];
       await persistMemoryCollection(
         connection,
         def,
-        items as Array<Record<string, unknown>>
+        items as Array<Record<string, unknown>>,
+        {
+          engine: incrementalPersistence,
+          explicitDeletedKeys: explicitDeletedKeysFor(def.table)
+        }
       );
     }
-	    await connection.commit();
+    await connection.commit();
+    commitIncrementalSync();
   } catch (error) {
+    discardIncrementalSync();
     await connection.rollback();
     throw error;
   } finally {
@@ -12936,21 +13028,34 @@ async function persistAll(
   }
 }
 
+/**
+ * 大修第 3 件：原整表 DELETE + 全量 INSERT 改增量 diff。
+ * 接口不变（89 处调用不动），只写新增/变更/删除行；
+ * 删除只认基线登记 + 显式登记，空集合护栏防误删。
+ * 调用方必须在事务内并配 begin/commit/discardIncrementalSync。
+ */
 async function replaceRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
-  await connection.query(`DELETE FROM ${table}`);
-  if (!items.length) return;
-  const mapped = items.map(values);
-  const placeholders = mapped.map((row) => `(${row.map(() => "?").join(",")})`).join(",");
-  await connection.query(`INSERT INTO ${table} ${columns} VALUES ${placeholders}`, mapped.flat());
+  await incrementalPersistence.syncRows(
+    connection,
+    table,
+    columns,
+    items.map(values),
+    { explicitDeletedKeys: explicitDeletedKeysFor(table) }
+  );
 }
 
+/**
+ * users 专用：只增量 upsert、绝不推断删除（删账号只认显式登记
+ * 并走 deleteExplicitUsers 的 IAM 级联，止血第 2 件护栏保留）。
+ */
 async function upsertRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
-  if (!items.length) return;
-  const names = columns.slice(1, -1).split(",");
-  const mapped = items.map(values);
-  const placeholders = mapped.map((row) => `(${row.map(() => "?").join(",")})`).join(",");
-  const updates = names.slice(1).map((name) => `${name}=VALUES(${name})`).join(",");
-  await connection.query(`INSERT INTO ${table} ${columns} VALUES ${placeholders} ON DUPLICATE KEY UPDATE ${updates}`, mapped.flat());
+  await incrementalPersistence.syncRows(
+    connection,
+    table,
+    columns,
+    items.map(values),
+    { allowInferredDeletes: false }
+  );
 }
 
 async function persistWebsiteOpportunityRows(

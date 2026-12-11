@@ -2,6 +2,7 @@ import {
   decryptStoreSecret,
   encryptStoreSecret
 } from "./credential-security.js";
+import type { IncrementalPersistence } from "./incremental-persistence.js";
 
 /**
  * 止血修复第 1 件：13 类「只存内存、重启就丢」集合的 MySQL 落库。
@@ -189,15 +190,41 @@ export async function ensureMemoryCollectionsSchema(
 const INSERT_CHUNK_SIZE = 200;
 
 /**
- * 全表重写一类集合（与 persistAll 的 replaceRows 同语义），
- * 分批 INSERT 避免点击事件/访客行为这类大集合一条 SQL 超包。
- * 调用方负责事务：persistAll 在同一事务里调用本函数。
+ * 落库一类集合。调用方负责事务：persistAll 在同一事务里调用本函数。
+ * 大修第 3 件：传入增量引擎时走快照 diff，只写变更行（删除只认
+ * 基线/显式登记、空集合护栏同 replaceRows）；不传引擎时保持原
+ * 全表重写语义（独立调用方/测试兼容）。
  */
 export async function persistMemoryCollection(
   executor: CollectionQueryExecutor,
   def: MemoryCollectionDef,
-  items: AnyRecord[]
+  items: AnyRecord[],
+  incremental?: {
+    engine: IncrementalPersistence;
+    explicitDeletedKeys?: string[];
+  }
 ): Promise<void> {
+  if (incremental) {
+    const rows = items.map((item) => {
+      const row = encodeCollectionItem(def, item);
+      return [
+        row.id,
+        row.teamId,
+        row.ownerId,
+        row.payloadJson,
+        row.secretEncrypted || null,
+        row.updatedAt
+      ];
+    });
+    await incremental.engine.syncRows(
+      executor,
+      def.table,
+      "(id,team_id,owner_id,payload_json,secret_encrypted,updated_at)",
+      rows,
+      { explicitDeletedKeys: incremental.explicitDeletedKeys }
+    );
+    return;
+  }
   await executor.query(`DELETE FROM ${def.table}`);
   for (let start = 0; start < items.length; start += INSERT_CHUNK_SIZE) {
     const chunk = items.slice(start, start + INSERT_CHUNK_SIZE);
