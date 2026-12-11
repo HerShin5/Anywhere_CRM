@@ -55,6 +55,7 @@ import { registerAiIntegrationRoutes } from "./routes/ai-integration.js";
 import { registerScraplingRoutes } from "./routes/scrapling.js";
 import { registerAgentReachRoutes } from "./routes/agent-reach.js";
 import { registerDuplicateRoutes } from "./routes/duplicates.js";
+import { registerCustomerDetailRoutes } from "./routes/customer-detail.js";
 import { roleGateMiddleware } from "./role-gate.js";
 
 process.on("unhandledRejection", (reason) => {
@@ -107,6 +108,7 @@ registerAiIntegrationRoutes(app);
 registerScraplingRoutes(app);
 registerAgentReachRoutes(app);
 registerDuplicateRoutes(app);
+registerCustomerDetailRoutes(app);
 
 registerSwagger(app);
 

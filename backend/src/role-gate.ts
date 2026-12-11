@@ -173,6 +173,8 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
 
   // ---- 全角色（财务相关与通用；写权限再由权限码闸细分，如提成写入要 commission.manage）----
   { prefix: "/api/dashboard", roles: ALL_ROLES, note: "仪表盘" },
+  { prefix: "/api/saved-views", roles: ALL_ROLES, note: "保存视图（个人隔离，leads 范围路由内另查 lead.read，财务不进）" },
+  { prefix: "/api/global-search", roles: ALL_ROLES, note: "全局搜索（逐组按权限码数据范围过滤，财务无线索/商机）" },
   { prefix: "/api/customers", roles: ALL_ROLES, methods: READ, note: "客户只读（财务查单）" },
   { prefix: "/api/suppliers", roles: ALL_ROLES, methods: READ, note: "供应商只读" },
   { prefix: "/api/products", roles: ALL_ROLES, methods: READ, note: "产品只读" },
