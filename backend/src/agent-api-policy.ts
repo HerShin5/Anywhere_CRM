@@ -53,7 +53,18 @@ const deniedPatterns: Array<{ pattern: RegExp; reason: string; writeOnly?: boole
   { pattern: /^\/api\/teams(?:\/|$)/u, reason: "团队组织管理写操作只能由人工用户执行", writeOnly: true },
   { pattern: /^\/api\/auto-search(?:\/|$)/u, reason: "自动搜客的配置与触发只能由人工用户执行", writeOnly: true },
   { pattern: /^\/api\/google-maps(?:\/|$)/u, reason: "Google Maps 搜索与同步入库只能由人工用户触发", writeOnly: true },
-  { pattern: /^\/api\/product-listing(?:\/|$)/u, reason: "产品上架内容生成只能由人工用户触发", writeOnly: true }
+  { pattern: /^\/api\/product-listing(?:\/|$)/u, reason: "产品上架内容生成只能由人工用户触发", writeOnly: true },
+  // 止血集成口径（2026-12-11）：下面这批写接口此前没有 Agent 契约、本就不可执行。
+  // 第5件修测试链时曾给它们补业务契约，等于新开放一批写接口给 Agent，超出止血范围；
+  // 集成时改为显式 deny，保持此前不可执行状态。开放与否须大哥单独批准，不随修测试顺带放行。
+  { pattern: /^\/api\/mail-templates(?:\/|$)/u, reason: "邮件模板写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/customers\/[^/]+\/classify$/u, reason: "客户定级写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/leads\/[^/]+\/intent$/u, reason: "线索意向写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/trade-documents\/generate-from-(?:deal|order)$/u, reason: "从商机/订单生成单据此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/orders\/[^/]+\/payments$/u, reason: "回款记账此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/payments(?:\/|$)/u, reason: "回款改账/删账此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/translation(?:\/|$)/u, reason: "翻译写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true },
+  { pattern: /^\/api\/file-center(?:\/|$)/u, reason: "文件中心写操作此前未向 Agent 开放，保持不可执行，待单独批准", writeOnly: true }
 ];
 
 const externalPatterns = [

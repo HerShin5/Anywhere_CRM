@@ -43,6 +43,25 @@ denied.forEach((path) => assert.ok(deniedAgentApiReason(path), `${path} 必须�
   assert.equal(classifyAgentApiRequest("GET", path), "read");
 });
 
+// 止血集成口径：这批写接口保持此前不可执行（显式 deny），读不误伤
+[["POST", "/api/mail-templates"], ["PUT", "/api/mail-templates/t1"], ["DELETE", "/api/mail-templates/t1"],
+ ["POST", "/api/mail-templates/t1/render"], ["POST", "/api/customers/c1/classify"],
+ ["POST", "/api/leads/l1/intent"], ["POST", "/api/trade-documents/generate-from-deal"],
+ ["POST", "/api/trade-documents/generate-from-order"], ["POST", "/api/orders/o1/payments"],
+ ["PATCH", "/api/payments/p1"], ["DELETE", "/api/payments/p1"],
+ ["POST", "/api/translation/translate"], ["POST", "/api/translation/detect"],
+ ["POST", "/api/translation/sync-to-customer"], ["PUT", "/api/translation/preferences/c1"],
+ ["POST", "/api/file-center/categories"], ["DELETE", "/api/file-center/categories/c1"],
+ ["POST", "/api/file-center/files/f1/versions"], ["POST", "/api/file-center/files/f1/links"],
+ ["DELETE", "/api/file-center/files/f1/links/l1"]
+].forEach(([method, path]) => {
+  assert.ok(deniedAgentApiReason(path, method), `${method} ${path} 必须保持拒绝`);
+  assert.throws(() => classifyAgentApiRequest(method, path));
+});
+["/api/mail-templates", "/api/translation/history", "/api/file-center/categories"].forEach((path) => {
+  assert.equal(deniedAgentApiReason(path, "GET"), "", `${path} GET 不应被误伤`);
+});
+
 assert.equal(classifyAgentApiRequest("GET", "/api/customers"), "read");
 assert.equal(classifyAgentApiRequest("POST", "/api/customers"), "write");
 assert.equal(classifyAgentApiRequest("PATCH", "/api/deals/d1"), "write");

@@ -413,101 +413,6 @@ define("PATCH /api/sender-mailboxes/{id}/signature", objectSchema([], {
 }), "只更新发件邮箱池里某个邮箱的署名尾缀（写信/回复时自动带在正文末尾）；留空表示回落账号级邮件签名，不触碰 SMTP/IMAP 凭据。");
 define("DELETE /api/sender-mailboxes/{id}", emptySchema, "从发件邮箱池删除自己名下的一个发件邮箱；删除不可撤销，需要明确确认。");
 define("POST /api/sender-mailboxes/{id}/test", objectSchema([], { to: string({ format: "email", maxLength: 255 }) }), "用发件邮箱池里的指定邮箱发一封测试邮件验证 SMTP 配置；默认发给该邮箱自己。");
-define("POST /api/mail-templates", objectSchema(["name", "subject", "body"], {
-  name: string({ minLength: 1, maxLength: 100 }),
-  category: oneOf("development", "follow_up", "quotation", "general"),
-  language: oneOf("EN", "ZH", "ES", "RU", "AR"),
-  subject: string({ minLength: 1, maxLength: 200 }),
-  body: string({ minLength: 1, maxLength: 20000 })
-}), "创建团队共享的邮件模板；正文/主题可用 {{变量名}} 占位符，渲染时替换。category 省略为 general，language 省略为 EN；每团队最多 100 个模板。只存模板，不发送邮件。");
-define("PUT /api/mail-templates/{id}", objectSchema(["name", "subject", "body"], {
-  name: string({ minLength: 1, maxLength: 100 }),
-  category: oneOf("development", "follow_up", "quotation", "general"),
-  language: oneOf("EN", "ZH", "ES", "RU", "AR"),
-  subject: string({ minLength: 1, maxLength: 200 }),
-  body: string({ minLength: 1, maxLength: 20000 })
-}), "整体更新本团队的一个邮件模板（名称/分类/语种/主题/正文全量替换）；不发送邮件。");
-define("DELETE /api/mail-templates/{id}", emptySchema, "删除本团队的一个邮件模板；删除不可撤销，需要明确确认。");
-define("POST /api/mail-templates/{id}/render", objectSchema([], {
-  variables: { type: "object", additionalProperties: { type: "string" } },
-  customerId: string({ maxLength: 64 })
-}), "渲染邮件模板：variables 手动填 {{变量名}}，或传 customerId 从客户档案自动取值（手动值优先）；未提供的变量保留占位符原样。只出渲染结果，不发送邮件。");
-define("POST /api/customers/{id}/classify", objectSchema(["grade"], {
-  grade: oneOf("S", "A", "B", "C", "D"),
-  reason: string({ maxLength: 500 })
-}), "给客户定级（S/A/B/C/D）并把变更与原因写入跟进记录；只能维护自己有权维护的客户。");
-define("POST /api/leads/{id}/intent", objectSchema(["intent"], {
-  intent: oneOf("高", "中", "低"),
-  reason: string({ maxLength: 500 })
-}), "给线索定意向等级（高/中/低）并写入线索动态；定为高意向会触发团队飞书提醒。");
-define("POST /api/trade-documents/generate-from-deal", objectSchema(["dealId", "type"], {
-  dealId: string({ minLength: 1, maxLength: 64 }),
-  type: oneOf("PI", "CI"),
-  language: oneOf("EN", "ES", "RU", "AR", "ZH"),
-  templateStyle: oneOf("executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b"),
-  title: string({ minLength: 1, maxLength: 255 }),
-  notes: string({ maxLength: 8000 })
-}), "从商机产品明细生成 PI/CI 单据草稿，并同步商机定价；商机没有产品明细时拒绝生成。不发送单据。");
-define("POST /api/trade-documents/generate-from-order", objectSchema(["orderId", "type"], {
-  orderId: string({ minLength: 1, maxLength: 64 }),
-  type: oneOf("PI", "CI"),
-  language: oneOf("EN", "ES", "RU", "AR", "ZH"),
-  templateStyle: oneOf("executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b"),
-  title: string({ minLength: 1, maxLength: 255 }),
-  notes: string({ maxLength: 8000 })
-}), "从订单产品明细生成 PI/CI 单据草稿；订单没有产品明细时拒绝生成。不发送单据。");
-define("POST /api/orders/{id}/payments", objectSchema(["amount", "receivedAt", "kind"], {
-  amount: number({ exclusiveMinimum: 0, maximum: 100000000 }),
-  currency: string({ maxLength: 12 }),
-  receivedAt: string({ minLength: 10, maxLength: 20, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
-  kind: oneOf("deposit", "final", "other"),
-  note: string({ maxLength: 500 })
-}), "给订单记一笔回款（订金/尾款/其他，receivedAt 为银行到账日）。只有财务角色能记账；金额与到账日必须经人工明确确认，不得推测。");
-define("PATCH /api/payments/{id}", objectSchema(["amount", "receivedAt", "kind"], {
-  amount: number({ exclusiveMinimum: 0, maximum: 100000000 }),
-  currency: string({ maxLength: 12 }),
-  receivedAt: string({ minLength: 10, maxLength: 20, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
-  kind: oneOf("deposit", "final", "other"),
-  note: string({ maxLength: 500 })
-}), "修正一笔回款记录（金额/币种/到账日/种类/备注全量提交，不改所属订单）。只有财务角色能改账，必须经人工明确确认。");
-define("DELETE /api/payments/{id}", emptySchema, "删除一笔记错的回款记录。只有财务角色能删账，删除不可撤销，需要明确确认。");
-define("POST /api/translation/translate", objectSchema(["text"], {
-  text: string({ minLength: 1, maxLength: 4000 }),
-  channel: oneOf("whatsapp", "email", "webchat", "manual"),
-  customerId: string({ maxLength: 100 }),
-  leadId: string({ maxLength: 100 }),
-  targetLanguage: string({ maxLength: 10 }),
-  autoSyncToCustomer: boolean()
-}), "翻译一段文本并留档翻译历史；autoSyncToCustomer=true 且关联客户时同时写入客户跟进。只翻译，不发送消息。");
-define("POST /api/translation/detect", objectSchema(["text"], {
-  text: string({ minLength: 1, maxLength: 4000 })
-}), "只检测文本语言，不调用 AI、不写库。");
-define("POST /api/translation/sync-to-customer", objectSchema(["translationId", "customerId"], {
-  translationId: string({ minLength: 1, maxLength: 100 }),
-  customerId: string({ minLength: 1, maxLength: 100 })
-}), "把一条已有翻译记录同步写入指定客户的跟进记录。");
-define("PUT /api/translation/preferences/{customerId}", objectSchema(["preferredLanguage", "autoTranslate"], {
-  preferredLanguage: string({ minLength: 1, maxLength: 10 }),
-  autoTranslate: boolean()
-}), "设置某客户的翻译语言偏好与是否自动翻译。");
-define("POST /api/file-center/categories", objectSchema(["name", "category"], {
-  name: string({ minLength: 1, maxLength: 50 }),
-  category: oneOf("contract", "quotation", "product", "customer", "invoice", "shipping", "certificate", "other"),
-  description: string({ maxLength: 200 }),
-  color: string({ pattern: "^#[0-9a-fA-F]{6}$" })
-}), "在文件中心创建本团队的文件分类。");
-define("DELETE /api/file-center/categories/{id}", emptySchema, "删除文件中心的一个分类；删除不可撤销，需要明确确认。");
-define("POST /api/file-center/files/{id}/versions", objectSchema(["storageKey", "size"], {
-  storageKey: string({ minLength: 1, maxLength: 500 }),
-  size: integer({ minimum: 0, maximum: 1073741824 }),
-  comment: string({ maxLength: 500 })
-}), "给已有文件登记一个新版本（storageKey 必须是已上传文件的存储键）。");
-define("POST /api/file-center/files/{id}/links", objectSchema(["linkType", "linkId"], {
-  linkType: oneOf("customer", "lead", "deal", "order"),
-  linkId: string({ minLength: 1, maxLength: 100 }),
-  linkName: string({ maxLength: 200 })
-}), "把文件关联到客户/线索/商机/订单。");
-define("DELETE /api/file-center/files/{id}/links/{linkId}", emptySchema, "取消文件与业务对象的一条关联；需要明确确认。");
 define("PATCH /api/mail-center/accounts/{id}/sync", objectSchema([], {
   syncEnabled: boolean(),
   syncIntervalMinutes: integer({ minimum: 5, maximum: 1440 })
@@ -1259,7 +1164,7 @@ function completionFor(method: string, path: string): AgentCompletionEvidence {
     "/api/agent/memories": ["memory.id"], "/api/agent/knowledge/documents": ["document.id"], "/api/agent/triggers": ["rule.id"],
     "/api/lead-finder/launch": ["run.id"],
     "/api/prospect-strategies/{id}/schedules": ["schedule.id"],
-    "/api/tools/products": ["product.id"], "/api/tools/shipments": ["shipment.id"], "/api/orders": ["order.id"], "/api/mail-templates": ["template.id"]
+    "/api/tools/products": ["product.id"], "/api/tools/shipments": ["shipment.id"], "/api/orders": ["order.id"]
   };
   const responsePaths = createPaths[path];
   return responsePaths
@@ -1278,8 +1183,6 @@ function authorizationFor(method: string, path: string, risk: AgentOperationRisk
   if (path === "/api/orders/backfill") return "explicit_confirmation";
   // 存储设置影响全公司文件的可访问性（换根目录会让存量文件全部 410），不能一句话就改
   if (path === "/api/storage/settings") return "explicit_confirmation";
-  // 回款是财务账目：记/改/删都必须人工明确确认，不能一句话直接落账
-  if (path === "/api/orders/{id}/payments" || path.startsWith("/api/payments/")) return "explicit_confirmation";
   // 合规保留会让文件删不掉、转归属会成批改 owner、收编会改写订单的文件来源：
   // 这三件事都需要人看着点，不能由一句自然语言直接落地
   if (path === "/api/files/{id}/hold"
