@@ -430,6 +430,8 @@ function iamBusinessPermission(req: Request) {
   const method = req.method.toUpperCase();
   if (pathName.startsWith("/api/customers")) {
     if (pathName.includes("/bulk-delete")) return "customer.delete";
+    // 删客户跟进记录不是删客户：销售可维护自己客户的跟进（路由内另查归属）。
+    if (/\/activities\/[^/]+$/u.test(pathName) && method === "DELETE") return "customer.update";
     if (pathName.includes("/export")) return "customer.export";
     if (pathName.includes("/claim")) return "customer.pool.claim";
     if (pathName.includes("/release")) return "customer.pool.release";
@@ -542,7 +544,10 @@ app.use("/api/reminders", requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "reminder.read" : "reminder.manage");
 }));
 app.use("/api/commission", requireAuth, asyncRoute(async (req, res, next) => {
-  await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "commission.read" : "commission.manage");
+  // 三方审批投票（review/reject）与提成导出不算维护：主管只投票+看团队，不维护计算/规则。
+  // 投票角色（财务/主管/老板）在路由内由 triple-approval 校验，导出角色由 role-gate 校验。
+  const voteOrExport = /\/calculations\/[^/]+\/(review|reject)$/u.test(req.path) || req.path === "/export";
+  await enforceIamTenantPermission(req, res, next, req.method === "GET" || voteOrExport ? "commission.read" : "commission.manage");
 }));
 app.use("/api/internal-messages", requireAuth, asyncRoute(async (req, res, next) => {
   const isReadAction = req.method === "GET" || req.path === "/read-all" || req.path.endsWith("/read");

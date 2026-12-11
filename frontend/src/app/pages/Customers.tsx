@@ -72,6 +72,7 @@ export function Customers() {
   const route = useRoute();
   const toast = useToast();
   const { user } = useAuth();
+  const canDeleteCustomer = ["manager", "admin", "super_admin"].includes(user?.role || "");
   const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
   const [keyword, setKeyword] = useState("");
   const [tab, setTab] = useState<CustomerTab>("all");
@@ -361,12 +362,14 @@ export function Customers() {
                     >
                       编辑
                     </button>
-                    <button
-                      className="btn btn-ghost"
-                      onClick={(e) => { e.stopPropagation(); remove(r); }}
-                    >
-                      删除
-                    </button>
+                    {canDeleteCustomer && (
+                      <button
+                        className="btn btn-ghost"
+                        onClick={(e) => { e.stopPropagation(); remove(r); }}
+                      >
+                        删除
+                      </button>
+                    )}
                   </span>
                 ),
               },
@@ -490,9 +493,11 @@ export function Customers() {
               <Button variant="subtle" onClick={() => openEdit(selected)}>
                 编辑
               </Button>
-              <Button variant="subtle" onClick={() => remove(selected)}>
-                删除
-              </Button>
+              {canDeleteCustomer && (
+                <Button variant="subtle" onClick={() => remove(selected)}>
+                  删除
+                </Button>
+              )}
             </div>
           </div>
         </div>

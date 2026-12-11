@@ -20,7 +20,8 @@ function canManageCommissionRules(user?: SessionUser) {
 }
 
 function canReviewCommission(user?: SessionUser) {
-  return hasIamScope(user, "commission.manage", ["org_subtree", "tenant"]);
+  // 团队查看：主管（commission.read 团队范围）/财务/管理员/超管；维护另看 canManageCommissionRules。
+  return hasIamScope(user, "commission.read", ["org_subtree", "tenant"]) || hasIamPermission(user, "commission.manage");
 }
 
 function currentMonthValue(date = new Date()) {
@@ -312,7 +313,7 @@ export function registerCommissionRoutes(app: Express) {
 
   app.post("/api/commission/products", requireAuth, asyncRoute(async (req, res) => {
     if (!canManageCommissionRules(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以维护提成产品" });
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以维护提成产品" });
       return;
     }
     const body = commissionProductSchema.parse(req.body);
@@ -331,7 +332,7 @@ export function registerCommissionRoutes(app: Express) {
 
   app.patch("/api/commission/products/:id", requireAuth, asyncRoute(async (req, res) => {
     if (!canManageCommissionRules(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以维护提成产品" });
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以维护提成产品" });
       return;
     }
     const body = commissionProductPatchSchema.parse(req.body);
@@ -348,7 +349,7 @@ export function registerCommissionRoutes(app: Express) {
 
   app.post("/api/commission/products/:id/rules", requireAuth, asyncRoute(async (req, res) => {
     if (!canManageCommissionRules(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以维护提成规则" });
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以维护提成规则" });
       return;
     }
     const store = getStore();
@@ -375,7 +376,7 @@ export function registerCommissionRoutes(app: Express) {
 
   app.patch("/api/commission/rules/:id", requireAuth, asyncRoute(async (req, res) => {
     if (!canManageCommissionRules(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以维护提成规则" });
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以维护提成规则" });
       return;
     }
     const body = commissionRulePatchSchema.parse(req.body);
@@ -655,6 +656,7 @@ export function registerCommissionRoutes(app: Express) {
       historyCalculations: allCalculations.filter((calculation) => calculation.isCurrent === false),
       items: getStore().commissionItems.filter((item) => ids.has(item.calculationId)),
       canReview: canReviewCommission(req.user),
+      canManage: canManageCommissionRules(req.user),
       canSelectOwner: canReviewCommission(req.user),
       owners: commissionOwnersFor(req.user!),
       selectedOwnerId: scopedOwnerId || "all"
@@ -724,8 +726,8 @@ export function registerCommissionRoutes(app: Express) {
   }));
 
   app.post("/api/commission/calculations/:id/manual-item", requireAuth, asyncRoute(async (req, res) => {
-    if (!canReviewCommission(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以调整提成金额" });
+    if (!canManageCommissionRules(req.user)) {
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以调整提成金额" });
       return;
     }
     const body = z.object({
@@ -852,8 +854,8 @@ export function registerCommissionRoutes(app: Express) {
   }));
 
   app.post("/api/commission/calculations/:id/lock", requireAuth, asyncRoute(async (req, res) => {
-    if (!canReviewCommission(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以锁定提成单" });
+    if (!canManageCommissionRules(req.user)) {
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以锁定提成单" });
       return;
     }
     const store = getStore();
@@ -877,8 +879,8 @@ export function registerCommissionRoutes(app: Express) {
   }));
 
   app.post("/api/commission/calculations/:id/unlock", requireAuth, asyncRoute(async (req, res) => {
-    if (!canReviewCommission(req.user)) {
-      res.status(403).json({ message: "只有管理员和超级管理员可以解锁提成单" });
+    if (!canManageCommissionRules(req.user)) {
+      res.status(403).json({ message: "只有财务、管理员和超级管理员可以解锁提成单" });
       return;
     }
     const body = z.object({ reason: z.string().trim().min(4) }).parse(req.body);

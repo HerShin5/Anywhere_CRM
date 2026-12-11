@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { safeUrl } from "../../utils/safe-url";
 
@@ -35,6 +35,8 @@ function threatBadge(level: string) {
 const emptyForm = { company: "", country: "", segment: "", threatLevel: "medium", website: "", strengths: "", weaknesses: "", competingProducts: "", ourStrategy: "" };
 
 export function Competitors() {
+  const { user } = useAuth();
+  const canWrite = user?.role === "super_admin";
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -148,7 +150,7 @@ export function Competitors() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button magnetic onClick={openCreate}>新建竞争公司</Button>
+          {canWrite && <Button magnetic onClick={openCreate}>新建竞争公司</Button>}
         </div>
       </div>
 
@@ -156,6 +158,7 @@ export function Competitors() {
         <Input placeholder="搜索公司、国家、细分市场…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
+      {canWrite && (
       <Card title="社交平台搜索（Agent-Reach）">
         <div style={{ display: "grid", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
@@ -215,6 +218,7 @@ export function Competitors() {
           )}
         </div>
       </Card>
+      )}
 
       <Card>
         {q.loading ? (
@@ -238,7 +242,7 @@ export function Competitors() {
                 render: (c) => (
                   <Select
                     value={c.threatLevel}
-                    disabled={busyId === c.id}
+                    disabled={!canWrite || busyId === c.id}
                     onChange={(e) => setThreat(c.id, e.target.value)}
                     style={{ width: 100 }}
                     aria-label={`调整 ${c.company} 威胁等级`}

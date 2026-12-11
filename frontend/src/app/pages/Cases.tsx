@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
 
 interface CaseStudy {
@@ -26,6 +26,8 @@ interface CaseStudy {
 const emptyForm = { title: "", customer: "", country: "", product: "", industry: "", result: "", story: "", reusablePoints: "" };
 
 export function Cases() {
+  const { user } = useAuth();
+  const canWrite = user?.role === "super_admin";
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -101,7 +103,7 @@ export function Cases() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
-          <Button magnetic onClick={openCreate}>新建案例</Button>
+          {canWrite && <Button magnetic onClick={openCreate}>新建案例</Button>}
         </div>
       </div>
 
@@ -129,7 +131,7 @@ export function Cases() {
                 key: "action",
                 label: "操作",
                 render: (c) =>
-                  c.status === "published" ? (
+                  c.status === "published" || !canWrite ? (
                     "—"
                   ) : (
                     <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>

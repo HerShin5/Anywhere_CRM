@@ -329,16 +329,22 @@ try {
     body: JSON.stringify({ title: `销售跟进 ${boundaryCompany}`, type: "customer", related: boundaryCompany })
   });
   if (!managerBoundaryTodo.response.ok || !salesBoundaryTodo.response.ok) throw new Error("boundary todo create failed");
-  const boundaryDelete = await request("/api/customers/bulk-delete", {
+  const salesBoundaryDelete = await request("/api/customers/bulk-delete", {
     method: "POST",
     headers: { authorization: `Bearer ${salesToken}` },
+    body: JSON.stringify({ ids: [boundaryCustomer.json.customer.id] })
+  });
+  if (salesBoundaryDelete.response.status !== 403) throw new Error("sales customer delete must be 403 (manager-up only)");
+  const boundaryDelete = await request("/api/customers/bulk-delete", {
+    method: "POST",
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ ids: [boundaryCustomer.json.customer.id] })
   });
   if (!boundaryDelete.response.ok) throw new Error("boundary customer delete failed");
   const managerTodosAfterBoundaryDelete = await request("/api/todos", { headers: { authorization: `Bearer ${managerToken}` } });
   const salesTodosAfterBoundaryDelete = await request("/api/todos", { headers: { authorization: `Bearer ${salesToken}` } });
-  if (!managerTodosAfterBoundaryDelete.json.todos.some((todo: { id: string }) => todo.id === managerBoundaryTodo.json.todo.id)) throw new Error("customer delete must not remove manager personal todo");
-  if (salesTodosAfterBoundaryDelete.json.todos.some((todo: { id: string }) => todo.id === salesBoundaryTodo.json.todo.id)) throw new Error("customer delete should remove current user's related todo");
+  if (managerTodosAfterBoundaryDelete.json.todos.some((todo: { id: string }) => todo.id === managerBoundaryTodo.json.todo.id)) throw new Error("customer delete should remove deleter related todo");
+  if (!salesTodosAfterBoundaryDelete.json.todos.some((todo: { id: string }) => todo.id === salesBoundaryTodo.json.todo.id)) throw new Error("customer delete must not remove other user personal todo");
 
   const invalidOcrImage = await request("/api/tools/ocr/jobs/current/image", {
     method: "POST",
@@ -702,9 +708,14 @@ try {
   if (!convertedCustomerAfterLeadDelete || !convertedDealAfterLeadDelete) {
     throw new Error("deleting a converted lead must preserve customer and deal");
   }
-  const convertedLeadPermanentDelete = await request(`/api/leads/${externalLeadFirst.json.lead.id}/permanent`, {
+  const salesLeadPermanentDelete = await request(`/api/leads/${externalLeadFirst.json.lead.id}/permanent`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${salesToken}` }
+  });
+  if (salesLeadPermanentDelete.response.status !== 403) throw new Error("sales lead permanent delete must be 403 (manager-up only)");
+  const convertedLeadPermanentDelete = await request(`/api/leads/${externalLeadFirst.json.lead.id}/permanent`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (convertedLeadPermanentDelete.response.status !== 400) {
     throw new Error("converted lead source record must not be permanently deleted");
@@ -755,9 +766,14 @@ try {
   const leadActiveList = await request("/api/leads", { headers: { authorization: `Bearer ${salesToken}` } });
   if (leadActiveList.json.leads.some((lead: { id: string }) => lead.id === testLeadId)) throw new Error("trashed lead must leave active list");
 
-  const leadRestore = await request(`/api/leads/${testLeadId}/restore`, {
+  const salesLeadRestore = await request(`/api/leads/${testLeadId}/restore`, {
     method: "POST",
     headers: { authorization: `Bearer ${salesToken}` }
+  });
+  if (salesLeadRestore.response.status !== 403) throw new Error("sales lead restore must be 403 (manager-up only)");
+  const leadRestore = await request(`/api/leads/${testLeadId}/restore`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (
     !leadRestore.response.ok
@@ -778,7 +794,7 @@ try {
   if (!leadTrashAgain.response.ok || !leadTrashAgain.json.lead?.deletedAt) throw new Error("lead second trash failed");
   const leadPermanentDelete = await request(`/api/leads/${testLeadId}/permanent`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${salesToken}` }
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (!leadPermanentDelete.response.ok || !leadPermanentDelete.json.ok || leadPermanentDelete.json.sourceEventsDeleted < 1) {
     throw new Error("lead permanent delete and source event cleanup failed");
@@ -2875,9 +2891,14 @@ try {
     })
   });
   if (!customerImport.response.ok || customerImport.json.result.created !== 1 || customerImport.json.result.updated !== 1) throw new Error("customer import failed");
-  const customerExport = await request("/api/import-export/customers/export", {
+  const salesCustomerExport = await request("/api/import-export/customers/export", {
     method: "POST",
     headers: { authorization: `Bearer ${salesToken}` }
+  });
+  if (salesCustomerExport.response.status !== 403) throw new Error("sales customer export must be 403 (manager-up only)");
+  const customerExport = await request("/api/import-export/customers/export", {
+    method: "POST",
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (!customerExport.response.ok || !Array.isArray(customerExport.json.customers) || customerExport.json.customers.length < 1) throw new Error("customer export failed");
   if (!customerExport.json.customers.some((customer: { whatsapp?: string }) => customer.whatsapp === "+4915212345678")) throw new Error("customer WhatsApp import/export failed");

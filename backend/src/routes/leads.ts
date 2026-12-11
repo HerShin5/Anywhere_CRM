@@ -517,6 +517,7 @@ export function registerLeadsRoutes(app: Express) {
   }));
 
   app.post("/api/leads/:id/restore", requireAuth, asyncRoute(async (req, res) => {
+    if (!["manager", "admin", "super_admin"].includes(req.user!.role)) { res.status(403).json({ message: "只有销售主管及以上可以从垃圾箱恢复线索" }); return; }
     const store = getStore();
     const lead = store.leads.find((item) => item.id === req.params.id);
     if (!lead || !canSeeOwner(req.user!, lead.ownerId, lead.teamId)) {
@@ -549,6 +550,7 @@ export function registerLeadsRoutes(app: Express) {
   }));
 
   app.delete("/api/leads/:id/permanent", requireAuth, asyncRoute(async (req, res) => {
+    if (!["manager", "admin", "super_admin"].includes(req.user!.role)) { res.status(403).json({ message: "只有销售主管及以上可以彻底删除线索" }); return; }
     const store = getStore();
     const lead = store.leads.find((item) => item.id === req.params.id);
     if (!lead || !canSeeOwner(req.user!, lead.ownerId, lead.teamId)) {
