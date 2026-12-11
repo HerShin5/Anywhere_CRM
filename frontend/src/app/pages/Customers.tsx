@@ -9,6 +9,7 @@ import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, prefersReducedMotion, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { SystemDeep } from "./deep/SystemDeep";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
 
@@ -634,6 +635,7 @@ export function Customers() {
           </div>
         </Modal>
       )}
+      <SystemDeep section="customer-io" />
     </div>
   );
 }

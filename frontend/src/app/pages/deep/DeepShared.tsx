@@ -142,3 +142,145 @@ export function SmallButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>
   const { danger, ...rest } = props;
   return <Button variant={danger ? "danger" : "subtle"} className="btn-sm deep-btn" {...rest} />;
 }
+
+/* ===== C批共享：加载器 / 下载 / 原始上传 / 分片上传 ===== */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiClient, getCsrfToken } from "../../api";
+import { safeRandomUUID } from "../../store";
+
+export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const fnRef = useRef(fn); fnRef.current = fn;
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try { setData(await fnRef.current()); setError(""); }
+    catch (e) { setError(errMsg(e, "加载失败")); }
+    finally { setLoading(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { if (auto) void reload(); }, [reload, auto]);
+  return { data, error, loading, reload, setData };
+}
+
+export function fmtSize(bytes: unknown): string {
+  const n = Number(bytes || 0);
+  if (!n) return "0 B";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+function dispositionName(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const star = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (star) { try { return decodeURIComponent(star[1]); } catch { /* fallthrough */ } }
+  const plain = header.match(/filename="?([^";]+)"?/i);
+  if (plain) { try { return decodeURIComponent(plain[1]); } catch { return plain[1]; } }
+  return fallback;
+}
+
+/** 带 CSRF 的文件下载（导出 Excel/ZIP/PDF 等 POST 接口）：失败时把后端 message 抛出来，不下载假文件。 */
+export async function downloadViaApi(path: string, init: RequestInit, fallbackName: string): Promise<{ name: string; skipped: string }> {
+  const csrf = getCsrfToken();
+  const res = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      "content-type": "application/json",
+      ...(csrf ? { "x-csrf-token": csrf } : {}),
+      ...(init.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: `下载失败（${res.status}）` })) as { message?: string };
+    throw new Error(body.message || `下载失败（${res.status}）`);
+  }
+  const blob = await res.blob();
+  const name = dispositionName(res.headers.get("content-disposition"), fallbackName);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return { name, skipped: res.headers.get("x-skipped-count") || "" };
+}
+
+/** 原始字节上传（单据导入分析、文件新版本等 octet-stream 接口），返回 JSON。 */
+export async function uploadRaw<T>(path: string, file: File, extraHeaders: Record<string, string> = {}): Promise<T> {
+  const csrf = getCsrfToken();
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-file-name": encodeURIComponent(file.name),
+      "x-file-type": file.type || "application/octet-stream",
+      ...(csrf ? { "x-csrf-token": csrf } : {}),
+      ...extraHeaders,
+    },
+    body: file,
+  });
+  const body = await res.json().catch(() => ({})) as { message?: string };
+  if (!res.ok) throw new Error(body.message || `上传失败（${res.status}）`);
+  return body as T;
+}
+
+export function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("读取文件失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * 分片上传（POST /api/files/uploads 建会话 → PUT chunks/:index → POST complete）。
+ * 同 clientToken 复用会话，断网重试不重传已到分片；进度按已确认分片算。
+ */
+export async function chunkedUpload(
+  file: File,
+  onProgress?: (pct: number, note: string) => void,
+  kind = "other",
+): Promise<AnyObj> {
+  const clientToken = safeRandomUUID();
+  const created = await apiClient<AnyObj>("/api/files/uploads", {
+    method: "POST",
+    body: JSON.stringify({ fileName: file.name, size: file.size, clientToken, kind }),
+  });
+  if (created.file) return asObj(created.file);
+  const session = asObj(created.session);
+  const sessionId = s(session.id);
+  const chunkSize = Number(session.chunkSize || 0);
+  const totalChunks = Number(session.totalChunks || 0);
+  if (!sessionId || !chunkSize || !totalChunks) throw new Error("上传会话创建失败，后端未返回分片参数");
+  const received = new Set<number>(Array.isArray(session.received) ? session.received.map(Number) : []);
+  const csrf = getCsrfToken();
+  for (let index = 0; index < totalChunks; index += 1) {
+    if (received.has(index)) continue;
+    const part = file.slice(index * chunkSize, Math.min(file.size, (index + 1) * chunkSize));
+    const res = await fetch(`/api/files/uploads/${encodeURIComponent(sessionId)}/chunks/${index}`, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/octet-stream",
+        ...(csrf ? { "x-csrf-token": csrf } : {}),
+      },
+      body: part,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { message?: string };
+      throw new Error(body.message || `分片 ${index + 1}/${totalChunks} 上传失败（${res.status}），可重试续传`);
+    }
+    received.add(index);
+    onProgress?.(Math.round((received.size / totalChunks) * 100), `分片 ${received.size}/${totalChunks}`);
+  }
+  onProgress?.(100, "分片到齐，正在拼装校验…");
+  const done = await apiClient<AnyObj>(`/api/files/uploads/${encodeURIComponent(sessionId)}/complete`, {
+    method: "POST", body: "{}",
+  });
+  return asObj(done.file);
+}

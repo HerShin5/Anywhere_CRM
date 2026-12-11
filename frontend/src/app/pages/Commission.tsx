@@ -11,6 +11,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { CommissionDeep } from "./deep/CommissionDeep";
 
 type CalculationStatus = "pending" | "calculated" | "reviewed" | "locked";
 
@@ -75,6 +76,8 @@ export function Commission() {
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustRemark, setAdjustRemark] = useState("");
   const [adjustSaving, setAdjustSaving] = useState(false);
+  const [unlocking, setUnlocking] = useState<CommissionCalculation | null>(null);
+  const [unlockReason, setUnlockReason] = useState("");
   const q = useQuery(`commission-${month}`, () =>
     apiClient<CalculationsResponse>(`/api/commission/calculations?month=${encodeURIComponent(month)}`),
   );
@@ -126,6 +129,8 @@ export function Commission() {
   async function transition(c: CommissionCalculation, action: "review" | "lock" | "unlock") {
     const label = action === "review" ? "复核" : action === "lock" ? "锁定" : "解锁";
     if (action === "lock" && !await confirmDialog(`确定锁定 ${ownerName.get(c.ownerId) || ""} ${c.month} 的提成单吗？锁定后不能再调整。`)) return;
+    // 解锁后端要求填写原因（至少 4 个字）：先弹原因框，之前发空 body 会被后端拒绝。
+    if (action === "unlock") { setUnlocking(c); setUnlockReason(""); return; }
     setBusyId(c.id);
     setActionError("");
     try {
@@ -315,6 +320,44 @@ export function Commission() {
           </div>
         </Modal>
       )}
+
+      {unlocking && (
+        <Modal title={`解锁提成单：${ownerName.get(unlocking.ownerId) || unlocking.ownerId} · ${unlocking.month}`} onClose={() => setUnlocking(null)}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+              解锁后原锁定单保留为历史版本，生成一张新的可调整计算单；已锁定销售记录回到已确认状态。
+            </p>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              解锁原因 *（至少 4 个字，留审计）
+              <Input value={unlockReason} onChange={(e) => setUnlockReason(e.target.value)} placeholder="例如：财务复核发现汇率有误" />
+            </label>
+            {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <Button onClick={() => setUnlocking(null)}>取消</Button>
+              <Button
+                disabled={busyId === unlocking.id}
+                onClick={async () => {
+                  if (unlockReason.trim().length < 4) { setActionError("解锁原因至少填 4 个字。"); return; }
+                  setBusyId(unlocking.id); setActionError("");
+                  try {
+                    await apiClient(`/api/commission/calculations/${unlocking.id}/unlock`, {
+                      method: "POST", body: JSON.stringify({ reason: unlockReason.trim() }),
+                    });
+                    setUnlocking(null);
+                    await refresh();
+                  } catch (e) {
+                    setActionError(e instanceof Error ? e.message : "解锁失败");
+                  } finally { setBusyId(""); }
+                }}
+              >
+                确认解锁
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <CommissionDeep />
     </div>
   );
 }

@@ -62,9 +62,10 @@ export type RouteName =
   | "profile"
   | "maintenance-center"
   | "sales-distillation"
-  | "module-config";
+  | "module-config"
+  | "platform-ops";
 
-export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean; allowedRoles?: string[] }[] = [
+export const ROUTES: { name: RouteName; path: string; label: string; icon: string; adminOnly?: boolean; allowedRoles?: string[]; platformOnly?: boolean }[] = [
   { name: "dashboard", path: "/dashboard", label: "仪表盘", icon: "dashboard" },
   { name: "customers", path: "/customers", label: "客户", icon: "customers" },
   { name: "leads", path: "/leads", label: "线索", icon: "leads", adminOnly: true, allowedRoles: ["super_admin", "admin", "manager", "sales"] },
@@ -122,6 +123,8 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "maintenance-center", path: "/maintenance-center", label: "维护中心", icon: "settings", adminOnly: true, allowedRoles: ["super_admin"] },
   { name: "sales-distillation", path: "/sales-distillation", label: "销售训练", icon: "dashboard", adminOnly: true, allowedRoles: ["super_admin", "admin", "manager", "sales"] },
   { name: "module-config", path: "/module-config", label: "模块化配置", icon: "wrench", adminOnly: true, allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
+  // 平台运营：仅平台账号可见，Layout 探活 /api/iam/capabilities 后才显示入口
+  { name: "platform-ops", path: "/platform-ops", label: "平台运营", icon: "settings", adminOnly: true, allowedRoles: ["super_admin"], platformOnly: true },
 ];
 
 // 登录页不进侧边栏，只用于路由解析

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { MiscDeep } from "./deep/MiscDeep";
 
 interface TranslationRecord {
   id: string;
@@ -250,6 +251,7 @@ export function Tools() {
           </div>
         )}
       </Card>
+      <MiscDeep />
     </div>
   );
 }

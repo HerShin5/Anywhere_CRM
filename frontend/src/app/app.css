@@ -1568,3 +1568,15 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 .deep-muted { color: var(--muted); font-size: 12px; }
 .deep-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
 .deep-check input { accent-color: var(--brand); }
+/* C批深水补充：多行文本与关系图节点，仍扁平细边框、无阴影 */
+.deep-textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px;
+  border: 1px solid var(--line); border-style: solid; border-radius: 8px;
+  background: var(--surface); color: var(--text); box-shadow: none; resize: vertical;
+}
+.deep-graph { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.deep-graph-node {
+  padding: 6px 10px; border: 1px solid var(--line); border-style: solid;
+  border-radius: 999px; background: var(--surface-2); color: var(--text); box-shadow: none;
+}
+.deep-graph-arrow { color: var(--muted); font-size: 12px; }

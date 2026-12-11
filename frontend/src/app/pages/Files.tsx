@@ -5,14 +5,16 @@
  * 上传走 POST /api/files（application/octet-stream，x-file-name 头，kind=other）；
  * 删除分两步：先 POST /api/files/:id/recycle 移入回收站，再 DELETE /api/files/:id 彻底删除；
  * 回收站里的文件可 POST /api/files/:id/restore 恢复。
- * 说明：后端没有重命名文件的接口，本页不提供改名；8MB 以上文件走分片上传，
- * 本页暂只接直接上传（8MB 以内），更大的文件会提示原因而不是静默失败。
+ * 说明：后端没有重命名文件的接口，本页不提供改名；8MB 以内直接上传，
+ * 更大的文件自动走分片上传（下方深水区也有手动分片入口）。
  */
 import { useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { FilesDeep } from "./deep/FilesDeep";
+import { chunkedUpload } from "./deep/DeepShared";
 
 interface FileItem {
   id: string;
@@ -42,7 +44,7 @@ function fmtTime(iso?: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
 }
 
-/** 直接上传上限：超过 8MB 的文件走分片上传，本页暂未接入分片流程。 */
+/** 直接上传上限：超过 8MB 自动改走分片上传（chunkedUpload）。 */
 const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024;
 
 export function Files() {
@@ -105,10 +107,6 @@ export function Files() {
   }
 
   async function upload(file: File) {
-    if (file.size > DIRECT_UPLOAD_MAX) {
-      setActionError(`「${file.name}」超过 8MB，本页暂不支持分片上传，请先压缩到 8MB 以内再上传。`);
-      return;
-    }
     if (file.size === 0) {
       setActionError(`「${file.name}」是空文件，无法上传。`);
       return;
@@ -117,7 +115,12 @@ export function Files() {
     setUploadProgress(0);
     setActionError("");
     try {
-      await uploadWithProgress(file, (p) => setUploadProgress(p));
+      if (file.size > DIRECT_UPLOAD_MAX) {
+        // 大文件走分片上传：逐片确认进度，断网重试同会话续传。
+        await chunkedUpload(file, (p) => setUploadProgress(p));
+      } else {
+        await uploadWithProgress(file, (p) => setUploadProgress(p));
+      }
       await refreshList();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "上传失败");
@@ -257,7 +260,7 @@ export function Files() {
         ) : items.length === 0 ? (
           <EmptyState
             title={status === "active" ? "暂无文件" : "回收站是空的"}
-            hint={status === "active" ? "点右上角「上传文件」，传一份合同或产品资料试试（8MB 以内）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"}
+            hint={status === "active" ? "点右上角「上传文件」，传一份合同或产品资料试试（大文件自动分片）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"}
           />
         ) : (
           <Table<FileItem>
@@ -314,8 +317,9 @@ export function Files() {
         )}
       </Card>
       <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
-        删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件暂不支持本页上传（分片上传未接入）。
+        删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件自动走分片上传。
       </p>
+      <FilesDeep />
     </div>
   );
 }
