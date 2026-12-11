@@ -105,6 +105,18 @@ check(mainTsx.includes("key={route.name}"), "页面层 ErrorBoundary 应随路�
 const errorBoundary = read("./app/components/ErrorBoundary.tsx");
 check(errorBoundary.includes("getDerivedStateFromError"), "ErrorBoundary 应实现 getDerivedStateFromError");
 check(errorBoundary.includes("重试本页"), "ErrorBoundary 应给重试入口");
+// 部署后旧 chunk 自愈：认出动态 import 失败、整页刷新一次、冷却防循环。
+const chunkReload = read("./app/chunk-reload.ts");
+check(chunkReload.includes("Failed to fetch dynamically imported module"), "chunk 自愈应认动态 import 失败");
+check(chunkReload.includes("vite:preloadError"), "chunk 自愈应监听 vite:preloadError");
+check(chunkReload.includes("COOLDOWN_MS"), "chunk 自愈应有冷却防循环");
+check(errorBoundary.includes("reloadOnceForChunkError"), "ErrorBoundary 遇 chunk 失败应整页刷新自愈");
+check(mainTsx.includes("installChunkReloadGuard"), "main.tsx 应装 chunk 自愈守卫");
+const uiAccess = read("./app/pages/UiAccess.tsx");
+check(uiAccess.includes("部分开通"), "界面开通部分开通应有文字标签，不只靠颜色");
+const ordersPage = read("./app/pages/Orders.tsx");
+check(ordersPage.includes("一键标记完成"), "订单交付满 7/7 应有一键标记完成");
+check(!ordersPage.includes("请编辑改状态"), "订单不应再让用户编辑改状态");
 
 // 时区“今天”：上海凌晨 00:30（UTC 前一天 16:30）必须是当天，不是 UTC 昨天。
 check(shanghaiToday(new Date("2026-12-10T16:30:00.000Z")) === "2026-12-11", "上海凌晨 00:30 的今天应是当天");

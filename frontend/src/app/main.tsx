@@ -12,6 +12,7 @@ import { ConfirmProvider } from "./components/Confirm";
 import { ROUTES, navigate, useRoute } from "./router";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { installChunkReloadGuard } from "./chunk-reload";
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Customers = lazy(() => import("./pages/Customers").then((m) => ({ default: m.Customers })));
 const Leads = lazy(() => import("./pages/Leads").then((m) => ({ default: m.Leads })));
@@ -178,6 +179,9 @@ function App() {
     </ErrorBoundary>
   );
 }
+
+// 部署后旧标签页 chunk 404 自愈：预加载失败直接整页刷新（冷却防循环）。
+installChunkReloadGuard();
 
 // 模块化配置 A 批：开机同步应用已保存的主题，避免刷新后先闪默认再跳配置。
 applyModuleConfig(loadModuleConfig());

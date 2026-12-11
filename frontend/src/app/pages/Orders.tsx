@@ -280,13 +280,28 @@ export function Orders() {
       const no = o.companyOrderNo || o.orderNo;
       toast.success(
         current + 1 >= ORDER_MILESTONES.length
-          ? `「${no}」已全部完成。`
+          ? `「${no}」交付已满 7/7，状态已自动标为「已完成」。`
           : `「${no}」已推进到「${ORDER_MILESTONES[current + 1]}」。`,
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "推进失败");
     } finally {
       setAdvancing(false);
+    }
+  };
+  /** 存量修复：交付已满 7/7 但状态没跟上，一键标记完成（后端自动同步状态+留痕）。 */
+  const completeOrder = async (o: Order) => {
+    const no = o.companyOrderNo || o.orderNo;
+    if (!await confirmDialog(`「${no}」交付进度已满 7/7（尾款到账），标记为「已完成」吗？`)) return;
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(o.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ milestoneIndex: 7 }),
+      });
+      await refresh();
+      toast.success(`「${no}」已标记完成。`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "标记完成失败");
     }
   };
   const [page, setPage] = useState(1);
@@ -503,11 +518,12 @@ export function Orders() {
               {
                 key: "status",
                 label: "状态",
-                // 交付 7/7 还挂「待确认」是状态没跟上进度：明说待改状态，不假装已完成
+                // 交付 7/7 还挂旧状态是状态没跟上进度：说清并给一键修复（操作列），
+                // 新推进到 7/7 的后端会自动标完成，不会再出现这一态。
                 render: (r) =>
                   (r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" ? (
                     <Badge tone="amber" dot>
-                      {STATUS_LABEL[r.status] || "状态待确认"}（交付已满 7/7，请编辑改状态）
+                      交付已完成，状态待同步
                     </Badge>
                   ) : (
                     <Badge tone={STATUS_TONE[r.status] || "muted"} dot>
@@ -526,6 +542,9 @@ export function Orders() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
+                    {(r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" && (
+                      <button className="btn btn-ghost" onClick={() => void completeOrder(r)}>一键标记完成</button>
+                    )}
                     <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
                     {/* 4B-1 回款：只有财务能记回款；已取消的订单不能记。 */}
                     {isFinance && r.status !== "cancelled" && (

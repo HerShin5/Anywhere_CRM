@@ -13,6 +13,7 @@
  */
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { isChunkLoadError, reloadOnceForChunkError } from "../chunk-reload";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -33,6 +34,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    // 部署后旧标签页引用已删 chunk：整页刷新一次自愈（60 秒冷却防循环）。
+    // React lazy 缓存了失败的 promise，靠「重试本页」永远救不回来。
+    reloadOnceForChunkError(error);
   }
 
   private retry = () => {
@@ -49,6 +53,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!error) return this.props.children;
 
     const isApp = this.props.variant === "app";
+    const isChunk = isChunkLoadError(error);
     return (
       <div
         role="alert"
@@ -67,10 +72,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       >
         <div className="card" style={{ maxWidth: 520, margin: "0 auto", width: "100%" }}>
           <div className="empty">
-            <div className="empty-title">这一页没打开</div>
+            <div className="empty-title">{isChunk ? "系统刚更新，正在刷新" : "这一页没打开"}</div>
             <div className="empty-hint">
-              页面渲染时出了点问题，其他功能不受影响。
-              {error.message ? `（${error.message}）` : ""}
+              {isChunk
+                ? "这个页面是更新前打开的，旧文件已不在服务器上。刷新一下就能打开，数据不会丢。"
+                : "页面渲染时出了点问题，其他功能不受影响。"}
             </div>
             <div
               style={{
@@ -81,9 +87,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 marginTop: 18,
               }}
             >
-              {isApp ? (
+              {isApp || isChunk ? (
                 <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
-                  重新加载
+                  刷新页面
                 </button>
               ) : (
                 <>

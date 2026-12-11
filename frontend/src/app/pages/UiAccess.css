@@ -76,6 +76,11 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-module-main { flex: 1; min-width: 0; }
 .ua-module-name { color: var(--ink); font-weight: 600; font-size: 14px; line-height: 20px; }
 .ua-module-desc { color: var(--muted); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua-partial-note {
+  flex: none; font-size: 12px; line-height: 18px; padding: 1px 8px; border-radius: 999px;
+  color: var(--amber-strong, var(--amber)); background: var(--amber-tint);
+  border: 1px solid var(--amber); white-space: nowrap; cursor: help;
+}
 .ua-module-count { color: var(--muted); font-size: 13px; min-width: 64px; text-align: right; }
 .ua-module-count b { color: var(--ink); font-weight: 600; }
 

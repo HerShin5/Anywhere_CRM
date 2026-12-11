@@ -407,7 +407,11 @@ export function UiAccess() {
       const items = m.perms.filter((p) => grantOf(p) === "none");
       if (!items.length) return;
       setPending({
-        title: `开通「${m.name}」模块`,
+        // 部分开通时讲清：不是从零开通，是把没开的补齐；已开的保持不动。
+        title:
+          m.status === "partial"
+            ? `补齐「${m.name}」模块（现在只开了 ${m.granted}/${m.perms.length} 项）`
+            : `开通「${m.name}」模块`,
         kind: "grant",
         items,
         retained: [],
@@ -747,6 +751,14 @@ export function UiAccess() {
                                 </span>
                               </button>
                               {!removable && <span className="ua-lock-note">🔒 基础锁定</span>}
+                              {m.status === "partial" && (
+                                <span
+                                  className="ua-partial-note"
+                                  title={`这个模块只开了 ${m.granted}/${m.perms.length} 项权限，所以开关停在中间。点开关可以把剩下的补齐（先弹窗确认），或展开模块逐项开关。`}
+                                >
+                                  部分开通
+                                </span>
+                              )}
                               <span className="ua-module-count">
                                 <b>{m.granted}</b>/{m.perms.length} 项
                               </span>
@@ -760,13 +772,19 @@ export function UiAccess() {
                                 }
                                 disabled={!selected || Boolean(busy) || !removable}
                                 locked={!removable}
-                                label={`${m.status === "open" ? "关闭" : "开通"}「${m.name}」模块`}
+                                label={
+                                  m.status === "partial"
+                                    ? `「${m.name}」部分开通（${m.granted}/${m.perms.length} 项），补齐全部权限`
+                                    : `${m.status === "open" ? "关闭" : "开通"}「${m.name}」模块`
+                                }
                                 title={
                                   !removable
                                     ? "这个模块全是预设基础权限，不能整包关闭"
                                     : m.status === "open"
-                                      ? "关闭整个模块（先弹窗确认）"
-                                      : "开通整个模块（先弹窗确认每一项）"
+                                      ? "已全部开通。点开关关闭整个模块（先弹窗确认）"
+                                      : m.status === "partial"
+                                        ? `部分开通：只开了 ${m.granted}/${m.perms.length} 项，开关停在中间。点开关把剩下的补齐（先弹窗确认，已开的不动）；想逐项改就展开模块。`
+                                        : "未开通。点开关开通整个模块（先弹窗确认每一项）"
                                 }
                                 onClick={() => onModuleSwitch(m)}
                               />
