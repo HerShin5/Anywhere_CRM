@@ -1,24 +1,32 @@
 /**
- * 界面开通：按角色查看各业务模块的开通状态，一键开通 / 关闭模块。
- * 数据来自 GET /api/access-control/overview（routes/iam.ts）；
- * 开通与关闭走 PUT /api/v1/roles/:id/permissions（bindings + reason，与旧前端 access-control.ts 同源）。
- * 说明：开通 = 该模块全部权限按租户范围授权；关闭 = 全部收回为未授权。
+ * 界面开通（2026-12-11 重做）：给某个角色开/关功能模块。
+ * 参考：Twenty 权限页（按对象分组、展开改细项、角色与成员分配分开）、
+ * EspoCRM 角色（每项权限带 own/team/all 范围分级）、shadcn Switch/Accordion 形态。
+ *
+ * 数据：GET /api/access-control/overview?page=ui（roles / permissions，含
+ * riskLevel、scopeModes、grants、protectedScopes）。
+ * 写入：PUT /api/v1/roles/:id/permissions 是「全量替换」语义（后端先删该角色
+ * 全部绑定再写入），所以每次保存都必须带上该角色当前全部已授权项，只改目标项，
+ * 绝不能只发单个模块（旧版只发单模块，会把其他模块权限冲掉）。
+ *
+ * 系统预设角色：后端只拦「取消/缩小基础权限」（protectedScopes），允许往上加；
+ * 角色管理页也写明预设角色权限到本页调整，所以本页不做整页只读，而是：
+ * 基础权限开关锁定、整包开/关先弹窗列清每一项、超出预设定位的项明确警告
+ * 可能被系统上限拦住不生效。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner } from "../components/ui";
-import { confirmDialog } from "../components/Confirm";
+import { invalidateQueries, useAuth, useQuery } from "../store";
+import { Badge, Button, EmptyState, Input, Modal, Select, Skeleton } from "../components/ui";
+import { navigate } from "../router";
+import "./UiAccess.css";
 
 interface OverviewRole {
   id: string;
   code?: string;
   name: string;
   description?: string;
-  summary?: string;
   memberCount?: number;
-  permissionCount?: number;
-  moduleCount?: number;
   is_protected?: boolean;
 }
 
@@ -26,15 +34,19 @@ interface OverviewPermission {
   code: string;
   name: string;
   module: string;
+  riskLevel?: string;
   scopeModes?: string[];
   grants: Record<string, string>;
+  protectedScopes?: Record<string, string>;
 }
 
 interface AccessOverview {
   roles: OverviewRole[];
   permissions: OverviewPermission[];
-  company?: { id: string };
 }
+
+type ModuleStatus = "open" | "partial" | "closed";
+type StatusFilter = "all" | ModuleStatus;
 
 const SCOPE_LABEL: Record<string, string> = {
   none: "未授权",
@@ -45,162 +57,869 @@ const SCOPE_LABEL: Record<string, string> = {
   public_pool: "公池",
 };
 
-function moduleStatus(perms: OverviewPermission[], roleId: string): "open" | "partial" | "closed" {
-  if (perms.length === 0) return "closed";
-  const granted = perms.filter((p) => (p.grants?.[roleId] || "none") !== "none").length;
-  if (granted === 0) return "closed";
-  if (granted === perms.length) return "open";
-  return "partial";
+const SCOPE_HELP: Array<[string, string]> = [
+  ["仅本人", "只能看和处理自己负责的数据"],
+  ["本部门", "能看本部门成员的数据"],
+  ["部门及下级", "能看本部门和下级部门的数据"],
+  ["全公司", "能看全公司所有人的数据"],
+  ["公池", "只能碰没人认领的公池客户"],
+  ["未授权", "这个功能对该角色关闭"],
+];
+
+/** 范围宽窄（公池是特殊范围，只和自己比）。 */
+const SCOPE_RANK: Record<string, number> = { self: 1, org_unit: 2, org_subtree: 3, tenant: 4 };
+/** 新开通一项时默认给最窄的可用范围，不一上来就全公司。 */
+const SCOPE_NARROW_FIRST = ["self", "org_unit", "org_subtree", "tenant", "public_pool"];
+
+function scopeCovers(scope: string, floor: string): boolean {
+  if (scope === floor) return true;
+  if (scope === "public_pool" || floor === "public_pool") return false;
+  return (SCOPE_RANK[scope] || 0) >= (SCOPE_RANK[floor] || 0);
 }
 
-const STATUS_LABEL: Record<string, string> = { open: "已开通", partial: "部分开通", closed: "未开通" };
-const STATUS_TONE: Record<string, "green" | "amber" | "muted"> = { open: "green", partial: "amber", closed: "muted" };
+function defaultScope(p: OverviewPermission): string {
+  const modes = p.scopeModes?.length ? p.scopeModes : ["tenant"];
+  return SCOPE_NARROW_FIRST.find((s) => modes.includes(s)) || modes[0];
+}
+
+function isDanger(p: OverviewPermission): boolean {
+  if (p.riskLevel === "high" || p.riskLevel === "critical") return true;
+  return /删除|导出|分配|审核|数据库|授予/.test(p.name);
+}
+
+function riskBadge(p: OverviewPermission) {
+  if (p.riskLevel === "critical") return <Badge tone="rose">高危</Badge>;
+  if (isDanger(p)) return <Badge tone="rose">危险</Badge>;
+  if (p.riskLevel === "sensitive") return <Badge tone="amber">敏感</Badge>;
+  return null;
+}
+
+/** 分组与模块顺序固定，不按接口返回顺序乱排（旧版 Agent 排第一）。 */
+const GROUPS: Array<{ name: string; modules: string[] }> = [
+  { name: "客户销售", modules: ["线索", "客户", "商机", "供应商", "产品", "订单", "发货"] },
+  { name: "办公协作", modules: ["工作台", "协作", "通信", "培训", "审批"] },
+  { name: "经营", modules: ["经营", "单据"] },
+  { name: "获客与 AI", modules: ["获客", "Agent", "集成"] },
+  { name: "管理", modules: ["组织", "权限", "系统"] },
+];
+const ADMIN_MODULES = new Set(GROUPS[GROUPS.length - 1].modules);
+
+const MODULE_DESC: Record<string, string> = {
+  线索: "询盘线索的跟进与分配",
+  客户: "客户档案、公池领取与分配",
+  商机: "商机管道、阶段推进与报价",
+  供应商: "供应商资料维护",
+  产品: "产品资料维护",
+  订单: "订单查看与状态维护",
+  发货: "发货信息查看与维护",
+  工作台: "经营概览与待办入口",
+  协作: "日报、跟进提醒与站内消息",
+  通信: "客户沟通记录查看与发送",
+  培训: "培训资料与训练内容",
+  审批: "审批任务处理与流程配置",
+  经营: "经营报表查看与导出",
+  单据: "外贸单据维护与审核",
+  获客: "搜客任务与候选客户",
+  Agent: "业务 Agent 使用与管理",
+  集成: "外部工具连接、调用与审批",
+  组织: "成员与组织架构管理",
+  权限: "角色、授权与权限审计",
+  系统: "公司设置与数据库维护",
+};
+
+const STATUS_LABEL: Record<ModuleStatus, string> = { open: "已开通", partial: "部分开通", closed: "未开通" };
+const STATUS_TONE: Record<ModuleStatus, "green" | "amber" | "muted"> = { open: "green", partial: "amber", closed: "muted" };
+const LAST_ROLE_KEY = "ui-access-last-role-id";
+
+interface ModuleView {
+  name: string;
+  group: string;
+  perms: OverviewPermission[];
+  granted: number;
+  status: ModuleStatus;
+}
+
+interface PendingConfirm {
+  title: string;
+  /** 将新增（开通）或将失去（关闭）的每一项 */
+  items: OverviewPermission[];
+  kind: "grant" | "revoke";
+  /** 关闭时因预设基础权限保留下来的项 */
+  retained: OverviewPermission[];
+  /** 新增项各自选定的范围（可在弹窗里改） */
+  scopes: Record<string, string>;
+  reason: string;
+  successMsg: string;
+}
+
+function Switch({
+  state,
+  small,
+  disabled,
+  label,
+  title,
+  onClick,
+}: {
+  state: "on" | "partial" | "off";
+  small?: boolean;
+  disabled?: boolean;
+  label: string;
+  title?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={state === "on"}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      className={`ua-switch${small ? " ua-small" : ""}${state === "on" ? " is-on" : state === "partial" ? " is-partial" : ""}`}
+      onClick={onClick}
+    >
+      <span className="ua-knob" aria-hidden="true" />
+    </button>
+  );
+}
 
 export function UiAccess() {
+  const { user } = useAuth();
   const [roleId, setRoleId] = useState("");
-  const [busyModule, setBusyModule] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [groupFilter, setGroupFilter] = useState("全部");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState("");
   const [formError, setFormError] = useState("");
   const [formMsg, setFormMsg] = useState("");
-  const q = useQuery("ui-access-overview", () => apiClient<AccessOverview>("/api/access-control/overview"));
-  const roles = q.data?.roles ?? [];
-  const permissions = q.data?.permissions ?? [];
-  const selected = useMemo(
-    () => roles.find((r) => r.id === roleId) || roles[0],
-    [roles, roleId],
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
+
+  const q = useQuery("ui-access-overview", () =>
+    apiClient<AccessOverview>("/api/access-control/overview?page=ui"),
   );
-  const grouped = useMemo(() => {
-    const map = new Map<string, OverviewPermission[]>();
-    for (const p of permissions) {
-      map.set(p.module, [...(map.get(p.module) || []), p]);
+  const roles = useMemo(() => q.data?.roles ?? [], [q.data]);
+  // 提成功能已下线（2026-12-11 大哥拍板）：本页不展示提成模块/权限；
+  // 但保存是全量替换，payload 仍带上提成原有绑定原样保留，删数据不在本批做。
+  const allPermissions = useMemo(() => q.data?.permissions ?? [], [q.data]);
+  const permissions = useMemo(
+    () => allPermissions.filter((p) => p.module !== "提成" && !p.code.startsWith("commission.")),
+    [allPermissions],
+  );
+
+  // 默认角色：上次选择 → 当前登录者对应角色 → 第一个自定义角色 → 公司管理员。
+  // 不再默认排第一的业务员，避免误以为在改自己的权限。
+  const selected = useMemo<OverviewRole | undefined>(() => {
+    if (!roles.length) return undefined;
+    const byId = roles.find((r) => r.id === roleId);
+    if (byId) return byId;
+    let last = "";
+    try {
+      last = localStorage.getItem(LAST_ROLE_KEY) || "";
+    } catch {
+      last = "";
     }
-    return [...map.entries()];
-  }, [permissions]);
+    const mine = roles.find((r) => r.code === `legacy_${user?.role}` || r.code === user?.role);
+    return (
+      roles.find((r) => r.id === last) ||
+      mine ||
+      roles.find((r) => !r.is_protected) ||
+      roles.find((r) => r.code === "legacy_admin" || r.code === "company_admin") ||
+      roles[0]
+    );
+  }, [roles, roleId, user?.role]);
+
+  function pickRole(id: string) {
+    setRoleId(id);
+    setExpanded(new Set());
+    setFormError("");
+    setFormMsg("");
+    try {
+      localStorage.setItem(LAST_ROLE_KEY, id);
+    } catch {
+      /* 隐私模式下存不了，不影响使用 */
+    }
+  }
+
+  const grantOf = (p: OverviewPermission) => (selected ? p.grants?.[selected.id] || "none" : "none");
+  const baselineOf = (p: OverviewPermission) =>
+    selected ? p.protectedScopes?.[selected.id] : undefined;
+
+  const modules = useMemo<ModuleView[]>(() => {
+    const byModule = new Map<string, OverviewPermission[]>();
+    for (const p of permissions) byModule.set(p.module, [...(byModule.get(p.module) || []), p]);
+    const ordered: Array<{ name: string; group: string }> = [];
+    for (const g of GROUPS) {
+      for (const m of g.modules) if (byModule.has(m)) ordered.push({ name: m, group: g.name });
+    }
+    for (const m of byModule.keys()) {
+      if (!ordered.some((o) => o.name === m)) ordered.push({ name: m, group: "其他" });
+    }
+    return ordered.map(({ name, group }) => {
+      const perms = byModule.get(name) || [];
+      const granted = selected
+        ? perms.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length
+        : 0;
+      const status: ModuleStatus =
+        granted === 0 ? "closed" : granted === perms.length ? "open" : "partial";
+      return { name, group, perms, granted, status };
+    });
+  }, [permissions, selected]);
+
+  const groupNames = useMemo(
+    () => ["全部", ...GROUPS.map((g) => g.name).filter((n) => modules.some((m) => m.group === n)),
+      ...(modules.some((m) => m.group === "其他") ? ["其他"] : [])],
+    [modules],
+  );
+
+  const matchesQuery = (m: ModuleView) => {
+    const kw = query.trim().toLowerCase();
+    if (!kw) return true;
+    if (m.name.toLowerCase().includes(kw)) return true;
+    if ((MODULE_DESC[m.name] || "").toLowerCase().includes(kw)) return true;
+    return m.perms.some(
+      (p) => p.name.toLowerCase().includes(kw) || p.code.toLowerCase().includes(kw),
+    );
+  };
+  const visibleModules = modules.filter(
+    (m) =>
+      (groupFilter === "全部" || m.group === groupFilter) &&
+      (statusFilter === "all" || m.status === statusFilter) &&
+      matchesQuery(m),
+  );
+  const statusCounts = useMemo(() => {
+    const base = modules.filter(matchesQuery);
+    return {
+      all: base.length,
+      open: base.filter((m) => m.status === "open").length,
+      partial: base.filter((m) => m.status === "partial").length,
+      closed: base.filter((m) => m.status === "closed").length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modules, query]);
+  const groupCounts = useMemo(() => {
+    const base = modules.filter(
+      (m) => (statusFilter === "all" || m.status === statusFilter) && matchesQuery(m),
+    );
+    const counts: Record<string, number> = { 全部: base.length };
+    for (const m of base) counts[m.group] = (counts[m.group] || 0) + 1;
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modules, query, statusFilter]);
+
+  // 搜权限名（如「导出」）时自动展开命中的模块，不用逐个点开找。
+  useEffect(() => {
+    const kw = query.trim().toLowerCase();
+    if (!kw) return;
+    setExpanded(
+      new Set(
+        modules
+          .filter((m) => m.perms.some((p) => p.name.toLowerCase().includes(kw)))
+          .map((m) => m.name),
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  const totalGranted = selected
+    ? permissions.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length
+    : 0;
+  const businessCount = modules.filter((m) => !ADMIN_MODULES.has(m.name)).length;
+  const adminCount = modules.length - businessCount;
 
   async function refresh() {
     invalidateQueries("ui-access-overview");
     await q.refetch();
   }
 
-  async function setModule(moduleName: string, open: boolean) {
-    if (!selected) return;
-    const perms = grouped.find(([m]) => m === moduleName)?.[1] ?? [];
-    if (!open && !await confirmDialog(`确定关闭「${moduleName}」模块吗？角色「${selected.name}」下该模块的 ${perms.length} 项权限将全部收回。`)) return;
-    setBusyModule(moduleName);
+  /**
+   * 保存一组变更。接口是全量替换：带上当前全部已授权项 + 本次变更，
+   * 其他模块原样保留（范围也不动）。
+   */
+  async function applyChanges(
+    changes: Map<string, string>,
+    reason: string,
+    successMsg: string,
+    busyKey: string,
+  ): Promise<boolean> {
+    if (!selected) return false;
+    const bindings: Array<{ permissionCode: string; scopeMode: string }> = [];
+    for (const p of allPermissions) {
+      const next = changes.has(p.code) ? changes.get(p.code)! : grantOf(p);
+      if (next !== "none") bindings.push({ permissionCode: p.code, scopeMode: next });
+    }
+    setBusy(busyKey);
     setFormError("");
     setFormMsg("");
     try {
       await apiClient(`/api/v1/roles/${encodeURIComponent(selected.id)}/permissions`, {
         method: "PUT",
-        body: JSON.stringify({
-          bindings: perms.map((p) => ({ permissionCode: p.code, scopeMode: open ? "tenant" : "none" })),
-          reason: open ? `开通模块：${moduleName}` : `关闭模块：${moduleName}`,
-        }),
+        body: JSON.stringify({ bindings, reason }),
       });
-      setFormMsg(`${moduleName} 已${open ? "开通" : "关闭"}`);
+      setFormMsg(successMsg);
       await refresh();
+      return true;
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "操作失败");
+      setFormError(
+        `没保存成功：${err instanceof Error ? err.message : "网络或服务器出错"}。页面上的开关还是原来的样子，可以重试。`,
+      );
+      await refresh();
+      return false;
     } finally {
-      setBusyModule("");
+      setBusy("");
     }
   }
+
+  /** 模块开关：未全开 → 整包开通（弹窗确认）；已全开 → 整包关闭（弹窗确认）。 */
+  function onModuleSwitch(m: ModuleView) {
+    if (!selected || busy) return;
+    if (m.status === "open") {
+      const retained = m.perms.filter((p) => baselineOf(p));
+      const items = m.perms.filter((p) => !baselineOf(p) && grantOf(p) !== "none");
+      if (!items.length) return;
+      setPending({
+        title: `关闭「${m.name}」模块`,
+        kind: "revoke",
+        items,
+        retained,
+        scopes: {},
+        reason: `界面开通：关闭模块 ${m.name}`,
+        successMsg: `「${m.name}」已关闭，角色「${selected.name}」失去 ${items.length} 项权限。`,
+      });
+    } else {
+      const items = m.perms.filter((p) => grantOf(p) === "none");
+      if (!items.length) return;
+      setPending({
+        title: `开通「${m.name}」模块`,
+        kind: "grant",
+        items,
+        retained: [],
+        scopes: Object.fromEntries(items.map((p) => [p.code, defaultScope(p)])),
+        reason: `界面开通：开通模块 ${m.name}`,
+        successMsg: `「${m.name}」已开通，角色「${selected.name}」新增 ${items.length} 项权限。`,
+      });
+    }
+  }
+
+  /** 细项开关：危险项开通先弹窗确认；关闭直接生效；基础权限锁定。 */
+  function onPermSwitch(m: ModuleView, p: OverviewPermission) {
+    if (!selected || busy || baselineOf(p)) return;
+    if (grantOf(p) !== "none") {
+      void applyChanges(
+        new Map([[p.code, "none"]]),
+        `界面开通：关闭权限 ${p.name}`,
+        `已关闭「${p.name}」。`,
+        p.code,
+      );
+    } else if (isDanger(p)) {
+      setPending({
+        title: `开通「${p.name}」`,
+        kind: "grant",
+        items: [p],
+        retained: [],
+        scopes: { [p.code]: defaultScope(p) },
+        reason: `界面开通：开通权限 ${p.name}`,
+        successMsg: `已开通「${p.name}」。`,
+      });
+    } else {
+      void applyChanges(
+        new Map([[p.code, defaultScope(p)]]),
+        `界面开通：开通权限 ${p.name}`,
+        `已开通「${p.name}」（${SCOPE_LABEL[defaultScope(p)]}），范围可在右侧调整。`,
+        p.code,
+      );
+    }
+    void m;
+  }
+
+  function onScopeChange(p: OverviewPermission, scope: string) {
+    if (!selected || busy || grantOf(p) === scope) return;
+    const floor = baselineOf(p);
+    if (floor && !scopeCovers(scope, floor)) return;
+    void applyChanges(
+      new Map([[p.code, scope]]),
+      `界面开通：调整范围 ${p.name} 为 ${SCOPE_LABEL[scope] || scope}`,
+      `「${p.name}」范围已改为${SCOPE_LABEL[scope] || scope}。`,
+      p.code,
+    );
+  }
+
+  async function confirmPending() {
+    if (!pending || !selected) return;
+    const changes = new Map<string, string>();
+    for (const p of pending.items) {
+      changes.set(p.code, pending.kind === "grant" ? pending.scopes[p.code] || defaultScope(p) : "none");
+    }
+    const ok = await applyChanges(changes, pending.reason, pending.successMsg, "confirm");
+    if (ok) setPending(null);
+  }
+
+  const presetRoles = roles.filter((r) => r.is_protected);
+  const customRoles = roles.filter((r) => !r.is_protected);
+  const pendingDanger = pending?.items.filter(isDanger) ?? [];
+  const pendingBeyondPreset =
+    pending?.kind === "grant" && selected?.is_protected
+      ? pending.items.filter((p) => !baselineOf(p))
+      : [];
 
   return (
     <div className="page-grid">
       <div className="page-head">
         <div>
           <h1>界面开通</h1>
-          <p>按角色开通或关闭业务模块 · 菜单显示取决于查看权限</p>
+          <p>
+            给角色开或关功能模块 · 共 {modules.length} 个模块（{businessCount} 个业务模块 +{" "}
+            {adminCount} 个管理模块）· {permissions.length} 项权限
+          </p>
         </div>
-        <Button variant="subtle" onClick={() => refresh()}>
+        <Button variant="subtle" onClick={() => void refresh()}>
           刷新
         </Button>
       </div>
 
-      {formError && <ErrorState error={new Error(formError)} />}
-      {formMsg && (
-        <Card>
-          <span>{formMsg}</span>
-        </Card>
-      )}
-
-      <div className="toolbar" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ color: "var(--muted)", fontSize: 13 }}>选择角色</span>
-        <Select value={selected?.id || ""} onChange={(e) => setRoleId(e.target.value)} style={{ width: 240 }}>
-          {roles.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-              {r.is_protected ? "（系统预设）" : ""}
-            </option>
-          ))}
-        </Select>
-        {selected && (
-          <span style={{ color: "var(--muted)", fontSize: 13 }}>
-            {selected.memberCount ?? 0} 名成员 · {selected.permissionCount ?? 0} 项权限 · {selected.moduleCount ?? 0} 个业务模块
+      <div className="ua-steps" aria-label="权限配置三步">
+        <button type="button" className="ua-step" onClick={() => navigate("/roles")}>
+          <span className="ua-step-no">1</span>
+          <span>
+            <b>角色管理</b>
+            <span>先建好角色（或复制预设角色）</span>
           </span>
-        )}
+        </button>
+        <div className="ua-step is-current" aria-current="step">
+          <span className="ua-step-no">2</span>
+          <span>
+            <b>界面开通（当前页）</b>
+            <span>给这个角色开哪些功能</span>
+          </span>
+        </div>
+        <button type="button" className="ua-step" onClick={() => navigate("/member-auth")}>
+          <span className="ua-step-no">3</span>
+          <span>
+            <b>成员授权</b>
+            <span>把具体的人放进角色</span>
+          </span>
+        </button>
       </div>
 
-      {selected?.is_protected && (
-        <Card>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>
-            系统预设角色的基础权限不能取消；需要完全自定义时，请先在角色管理里复制角色。
-          </span>
-        </Card>
+      {formError && (
+        <div className="ua-banner is-err" role="alert">
+          <span>{formError}</span>
+          <Button variant="subtle" onClick={() => setFormError("")}>
+            知道了
+          </Button>
+        </div>
+      )}
+      {formMsg && (
+        <div className="ua-banner is-ok" role="status">
+          {formMsg}
+        </div>
       )}
 
-      {q.loading ? (
-        <Spinner />
-      ) : q.error ? (
-        <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : grouped.length === 0 ? (
-        <Card>
-          <EmptyState title="没有可配置的模块" hint="权限目录为空，请联系系统管理员。" />
-        </Card>
+      {q.loading && !q.data ? (
+        <div className="ua-list" role="status" aria-label="正在读取角色和权限">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div className="ua-skeleton-row" key={i}>
+              <Skeleton width={120} height={14} />
+              <Skeleton width={220} height={12} />
+            </div>
+          ))}
+          <p style={{ padding: "10px 16px", margin: 0, color: "var(--muted)", fontSize: 13 }}>
+            正在读取角色和权限清单…
+          </p>
+        </div>
+      ) : q.error && !q.data ? (
+        <div className="ua-panel" role="alert">
+          <p style={{ margin: "0 0 4px", color: "var(--ink)", fontWeight: 600 }}>
+            没能读到权限清单
+          </p>
+          <p style={{ margin: "0 0 12px", color: "var(--muted)", fontSize: 13 }}>
+            {q.error.message}。这不影响现有权限，只是这页暂时打不开。
+          </p>
+          <Button variant="subtle" onClick={() => void q.refetch()}>
+            重试
+          </Button>
+        </div>
+      ) : roles.length === 0 ? (
+        <div className="ua-panel">
+          <EmptyState title="还没有角色" hint="先去角色管理建一个角色，再回来给它开功能。" />
+          <div style={{ textAlign: "center", paddingBottom: 16 }}>
+            <Button onClick={() => navigate("/roles")}>去角色管理</Button>
+          </div>
+        </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12, alignItems: "start" }}>
-        {grouped.map(([moduleName, perms]) => {
-          const st = selected ? moduleStatus(perms, selected.id) : "closed";
-          const granted = selected ? perms.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length : 0;
-          return (
-            <Card
-              key={moduleName}
-              title={moduleName}
-              extra={<Badge tone={STATUS_TONE[st]} dot>{STATUS_LABEL[st]}</Badge>}
-            >
-              <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 0 }}>
-                {granted} / {perms.length} 项权限已授权
-              </p>
-              <ul style={{ margin: "0 0 12px", paddingLeft: 18, fontSize: 13 }}>
-                {perms.slice(0, 5).map((p) => (
-                  <li key={p.code}>
-                    {p.name}{" "}
-                    <span style={{ color: "var(--muted)" }}>
-                      {selected ? SCOPE_LABEL[p.grants?.[selected.id] || "none"] || p.grants?.[selected.id] : "—"}
-                    </span>
-                  </li>
-                ))}
-                {perms.length > 5 && <li>还有 {perms.length - 5} 项权限…</li>}
-              </ul>
-              <div style={{ display: "flex", gap: 8 }}>
-                <Button
-                  disabled={!selected || st === "open" || busyModule === moduleName}
-                  onClick={() => setModule(moduleName, true)}
+        <>
+          <div className="ua-panel">
+            <div className="ua-rolebar">
+              <label htmlFor="ua-role-select">正在配置的角色</label>
+              <Select
+                id="ua-role-select"
+                value={selected?.id || ""}
+                onChange={(e) => pickRole(e.target.value)}
+                style={{ width: 260 }}
+              >
+                {presetRoles.length > 0 && (
+                  <optgroup label="系统预设角色">
+                    {presetRoles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}（系统预设）
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {customRoles.length > 0 && (
+                  <optgroup label="自定义角色">
+                    {customRoles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </Select>
+              {selected && (
+                <span className="ua-role-meta">
+                  {selected.memberCount ?? 0} 名成员在这个角色里，改动会影响他们全部 · 已开{" "}
+                  {modules.filter((m) => m.granted > 0).length}/{modules.length} 个模块 ·{" "}
+                  {totalGranted}/{permissions.length} 项权限
+                </span>
+              )}
+            </div>
+            {selected?.is_protected && (
+              <div className="ua-preset-note">
+                <b>系统预设角色：</b>
+                带「基础权限」的项是这个角色的底子，不能关、也不能缩小范围；其余项可以开关，
+                整包开通/关闭前会先弹窗列清每一项。超出这个角色定位的权限（比如给业务员开导出），
+                系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。
+              </div>
+            )}
+          </div>
+
+          <div className="ua-toolbar">
+            <Input
+              className="ua-search"
+              type="search"
+              placeholder="搜模块或权限，比如「客户」或「导出」"
+              aria-label="搜索模块或权限"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div className="ua-seg" role="group" aria-label="按开通状态筛选">
+              {(
+                [
+                  ["all", "全部"],
+                  ["open", "已开通"],
+                  ["partial", "部分"],
+                  ["closed", "未开通"],
+                ] as Array<[StatusFilter, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={statusFilter === key ? "is-on" : ""}
+                  aria-pressed={statusFilter === key}
+                  onClick={() => setStatusFilter(key)}
                 >
-                  开通模块
-                </Button>
+                  {label}
+                  <span className="ua-count">{statusCounts[key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ua-groups" role="group" aria-label="按分组筛选">
+            {groupNames.map((g) => (
+              <button
+                key={g}
+                type="button"
+                className={`ua-group-tab${groupFilter === g ? " is-on" : ""}`}
+                aria-pressed={groupFilter === g}
+                onClick={() => setGroupFilter(g)}
+              >
+                {g}
+                <span className="ua-count" style={{ marginLeft: 4, opacity: 0.75 }}>
+                  {groupCounts[g] || 0}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <details className="ua-scope-help">
+            <summary>范围是什么意思？（仅本人 / 本部门 / 全公司 / 公池）</summary>
+            <ul>
+              {SCOPE_HELP.map(([label, help]) => (
+                <li key={label}>
+                  <b>{label}</b>：{help}
+                </li>
+              ))}
+            </ul>
+          </details>
+
+          {visibleModules.length === 0 ? (
+            <div className="ua-panel">
+              <EmptyState
+                title="没有符合条件的模块"
+                hint={
+                  query.trim()
+                    ? `没搜到「${query.trim()}」。换个词试试，或清掉搜索和筛选看全部。`
+                    : "当前分组和状态下没有模块，换个筛选试试。"
+                }
+              />
+              <div style={{ textAlign: "center", paddingBottom: 16 }}>
                 <Button
-                  variant="danger"
-                  disabled={!selected || st === "closed" || busyModule === moduleName || Boolean(selected?.is_protected)}
-                  onClick={() => setModule(moduleName, false)}
+                  variant="subtle"
+                  onClick={() => {
+                    setQuery("");
+                    setStatusFilter("all");
+                    setGroupFilter("全部");
+                  }}
                 >
-                  关闭模块
+                  清掉搜索和筛选
                 </Button>
               </div>
-            </Card>
-          );
-        })}
-        </div>
+            </div>
+          ) : (
+            groupNames
+              .filter((g) => g !== "全部")
+              .map((group) => {
+                const rows = visibleModules.filter((m) => m.group === group);
+                if (!rows.length) return null;
+                return (
+                  <section key={group} aria-label={`${group}分组`}>
+                    <div className="ua-group-head">
+                      <h2>{group}</h2>
+                      <span>
+                        {rows.filter((m) => m.granted > 0).length}/{rows.length} 个模块已开
+                      </span>
+                    </div>
+                    <div className="ua-list">
+                      {rows.map((m) => {
+                        const isOpen = expanded.has(m.name);
+                        const removable =
+                          m.status !== "open" ||
+                          m.perms.some((p) => !baselineOf(p) && grantOf(p) !== "none");
+                        return (
+                          <div className="ua-module" key={m.name}>
+                            <div className="ua-module-row">
+                              <button
+                                type="button"
+                                className="ua-chevron"
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? "收起" : "展开"}「${m.name}」的权限细项`}
+                                onClick={() =>
+                                  setExpanded((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(m.name)) next.delete(m.name);
+                                    else next.add(m.name);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <span className="ua-chev" aria-hidden="true">
+                                  ›
+                                </span>
+                              </button>
+                              <div className="ua-module-main">
+                                <div className="ua-module-name">{m.name}</div>
+                                <div className="ua-module-desc">
+                                  {MODULE_DESC[m.name] || "该模块的权限项"}
+                                </div>
+                              </div>
+                              <Badge tone={STATUS_TONE[m.status]} dot>
+                                {STATUS_LABEL[m.status]}
+                              </Badge>
+                              <span className="ua-module-count">
+                                <b>{m.granted}</b>/{m.perms.length} 项
+                              </span>
+                              <Switch
+                                state={
+                                  m.status === "open"
+                                    ? "on"
+                                    : m.status === "partial"
+                                      ? "partial"
+                                      : "off"
+                                }
+                                disabled={!selected || Boolean(busy) || !removable}
+                                label={`${m.status === "open" ? "关闭" : "开通"}「${m.name}」模块`}
+                                title={
+                                  !removable
+                                    ? "这个模块全是预设基础权限，不能整包关闭"
+                                    : m.status === "open"
+                                      ? "关闭整个模块（先弹窗确认）"
+                                      : "开通整个模块（先弹窗确认每一项）"
+                                }
+                                onClick={() => onModuleSwitch(m)}
+                              />
+                            </div>
+                            {isOpen && (
+                              <div className="ua-perms">
+                                {m.perms.map((p) => {
+                                  const grant = grantOf(p);
+                                  const floor = baselineOf(p);
+                                  const danger = isDanger(p);
+                                  const scopeOptions = (p.scopeModes?.length
+                                    ? p.scopeModes
+                                    : ["tenant"]
+                                  ).filter((s) => !floor || scopeCovers(s, floor));
+                                  return (
+                                    <div className="ua-perm" key={p.code}>
+                                      <span className={`ua-perm-name${danger ? " is-danger" : ""}`}>
+                                        {p.name}
+                                      </span>
+                                      {riskBadge(p)}
+                                      {floor && (
+                                        <span
+                                          className="ua-perm-lock"
+                                          title={`系统预设基础权限，最低范围${SCOPE_LABEL[floor] || floor}，不能关`}
+                                        >
+                                          基础权限
+                                        </span>
+                                      )}
+                                      <span className="ua-perm-scope">
+                                        {grant !== "none" ? (
+                                          <Select
+                                            aria-label={`「${p.name}」的数据范围`}
+                                            value={grant}
+                                            disabled={Boolean(busy)}
+                                            onChange={(e) => onScopeChange(p, e.target.value)}
+                                          >
+                                            {scopeOptions.map((s) => (
+                                              <option key={s} value={s}>
+                                                {SCOPE_LABEL[s] || s}
+                                              </option>
+                                            ))}
+                                            {!scopeOptions.includes(grant) && (
+                                              <option value={grant}>
+                                                {SCOPE_LABEL[grant] || grant}
+                                              </option>
+                                            )}
+                                          </Select>
+                                        ) : (
+                                          <span className="ua-perm-off">未授权</span>
+                                        )}
+                                      </span>
+                                      <Switch
+                                        small
+                                        state={grant !== "none" ? "on" : "off"}
+                                        disabled={!selected || Boolean(busy) || Boolean(floor)}
+                                        label={`${grant !== "none" ? "关闭" : "开通"}「${p.name}」`}
+                                        title={
+                                          floor
+                                            ? "系统预设基础权限，不能关"
+                                            : grant !== "none"
+                                              ? "关闭这一项"
+                                              : danger
+                                                ? "危险权限，开通前先确认"
+                                                : `开通这一项（默认${SCOPE_LABEL[defaultScope(p)]}）`
+                                        }
+                                        onClick={() => onPermSwitch(m, p)}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })
+          )}
+        </>
+      )}
+
+      {pending && selected && (
+        <Modal title={pending.title} onClose={() => !busy && setPending(null)}>
+          <p style={{ margin: "0 0 4px", fontSize: 14, lineHeight: 1.6 }}>
+            角色「<b>{selected.name}</b>」
+            {selected.is_protected ? "（系统预设）" : ""}里有 {selected.memberCount ?? 0}{" "}
+            名成员，
+            {pending.kind === "grant"
+              ? `确认后他们将新增下面 ${pending.items.length} 项权限：`
+              : `确认后他们将失去下面 ${pending.items.length} 项权限：`}
+          </p>
+          {pending.kind === "grant" && (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+              范围默认给最窄的可用档，需要放大可以在每一项右侧改。
+            </p>
+          )}
+          <div className="ua-confirm-list">
+            {pending.items.map((p) => (
+              <div className="ua-confirm-item" key={p.code}>
+                <span className={`ua-perm-name${isDanger(p) ? " is-danger" : ""}`}>
+                  {p.module} · {p.name}
+                </span>
+                {riskBadge(p)}
+                {pending.kind === "grant" ? (
+                  <Select
+                    aria-label={`「${p.name}」开通后的数据范围`}
+                    value={pending.scopes[p.code] || defaultScope(p)}
+                    disabled={Boolean(busy)}
+                    onChange={(e) =>
+                      setPending((prev) =>
+                        prev
+                          ? { ...prev, scopes: { ...prev.scopes, [p.code]: e.target.value } }
+                          : prev,
+                      )
+                    }
+                  >
+                    {(p.scopeModes?.length ? p.scopeModes : ["tenant"]).map((s) => (
+                      <option key={s} value={s}>
+                        {SCOPE_LABEL[s] || s}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span style={{ color: "var(--muted)", flex: "none" }}>
+                    现在是{SCOPE_LABEL[grantOf(p)] || grantOf(p)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          {pending.retained.length > 0 && (
+            <p style={{ margin: "0 0 4px", fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+              下面 {pending.retained.length} 项是系统预设基础权限，关不掉、会保留：
+              {pending.retained.map((p) => p.name).join("、")}。
+            </p>
+          )}
+          {pendingDanger.length > 0 && pending.kind === "grant" && (
+            <div className="ua-warn">
+              <b>注意：</b>其中 {pendingDanger.length} 项是危险权限（
+              {pendingDanger.map((p) => p.name).join("、")}
+              ），开通后该角色成员就能做这些事。拿不准就先取消，展开模块只开需要的细项。
+            </div>
+          )}
+          {pendingBeyondPreset.length > 0 && (
+            <div className="ua-warn">
+              <b>预设角色提醒：</b>这 {pendingBeyondPreset.length}{" "}
+              项超出了「{selected.name}」的预设定位，系统上限可能会拦住、开通了也可能不生效。
+              真要给这类权限，建议到角色管理复制成自定义角色再开。
+            </div>
+          )}
+          {formError && (
+            <div className="ua-banner is-err" role="alert" style={{ marginTop: 10 }}>
+              <span>{formError}</span>
+            </div>
+          )}
+          <div className="ua-confirm-actions">
+            <Button variant="subtle" disabled={Boolean(busy)} onClick={() => setPending(null)}>
+              取消
+            </Button>
+            <Button
+              variant={pending.kind === "revoke" ? "danger" : "primary"}
+              disabled={Boolean(busy)}
+              onClick={() => void confirmPending()}
+            >
+              {busy
+                ? "保存中…"
+                : pending.kind === "grant"
+                  ? `确认开通 ${pending.items.length} 项`
+                  : `确认关闭 ${pending.items.length} 项`}
+            </Button>
+          </div>
+        </Modal>
       )}
     </div>
   );
