@@ -376,7 +376,16 @@ export function createPlatformOperationsService(pool: mysql.Pool): PlatformOpera
         if (request.status !== "approved") fail(409, "支持访问申请尚未批准");
         if (request.requested_by !== operatorId) fail(403, "只有申请人可以启动该支持会话");
         const existing = one<any>((await connection.query(`SELECT id, status, expires_at FROM support_sessions WHERE request_id = ?`, [requestId]))[0]);
-        if (existing) return { ok: true, sessionId: existing.id, status: existing.status, expiresAt: new Date(existing.expires_at).toISOString(), reused: true };
+        if (existing) {
+          // 已终止/已过期的会话不能复用，更不能报 ok 让前端显示「已开启」。
+          if (existing.status !== "active" || new Date(existing.expires_at).getTime() <= Date.now()) {
+            if (existing.status === "active") {
+              await connection.query(`UPDATE support_sessions SET status = 'expired' WHERE id = ? AND status = 'active'`, [existing.id]);
+            }
+            fail(409, `该申请的支持会话已${existing.status === "terminated" ? "终止" : "过期"}，不能重新开启；请重新申请并审批`);
+          }
+          return { ok: true, sessionId: existing.id, status: existing.status, expiresAt: new Date(existing.expires_at).toISOString(), reused: true };
+        }
         const sessionId = id("ssn");
         await connection.query(
           `INSERT INTO support_sessions

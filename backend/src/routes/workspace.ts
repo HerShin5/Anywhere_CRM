@@ -425,49 +425,83 @@ export function registerWorkspaceRoutes(app: Express) {
     res.json({ updatedCount, unreadCount: 0 });
   }));
 
-  // Communication automation uses the signed CRM session to deliver a system
-  // notification directly into the current user's inbox.
+  // scope=self（默认）：通信自动化用签名会话把系统通知投进当前用户自己的收件箱，
+  // 保持原契约不变。scope=team：管理岗给本团队全体 active 成员发系统通知
+  // （前端「发系统通知」走这条；此前前端以为是广播、后端只发自己，属于假成功）。
+  // 广播权限用 member.manage（主管/管理员/自定义角色被授予者），普通销售不能群发。
   app.post("/api/internal-messages/system", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({
       subject: z.string().trim().min(1).max(180),
       content: z.string().trim().min(1).max(5000),
       relatedId: z.string().max(128).optional().default(""),
-      idempotencyKey: z.string().trim().min(1).max(256).optional()
+      idempotencyKey: z.string().trim().min(1).max(256).optional(),
+      scope: z.enum(["self", "team"]).optional().default("self")
     }).parse(req.body);
-    if (body.idempotencyKey) {
-      const existing = getStore().internalMessages.find((item) =>
-        item.recipientId === req.user!.id && item.idempotencyKey === body.idempotencyKey
-      );
-      if (existing) {
-        res.json({ message: publicInternalMessage(existing), deduplicated: true });
+    const store = getStore();
+    let recipients: Array<{ id: string; teamId: string }>;
+    if (body.scope === "team") {
+      if (!req.user!.teamId || !hasIamPermission(req.user!, "member.manage")) {
+        res.status(403).json({ message: "只有主管/管理员可以给全团队发系统通知" });
         return;
       }
+      recipients = store.users
+        .filter((item) => item.status === "active" && item.teamId === req.user!.teamId)
+        .map((item) => ({ id: item.id, teamId: item.teamId }));
+      if (!recipients.length) {
+        res.status(409).json({ message: "本团队没有可接收通知的成员" });
+        return;
+      }
+    } else {
+      recipients = [{ id: req.user!.id, teamId: req.user!.teamId }];
     }
     const now = new Date().toISOString();
-    const message = {
-      id: `msg_${randomUUID()}`,
-      threadId: `communication_${body.relatedId || randomUUID()}`,
-      senderId: req.user!.id,
-      recipientId: req.user!.id,
-      teamId: req.user!.teamId,
-      type: "system" as const,
-      subject: body.subject,
-      content: body.content,
-      relatedType: "message" as const,
-      relatedId: body.relatedId,
-      idempotencyKey: body.idempotencyKey,
-      readAt: "",
-      createdAt: now,
-      updatedAt: now
-    };
-    getStore().internalMessages.unshift(message);
-    try {
-      await getStore().persist();
-    } catch (error) {
-      getStore().internalMessages = getStore().internalMessages.filter((item) => item.id !== message.id);
-      throw error;
+    const threadId = `communication_${body.relatedId || randomUUID()}`;
+    const created: typeof store.internalMessages = [];
+    const delivered: typeof store.internalMessages = [];
+    for (const recipient of recipients) {
+      if (body.idempotencyKey) {
+        const existing = store.internalMessages.find((item) =>
+          item.recipientId === recipient.id && item.idempotencyKey === body.idempotencyKey
+        );
+        if (existing) { delivered.push(existing); continue; }
+      }
+      const message = {
+        id: `msg_${randomUUID()}`,
+        threadId,
+        senderId: req.user!.id,
+        recipientId: recipient.id,
+        teamId: recipient.teamId,
+        type: "system" as const,
+        subject: body.subject,
+        content: body.content,
+        relatedType: "message" as const,
+        relatedId: body.relatedId,
+        idempotencyKey: body.idempotencyKey,
+        readAt: "",
+        createdAt: now,
+        updatedAt: now
+      };
+      created.push(message);
+      delivered.push(message);
     }
-    res.status(201).json({ message: publicInternalMessage(message) });
+    if (created.length) {
+      store.internalMessages.unshift(...created);
+      try {
+        await store.persist();
+      } catch (error) {
+        const createdIds = new Set(created.map((item) => item.id));
+        store.internalMessages = store.internalMessages.filter((item) => !createdIds.has(item.id));
+        throw error;
+      }
+    }
+    const own = delivered.find((item) => item.recipientId === req.user!.id) || delivered[0]!;
+    res.status(created.length ? 201 : 200).json({
+      message: publicInternalMessage(own),
+      messages: delivered.map(publicInternalMessage),
+      scope: body.scope,
+      recipientCount: delivered.length,
+      ...(created.length ? {} : { deduplicated: true })
+    });
   }));
 
   app.post("/api/internal-messages", requireAuth, asyncRoute(async (req, res) => {

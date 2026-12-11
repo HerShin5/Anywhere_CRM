@@ -75,6 +75,7 @@ try {
   signature = Buffer.from("invalid signature").toString("base64");
   const invalidSignature = await updater.checkForUpdate();
   assert.match(invalidSignature.error || "", /签名无效/u);
+  assert.equal(invalidSignature.hasUpdate, null, "check failure must not read as already-latest");
 
   const incompatible = manifest();
   incompatible.releases["1.2.5"].databaseCompatibility = "requires-restore";
@@ -94,6 +95,7 @@ try {
   signature = sign(null, manifestBytes, privateKey).toString("base64");
   const unsafeAssetResult = await updater.checkForUpdate();
   assert.match(unsafeAssetResult.error || "", /必须使用 HTTPS/u);
+  assert.equal(unsafeAssetResult.hasUpdate, null, "check failure must not read as already-latest");
 
   assert.throws(() => updater.setMirrorUrl("http://updates.example.com/goodjob"), /必须使用 HTTPS/u);
   if (process.platform !== "win32") {

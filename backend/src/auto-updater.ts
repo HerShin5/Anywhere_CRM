@@ -28,7 +28,8 @@ export interface UpdateManifest {
 export interface UpdateStatus {
   currentVersion: string;
   latestVersion: string | null;
-  hasUpdate: boolean;
+  /** null = 检查失败/未配置，无法判断是否有更新；绝不能当「已是最新」读。 */
+  hasUpdate: boolean | null;
   changelog: string | null;
   credits: string | null;
   lastChecked: string | null;
@@ -224,7 +225,7 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
     return {
       currentVersion,
       latestVersion: null,
-      hasUpdate: false,
+      hasUpdate: null,
       changelog: null,
       credits: null,
       lastChecked: null,
@@ -257,7 +258,7 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
     return {
       currentVersion,
       latestVersion: null,
-      hasUpdate: false,
+      hasUpdate: null,
       changelog: null,
       credits: null,
       lastChecked: new Date().toISOString(),

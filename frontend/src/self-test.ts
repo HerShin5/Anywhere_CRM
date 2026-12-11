@@ -10,6 +10,7 @@ import { calcLeadScore } from "./app/modules/lead-score.js";
 import { safeRandomUUID } from "./app/modules/shared.js";
 import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
 import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
+import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -107,5 +108,20 @@ check(errorBoundary.includes("重试本页"), "ErrorBoundary 应给重试入口"
 check(shanghaiToday(new Date("2026-12-10T16:30:00.000Z")) === "2026-12-11", "上海凌晨 00:30 的今天应是当天");
 check(shanghaiDateKey("2026-12-11T15:59:00.000Z") === "2026-12-11", "上海 23:59 仍是当天");
 check(shanghaiDateKey("2026-12-11T16:00:00.000Z") === "2026-12-12", "上海次日 00:00 翻日");
+
+// CSV 公式注入：= + - @ 开头（及前导空白藏公式）导出必须加单引号前缀，
+// 客户导出必须走 rowsToCsv，不能手拼。
+for (const dangerous of ["=2+5", "+2+5", "-2+5", "@SUM(A1)", " =2+5", "\t=2+5", "=cmd|' /C calc'!A0"]) {
+  check(escapeCsvCell(dangerous).startsWith("'"), `CSV 危险单元格未转义：${JSON.stringify(dangerous)}`);
+}
+check(escapeCsvCell("Nordic Tools AB") === "Nordic Tools AB", "普通 CSV 单元格不应被改");
+const csvOut = rowsToCsv([["公司名称", "联系人"], ["=EVIL()", 'A "quoted", Co']]);
+check(csvOut.includes(`"'=EVIL()"`), "rowsToCsv 应转义公式并引号包裹");
+check(csvOut.includes(`"A ""quoted"", Co"`), "rowsToCsv 应转义内部引号防串列");
+const systemDeep = read("./app/pages/deep/SystemDeep.tsx");
+check(systemDeep.includes("rowsToCsv("), "客户 CSV 导出必须用 rowsToCsv（csv-escape）");
+check(!systemDeep.includes('join(",")'), "SystemDeep 不应再手拼 CSV 行");
+check(systemDeep.includes("检查更新失败"), "在线更新检查失败必须明确报错，不能显示已是最新");
+check(systemDeep.includes('scope: "team"'), "发系统通知必须走 scope=team 真广播");
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
