@@ -6,13 +6,15 @@
  * finance 视图（meta.financeView）隐藏通信相关（邮件/WhatsApp/跟进筛选与账号行）。
  * 公池/无权客户 detail 返回 404：有列表行兜底时显示基本信息+认领入口，否则错误态。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerDetail as Detail, TimelineItem, TimelineType } from "../api";
 import { useQuery } from "../store";
 import { navigate } from "../router";
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from "./ui";
 import { ICONS } from "./icons";
+import { groupTimelineItems } from "./timeline-group";
+import type { TimelineGroup } from "./timeline-group";
 
 const TYPE_META: Record<TimelineType, { label: string; icon: string; tone: "muted" | "green" | "amber" | "rose" | "brand" | "info" }> = {
   activity: { label: "跟进", icon: "note", tone: "info" },
@@ -26,6 +28,23 @@ const TYPE_META: Record<TimelineType, { label: string; icon: string; tone: "mute
 
 type TimelineFilter = "all" | "activity" | "email" | "whatsapp" | "biz";
 const BIZ_TYPES: TimelineType[] = ["deal", "order", "payment", "commission"];
+
+/** 默认收起（大哥 2026-12-11 定）：最近若干组直接显示，更早按日期分组收起。 */
+const RECENT_GROUP_COUNT = 5;
+type DateBucket = "today" | "yesterday" | "week" | "earlier";
+const BUCKET_LABEL: Record<DateBucket, string> = {
+  today: "今天", yesterday: "昨天", week: "本周", earlier: "更早",
+};
+function dateBucket(iso: string, now = new Date()): DateBucket {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "earlier";
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((day(now) - day(d)) / 86400000);
+  if (diffDays <= 0) return "today";
+  if (diffDays === 1) return "yesterday";
+  if (diffDays <= 7) return "week";
+  return "earlier";
+}
 
 function fmtTime(iso: string): string {
   if (!iso) return "—";
@@ -76,6 +95,9 @@ export function CustomerDetailView({
   const detail = q.data;
   const financeView = Boolean(detail?.meta.financeView);
   const [filter, setFilter] = useState<TimelineFilter>("all");
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [expandedBuckets, setExpandedBuckets] = useState<Set<DateBucket>>(new Set());
+  const timelineScrollRef = useRef<HTMLOListElement>(null);
   const [liveWa, setLiveWa] = useState<TimelineItem[]>([]);
   const [waLiveError, setWaLiveError] = useState<string | null>(null);
   const [waLiveLoading, setWaLiveLoading] = useState(false);
@@ -137,6 +159,40 @@ export function CustomerDetailView({
     if (filter === "biz") return BIZ_TYPES.includes(t.type);
     return t.type === filter;
   });
+  // 降噪：连续同类重复系统动态折叠成一组；默认只铺最近若干组，
+  // 更早的按今天/昨天/本周/更早收起，点开才展开（大哥定：平时收起）。
+  const timelineGroups = useMemo(() => groupTimelineItems(visibleTimeline), [visibleTimeline]);
+  const recentGroups = timelineGroups.slice(0, RECENT_GROUP_COUNT);
+  const olderBuckets = useMemo(() => {
+    const map = new Map<DateBucket, TimelineGroup[]>();
+    for (const g of timelineGroups.slice(RECENT_GROUP_COUNT)) {
+      const b = dateBucket(g.head.at);
+      const arr = map.get(b) ?? [];
+      arr.push(g);
+      map.set(b, arr);
+    }
+    return (["today", "yesterday", "week", "earlier"] as DateBucket[])
+      .filter((b) => map.has(b))
+      .map((b) => ({ bucket: b, groups: map.get(b)!, count: map.get(b)!.reduce((n, g) => n + g.items.length, 0) }));
+  }, [timelineGroups]);
+  const switchFilter = (f: TimelineFilter) => {
+    setFilter(f);
+    setExpandedGroups(new Set());
+    setExpandedBuckets(new Set());
+    timelineScrollRef.current?.scrollTo({ top: 0 });
+  };
+  const toggleGroup = (key: string) =>
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  const toggleBucket = (b: DateBucket) =>
+    setExpandedBuckets((prev) => {
+      const next = new Set(prev);
+      if (next.has(b)) next.delete(b); else next.add(b);
+      return next;
+    });
 
   if (q.loading && !detail) {
     return (
@@ -216,6 +272,46 @@ export function CustomerDetailView({
         ...(whatsappIncluded ? [{ key: "whatsapp" as TimelineFilter, label: "WhatsApp" }] : []),
         { key: "biz", label: "商机 / 订单" },
       ];
+
+  const renderGroup = (g: TimelineGroup) => {
+    const t = g.head;
+    const meta = TYPE_META[t.type];
+    const Icon = ICONS[meta.icon];
+    const folded = g.items.length > 1;
+    const open = expandedGroups.has(g.key);
+    const oldest = g.items[g.items.length - 1];
+    return (
+      <li key={g.key} className="cust-tl-item">
+        <span className={`cust-tl-icon tone-${meta.tone}`} aria-hidden="true">{Icon ? <Icon size={14} /> : null}</span>
+        <div className="cust-tl-body">
+          <div className="cust-tl-head">
+            <span className="cust-tl-title">{t.title}</span>
+            <Badge tone={meta.tone}>{meta.label}</Badge>
+            {folded && <Badge tone="amber">重复 {g.items.length} 次</Badge>}
+            {t.direction && <Badge tone="muted">{t.direction === "inbound" ? "收到 ↓" : "发出 ↑"}</Badge>}
+            {Boolean(t.meta?.live) && <Badge tone="muted">插件实时</Badge>}
+            <time className="cust-tl-time">{folded ? `${fmtTime(oldest.at)} – ${fmtTime(t.at)}` : fmtTime(t.at)}</time>
+          </div>
+          {t.content && <p className="cust-tl-content">{t.content}</p>}
+          {folded && (
+            <button type="button" className="cust-tl-expand" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
+              {open ? "收起" : `展开这 ${g.items.length} 条`}
+            </button>
+          )}
+          {folded && open && (
+            <ul className="cust-tl-sublist">
+              {g.items.map((it) => (
+                <li key={it.id}>
+                  <time>{fmtTime(it.at)}</time>
+                  <span>{it.content || it.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <div className="page-grid">
@@ -299,7 +395,7 @@ export function CustomerDetailView({
                     role="tab"
                     aria-selected={filter === f.key}
                     className={filter === f.key ? "on" : undefined}
-                    onClick={() => setFilter(f.key)}
+                    onClick={() => switchFilter(f.key)}
                   >
                     {f.label}
                   </button>
@@ -316,23 +412,22 @@ export function CustomerDetailView({
             {visibleTimeline.length === 0 ? (
               <EmptyState title="暂无动态" hint={filter === "all" ? "跟进、邮件、商机和订单动态会汇总到这里。" : "这个类型下还没有记录，换个筛选试试。"} />
             ) : (
-              <ol className="cust-timeline">
-                {visibleTimeline.map((t) => {
-                  const meta = TYPE_META[t.type];
-                  const Icon = ICONS[meta.icon];
+              <ol className="cust-timeline" ref={timelineScrollRef}>
+                {recentGroups.map((g) => renderGroup(g))}
+                {olderBuckets.map(({ bucket, groups, count }) => {
+                  const open = expandedBuckets.has(bucket);
                   return (
-                    <li key={t.id} className="cust-tl-item">
-                      <span className={`cust-tl-icon tone-${meta.tone}`} aria-hidden="true">{Icon ? <Icon size={14} /> : null}</span>
-                      <div className="cust-tl-body">
-                        <div className="cust-tl-head">
-                          <span className="cust-tl-title">{t.title}</span>
-                          <Badge tone={meta.tone}>{meta.label}</Badge>
-                          {t.direction && <Badge tone="muted">{t.direction === "inbound" ? "收到 ↓" : "发出 ↑"}</Badge>}
-                          {Boolean(t.meta?.live) && <Badge tone="muted">插件实时</Badge>}
-                          <time className="cust-tl-time">{fmtTime(t.at)}</time>
-                        </div>
-                        {t.content && <p className="cust-tl-content">{t.content}</p>}
-                      </div>
+                    <li key={bucket} className="cust-tl-bucket">
+                      <button
+                        type="button"
+                        className="cust-tl-bucket-btn"
+                        aria-expanded={open}
+                        onClick={() => toggleBucket(bucket)}
+                      >
+                        <span>{BUCKET_LABEL[bucket]} · {count} 条</span>
+                        <span className="cust-tl-bucket-toggle">{open ? "收起 ▴" : "展开 ▾"}</span>
+                      </button>
+                      {open && <ol className="cust-timeline cust-timeline-nested">{groups.map((g) => renderGroup(g))}</ol>}
                     </li>
                   );
                 })}
