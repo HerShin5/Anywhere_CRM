@@ -31,7 +31,7 @@ ENV NODE_ENV=production \
 # gnupg 为应用内备份加密（database-backup.ts 流式 gpg --encrypt）；只有公钥进镜像，私钥永不上服务器。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-      ca-certificates curl dumb-init \
+      ca-certificates curl dumb-init default-mysql-client \
       libreoffice-writer libreoffice-impress libreoffice-calc \
       fonts-noto-cjk fonts-wqy-zenhei \
       fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation \
