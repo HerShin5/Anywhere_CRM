@@ -154,6 +154,7 @@ function Switch({
   state,
   small,
   disabled,
+  locked,
   label,
   title,
   onClick,
@@ -161,6 +162,8 @@ function Switch({
   state: "on" | "partial" | "off";
   small?: boolean;
   disabled?: boolean;
+  /** 预设基础权限锁定：保持状态色可辨，只用锁标+不可点表达禁用，不整体发白。 */
+  locked?: boolean;
   label: string;
   title?: string;
   onClick: () => void;
@@ -169,11 +172,11 @@ function Switch({
     <button
       type="button"
       role="switch"
-      aria-checked={state === "on"}
+      aria-checked={state === "partial" ? "mixed" : state === "on"}
       aria-label={label}
       title={title}
       disabled={disabled}
-      className={`ua-switch${small ? " ua-small" : ""}${state === "on" ? " is-on" : state === "partial" ? " is-partial" : ""}`}
+      className={`ua-switch${small ? " ua-small" : ""}${state === "on" ? " is-on" : state === "partial" ? " is-partial" : ""}${locked ? " is-locked" : ""}`}
       onClick={onClick}
     >
       <span className="ua-knob" aria-hidden="true" />
@@ -322,6 +325,11 @@ export function UiAccess() {
   const totalGranted = selected
     ? permissions.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length
     : 0;
+  const moduleCounts = {
+    open: modules.filter((m) => m.status === "open").length,
+    partial: modules.filter((m) => m.status === "partial").length,
+    closed: modules.filter((m) => m.status === "closed").length,
+  };
   const businessCount = modules.filter((m) => !ADMIN_MODULES.has(m.name)).length;
   const adminCount = modules.length - businessCount;
 
@@ -466,8 +474,11 @@ export function UiAccess() {
         <div>
           <h1>界面开通</h1>
           <p>
-            给角色开或关功能模块 · 共 {modules.length} 个模块（{businessCount} 个业务模块 +{" "}
-            {adminCount} 个管理模块）· {permissions.length} 项权限
+            给角色开或关功能模块 · {businessCount} 个业务 + {adminCount} 个管理模块 ·{" "}
+            {permissions.length} 项权限 ·{" "}
+            <button type="button" className="ua-textlink" onClick={() => navigate("/roles")}>1 角色管理</button>
+            {" → "}<b>2 界面开通</b>{" → "}
+            <button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>
           </p>
         </div>
         <Button variant="subtle" onClick={() => void refresh()}>
@@ -475,11 +486,6 @@ export function UiAccess() {
         </Button>
       </div>
 
-      <p className="ua-steps-line">
-        配置顺序：<button type="button" className="ua-textlink" onClick={() => navigate("/roles")}>1 角色管理</button>
-        {" → "}<b>2 界面开通（当前页）</b>
-        {" → "}<button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>
-      </p>
 
       {formError && (
         <div className="ua-banner is-err" role="alert">
@@ -558,21 +564,20 @@ export function UiAccess() {
               </Select>
               {selected && (
                 <span className="ua-role-meta">
-                  {selected.memberCount ?? 0} 名成员在这个角色里，改动会影响他们全部 · 已开{" "}
-                  {modules.filter((m) => m.granted > 0).length}/{modules.length} 个模块 ·{" "}
-                  {totalGranted}/{permissions.length} 项权限
+                  {selected.memberCount ?? 0} 名成员，改动影响全部 · 模块全开 {moduleCounts.open} · 部分{" "}
+                  {moduleCounts.partial} · 未开 {moduleCounts.closed} · 权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}
-            </div>
             {selected?.is_protected && (
               <details className="ua-preset-note">
-                <summary><b>系统预设角色</b>：基础权限不能关，其余可开关（点开看说明）</summary>
+                <summary><b>系统预设角色</b>：基础权限不能关，其余可开关</summary>
                 <p>
                 带「基础权限」的项是这个角色的底子，不能关、也不能缩小范围；其余项可以开关，
                 整包开通/关闭前会先弹窗列清每一项。超出这个角色定位的权限（比如给业务员开导出），
                 系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。</p>
               </details>
             )}
+            </div>
           </div>
 
           <div className="ua-sticky">
@@ -589,9 +594,9 @@ export function UiAccess() {
               {(
                 [
                   ["all", "全部"],
-                  ["open", "已开通"],
+                  ["open", "全开"],
                   ["partial", "部分"],
-                  ["closed", "未开通"],
+                  ["closed", "未开"],
                 ] as Array<[StatusFilter, string]>
               ).map(([key, label]) => (
                 <button
@@ -606,8 +611,6 @@ export function UiAccess() {
                 </button>
               ))}
             </div>
-          </div>
-
           <div className="ua-groups" role="group" aria-label="按分组筛选">
             {groupNames.map((g) => (
               <button
@@ -618,15 +621,17 @@ export function UiAccess() {
                 onClick={() => setGroupFilter(g)}
               >
                 {g}
-                <span className="ua-count" style={{ marginLeft: 4, opacity: 0.75 }}>
-                  {groupCounts[g] || 0}
-                </span>
+                {g !== "全部" && (
+                  <span className="ua-count" style={{ marginLeft: 4, opacity: 0.75 }}>
+                    {groupCounts[g] || 0}
+                  </span>
+                )}
               </button>
             ))}
           </div>
 
           <details className="ua-scope-help">
-            <summary>范围是什么意思？（仅本人 / 本部门 / 全公司 / 公池）</summary>
+            <summary>范围说明</summary>
             <ul>
               {SCOPE_HELP.map(([label, help]) => (
                 <li key={label}>
@@ -635,6 +640,7 @@ export function UiAccess() {
               ))}
             </ul>
           </details>
+          </div>
           </div>
 
           {visibleModules.length === 0 ? (
@@ -671,7 +677,9 @@ export function UiAccess() {
                     <div className="ua-group-head">
                       <h2>{group}</h2>
                       <span>
-                        {rows.filter((m) => m.granted > 0).length}/{rows.length} 个模块已开
+                        全开 {rows.filter((m) => m.status === "open").length} · 部分{" "}
+                        {rows.filter((m) => m.status === "partial").length} · 未开{" "}
+                        {rows.filter((m) => m.status === "closed").length}
                       </span>
                     </div>
                     <div className="ua-list">
@@ -720,6 +728,7 @@ export function UiAccess() {
                                       : "off"
                                 }
                                 disabled={!selected || Boolean(busy) || !removable}
+                                locked={!removable}
                                 label={`${m.status === "open" ? "关闭" : "开通"}「${m.name}」模块`}
                                 title={
                                   !removable
@@ -782,6 +791,7 @@ export function UiAccess() {
                                         small
                                         state={grant !== "none" ? "on" : "off"}
                                         disabled={!selected || Boolean(busy) || Boolean(floor)}
+                                        locked={Boolean(floor)}
                                         label={`${grant !== "none" ? "关闭" : "开通"}「${p.name}」`}
                                         title={
                                           floor
