@@ -1889,3 +1889,41 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 .notif-item { scroll-margin-top: 16px; }
 .notif-item.is-target { outline: 2px solid var(--brand); outline-offset: -2px; }
 .notif-item.is-unread .notif-subject { color: var(--ink); font-weight: 700; }
+
+/* ============ 全站统一手风琴（2026-12-12，复用界面开通 ua- 口径） ============ */
+.acc-group-wrap {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.acc-section { border-bottom: 1px solid var(--line); }
+.acc-section:last-child { border-bottom: 0; }
+.acc-title { margin: 0; font-size: inherit; }
+.acc-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px;
+  padding: 10px 16px; border: 0; background: transparent; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.acc-head:hover { background: var(--surface-hover); }
+.acc-head:focus-visible { outline: 3px solid var(--brand-tint); outline-offset: -3px; }
+.acc-chev {
+  flex: none; width: 20px; text-align: center; color: var(--muted); font-size: 16px;
+  transition: transform 180ms ease;
+}
+.acc-head[aria-expanded="true"] .acc-chev { transform: rotate(90deg); color: var(--brand); }
+.acc-head[aria-expanded="true"] { background: var(--surface-2); }
+.acc-name { flex: none; font-size: 15px; font-weight: 700; color: var(--ink); line-height: 22px; }
+.acc-summary {
+  flex: 1; min-width: 0; color: var(--muted); font-size: 12px; line-height: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.acc-count { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-body {
+  display: grid; grid-template-rows: 0fr; visibility: hidden;
+  transition: grid-template-rows 200ms ease, visibility 0s linear 200ms;
+}
+.acc-body.is-open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 200ms ease; }
+.acc-body-inner { min-height: 0; overflow: hidden; }
+.acc-body-pad { padding: 14px 16px 16px; border-top: 1px solid var(--line-soft); display: grid; gap: 12px; }
+.acc-body-pad > .card { border: 0; box-shadow: none; padding: 0; background: transparent; }
+@media (prefers-reduced-motion: reduce) { .acc-body, .acc-chev { transition: none; } }
+@media (max-width: 720px) { .acc-summary { display: none; } .acc-body-pad { padding: 12px; } }
+.acc-hide-card-head > .card > .card-head { display: none; }

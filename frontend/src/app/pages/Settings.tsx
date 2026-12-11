@@ -10,6 +10,7 @@ import { apiClient } from "../api";
 import { Badge, Button, Card, EmptyState, Input, Spinner } from "../components/ui";
 import { MfaDeep } from "./deep/MfaDeep";
 import { SystemDeep } from "./deep/SystemDeep";
+import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 // 第 5 集：设置行样式走 app.css 的 .setting-row（名称左、控件右，行间细线），
 // 不再用内联 inputRow/labelStyle；校验提示是整行通栏 <p>，不在半列里。
@@ -97,16 +98,13 @@ export function Settings() {
         </div>
       </div>
 
-      <Card
-        title="我的账号"
-        extra={
-          user && !editing ? (
-            <Button variant="ghost" onClick={openEdit}>
-              编辑
-            </Button>
-          ) : undefined
-        }
-      >
+      <AccordionGroup label="设置分区">
+      <AccordionSection title="我的账号" summary={user ? `${user.name} · ${{ super_admin: "超级管理员", admin: "管理员", manager: "销售主管", sales: "销售", finance: "财务" }[user.role] || user.role} · ${user.email}` : "加载中…"} defaultOpen>
+        {user && !editing && (
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Button variant="ghost" onClick={openEdit}>编辑</Button>
+          </div>
+        )}
         {loading ? (
           <Spinner />
         ) : !user ? (
@@ -181,9 +179,9 @@ export function Settings() {
             )}
           </div>
         )}
-      </Card>
+      </AccordionSection>
 
-      <Card title="修改密码">
+      <AccordionSection title="修改密码" summary="需验证当前密码，改完要重新登录">
         <div className="setting-row">
           <span className="setting-row-label">当前密码</span>
           <Input
@@ -225,16 +223,22 @@ export function Settings() {
             {pwdSaving ? "修改中…" : "修改密码"}
           </Button>
         </div>
-      </Card>
+      </AccordionSection>
 
-      <MfaDeep />
-      <SystemDeep section="inbox" />
-      <SystemDeep section="settings" />
+      <AccordionSection title="两步验证（MFA）" summary="登录时除密码外再验一次验证器验证码" hideCardHead>
+        <MfaDeep />
+      </AccordionSection>
+      <AccordionSection title="站内通知" summary="公告、提醒和站内信收件箱" hideCardHead>
+        <SystemDeep section="inbox" />
+      </AccordionSection>
+      <AccordionSection title="系统设置" summary="单据审批开关 · OCR 服务 · 公司资料" hideCardHead>
+        <SystemDeep section="settings" />
+      </AccordionSection>
 
       {/* API 接入（MCP / REST）：只给 super_admin 看。密钥等同于创建者本人，
           普通成员看到 curl 示例和密钥说明没有意义，还容易误用/泄露。 */}
       {user?.role === "super_admin" && (
-      <Card title="API 接入（MCP / REST）">
+      <AccordionSection title="API 接入（MCP / REST）" summary="仅超级管理员可见，含密钥用法">
         <details>
           <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--muted)" }}>展开接入说明（仅超级管理员可见，含密钥用法）</summary>
         <p style={{ margin: "8px 0", fontSize: 14, color: "var(--text)" }}>
@@ -262,8 +266,9 @@ curl -X POST https://你的CRM域名/api/leads \\
           创建与吊销请用 CLI（cli/crm.mjs）或旧版界面的密钥管理。
         </p>
         </details>
-      </Card>
+      </AccordionSection>
       )}
+      </AccordionGroup>
     </div>
   );
 }
