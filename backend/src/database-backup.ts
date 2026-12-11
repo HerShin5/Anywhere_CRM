@@ -9,6 +9,7 @@ import { finished } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import mysql, { type Pool } from "mysql2/promise";
 import { MysqlDataImportError } from "./mysql-data-import.js";
+import { shanghaiWallDateTimeToIso } from "./local-date.js";
 
 export type DatabaseBackupStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "expired";
 
@@ -300,8 +301,10 @@ function rowToJob(row: Record<string, unknown>): DatabaseBackupJob {
     errorMessage: String(row.error_message || ""),
     tableStats: parseJson(row.table_stats_json, {}),
     events: parseJson(row.events_json, []),
-    createdAt: new Date(String(row.created_at)).toISOString(),
-    completedAt: row.completed_at ? new Date(String(row.completed_at)).toISOString() : ""
+    // created_at/completed_at 由 MySQL NOW(3) 写上海墙钟，必须按墙钟换算，
+    // 直接 toISOString 会多 8 小时（见 local-date.ts 说明）。
+    createdAt: shanghaiWallDateTimeToIso(row.created_at as Date),
+    completedAt: row.completed_at ? shanghaiWallDateTimeToIso(row.completed_at as Date) : ""
   };
 }
 

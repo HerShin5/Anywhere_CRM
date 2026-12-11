@@ -477,7 +477,14 @@ export async function enforceIamTenantPermission(req: Request, res: Response, ne
     res.status(403).json({ message: "当前账号没有执行该业务操作的权限", permissionCode });
     return;
   }
-  if (getStore().resolveIamDataScope) {
+  if (req.user!.role === "super_admin" && req.user!.teamId) {
+    // owner super_admin 全通本团队：平台快照里没有业务权限绑定，
+    // resolveIamDataScope 只会给出空范围（tenantWide=false、ownerIds=[])，
+    // 报表/日志/客户速查等按 iamDataScope 过滤的接口就会失败或全空
+    // （2026-12-11 巡检：报表请求失败、日志 0 条）。tenantWide 的
+    // 消费方都再按 teamId 过滤，团队隔离口径不变，不跨团队。
+    req.user!.iamDataScope = { permissionCode, tenantWide: true, ownerIds: [] };
+  } else if (getStore().resolveIamDataScope) {
     req.user!.iamDataScope = {
       permissionCode,
       ...await getStore().resolveIamDataScope!(req.user!, permissionCode)
@@ -542,12 +549,6 @@ app.use(["/api/tools/products", "/api/tools/product-categories"], requireAuth, a
 }));
 app.use("/api/reminders", requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "reminder.read" : "reminder.manage");
-}));
-app.use("/api/commission", requireAuth, asyncRoute(async (req, res, next) => {
-  // 三方审批投票（review/reject）与提成导出不算维护：主管只投票+看团队，不维护计算/规则。
-  // 投票角色（财务/主管/老板）在路由内由 triple-approval 校验，导出角色由 role-gate 校验。
-  const voteOrExport = /\/calculations\/[^/]+\/(review|reject)$/u.test(req.path) || req.path === "/export";
-  await enforceIamTenantPermission(req, res, next, req.method === "GET" || voteOrExport ? "commission.read" : "commission.manage");
 }));
 app.use("/api/internal-messages", requireAuth, asyncRoute(async (req, res, next) => {
   const isReadAction = req.method === "GET" || req.path === "/read-all" || req.path.endsWith("/read");

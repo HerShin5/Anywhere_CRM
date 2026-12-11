@@ -14,6 +14,7 @@ import { encryptProviderConfiguration } from "../credential-security.js";
 import { assertMysqlDataImportToken, beginMysqlDataImport, cancelMysqlDataImport, completeMysqlDataImport, failMysqlDataImport, getMysqlDataImport, importMysqlDataBatch, listMysqlDataImports, mysqlDataImportEnabled, MysqlDataImportError, mysqlImportableSchema } from "../mysql-data-import.js";
 import { backupGpgConfig, backupGpgRecipientFingerprint, beginDatabaseBackup, cancelDatabaseBackup, databaseBackupDownload, deleteDatabaseBackup, getDatabaseBackupJob, listDatabaseBackupJobs, mysqlLocalBackupConfig } from "../database-backup.js";
 import { getStore } from "../store.js";
+import { appendAuditLog } from "../audit-log.js";
 import { getTodayExchangeRates } from "../exchange-rates.js";
 import { applyUpdate, checkForUpdate, getLastCheckResult, getMirrorConfig, getUpdateProgress, setMirrorUrl } from "../auto-updater.js";
 import {
@@ -41,6 +42,28 @@ function assertDatabaseImportAccess(req: Request) {
     throw new MysqlDataImportError(409, "当前不是 MySQL 持久化模式");
   }
   assertMysqlDataImportToken(req.header("x-database-import-token"));
+}
+
+/**
+ * 备份操作权限：数据库维护仅 super_admin（database.maintain）。
+ * 此前备份创建/下载/删除误用数据库导入令牌校验，前端不带令牌，
+ * 页面上的新建备份/下载/删除必然 403。导入令牌只管数据导入
+ * （覆盖写库的高危动作），备份按登录身份 + 任务归属校验即可。
+ */
+function assertDatabaseMaintenanceAccess(req: Request) {
+  if (!req.user || !hasIamPermission(req.user, "database.maintain")) {
+    throw new MysqlDataImportError(403, "只有超级管理员可以执行数据库维护");
+  }
+  if (getStore().mode !== "mysql") {
+    throw new MysqlDataImportError(409, "当前不是 MySQL 持久化模式，备份不可用");
+  }
+}
+
+async function auditBackup(req: Request, action: string, message: string) {
+  await appendAuditLog(getStore(), {
+    level: "success", category: "system", action, message,
+    actorId: req.user!.id, actorName: req.user!.name, teamId: req.user!.teamId
+  });
 }
 
 function canManageCompanyProfile(user: SessionUser) {
@@ -169,8 +192,8 @@ export function registerSystemRoutes(app: Express) {
   });
 
   app.get("/api/system/database-maintenance/status", requireAuth, asyncRoute(async (req, res) => {
-    if (!canManageAccounts(req.user)) {
-      res.status(403).json({ message: "只有管理员可以查看数据库维护" });
+    if (!hasIamPermission(req.user!, "database.maintain")) {
+      res.status(403).json({ message: "只有超级管理员可以查看数据库维护" });
       return;
     }
     const backup = mysqlLocalBackupConfig();
@@ -210,8 +233,8 @@ export function registerSystemRoutes(app: Express) {
   }));
 
   app.get("/api/system/database-maintenance/jobs", requireAuth, asyncRoute(async (req, res) => {
-    if (!canManageAccounts(req.user)) {
-      res.status(403).json({ message: "只有管理员可以查看数据库维护任务" });
+    if (!hasIamPermission(req.user!, "database.maintain")) {
+      res.status(403).json({ message: "只有超级管理员可以查看数据库维护任务" });
       return;
     }
     if (getStore().mode !== "mysql") {
@@ -295,34 +318,40 @@ export function registerSystemRoutes(app: Express) {
   }));
 
   app.post("/api/system/database-backups/jobs", requireAuth, asyncRoute(async (req, res) => {
-    assertDatabaseImportAccess(req);
+    assertDatabaseMaintenanceAccess(req);
     const job = await beginDatabaseBackup({ actorId: req.user!.id });
+    await auditBackup(req, "backup_create", `${req.user!.name} 创建了数据库备份任务`);
     res.status(201).json({ job });
   }));
 
   app.get("/api/system/database-backups/jobs/:id", requireAuth, asyncRoute(async (req, res) => {
-    assertDatabaseImportAccess(req);
+    assertDatabaseMaintenanceAccess(req);
     // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
     res.json({ job: await getDatabaseBackupJob(req.params.id, req.user!.id) });
   }));
 
   app.post("/api/system/database-backups/jobs/:id/cancel", requireAuth, asyncRoute(async (req, res) => {
-    assertDatabaseImportAccess(req);
+    assertDatabaseMaintenanceAccess(req);
     // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
-    res.json({ job: await cancelDatabaseBackup(req.params.id, req.user!.id) });
+    const job = await cancelDatabaseBackup(req.params.id, req.user!.id);
+    await auditBackup(req, "backup_cancel", `${req.user!.name} 取消了数据库备份任务`);
+    res.json({ job });
   }));
 
   app.get("/api/system/database-backups/jobs/:id/download", requireAuth, asyncRoute(async (req, res) => {
-    assertDatabaseImportAccess(req);
+    assertDatabaseMaintenanceAccess(req);
     // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
     const { job, path } = await databaseBackupDownload(req.params.id, req.user!.id);
+    await auditBackup(req, "backup_download", `${req.user!.name} 下载了数据库备份 ${job.fileName}`);
     res.download(path, job.fileName);
   }));
 
   app.delete("/api/system/database-backups/jobs/:id", requireAuth, asyncRoute(async (req, res) => {
-    assertDatabaseImportAccess(req);
+    assertDatabaseMaintenanceAccess(req);
     // P0-1 FIX (2026-12-06): Pass actorId to verify job belongs to requesting user.
-    res.json(await deleteDatabaseBackup(req.params.id, req.user!.id));
+    const result = await deleteDatabaseBackup(req.params.id, req.user!.id);
+    await auditBackup(req, "backup_delete", `${req.user!.name} 删除了数据库备份任务`);
+    res.json(result);
   }));
 
   app.get("/api/system-settings", requireAuth, (req, res) => {

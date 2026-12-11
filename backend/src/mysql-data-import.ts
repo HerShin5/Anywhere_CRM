@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
+import { shanghaiWallDateTimeToIso } from "./local-date.js";
 
 export type MysqlImportConflictMode = "skip" | "overwrite";
 export type MysqlImportValue = string | number | boolean | null | { hex: string };
@@ -187,8 +188,9 @@ function rowToSummary(row: Record<string, any>): MysqlImportJobSummary {
         return [];
       }
     })(),
-    createdAt: new Date(row.created_at).toISOString(),
-    completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : ""
+    // NOW(3) 上海墙钟列，按墙钟换算，避免显示多 8 小时。
+    createdAt: shanghaiWallDateTimeToIso(row.created_at),
+    completedAt: row.completed_at ? shanghaiWallDateTimeToIso(row.completed_at) : ""
   };
 }
 

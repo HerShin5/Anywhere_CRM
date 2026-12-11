@@ -29,7 +29,7 @@ async function request(path: string, options: RequestInit = {}) {
     ...options,
     headers: { "content-type": "application/json", ...(options.headers || {}) }
   });
-  const json = await response.json();
+  const json = await response.json().catch(() => ({}));
   return { response, json };
 }
 
@@ -2263,175 +2263,8 @@ try {
     throw new Error("risk rows must follow report scope");
   }
 
-  const commissionProduct = await request("/api/commission/products", {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ name: "自动化智能家居产品", category: "测试产品", model: "AUTO-T", defaultPrice: 900, costPrice: 600, remark: "自动化测试产品" })
-  });
-  if (!commissionProduct.response.ok || commissionProduct.json.product.name !== "自动化智能家居产品") throw new Error("commission product create failed");
-  const commissionRule = await request(`/api/commission/products/${commissionProduct.json.product.id}/rules`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ ruleType: "rate", rate: 0.04, effectiveFrom: "2026-01", remark: "自动化测试 4%" })
-  });
-  if (!commissionRule.response.ok || commissionRule.json.rule.rate !== 0.04) throw new Error("commission rule create failed");
-  const invalidCommissionRule = await request(`/api/commission/products/${commissionProduct.json.product.id}/rules`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ ruleType: "rate", rate: 3, effectiveFrom: "2026-01", remark: "错误的 300% 费率" })
-  });
-  if (invalidCommissionRule.response.status !== 400) throw new Error("commission rate above 100% must be rejected");
-  const editedCommissionProduct = await request(`/api/commission/products/${commissionProduct.json.product.id}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ model: "AUTO-T-EDIT", remark: "自动化测试产品已编辑" })
-  });
-  if (!editedCommissionProduct.response.ok || editedCommissionProduct.json.product.model !== "AUTO-T-EDIT") throw new Error("commission product edit failed");
-  const editedCommissionRule = await request(`/api/commission/rules/${commissionRule.json.rule.id}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ rate: 0.04, enabled: true, remark: "自动化测试规则已编辑" })
-  });
-  if (!editedCommissionRule.response.ok || editedCommissionRule.json.rule.remark !== "自动化测试规则已编辑") throw new Error("commission rule edit failed");
-  const commissionMonth = archivedDeal.json.deal.archivedAt.slice(0, 7);
-  const commissionSync = await request("/api/commission/sales-records/sync-from-deals", {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ month: commissionMonth, ownerId: "u_sales_shirley" })
-  });
-  const commissionRecord = commissionSync.json.records?.find((item: { dealId: string }) => item.dealId === newDeal.json.deal.id);
-  if (!commissionSync.response.ok || !commissionRecord) throw new Error("commission sync from archived deal failed");
-  const crossCommissionRead = await request(`/api/commission/sales-records?month=${commissionMonth}&ownerId=u_sales_shirley`, {
-    headers: { authorization: `Bearer ${miaToken}` }
-  });
-  if (crossCommissionRead.response.status !== 403) throw new Error("sales must not read another salesperson commission records");
-  const adminCommissionRead = await request(`/api/commission/sales-records?month=${commissionMonth}&ownerId=u_sales_shirley`, {
-    headers: { authorization: `Bearer ${adminToken}` }
-  });
-  if (!adminCommissionRead.response.ok || !adminCommissionRead.json.records.some((item: { id: string }) => item.id === commissionRecord.id) || !adminCommissionRead.json.canSelectOwner) {
-    throw new Error("admin should select salesperson commission records");
-  }
-  const editedCommissionRecord = await request(`/api/commission/sales-records/${commissionRecord.id}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({
-      unitPrice: 950,
-      salesAmount: 11400,
-      currency: "USD",
-      exchangeRate: 7.2,
-      exchangeRateDate: "2026-07-10",
-      exchangeRateSource: "finance",
-      basisType: "receipt",
-      basisDate: "2026-07-10",
-      editNote: "自测：按实际回款和财务汇率调整"
-    })
-  });
-  if (!editedCommissionRecord.response.ok || !editedCommissionRecord.json.record.edited || editedCommissionRecord.json.record.settlementAmount !== 82080) {
-    throw new Error("commission record currency conversion or edit audit failed");
-  }
-  const confirmedCommissionRecord = await request(`/api/commission/sales-records/${commissionRecord.id}/confirm`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` }
-  });
-  if (!confirmedCommissionRecord.response.ok || confirmedCommissionRecord.json.record.status !== "confirmed") throw new Error("commission record confirm failed");
-  const commissionAudits = await request(`/api/commission/sales-records/${commissionRecord.id}/audits`, {
-    headers: { authorization: `Bearer ${adminToken}` }
-  });
-  if (!commissionAudits.response.ok || !commissionAudits.json.audits.length) throw new Error("commission audits read failed");
-  const commissionRecalc = await request("/api/commission/calculations/recalculate", {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ month: commissionMonth, ownerId: "u_sales_shirley" })
-  });
-  const commissionCalculation = commissionRecalc.json.calculations?.find((item: { ownerId: string }) => item.ownerId === archivedDeal.json.deal.ownerId);
-  if (!commissionRecalc.response.ok || !commissionCalculation || commissionCalculation.autoCommission !== 3283.2 || commissionCalculation.salesAmount !== 82080) {
-    throw new Error("commission exact calculation failed");
-  }
-  const calculatedItem = commissionRecalc.json.items?.find((item: { recordId: string }) => item.recordId === commissionRecord.id);
-  if (!calculatedItem?.ruleSnapshotJson?.includes("82080 × 4% = 3283.2")) throw new Error("commission calculation snapshot must explain formula");
-  const salesManualCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/manual-item`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
-    body: JSON.stringify({ itemType: "bonus", manualAmount: 50, remark: "越权奖金项" })
-  });
-  if (salesManualCommission.response.status !== 403) throw new Error("sales must not adjust commission manually");
-  const commissionManual = await request(`/api/commission/calculations/${commissionCalculation.id}/manual-item`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ itemType: "bonus", manualAmount: 50, recordId: commissionRecord.id, remark: "自测奖金项" })
-  });
-  if (!commissionManual.response.ok || commissionManual.json.calculation.finalCommission <= commissionCalculation.finalCommission) throw new Error("commission manual item failed");
-  // 三方审批：admin 不能顶票；财务+主管两票仍不通过，老板票集齐才 reviewed。
-  const adminReviewCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` }
-  });
-  if (adminReviewCommission.response.status !== 403) throw new Error("admin must not substitute a triple-approval vote");
-  if (!getStore().users.some((item) => item.id === "u_finance_selftest")) {
-    const adminUser = getStore().users.find((item) => item.id === "u_admin")!;
-    getStore().users.push({ id: "u_finance_selftest", name: "Finance Selftest", email: "finance-selftest@service-crm.com", password: adminUser.password, role: "finance", teamId: "europe", avatar: "FS", status: "active", authVersion: 1 });
-  }
-  const financeToken = await login("finance-selftest@service-crm.com");
-  for (const token of [financeToken, managerToken]) {
-    const partialVote = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` }
-    });
-    if (!partialVote.response.ok || partialVote.json.calculation.status !== "calculated") throw new Error("commission must not pass before all three votes");
-  }
-  const reviewedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/review`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${superAdminToken}` }
-  });
-  if (!reviewedCommission.response.ok || reviewedCommission.json.calculation.status !== "reviewed") throw new Error("commission review failed");
-  const lockedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/lock`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` }
-  });
-  if (!lockedCommission.response.ok || lockedCommission.json.calculation.status !== "locked") throw new Error("commission lock failed");
-  const editLockedCommissionRecord = await request(`/api/commission/sales-records/${commissionRecord.id}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ salesAmount: 12000, editNote: "锁定后越权修改" })
-  });
-  if (editLockedCommissionRecord.response.status !== 400) throw new Error("locked commission record must reject edit");
-  const recalcLockedCommission = await request("/api/commission/calculations/recalculate", {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ month: commissionMonth, ownerId: "u_sales_shirley" })
-  });
-  if (recalcLockedCommission.response.status !== 409) throw new Error("locked commission must reject recalculate");
-  const adjustLockedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/manual-item`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ itemType: "bonus", manualAmount: 1, remark: "锁定后调整" })
-  });
-  if (adjustLockedCommission.response.status !== 400) throw new Error("locked commission must reject manual adjustment");
-  const commissionExport = await request("/api/commission/export", {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ month: commissionMonth, ownerId: "u_sales_shirley", scopeType: "self", fileType: "xlsx" })
-  });
-  if (!commissionExport.response.ok || !commissionExport.json.rows?.length || commissionExport.json.rows.some((row: Record<string, unknown>) => "finalCommission" in row)) {
-    throw new Error("commission detail export must not repeat monthly final commission");
-  }
-  if (commissionExport.json.summaryRows?.length !== 1 || commissionExport.json.summaryRows[0].finalCommission !== commissionManual.json.calculation.finalCommission) {
-    throw new Error("commission summary export failed");
-  }
-  const salesUnlockCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/unlock`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
-    body: JSON.stringify({ reason: "销售越权解锁测试" })
-  });
-  if (salesUnlockCommission.response.status !== 403) throw new Error("sales must not unlock commission calculation");
-  const unlockedCommission = await request(`/api/commission/calculations/${commissionCalculation.id}/unlock`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ reason: "自测需要修正财务汇率" })
-  });
-  if (!unlockedCommission.response.ok || unlockedCommission.json.calculation.version !== 2 || unlockedCommission.json.historyCalculation.isCurrent !== false) {
-    throw new Error("commission unlock must preserve history and create new version");
-  }
+  const commissionGone = await request("/api/commission/products", { headers: { authorization: `Bearer ${adminToken}` } });
+  if (commissionGone.response.status !== 404) throw new Error("commission API must be removed");
 
   const lostDeal = await request("/api/deals", {
     method: "POST",
@@ -2981,6 +2814,11 @@ try {
   if (!tradeDocumentSubmit.response.ok || tradeDocumentSubmit.json.document.status !== "pending_approval") throw new Error("trade document submit approval failed");
 
   // 三方审批：财务+主管两票仍待审，老板票集齐才 approved。
+  if (!getStore().users.some((item) => item.id === "u_finance_selftest")) {
+    const adminUser = getStore().users.find((item) => item.id === "u_admin")!;
+    getStore().users.push({ id: "u_finance_selftest", name: "Finance Selftest", email: "finance-selftest@service-crm.com", password: adminUser.password, role: "finance", teamId: "europe", avatar: "FS", status: "active", authVersion: 1 });
+  }
+  const financeToken = await login("finance-selftest@service-crm.com");
   for (const token of [financeToken, managerToken]) {
     const partialVote = await request(`/api/trade-documents/${tradeDocument.json.document.id}/approve`, {
       method: "POST",
@@ -3245,9 +3083,7 @@ try {
     managerDeals: deals.json.deals.length,
     createdDeal: newDeal.json.deal.title,
     archivedDeal: Boolean(archivedDeal.json.deal.archivedAt),
-    commissionRecord: confirmedCommissionRecord.json.record.status,
-    commissionFinal: commissionManual.json.calculation.finalCommission,
-    commissionExportRows: commissionExport.json.rows.length,
+    commissionApiRemoved: commissionGone.response.status === 404,
     lostDeal: markedLost.json.deal.stage,
     createdReminder: reminder.json.reminder.title,
 	    todoUndo: todoUndone.json.todo.done === false,

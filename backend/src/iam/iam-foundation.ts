@@ -57,8 +57,6 @@ export const IAM_PERMISSION_CATALOG: IamPermissionDefinition[] = [
   { code: "document.read", module: "单据", name: "查看外贸单据", riskLevel: "sensitive", scopeModes: ["self", "org_unit", "org_subtree", "tenant"] },
   { code: "document.manage", module: "单据", name: "维护外贸单据", riskLevel: "high", scopeModes: ["self", "org_subtree", "tenant"] },
   { code: "document.approve", module: "单据", name: "审核外贸单据", riskLevel: "critical", scopeModes: ["org_subtree", "tenant"] },
-  { code: "commission.read", module: "提成", name: "查看提成对账", riskLevel: "sensitive", scopeModes: ["self", "org_subtree", "tenant"] },
-  { code: "commission.manage", module: "提成", name: "维护提成对账", riskLevel: "critical", scopeModes: ["org_subtree", "tenant"] },
   { code: "prospect.read", module: "获客", name: "查看获客任务与候选", riskLevel: "normal", scopeModes: ["self", "org_unit", "org_subtree", "tenant"] },
   { code: "prospect.execute", module: "获客", name: "执行获客任务", riskLevel: "sensitive", scopeModes: ["self", "org_subtree", "tenant"] },
   { code: "communication.read", module: "通信", name: "查看客户通信", riskLevel: "sensitive", scopeModes: ["self", "org_unit", "org_subtree", "tenant"] },
@@ -116,7 +114,7 @@ const salesPermissions = new Set([
   "deal.stage.advance", "deal.quote.create", "report.read", "daily_report.read",
   "daily_report.create", "daily_report.comment", "message.read", "message.send",
   "reminder.read", "reminder.manage",
-  "document.read", "document.manage", "commission.read",
+  "document.read", "document.manage",
   "communication.read", "communication.send", "agent.use", "training.read",
   "product.read", "shipment.read", "shipment.manage", "approval.read",
   "order.read", "order.manage"
@@ -139,7 +137,7 @@ const managerExtraPermissions = new Set([
 ]);
 
 // 财务角色（2026-12-07 大哥定）：只管钱，不管客户。
-// 能看全公司的财务数据（订单/单据/提成/报表），Excel 导出走 report.export；
+// 能看全公司的财务数据（订单/单据/报表），Excel 导出走 report.export；
 // 不碰线索/商机/公池/获客/竞争情报/AI/组织管理。财务看的是全公司范围（tenant），
 // 不是只看自己的单子。
 const financePermissions = new Set([
@@ -147,7 +145,6 @@ const financePermissions = new Set([
   "customer.read", "supplier.read", "product.read", "shipment.read",
   "order.read", "order.manage",
   "document.read", "document.manage", "document.approve",
-  "commission.read", "commission.manage",
   "report.read", "report.export",
   // 财务参与三方审批（销售发起 / 主管审 / 财务审），并能站内沟通对账事项。
   "approval.read", "approval.task.act", "message.read", "message.send",

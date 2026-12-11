@@ -481,7 +481,7 @@ export function registerDealsRoutes(app: Express) {
       return;
     }
     // 「拉回来」刻意只做一件事：取消归档标记。阶段保持不变（仍是成交/丢单），
-    // 佣金同步、客户成交状态、报表口径等关联数据一律不动 —— 想重新跟进同款，
+    // 客户成交状态、报表口径等关联数据一律不动 —— 想重新跟进同款，
     // 用「复制商机」从询盘开一张新的。
     deal.archivedAt = undefined;
     createDealEvent({

@@ -743,9 +743,6 @@ try {
   const tenantExamQuestionId = `question_${tenantSuffix}`;
   const tenantWebsiteId = `website_${tenantSuffix}`;
   const tenantWecomId = `wecom_${tenantSuffix}`;
-  const tenantCommissionProductId = `commission_product_${tenantSuffix}`;
-  const tenantSalesRecordId = `sales_record_${tenantSuffix}`;
-  const tenantCalculationId = `calculation_${tenantSuffix}`;
   const tenantImportJobId = `import_job_${tenantSuffix}`;
   const tenantWhatsAppBindingId = `whatsapp_binding_${tenantSuffix}`;
   const tenantWhatsAppMessageId = `whatsapp_message_${tenantSuffix}`;
@@ -832,63 +829,6 @@ try {
     ownerId: tempUserId,
     teamId: tenantTeamId
   }));
-  store.commissionProducts.unshift(cloneSeed(store.commissionProducts, {
-    id: tenantCommissionProductId,
-    name: isolationMarker,
-    ownerId: tempUserId,
-    teamId: tenantTeamId
-  }));
-  const tenantNow = new Date().toISOString();
-  store.monthlySalesRecords.unshift({
-    id: tenantSalesRecordId,
-    month: tenantNow.slice(0, 7),
-    ownerId: tempUserId,
-    teamId: tenantTeamId,
-    customerId: tenantCustomer.json.customer.id,
-    customerName: isolationMarker,
-    dealId: tenantDealId,
-    productId: tenantCommissionProductId,
-    productName: isolationMarker,
-    quantity: 1,
-    unitPrice: 100,
-    salesAmount: 100,
-    currency: "USD",
-    exchangeRate: 7,
-    exchangeRateDate: tenantNow.slice(0, 10),
-    exchangeRateSource: "manual",
-    settlementCurrency: "CNY",
-    settlementAmount: 700,
-    basisType: "receipt",
-    basisDate: tenantNow.slice(0, 10),
-    dealArchivedAt: tenantNow,
-    sourceType: "manual",
-    status: "draft",
-    edited: false,
-    editNote: "",
-    lastEditedBy: tempUserId,
-    lastEditedAt: tenantNow,
-    createdAt: tenantNow,
-    updatedAt: tenantNow
-  });
-  store.commissionCalculations.unshift({
-    id: tenantCalculationId,
-    month: tenantNow.slice(0, 7),
-    ownerId: tempUserId,
-    teamId: tenantTeamId,
-    salesAmount: 100,
-    autoCommission: 5,
-    manualAdjustment: 0,
-    finalCommission: 5,
-    status: "calculated",
-    version: 1,
-    isCurrent: true,
-    calculatedAt: tenantNow,
-    reviewedBy: "",
-    reviewedAt: "",
-    lockedBy: "",
-    lockedAt: "",
-    unlockReason: ""
-  });
   store.importExportJobs.unshift(cloneSeed(store.importExportJobs, {
     id: tenantImportJobId,
     name: isolationMarker,
@@ -924,9 +864,6 @@ try {
     ["/api/case-studies", "case studies"],
     ["/api/knowledge/assets", "knowledge assets"],
     ["/api/exams", "exams"],
-    ["/api/commission/products", "commission products"],
-    ["/api/commission/sales-records", "commission sales records"],
-    ["/api/commission/calculations", "commission calculations"],
     ["/api/dashboard/summary", "dashboard"],
     ["/api/reports/executive", "executive report"]
   ];
@@ -950,7 +887,6 @@ try {
     [`/api/case-studies/${tenantCaseId}/publish`, { method: "PATCH", body: "{}" }, "case study"],
     [`/api/knowledge/assets/${tenantKnowledgeId}/publish`, { method: "PATCH", body: "{}" }, "knowledge asset"],
     [`/api/exams/${tenantExamId}/publish`, { method: "PATCH", body: "{}" }, "exam"],
-    [`/api/commission/products/${tenantCommissionProductId}`, { method: "PATCH", body: JSON.stringify({ name: "cross-team" }) }, "commission product"],
     [`/api/wecom/messages/${tenantWecomId}/archive`, { method: "POST", body: "{}" }, "WeCom message"],
     [`/api/prospect-list/${tenantWebsiteId}/details`, {
       method: "PATCH",

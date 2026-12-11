@@ -14,8 +14,9 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { formatShanghaiDateTime } from "../local-date";
 
 interface Thread {
   customerId: string;
@@ -62,8 +63,22 @@ interface ThreadDetail {
 
 const MODE_LABEL: Record<string, string> = {
   manual: "手动记录",
-  "web-scan": "扫码登录",
-  "twilio-api": "Twilio",
+  plugin: "扫码账号（插件）",
+  "web-scan": "扫码登录（WhatsApp 网页版）",
+  "twilio-api": "Twilio 官方接口",
+  meta: "官方接口",
+  baileys: "扫码登录（WhatsApp 网页版）",
+};
+
+const MESSAGE_STATUS_LABEL: Record<string, string> = {
+  sent: "已发送",
+  delivered: "已送达",
+  read: "已读",
+  received: "已收到",
+  pending: "待发送",
+  queued: "排队中",
+  failed: "发送失败",
+  recorded: "已记录",
 };
 
 const STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose"> = {
@@ -73,9 +88,7 @@ const STATUS_TONE: Record<string, "muted" | "green" | "amber" | "rose"> = {
 };
 
 function fmt(iso: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+  return formatShanghaiDateTime(iso);
 }
 
 export function WhatsApp() {
@@ -156,7 +169,7 @@ export function WhatsApp() {
         body: JSON.stringify({ phoneNumber: bindPhone.trim(), waProfileName: bindName.trim() }),
       });
       setShowBind(false);
-      setNotice("号码已绑定（手动记录模式）：消息只记账，不会真发到对方手机；扫码或 Twilio 绑定后才会真发。");
+      setNotice("号码已绑定（手动记录模式）：消息只记账，不会真发到对方手机；扫码登录或官方接口绑定后才会真发。");
       invalidateQueries(`whatsapp-thread-${selectedId}`);
       invalidateQueries("whatsapp-threads");
       await detailQ.refetch();
@@ -198,7 +211,7 @@ export function WhatsApp() {
       setNotice(
         res.delivery?.delivered
           ? `已发送（${MODE_LABEL[res.delivery.mode] || res.delivery.mode}）。`
-          : "已记录为待发消息：当前为手动绑定，不会真发到对方手机；扫码或 Twilio 绑定后才会真发。",
+          : "已记录为待发消息：当前为手动绑定，不会真发到对方手机；扫码登录或官方接口绑定后才会真发。",
       );
       invalidateQueries(`whatsapp-thread-${selectedId}`);
       await detailQ.refetch();
@@ -245,8 +258,8 @@ export function WhatsApp() {
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 360px) 1fr", gap: 16, alignItems: "start" }}>
         <Card title="会话列表">
-          {q.loading ? (
-            <Spinner />
+          {q.loading && !q.data ? (
+            <p style={{ color: "var(--muted)", margin: 0 }}>正在加载会话列表…</p>
           ) : q.error ? (
             <ErrorState error={q.error} onRetry={() => q.refetch()} />
           ) : threads.length === 0 ? (
@@ -294,8 +307,8 @@ export function WhatsApp() {
         <Card title={selected ? `与 ${selected.company} 的对话` : "对话"}>
           {!selected ? (
             <EmptyState title="请选择一个会话" hint="点左侧会话查看消息记录。" />
-          ) : detailQ.loading ? (
-            <Spinner />
+          ) : detailQ.loading && !detailQ.data ? (
+            <p style={{ color: "var(--muted)", margin: 0 }}>正在加载与 {selected.company} 的对话…</p>
           ) : detailQ.error ? (
             <ErrorState error={detailQ.error} onRetry={() => detailQ.refetch()} />
           ) : (
@@ -343,7 +356,7 @@ export function WhatsApp() {
                         </div>
                       )}
                       <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 4 }}>
-                        {m.direction === "outbound" ? "我" : "对方"} · {fmt(m.createdAt)} · {m.status}
+                        {m.direction === "outbound" ? "我" : "对方"} · {fmt(m.createdAt)}（上海） · {MESSAGE_STATUS_LABEL[m.status] || m.status}
                         {canManage && (
                           <button
                             type="button"
@@ -365,7 +378,7 @@ export function WhatsApp() {
               {formError && <ErrorState error={new Error(formError)} />}
               <div style={{ display: "flex", gap: 8 }}>
                 <Input
-                  placeholder={canManage ? "输入消息…" : "只有客户负责人可以发送消息"}
+                  placeholder={canManage ? "输入消息…" : "当前账号只能查看，不能发送"}
                   value={draft}
                   disabled={!canManage}
                   onChange={(e) => setDraft(e.target.value)}
@@ -379,7 +392,7 @@ export function WhatsApp() {
                 </Button>
               </div>
               {!canManage && (
-                <p style={{ margin: 0, color: "var(--muted)" }}>只有客户负责人可以发起 WhatsApp 绑定与消息。</p>
+                <p style={{ margin: 0, color: "var(--muted)" }}>你可以查看这个会话；绑定号码和发送消息需要客户负责人、销售主管或管理员来操作。</p>
               )}
             </div>
           )}
@@ -390,7 +403,7 @@ export function WhatsApp() {
         <Modal title={`绑定 WhatsApp 号码：${selected.company}`} onClose={() => setShowBind(false)}>
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
-              手动绑定只记录号码与消息，不会真发到对方手机；扫码登录或 Twilio 绑定后才会真发。
+              手动绑定只记录号码与消息，不会真发到对方手机；扫码登录或官方接口绑定后才会真发。
             </p>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               WhatsApp 号码（含国家码）*

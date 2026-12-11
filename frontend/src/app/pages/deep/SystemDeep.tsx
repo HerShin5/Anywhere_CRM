@@ -84,7 +84,7 @@ function UpdatesSection() {
         {progress && <JsonView title="更新进度与配置（原文）" data={progress} />}
         <div className="deep-cols">
           <Field label="镜像源 URL（更新包下载源）">
-            <Input value={mirrorUrl} onChange={(e) => setMirrorUrl(e.target.value)} placeholder="https://…" />
+            <Input value={mirrorUrl} onChange={(e) => setMirrorUrl(e.target.value)} placeholder="https://…" name="update-mirror-url" autoComplete="off" spellCheck={false} />
           </Field>
         </div>
         <RowActions>
@@ -100,7 +100,7 @@ function UpdatesSection() {
         <div className="deep-item deep-grid">
           <strong>应用更新（高危）</strong>
           <Field label='手打确认词「应用更新」后才能点'>
-            <Input value={confirmWord} onChange={(e) => setConfirmWord(e.target.value)} placeholder="应用更新" />
+            <Input value={confirmWord} onChange={(e) => setConfirmWord(e.target.value)} placeholder="请手打：应用更新" name="update-confirm-word" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" />
           </Field>
           <RowActions>
             <Button
@@ -261,7 +261,7 @@ function DbImportSection() {
         <Notice text={notice} error={error} />
         <div className="deep-cols">
           <Field label="数据库导入令牌 *（服务器配置，页面不保存）">
-            <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" placeholder="x-database-import-token" />
+            <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} name="database-import-token" autoComplete="new-password" placeholder="请输入服务器配置的导入令牌（默认空，不保存）" data-lpignore="true" data-1p-ignore="true" />
           </Field>
           <Field label="冲突模式">
             <Select value={conflictMode} onChange={(e) => setConflictMode(e.target.value as "skip" | "overwrite")}>
@@ -518,6 +518,7 @@ function SettingsSection() {
   const settings = asObj(settingsQ.data?.settings);
   const ocr = asObj(settingsQ.data?.ocr);
   const canManage = settingsQ.data?.canManage === true;
+  const canManageCompany = companyQ.data?.canManage === true;
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -540,7 +541,7 @@ function SettingsSection() {
   }
 
   return (
-    <Card title="系统深水：单据审批开关 · OCR 服务 · 公司资料" sub={canManage ? "当前账号可修改" : "当前账号只读，保存需系统设置权限（后端校验）"}>
+    <Card title="系统深水：单据审批开关 · OCR 服务 · 公司资料" sub={canManage || canManageCompany ? "当前账号可修改有权限的部分" : "当前账号只读：只能查看，不能修改（输入框已禁用）"}>
       <div className="deep-grid">
         <Notice text={notice} error={error || settingsQ.error || companyQ.error} />
         <div className="deep-item deep-grid">
@@ -549,7 +550,7 @@ function SettingsSection() {
             当前：{settings.requireDocumentExcelApproval === true ? "已开启（正式 Excel 导出前必须审批通过）" : "未开启（可直接导出 Excel）"}。
           </p>
           <RowActions>
-            <SmallButton disabled={!!busy} onClick={() => void act("approval-toggle", async () => {
+            <SmallButton disabled={!!busy || !canManage} onClick={() => void act("approval-toggle", async () => {
               const next = settings.requireDocumentExcelApproval !== true;
               if (!await confirmDialog(next ? "开启后，正式 Excel 导出前单据必须审批通过。确定开启吗？" : "关闭后可直接导出正式 Excel。确定关闭吗？")) return "已取消。";
               await apiClient("/api/system-settings", {
@@ -562,38 +563,38 @@ function SettingsSection() {
         <div className="deep-item deep-grid">
           <strong>单据 OCR 识别服务</strong>
           <Kv rows={[
-            ["当前服务商", s(ocr.provider) || "none"],
+            ["当前服务商", s(ocr.provider) === "baidu" ? "百度 OCR" : s(ocr.provider) === "siliconflow" ? "硅基流动（视觉模型）" : "未配置"],
             ["状态", ocr.enabled === true ? "已启用" : "未启用（单据 OCR 导入会明确报错）"],
             ["密钥", `API Key ${ocr.hasApiKey === true ? "已配置" : "未配置"} · Secret Key ${ocr.hasSecretKey === true ? "已配置" : "未配置"}（永不回显明文）`],
             ["模型", s(ocr.model)],
           ]} />
           <div className="deep-cols">
             <Field label="服务商">
-              <Select value={ocrValues.provider} onChange={(e) => setOcrForm({ ...ocrValues, provider: e.target.value })}>
+              <Select disabled={!canManage} value={ocrValues.provider} onChange={(e) => setOcrForm({ ...ocrValues, provider: e.target.value })}>
                 <option value="none">不使用</option>
                 <option value="baidu">百度 OCR</option>
                 <option value="siliconflow">硅基流动（视觉模型）</option>
               </Select>
             </Field>
             <Field label="API Key（留空=不改已存密钥）">
-              <Input type="password" value={ocrValues.apiKey} onChange={(e) => setOcrForm({ ...ocrValues, apiKey: e.target.value })} autoComplete="new-password" />
+              <Input disabled={!canManage} type="password" value={ocrValues.apiKey} onChange={(e) => setOcrForm({ ...ocrValues, apiKey: e.target.value })} autoComplete="new-password" />
             </Field>
             <Field label="Secret Key（百度用，留空=不改）">
-              <Input type="password" value={ocrValues.secretKey} onChange={(e) => setOcrForm({ ...ocrValues, secretKey: e.target.value })} autoComplete="new-password" />
+              <Input disabled={!canManage} type="password" value={ocrValues.secretKey} onChange={(e) => setOcrForm({ ...ocrValues, secretKey: e.target.value })} autoComplete="new-password" />
             </Field>
             <Field label="模型（硅基流动，可空用默认）">
-              <Input value={ocrValues.model} onChange={(e) => setOcrForm({ ...ocrValues, model: e.target.value })} />
+              <Input disabled={!canManage} value={ocrValues.model} onChange={(e) => setOcrForm({ ...ocrValues, model: e.target.value })} />
             </Field>
             <label className="deep-check">
               <input
-                type="checkbox" checked={ocrValues.enabled === "1"}
+                type="checkbox" disabled={!canManage} checked={ocrValues.enabled === "1"}
                 onChange={(e) => setOcrForm({ ...ocrValues, enabled: e.target.checked ? "1" : "" })}
               />
               启用 OCR
             </label>
           </div>
           <RowActions>
-            <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => void act("ocr-save", async () => {
+            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManage} onClick={() => void act("ocr-save", async () => {
               await apiClient("/api/system-settings/ocr", {
                 method: "PUT",
                 body: JSON.stringify({
@@ -611,18 +612,18 @@ function SettingsSection() {
           <div className="deep-cols">
             {([["companyName", "公司名称"], ["website", "网站"], ["address", "地址"], ["phone", "电话"], ["email", "邮箱"]] as const).map(([k, label]) => (
               <Field key={k} label={label}>
-                <Input value={companyValues[k] || ""} onChange={(e) => setCompanyForm({ ...companyValues, [k]: e.target.value })} />
+                <Input disabled={!canManageCompany} value={companyValues[k] || ""} onChange={(e) => setCompanyForm({ ...companyValues, [k]: e.target.value })} />
               </Field>
             ))}
             <Field label="产品简介">
               <textarea
-                className="deep-textarea" rows={3} value={companyValues.productSummary || ""}
+                className="deep-textarea" rows={3} disabled={!canManageCompany} value={companyValues.productSummary || ""}
                 onChange={(e) => setCompanyForm({ ...companyValues, productSummary: e.target.value })}
               />
             </Field>
           </div>
           <RowActions>
-            <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => void act("company-save", async () => {
+            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManageCompany} onClick={() => void act("company-save", async () => {
               await apiClient("/api/company-profile", { method: "PUT", body: JSON.stringify(companyValues) });
               setCompanyForm(null);
               return "公司资料已保存。";

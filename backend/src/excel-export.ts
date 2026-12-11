@@ -3,7 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import XLSX from "xlsx";
 
 // ---------------------------------------------------------------------------
-// 共享 Excel（.xlsx）导出 helper（2026-12-07，大哥要求提成/订单/经营报表都能导 Excel）。
+// 共享 Excel（.xlsx）导出 helper（2026-12-07，订单/经营报表都能导 Excel）。
 // 2026-12-11 重复库收敛：全仓 Excel 只留一套 xlsx（SheetJS 0.20.3 修复版，
 // 报关单导出与单据导入本来就用它，且导入要读老 .xls，exceljs 读不了），
 // exceljs 删除。SheetJS 社区版写出时会丢单元格样式与冻结首行，所以生成后
@@ -37,7 +37,7 @@ export interface ExcelSheet {
   rows: Record<string, unknown>[];
 }
 
-/** 多表 .xlsx（提成导出：明细 + 汇总两个表）。 */
+/** 多表 .xlsx（明细 + 汇总等多个表）。 */
 export async function buildMultiSheetXlsxBuffer(sheets: ExcelSheet[]): Promise<Buffer> {
   const workbook = XLSX.utils.book_new();
   workbook.Props = { Author: "Service CRM", CreatedDate: new Date() };

@@ -28,17 +28,14 @@ import { TodayFollowups } from "../components/TodayFollowups";
 import { WhatsappPending } from "../components/WhatsappPending";
 import { MyDeals } from "../components/MyDeals";
 import { PendingShipments } from "../components/PendingShipments";
-import { MyPerformance } from "../components/MyPerformance";
 import { TodayLeads } from "../components/TodayLeads";
 import { FinderLeads } from "../components/FinderLeads";
 import { FormLeads } from "../components/FormLeads";
-import { PerfRanking } from "../components/PerfRanking";
 import { PoolPending } from "../components/PoolPending";
 import { ApprovalTasks } from "../components/ApprovalTasks";
 import { TodayReports } from "../components/TodayReports";
 import { MonthCustomers } from "../components/MonthCustomers";
 import { SCustomers } from "../components/SCustomers";
-import { CommissionPending } from "../components/CommissionPending";
 import { MonthCollections } from "../components/MonthCollections";
 import { PendingMembers } from "../components/PendingMembers";
 import { SystemStatus } from "../components/SystemStatus";
@@ -461,16 +458,12 @@ export function Dashboard() {
         return <MyDeals dragHandle={gripFor("my-deals")} editExtra={editTitleControls("my-deals")} />;
       case "pending-shipments":
         return <PendingShipments dragHandle={gripFor("pending-shipments")} editExtra={editTitleControls("pending-shipments")} />;
-      case "my-performance":
-        return <MyPerformance dragHandle={gripFor("my-performance")} editExtra={editTitleControls("my-performance")} />;
       case "today-leads":
         return <TodayLeads dragHandle={gripFor("today-leads")} editExtra={editTitleControls("today-leads")} />;
       case "finder-leads":
         return <FinderLeads dragHandle={gripFor("finder-leads")} editExtra={editTitleControls("finder-leads")} />;
       case "form-leads":
         return <FormLeads dragHandle={gripFor("form-leads")} editExtra={editTitleControls("form-leads")} />;
-      case "perf-ranking":
-        return <PerfRanking dragHandle={gripFor("perf-ranking")} editExtra={editTitleControls("perf-ranking")} />;
       case "pool-pending":
         return <PoolPending dragHandle={gripFor("pool-pending")} editExtra={editTitleControls("pool-pending")} />;
       case "approval-tasks":
@@ -481,8 +474,6 @@ export function Dashboard() {
         return <MonthCustomers dragHandle={gripFor("month-customers")} editExtra={editTitleControls("month-customers")} />;
       case "s-customers":
         return <SCustomers dragHandle={gripFor("s-customers")} editExtra={editTitleControls("s-customers")} />;
-      case "commission-pending":
-        return <CommissionPending dragHandle={gripFor("commission-pending")} editExtra={editTitleControls("commission-pending")} />;
       case "month-collections":
         return <MonthCollections dragHandle={gripFor("month-collections")} editExtra={editTitleControls("month-collections")} />;
       case "pending-members":

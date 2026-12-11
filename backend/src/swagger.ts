@@ -28,7 +28,6 @@ const tagRules = [
   ["/api/customers", "客户"],
   ["/api/leads", "线索"],
   ["/api/deals", "商机"],
-  ["/api/commission", "提成"],
   ["/api/todos", "待办"],
   ["/api/plan-", "执行计划"],
   ["/api/problems", "问题"],
@@ -495,7 +494,7 @@ function requestBodyFor(method: HttpMethod, path: string) {
           properties: {
             code: { type: "string", minLength: 2, maxLength: 80 },
             name: { type: "string", minLength: 2, maxLength: 160 },
-            businessType: { type: "string", enum: ["quote", "discount", "customer_transfer", "export", "commission", "custom"] },
+            businessType: { type: "string", enum: ["quote", "discount", "customer_transfer", "export", "custom"] },
             allowParallel: { type: "boolean", default: false },
             triggerConfig: { type: "object", additionalProperties: true },
             formSchema: { type: "object", additionalProperties: true },

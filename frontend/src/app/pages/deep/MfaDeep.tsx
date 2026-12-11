@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { Badge, Button, Card, Input, Spinner } from "../../components/ui";
+import { Badge, Button, Card, Input } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { Field, Kv, Notice, RowActions, SmallButton, Unavailable, errMsg } from "./DeepShared";
 
@@ -21,6 +21,7 @@ interface MfaStatus {
 export function MfaDeep() {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -33,10 +34,12 @@ export function MfaDeep() {
   const [savedRecovery, setSavedRecovery] = useState(false);
 
   const reload = useCallback(async () => {
+    setLoading(true);
     try {
       setStatus(await apiClient<MfaStatus>("/api/auth/mfa/status"));
       setLoadError("");
-    } catch (e) { setLoadError(errMsg(e, "MFA 状态加载失败")); }
+    } catch (e) { setLoadError(errMsg(e, "MFA 状态加载失败，请重试")); }
+    finally { setLoading(false); }
   }, []);
   const reloadRef = useRef(reload); reloadRef.current = reload;
   useEffect(() => { void reloadRef.current(); }, []);
@@ -91,7 +94,7 @@ export function MfaDeep() {
     <Card title="两步验证（MFA）" sub="登录时除密码外再验一次验证器验证码">
       <div className="deep-grid">
         <Notice text={notice} error={error} />
-        {!status && !loadError ? <Spinner /> : null}
+        {loading && !status ? <p className="deep-muted" style={{ margin: 0 }}>正在查询两步验证状态…</p> : null}
         {loadError ? (
           <>
             <Unavailable title="MFA 状态不可用" hint={loadError} />

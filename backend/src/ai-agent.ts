@@ -392,7 +392,6 @@ const AGENT_NAVIGATION_CATALOG = [
   { view: "memos", title: "备忘录", phrases: ["备忘录", "备忘", "个人笔记", "工作笔记", "记事"] },
   { view: "plan-growth", title: "计划任务", phrases: ["计划任务", "增长计划", "年度计划", "月度计划", "目标计划", "任务计划"] },
   { view: "documents", title: "单据平台", phrases: ["单据平台", "写单据", "做单据", "贸易单据", "外贸单据", "pi", "形式发票", "proforma invoice", "ci", "商业发票", "commercial invoice", "装箱单", "packing list", "报关资料", "订单文件"] },
-  { view: "commission", title: "提成对账", phrases: ["提成对账", "销售提成", "佣金", "提成核算", "业绩对账", "提成记录"] },
   { view: "reports", title: "报表", phrases: ["经营报表", "销售报表", "数据报表", "业绩分析", "漏斗报表", "统计报表"] },
   { view: "tools", title: "小工具", phrases: ["小工具", "业务工具", "ocr", "图片识别", "汇率工具"] },
   { view: "knowledge", title: "资料维护", phrases: ["资料维护", "产品资料", "证书资料", "素材库", "业务资料库"] },
@@ -435,7 +434,6 @@ export function normalizeAgentNavigationView(value: unknown) {
     document: "documents",
     documents: "documents",
     invoices: "documents",
-    commission: "commission",
     analytics: "reports",
     "daily_report": "daily-reports",
     competitors: "competitors",
@@ -545,7 +543,7 @@ function delegatedCatalogFallback(goal: string): Array<z.infer<typeof modelStepS
     [/(客户)/u, "customers"], [/(线索)/u, "leads"], [/(商机)/u, "deals"], [/(待办)/u, "todos"], [/(备忘)/u, "memos"],
     [/(单据|PI|CI|形式发票|商业发票)/iu, "trade-documents"], [/(提醒)/u, "reminders"], [/(问题)/u, "problems"],
     [/(竞品)/u, "competitors"], [/(案例)/u, "case-studies"], [/(知识|资料)/u, "knowledge"], [/(考试|题目|题库)/u, "exams"],
-    [/(日报)/u, "daily-reports"], [/(提成)/u, "commission"], [/(计划任务|执行计划)/u, "plan-tasks"], [/(搜客|获客)/u, "prospect"]
+    [/(日报)/u, "daily-reports"], [/(计划任务|执行计划)/u, "plan-tasks"], [/(搜客|获客)/u, "prospect"]
   ];
   const query = rules.find(([pattern]) => pattern.test(goal))?.[1] || "";
   return [{ tool: "api.catalog", title: `读取${query || "业务"}接口契约并自动补齐数据`, input: { query, method: "POST", limit: 30 } }];

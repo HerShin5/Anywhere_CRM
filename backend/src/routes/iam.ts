@@ -14,6 +14,36 @@ import { AccessControlOverviewError, buildAccessControlOverview } from "../acces
 import { type CrmStore, getStore } from "../store.js";
 import { activeProspectRunsForOwner } from "../prospect-run-guards.js";
 import { accountUser, asyncRoute, requestCorrelationId } from "../server-core.js";
+import { appendAuditLog } from "../audit-log.js";
+
+
+/**
+ * 最后一个管理员保护：停用/删除/降级后团队不能没有能管成员的人。
+ * 口径：目标是 active 的 admin/super_admin，且同团队没有其他 active
+ * admin/super_admin；目标是 super_admin 时还要看全系统最后一个
+ * active super_admin（平台账号 teamId=all 时同团队口径会漏）。
+ */
+export function isLastActiveAdmin(
+  users: Array<{ id: string; role: string; teamId: string; status: string }>,
+  target: { id: string; role: string; teamId: string; status: string }
+): boolean {
+  if (target.status !== "active") return false;
+  if (target.role !== "admin" && target.role !== "super_admin") return false;
+  const othersInTeam = users.some((u) => u.id !== target.id && u.status === "active"
+    && (u.role === "admin" || u.role === "super_admin") && u.teamId === target.teamId);
+  if (!othersInTeam) return true;
+  if (target.role === "super_admin") {
+    return !users.some((u) => u.id !== target.id && u.status === "active" && u.role === "super_admin");
+  }
+  return false;
+}
+
+async function auditMemberChange(req: Request, action: string, message: string) {
+  await appendAuditLog(getStore(), {
+    level: "info", category: "auth", action, message,
+    actorId: req.user!.id, actorName: req.user!.name, teamId: req.user!.teamId
+  });
+}
 
 /** 临时账号的标准有效期：7 天（产品口径，批量生成与续期都以此为准） */
 const TRIAL_ACCOUNT_DAYS = 7;
@@ -63,6 +93,9 @@ async function sendIamMutation(req: Request, res: Response, operation: Parameter
   try {
     const result = await service.mutate(req.user!, operation, payload, iamMutationContext(req));
     if (operation === "member.create" || operation === "member.update" || operation === "member.delete") await getStore().reloadIamUsers?.();
+    // 权限/成员变更进系统日志（只记操作类型，不记 payload 里的凭证类字段）。
+    await auditMemberChange(req, `iam_${operation.replaceAll(".", "_")}`,
+      `${req.user!.name} 执行了权限管理操作 ${operation}`);
     res.json(result);
   } catch (error) {
     sendIamError(res, error, "权限管理操作失败");
@@ -119,7 +152,7 @@ const approvalEdgeInputSchema = z.object({
 const approvalWorkflowInputSchema = z.object({
   code: z.string().trim().min(2).max(80),
   name: z.string().trim().min(2).max(160),
-  businessType: z.enum(["quote", "discount", "customer_transfer", "export", "commission", "custom"]),
+  businessType: z.enum(["quote", "discount", "customer_transfer", "export", "custom"]),
   allowParallel: z.boolean().default(false),
   triggerConfig: z.record(z.string(), z.unknown()).default({}),
   formSchema: z.record(z.string(), z.unknown()).default({}),
@@ -586,6 +619,7 @@ export function registerIamRoutes(app: Express) {
     };
     store.users.unshift(user);
     await store.persist();
+    await auditMemberChange(req, "member_create", `${req.user!.name} 新增了成员 ${user.name}（${user.role}，待审核）`);
     res.json({ account: accountUser(user) });
   }));
 
@@ -659,6 +693,18 @@ export function registerIamRoutes(app: Express) {
       res.status(400).json({ message: "不能停用当前登录账号" });
       return;
     }
+    if (body.status === "disabled" && isLastActiveAdmin(store.users, user)) {
+      res.status(409).json({ message: "这是团队最后一个管理员，请先指定另一位管理员再停用" });
+      return;
+    }
+    // body.role 只允许 sales/manager/finance/admin：改成非 admin 即降级；
+    // super_admin 改成 admin 也算降级（失去平台权限），一并拦。
+    if (body.role !== undefined && body.role !== user.role
+      && isLastActiveAdmin(store.users, user)
+      && (body.role !== "admin" || user.role === "super_admin")) {
+      res.status(409).json({ message: "这是团队最后一个管理员，请先指定另一位管理员再改角色" });
+      return;
+    }
     // 4B-2 成员审批（2026-12-08）：待审核成员只能走 POST /api/accounts/:id/approve 批准，
     // PATCH 不得把 pending 改成 active，否则 admin 能绕过审批权（把待审核的 admin 直接改成在用）。
     // 方案 A 的提醒：approve/reject 与 PATCH 二选一，别两套并存——这里选 approve/reject。
@@ -666,6 +712,8 @@ export function registerIamRoutes(app: Express) {
       res.status(400).json({ message: "待审核成员请通过审批通过，不能直接改成在用" });
       return;
     }
+    const beforeRole = user.role;
+    const beforeStatus = user.status;
     if (body.name !== undefined) { user.name = body.name; user.avatar = body.name.slice(0, 2).toUpperCase(); }
     if (body.username !== undefined) user.username = body.username;
     if (body.email !== undefined) user.email = body.email;
@@ -677,6 +725,10 @@ export function registerIamRoutes(app: Express) {
       user.authVersion = (user.authVersion || 1) + 1;
     }
     await store.persist();
+    if (user.role !== beforeRole || user.status !== beforeStatus) {
+      await auditMemberChange(req, "member_permission_change",
+        `${req.user!.name} 修改了成员 ${user.name}：角色 ${beforeRole}→${user.role}，状态 ${beforeStatus}→${user.status}`);
+    }
     res.json({ account: accountUser(user) });
   }));
 
@@ -705,6 +757,7 @@ export function registerIamRoutes(app: Express) {
     user.status = "active";
     user.authVersion = (user.authVersion || 1) + 1;
     await store.persist();
+    await auditMemberChange(req, "member_approve", `${req.user!.name} 批准了成员 ${user.name}（${user.role}）`);
     res.json({ account: accountUser(user) });
   }));
 
@@ -737,6 +790,7 @@ export function registerIamRoutes(app: Express) {
     // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
     store.markUsersDeleted?.([user.id]);
     await store.persist();
+    await auditMemberChange(req, "member_reject", `${req.user!.name} 驳回并删除了待审核成员 ${user.name}`);
     res.json({ ok: true, id: user.id });
   }));
 
@@ -877,9 +931,14 @@ export function registerIamRoutes(app: Express) {
       res.status(404).json({ message: "账号不存在" });
       return;
     }
+    if (isLastActiveAdmin(store.users, user)) {
+      res.status(409).json({ message: "这是团队最后一个管理员，请先指定另一位管理员再停用" });
+      return;
+    }
     user.status = "disabled";
     user.authVersion = (user.authVersion || 1) + 1;
     await store.persist();
+    await auditMemberChange(req, "member_disable", `${req.user!.name} 停用了成员 ${user.name}`);
     res.json({ account: accountUser(user) });
   }));
 
@@ -903,6 +962,10 @@ export function registerIamRoutes(app: Express) {
       res.status(404).json({ message: "账号不存在" });
       return;
     }
+    if (isLastActiveAdmin(store.users, user)) {
+      res.status(409).json({ message: "这是团队最后一个管理员，请先指定另一位管理员再删除" });
+      return;
+    }
     if (store.prospectCampaigns.some((item) => item.ownerId === user.id)) {
       res.status(409).json({ message: "该账号仍负责获客项目，请先转交项目后再删除" });
       return;
@@ -917,6 +980,7 @@ export function registerIamRoutes(app: Express) {
     // 显式登记删除，persist 时同步删 DB 行，否则重启复活。
     store.markUsersDeleted?.([user.id]);
     await store.persist();
+    await auditMemberChange(req, "member_delete", `${req.user!.name} 删除了成员 ${user.name}（${user.role}）`);
     res.json({ ok: true, id: req.params.id });
   }));
 }

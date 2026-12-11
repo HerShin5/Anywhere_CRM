@@ -13,7 +13,6 @@ export type RouteName =
   | "suppliers"
   | "products"
   | "orders"
-  | "commission"
   | "reports"
   | "documents"
   | "shipments"
@@ -78,7 +77,6 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "suppliers", path: "/suppliers", label: "供应商", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "products", path: "/products", label: "产品", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "orders", path: "/orders", label: "订单", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
-  { name: "commission", path: "/commission", label: "提成", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "reports", path: "/reports", label: "报表", icon: "dashboard", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "documents", path: "/documents", label: "单据", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },
   { name: "shipments", path: "/shipments", label: "发货", icon: "files", allowedRoles: ["super_admin", "admin", "manager", "sales", "finance"] },

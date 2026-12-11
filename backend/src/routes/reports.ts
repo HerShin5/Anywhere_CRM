@@ -41,7 +41,7 @@ function buildPriorityTasks(deals: Deal[], customers: Customer[], todos: Todo[])
       const customer = customers.find((item) => item.id === deal.customerId);
       const amountScore = Math.round((deal.amount / maxAmount) * 35);
       const stageScore = stagePriorityScore(deal.stage);
-      const riskScore = customer?.nextReminder.includes("逾期") ? 25 : (customer?.health ?? 100) < 60 ? 18 : 0;
+      const riskScore = (customer?.nextReminder || "").includes("逾期") ? 25 : (customer?.health ?? 100) < 60 ? 18 : 0;
       const todoScore = todos.some((todo) => todo.related.includes(customer?.company || deal.title) || todo.related.includes(deal.title)) ? 10 : 0;
       const score = Math.min(100, amountScore + stageScore + riskScore + todoScore);
       const reasons = [
@@ -67,7 +67,7 @@ function buildPipelineHealth(deals: Deal[], customers: Customer[]) {
     const amount = stageDeals.reduce((sum, deal) => sum + deal.amount, 0);
     const riskCount = stageDeals.filter((deal) => {
       const customer = customers.find((item) => item.id === deal.customerId);
-      return Boolean(customer?.nextReminder.includes("逾期")) || (customer?.health ?? 100) < 60;
+      return Boolean((customer?.nextReminder || "").includes("逾期")) || (customer?.health ?? 100) < 60;
     }).length;
     return {
       stage,
@@ -92,7 +92,7 @@ function stagePriorityScore(stage: string) {
 }
 
 function nextPriorityAction(deal: Deal, customer?: Customer) {
-  if (customer?.nextReminder.includes("逾期")) return `二次跟进 ${customer.company} 并确认 ${deal.nextAction}`;
+  if ((customer?.nextReminder || "").includes("逾期")) return `二次跟进 ${customer?.company || deal.title} 并确认 ${deal.nextAction}`;
   if ((customer?.health ?? 100) < 60) return `补齐 ${customer?.company || deal.title} 的风险资料并同步主管`;
   if (deal.stage === "谈判") return `确认 ${deal.title} 的价格、账期和成交条件`;
   if (deal.stage === "样品") return `确认 ${deal.title} 的样品反馈和复购时间`;
@@ -382,7 +382,7 @@ export function registerReportsRoutes(app: Express) {
         reason,
         action,
         tone,
-        badge: customer?.nextReminder.includes("逾期") ? "逾期" : deal.stage
+        badge: (customer?.nextReminder || "").includes("逾期") ? "逾期" : deal.stage
       }))
     });
   });
@@ -502,7 +502,12 @@ export function registerReportsRoutes(app: Express) {
   }));
 
   app.get("/api/reports/executive", requireAuth, (req, res) => {
-    res.json(buildExecutiveReport(req.user!));
+    try {
+      res.json(buildExecutiveReport(req.user!));
+    } catch (error) {
+      console.error("[reports] 经营报表计算失败:", error);
+      res.status(500).json({ message: "报表计算失败，请稍后重试；如果一直失败，请联系管理员查看系统日志" });
+    }
   });
 
   // 经营报表导出 Excel（2026-12-07）：漏斗 + 成员对比 + 风险商机三个表，
@@ -587,17 +592,17 @@ function buildExecutiveReport(user: SessionUser) {
     });
     const wonDeals = periodClosedDeals.filter((deal) => deal.stage === "成交");
     const lostDeals = periodClosedDeals.filter((deal) => deal.stage === "丢单");
-    const expectedThisMonth = activeDeals.filter((deal) => deal.expectedCloseAt >= periodStart && deal.expectedCloseAt <= periodEnd);
+    const expectedThisMonth = activeDeals.filter((deal) => (deal.expectedCloseAt || "") >= periodStart && (deal.expectedCloseAt || "") <= periodEnd);
     const customerMap = new Map(scopedCustomers.map((customer) => [customer.id, customer]));
     const userMap = new Map(store.users.map((user) => [user.id, user]));
     const riskRows = activeDeals.map((deal) => {
       const customer = customerMap.get(deal.customerId);
       const reasons = [
-        customer?.nextReminder.includes("逾期") ? "跟进已逾期" : "",
+        (customer?.nextReminder || "").includes("逾期") ? "跟进已逾期" : "",
         (customer?.health ?? 100) < 60 ? "客户健康度偏低" : "",
         deal.expectedCloseAt && deal.expectedCloseAt < asOfDate ? "预计成交日已过" : "",
-        !deal.nextAction.trim() ? "缺少下一动作" : "",
-        !deal.nextActionAt.trim() ? "缺少动作日期" : ""
+        !(deal.nextAction || "").trim() ? "缺少下一动作" : "",
+        !(deal.nextActionAt || "").trim() ? "缺少动作日期" : ""
       ].filter(Boolean);
       return reasons.length ? {
         id: deal.id,

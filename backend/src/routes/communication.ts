@@ -215,14 +215,21 @@ function recordWeComAgentNotification(actor: SessionUser, subject: string, conte
 function findWhatsAppCustomer(user: SessionUser, customerId: string) {
   const store = getStore();
   const customer = store.customers.find((item) => item.id === customerId);
+  // 可见性按团队数据范围（canSeeOwner）：销售只看本人，主管看团队，
+  // 管理员/超级管理员看全团队（仍限本 teamId）。此前只认 ownerId，
+  // super_admin 不是客户负责人就报「无权访问」，详情页打不开。
   if (!customer
     || isPublicCustomer(customer)
-    || customer.ownerId !== user.id) return null;
+    || !canSeeOwner(user, customer.ownerId, customer.teamId)) return null;
   return customer;
 }
 
 function canManageWhatsAppBinding(user: SessionUser, customer: Customer) {
-  return customer.ownerId === user.id;
+  if (customer.ownerId === user.id) return true;
+  // 主管/管理员/超级管理员可管理本团队客户的绑定与消息（与角色矩阵
+  // 「主管=团队范围销售功能、管理员=并集、超管全部」一致）。
+  return ["manager", "admin", "super_admin"].includes(user.role)
+    && canSeeOwner(user, customer.ownerId, customer.teamId);
 }
 
 function publicWhatsAppBinding(binding: ReturnType<typeof getStore>["whatsappBindings"][number] | null) {
@@ -783,7 +790,9 @@ export function registerCommunicationRoutes(app: Express) {
   app.get("/api/whatsapp/threads", requireAuth, asyncRoute(async (req, res) => {
     const store = getStore();
     const scopedCustomerIds = new Set(
-      getStore().customers.filter((c) => !isPublicCustomer(c) && c.ownerId === req.user!.id).map((c) => c.id)
+      getStore().customers
+        .filter((c) => !isPublicCustomer(c) && canSeeOwner(req.user!, c.ownerId, c.teamId))
+        .map((c) => c.id)
     );
     // 插件会话只读拉取：挂了/超时返回空快照，只展示 CRM 原有线程。
     const snapshot = await fetchPluginSnapshot(req.user!);
@@ -933,7 +942,7 @@ export function registerCommunicationRoutes(app: Express) {
       return;
     }
     if (!canManageWhatsAppBinding(req.user!, customer)) {
-      res.status(403).json({ message: "只有客户负责人可以修改 WhatsApp 绑定" });
+      res.status(403).json({ message: "只有客户负责人或团队主管/管理员可以修改 WhatsApp 绑定" });
       return;
     }
     const schema = z.object({
@@ -1010,7 +1019,7 @@ export function registerCommunicationRoutes(app: Express) {
       return;
     }
     if (!canManageWhatsAppBinding(req.user!, customer)) {
-      res.status(403).json({ message: "只有客户负责人可以发起 WhatsApp 绑定" });
+      res.status(403).json({ message: "只有客户负责人或团队主管/管理员可以发起 WhatsApp 绑定" });
       return;
     }
     const store = getStore();
@@ -1180,7 +1189,7 @@ export function registerCommunicationRoutes(app: Express) {
       return;
     }
     if (!canManageWhatsAppBinding(req.user!, customer)) {
-      res.status(403).json({ message: "只有客户负责人可以修改 WhatsApp 绑定" });
+      res.status(403).json({ message: "只有客户负责人或团队主管/管理员可以修改 WhatsApp 绑定" });
       return;
     }
 
@@ -1308,7 +1317,7 @@ export function registerCommunicationRoutes(app: Express) {
       return;
     }
     if (!canManageWhatsAppBinding(req.user!, customer)) {
-      res.status(403).json({ message: "只有客户负责人可以断开 WhatsApp 绑定" });
+      res.status(403).json({ message: "只有客户负责人或团队主管/管理员可以断开 WhatsApp 绑定" });
       return;
     }
 
@@ -1343,7 +1352,7 @@ export function registerCommunicationRoutes(app: Express) {
       return;
     }
     if (!canManageWhatsAppBinding(req.user!, customer)) {
-      res.status(403).json({ message: "只有客户负责人可以修改 WhatsApp 绑定" });
+      res.status(403).json({ message: "只有客户负责人或团队主管/管理员可以修改 WhatsApp 绑定" });
       return;
     }
 

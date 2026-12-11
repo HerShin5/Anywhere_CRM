@@ -623,24 +623,6 @@ define("POST /api/whatsapp/followup-sync/preview", objectSchema(["runDate"], {
   }), { maxItems: 30 })
 }), "只读预演：逐会话返回同步后会「写入已有客户跟进 / 新建线索 / 因号码歧义跳过」，供插件同步前列出可勾选清单；不写库、不调模型、不发站内信。");
 
-const commissionProductFields: Record<string, JsonSchema> = { name: string({ minLength: 1 }), category: string(), model: string(), currency: string(), defaultPrice: number({ minimum: 0 }), costPrice: number({ minimum: 0 }), status: oneOf("active", "disabled"), remark: string() };
-const commissionRuleFields: Record<string, JsonSchema> = { ruleType: oneOf("rate", "fixed", "tier", "gross_profit", "none"), rate: number({ minimum: 0, maximum: 1 }), fixedAmount: number({ minimum: 0 }), tierJson: string(), grossProfitRate: number({ minimum: 0, maximum: 1 }), effectiveFrom: string(), effectiveTo: string(), enabled: boolean(), remark: string() };
-const salesRecordFields: Record<string, JsonSchema> = { ownerId: string(), month: string({ pattern: "^\\d{4}-\\d{2}$" }), customerId: string(), customerName: string({ minLength: 1 }), productId: string(), productName: string({ minLength: 1 }), quantity: number({ minimum: 0 }), unitPrice: number({ minimum: 0 }), salesAmount: number({ minimum: 0 }), currency: string(), exchangeRate: number({ minimum: 0 }), exchangeRateDate: string(), exchangeRateSource: oneOf("pending", "manual", "finance"), settlementCurrency: { type: "string", enum: ["CNY"] }, basisType: oneOf("deal_amount", "receipt"), basisDate: string(), status: oneOf("draft", "confirmed"), editNote: string() };
-define("POST /api/commission/products", objectSchema(["name"], commissionProductFields), "管理员创建提成产品。");
-define("PATCH /api/commission/products/{id}", objectSchema([], commissionProductFields), "管理员编辑提成产品。");
-define("POST /api/commission/products/{id}/rules", objectSchema(["ruleType"], commissionRuleFields), "管理员创建提成规则；费率必须在 0 到 1 之间。");
-define("PATCH /api/commission/rules/{id}", objectSchema([], commissionRuleFields), "管理员编辑提成规则；已使用规则会生成新版本。");
-define("POST /api/commission/sales-records", objectSchema(["customerName", "productName"], salesRecordFields), "创建销售记录；人员、客户、币种和计提依据必须来自真实业务数据。");
-define("PATCH /api/commission/sales-records/{id}", objectSchema(["editNote"], salesRecordFields), "编辑销售记录必须填写至少 2 字的审计原因。");
-define("POST /api/commission/sales-records/sync-from-deals", objectSchema([], { month: string({ pattern: "^\\d{4}-\\d{2}$" }), ownerId: string() }), "从已归档成交商机同步销售记录。");
-defineMany(["POST /api/commission/sales-records/{id}/confirm", "POST /api/commission/calculations/{id}/lock"], emptySchema, "执行提成确认或锁定；服务端按角色和当前状态校验。");
-define("POST /api/commission/calculations/{id}/review", objectSchema([], { note: string({ maxLength: 500 }) }), "提成三方审批投票批准：财务/销售主管/老板各一票、三个不同账号集齐才通过，提交人不能自批、管理员不顶票。");
-define("POST /api/commission/calculations/{id}/reject", objectSchema(["note"], { note: string({ minLength: 2, maxLength: 500 }) }), "提成三方审批投票驳回：任一票驳回即整体驳回，必须填写原因。");
-define("POST /api/commission/calculations/recalculate", objectSchema([], { month: string({ pattern: "^\\d{4}-\\d{2}$" }), ownerId: string() }), "基于已确认销售记录重算提成。");
-define("POST /api/commission/calculations/{id}/manual-item", objectSchema(["remark"], { itemType: oneOf("bonus", "deduction", "subsidy", "refund", "special", "other"), manualAmount: number(), recordId: string(), remark: string({ minLength: 2 }) }), "管理员手工调整提成，必须记录原因。");
-define("POST /api/commission/calculations/{id}/unlock", objectSchema(["reason"], { reason: string({ minLength: 4 }) }), "解锁已锁定提成单并生成新版本，必须记录原因。");
-define("POST /api/commission/export", objectSchema([], { month: string({ pattern: "^\\d{4}-\\d{2}$" }), scopeType: oneOf("self", "team", "all"), ownerId: string(), fileType: oneOf("xlsx", "csv") }), "导出当前权限范围内的提成数据。");
-
 const questionFields: Record<string, JsonSchema> = { stem: string({ minLength: 1 }), category: string({ minLength: 1 }), options: array(string({ minLength: 1 }), { minItems: 2, maxItems: 6 }), answerIndex: integer({ minimum: 0 }), answerIndexes: array(integer({ minimum: 0 })), questionType: oneOf("single", "multiple"), tags: array(string()), explanation: string({ minLength: 1 }), difficulty: oneOf("easy", "medium", "hard") };
 define("POST /api/exam-questions", objectSchema(["stem", "options"], questionFields), "主管或管理员创建题库题目。");
 define("PATCH /api/exam-questions/{id}", objectSchema(["stem", "options"], questionFields), "主管或管理员完整更新题目。");
@@ -1160,7 +1142,6 @@ function completionFor(method: string, path: string): AgentCompletionEvidence {
     "/api/plan-tasks": ["task.id"], "/api/plan-templates": ["template.id"], "/api/memos": ["memo.id"], "/api/problems": ["problem.id"], "/api/competitors": ["competitor.id"],
     "/api/case-studies": ["caseStudy.id"], "/api/knowledge/assets": ["asset.id"], "/api/daily-reports": ["report.id"],
     "/api/daily-reports/{id}/comments": ["comment.id"], "/api/internal-messages": ["message.id"], "/api/internal-messages/system": ["message.id"],
-    "/api/commission/products": ["product.id"], "/api/commission/products/{id}/rules": ["rule.id"], "/api/commission/sales-records": ["record.id"],
     "/api/exam-questions": ["question.id"], "/api/exams": ["exam.id"], "/api/reminders": ["reminder.id"], "/api/trade-documents": ["document.id"],
     "/api/agent/sales-training": ["run.id"], "/api/agent/sales-distillation": ["distillation.id"],
     "/api/agent/memories": ["memory.id"], "/api/agent/knowledge/documents": ["document.id"], "/api/agent/triggers": ["rule.id"],

@@ -26,7 +26,7 @@ assert.equal(manager.permissions["role.manage"], undefined);
 const admin = buildLegacyCapabilitySnapshot(actor("admin"));
 assert.equal(admin.permissions["role.manage"], undefined);
 assert.ok(admin.permissions["customer.read"]?.includes("tenant"));
-assert.ok(admin.permissions["commission.manage"]?.includes("tenant"));
+assert.equal(admin.permissions["commission.manage"], undefined, "提成权限已删除");
 assert.equal(admin.permissions["prospect.read"], undefined);
 assert.equal(admin.permissions["integration.read"], undefined);
 

@@ -3,6 +3,7 @@ import type mysql from "mysql2/promise";
 import type { SessionUser } from "../types.js";
 import { hashPassword } from "../auth.js";
 import { IAM_PERMISSION_CATALOG, legacyPermissionScope } from "./iam-foundation.js";
+import { shanghaiWallDateTimeToIso } from "../local-date.js";
 
 type AuditContext = { requestId?: string; ip?: string };
 type Queryable = mysql.Pool | mysql.PoolConnection;
@@ -193,8 +194,9 @@ export function createPlatformOperationsService(pool: mysql.Pool): PlatformOpera
         planCode: row.plan_code, seatLimit: Number(row.seat_limit),
         memberCount: Number(row.member_count), activeMemberCount: Number(row.active_member_count),
         authorizationRevision: Number(row.authz_revision),
-        trialExpiresAt: row.trial_expires_at ? new Date(row.trial_expires_at).toISOString() : "",
-        createdAt: new Date(row.created_at).toISOString()
+        trialExpiresAt: row.trial_expires_at ? shanghaiWallDateTimeToIso(row.trial_expires_at) : "",
+        // tenants.created_at 由 NOW(3) 写上海墙钟，按墙钟换算（多 8 小时根因）。
+        createdAt: shanghaiWallDateTimeToIso(row.created_at)
       })) };
     },
 
@@ -297,7 +299,7 @@ export function createPlatformOperationsService(pool: mysql.Pool): PlatformOpera
       return { operators: rows<any>(result).map((row) => ({
         id: row.id, userId: row.user_id, name: row.name, email: row.email,
         status: row.status, mfaRequired: Boolean(row.mfa_required),
-        roleNames: row.role_names || "未分配", updatedAt: new Date(row.updated_at).toISOString()
+        roleNames: row.role_names || "未分配", updatedAt: shanghaiWallDateTimeToIso(row.updated_at)
       })) };
     },
 
@@ -322,8 +324,8 @@ export function createPlatformOperationsService(pool: mysql.Pool): PlatformOpera
         permissionCodes: jsonArray(row.permission_codes_json), requestedMinutes: Number(row.requested_minutes),
         status: row.status, requestedByUserId: row.requester_user_id,
         reviewedByUserId: row.reviewer_user_id || "", reviewNote: row.review_note || "",
-        session: row.session_id ? { id: row.session_id, status: row.session_status, accessCount: Number(row.access_count), startedAt: new Date(row.started_at).toISOString(), expiresAt: new Date(row.session_expires_at).toISOString() } : null,
-        createdAt: new Date(row.created_at).toISOString(), expiresAt: new Date(row.expires_at).toISOString()
+        session: row.session_id ? { id: row.session_id, status: row.session_status, accessCount: Number(row.access_count), startedAt: shanghaiWallDateTimeToIso(row.started_at), expiresAt: shanghaiWallDateTimeToIso(row.session_expires_at) } : null,
+        createdAt: shanghaiWallDateTimeToIso(row.created_at), expiresAt: shanghaiWallDateTimeToIso(row.expires_at)
       })) };
     },
 
@@ -467,7 +469,7 @@ export function createPlatformOperationsService(pool: mysql.Pool): PlatformOpera
         id: row.id, actionCode: row.action_code, targetType: row.target_type,
         targetId: row.target_id, tenantId: row.tenant_id || "", resultStatus: row.result_status,
         reason: row.reason, requestId: row.request_id, summary: row.summary_json,
-        actorName: row.actor_name, createdAt: new Date(row.created_at).toISOString()
+        actorName: row.actor_name, createdAt: shanghaiWallDateTimeToIso(row.created_at)
       })) };
     }
   };

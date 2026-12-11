@@ -60,6 +60,50 @@ export function shanghaiDateKeyPlusDays(days: number, now: Date = new Date()): s
   return addDaysToDateKey(shanghaiToday(now), days);
 }
 
+/**
+ * MySQL `NOW(3)` 写进 DATETIME 的值 → UTC ISO。
+ *
+ * 根因（2026-12-11 巡检，备份/平台运营/维护中心时间多 8 小时）：
+ * MySQL 容器 TZ=Asia/Shanghai，NOW() 存的是上海墙钟（21:58）；
+ * DATETIME 本身不带时区，mysql2 按 Node 进程时区解析，后端容器
+ * 没设 TZ（UTC），于是墙钟被当成 UTC 时刻（21:58Z），前端再按
+ * 上海显示就 +8 小时变成次日 05:58——换算了两次。
+ *
+ * 只用于「确定由 NOW() 写入」的列（备份/导入任务、平台租户/审计等）。
+ * JS Date 写入的列存的是 UTC 墙钟，不要用这个函数。
+ *
+ * 实现不依赖 Node 时区：mysql2 把墙钟按进程本地时区解析成 Date，
+ * 所以 Date 的本地字段就是原始墙钟；把墙钟字段取出来减 8 小时
+ * 即真实时刻。字符串入参只接受无时区的墙钟文本；带 Z/偏移的
+ * 已是真实时刻，原样归一化。
+ */
+export function shanghaiWallDateTimeToIso(value: Date | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  let wall: { y: number; mo: number; d: number; h: number; mi: number; s: number; ms: number } | null = null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return "";
+    wall = {
+      y: value.getFullYear(), mo: value.getMonth() + 1, d: value.getDate(),
+      h: value.getHours(), mi: value.getMinutes(), s: value.getSeconds(), ms: value.getMilliseconds()
+    };
+  } else {
+    const text = String(value).trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/u.exec(text);
+    if (match) {
+      wall = {
+        y: Number(match[1]), mo: Number(match[2]), d: Number(match[3]),
+        h: Number(match[4]), mi: Number(match[5]), s: Number(match[6] || 0),
+        ms: Number((match[7] || "0").padEnd(3, "0"))
+      };
+    } else {
+      const date = new Date(text);
+      return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+    }
+  }
+  // 上海 = UTC+8（无夏令时）：墙钟减 8 小时得真实时刻。
+  return new Date(Date.UTC(wall.y, wall.mo - 1, wall.d, wall.h - 8, wall.mi, wall.s, wall.ms)).toISOString();
+}
+
 /** 日期键所在月的最后一天（如月报 periodEnd）；无效键返回 ""。 */
 export function monthEndDateKey(dateKey: string): string {
   const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateKey);

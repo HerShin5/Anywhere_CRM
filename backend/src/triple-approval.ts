@@ -1,5 +1,5 @@
 /**
- * 三方审批投票（提成计算单 / 外贸单据共用）。
+ * 三方审批投票（外贸单据）。
  *
  * 大哥口径（2026-12-11）：财务(finance) + 销售主管(manager) + 老板(super_admin)
  * 三票必须集齐、且是三个不同账号各对应角色，才算通过，缺一不可；
@@ -100,7 +100,7 @@ export function castTripleApprovalVote(input: {
     };
   }
   if (input.submitterIds.filter(Boolean).includes(voter.id)) {
-    return { ok: false, status: 403, message: "提交人不能批准自己提交的单据/提成单" };
+    return { ok: false, status: 403, message: "提交人不能批准自己提交的单据" };
   }
   const role = voter.role as TripleApprovalRole;
   const sameRole = votes.find((vote) => vote.role === role);
