@@ -17,11 +17,27 @@ import {
 type Tab = "tenants" | "operators" | "support" | "audit";
 
 export function PlatformDeep() {
-  const capsQ = useLoader(() => apiClient<AnyObj>("/api/iam/capabilities"), []);
+  const capsQ = useLoader(() => apiClient<AnyObj>("/api/iam/capabilities", { timeoutMs: 8000 }), []);
   const [tab, setTab] = useState<Tab>("tenants");
   const source = s(asObj(capsQ.data?.snapshot).source);
 
-  if (capsQ.loading) return <Spinner />;
+  if (capsQ.loading) {
+    return (
+      <div className="page-grid">
+        <div className="page-head"><div><h1>平台运营</h1><p>正在确认平台身份…</p></div></div>
+        <Spinner />
+      </div>
+    );
+  }
+  if (capsQ.error) {
+    return (
+      <div className="page-grid">
+        <div className="page-head"><div><h1>平台运营</h1><p>租户 · 运营商 · 支持会话 · 平台审计</p></div></div>
+        <Unavailable title="平台运营加载失败" hint={`${capsQ.error}。服务可能正在重启，稍等几秒重试。`} />
+        <RowActions><SmallButton onClick={() => void capsQ.reload()}>重试</SmallButton></RowActions>
+      </div>
+    );
+  }
   if (source !== "platform") {
     return (
       <div className="page-grid">

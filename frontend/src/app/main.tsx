@@ -2,7 +2,7 @@
  * Service CRM 新前端入口。
  * 旧版前端已退役删除（归档 tag legacy-frontend-final），index.html 即本入口。
  */
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import { applyModuleConfig, loadModuleConfig } from "./modules/themes";
@@ -12,64 +12,64 @@ import { ConfirmProvider } from "./components/Confirm";
 import { ROUTES, navigate, useRoute } from "./router";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { Dashboard } from "./pages/Dashboard";
-import { Customers } from "./pages/Customers";
-import { Leads } from "./pages/Leads";
-import { Deals } from "./pages/Deals";
-import { CustomerPool } from "./pages/CustomerPool";
-import { Suppliers } from "./pages/Suppliers";
-import { Products } from "./pages/Products";
-import { Orders } from "./pages/Orders";
-import { Reports } from "./pages/Reports";
-import { Documents } from "./pages/Documents";
-import { Shipments } from "./pages/Shipments";
-import { Roles } from "./pages/Roles";
-import { MemberAuth } from "./pages/MemberAuth";
-import { OrgStructure } from "./pages/OrgStructure";
-import { Approvals } from "./pages/Approvals";
-import { Reminders } from "./pages/Reminders";
-import { Todo } from "./pages/Todo";
-import { DailyReports } from "./pages/DailyReports";
-import { Memos } from "./pages/Memos";
-import { Mail } from "./pages/Mail";
-import { Files } from "./pages/Files";
-import { AiSteward } from "./pages/AiSteward";
-import { Members } from "./pages/Members";
-import { Settings } from "./pages/Settings";
+const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
+const Customers = lazy(() => import("./pages/Customers").then((m) => ({ default: m.Customers })));
+const Leads = lazy(() => import("./pages/Leads").then((m) => ({ default: m.Leads })));
+const Deals = lazy(() => import("./pages/Deals").then((m) => ({ default: m.Deals })));
+const CustomerPool = lazy(() => import("./pages/CustomerPool").then((m) => ({ default: m.CustomerPool })));
+const Suppliers = lazy(() => import("./pages/Suppliers").then((m) => ({ default: m.Suppliers })));
+const Products = lazy(() => import("./pages/Products").then((m) => ({ default: m.Products })));
+const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
+const Reports = lazy(() => import("./pages/Reports").then((m) => ({ default: m.Reports })));
+const Documents = lazy(() => import("./pages/Documents").then((m) => ({ default: m.Documents })));
+const Shipments = lazy(() => import("./pages/Shipments").then((m) => ({ default: m.Shipments })));
+const Roles = lazy(() => import("./pages/Roles").then((m) => ({ default: m.Roles })));
+const MemberAuth = lazy(() => import("./pages/MemberAuth").then((m) => ({ default: m.MemberAuth })));
+const OrgStructure = lazy(() => import("./pages/OrgStructure").then((m) => ({ default: m.OrgStructure })));
+const Approvals = lazy(() => import("./pages/Approvals").then((m) => ({ default: m.Approvals })));
+const Reminders = lazy(() => import("./pages/Reminders").then((m) => ({ default: m.Reminders })));
+const Todo = lazy(() => import("./pages/Todo").then((m) => ({ default: m.Todo })));
+const DailyReports = lazy(() => import("./pages/DailyReports").then((m) => ({ default: m.DailyReports })));
+const Memos = lazy(() => import("./pages/Memos").then((m) => ({ default: m.Memos })));
+const Mail = lazy(() => import("./pages/Mail").then((m) => ({ default: m.Mail })));
+const Files = lazy(() => import("./pages/Files").then((m) => ({ default: m.Files })));
+const AiSteward = lazy(() => import("./pages/AiSteward").then((m) => ({ default: m.AiSteward })));
+const Members = lazy(() => import("./pages/Members").then((m) => ({ default: m.Members })));
+const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 import { Login } from "./pages/Login";
-import { LeadFinder } from "./pages/LeadFinder";
-import { ProspectList } from "./pages/ProspectList";
-import { AutoFlow } from "./pages/AutoFlow";
-import { LeadAds } from "./pages/LeadAds";
-import { WhatsAppPlugin } from "./pages/WhatsAppPlugin";
-import { Exchange } from "./pages/Exchange";
-import { IntegrationCenter } from "./pages/IntegrationCenter";
-import { Knowledge } from "./pages/Knowledge";
-import { Competitors } from "./pages/Competitors";
-import { Cases } from "./pages/Cases";
-import { Problems } from "./pages/Problems";
-import { Peers } from "./pages/Peers";
-import { Leaderboard } from "./pages/Leaderboard";
-import { PlanTasks } from "./pages/PlanTasks";
-import { DbMaintenance } from "./pages/DbMaintenance";
-import { Logs } from "./pages/Logs";
-import { UiAccess } from "./pages/UiAccess";
-import { PermissionAudit } from "./pages/PermissionAudit";
-import { ApprovalWorkflows } from "./pages/ApprovalWorkflows";
-import { AiConfig } from "./pages/AiConfig";
-import { SalesSkillCenter } from "./pages/SalesSkillCenter";
-import { KbTraining } from "./pages/KbTraining";
-import { Exams } from "./pages/Exams";
-import { Wecom } from "./pages/Wecom";
-import { Tools } from "./pages/Tools";
-import { GlobalMap } from "./pages/GlobalMap";
-import { AiAgent } from "./pages/AiAgent";
-import { AgentSkills } from "./pages/AgentSkills";
-import { Profile } from "./pages/Profile";
-import { MaintenanceCenter } from "./pages/MaintenanceCenter";
-import { SalesDistillation } from "./pages/SalesDistillation";
-import { ModuleConfig } from "./pages/ModuleConfig";
-import { PlatformDeep } from "./pages/deep/PlatformDeep";
+const LeadFinder = lazy(() => import("./pages/LeadFinder").then((m) => ({ default: m.LeadFinder })));
+const ProspectList = lazy(() => import("./pages/ProspectList").then((m) => ({ default: m.ProspectList })));
+const AutoFlow = lazy(() => import("./pages/AutoFlow").then((m) => ({ default: m.AutoFlow })));
+const LeadAds = lazy(() => import("./pages/LeadAds").then((m) => ({ default: m.LeadAds })));
+const WhatsAppPlugin = lazy(() => import("./pages/WhatsAppPlugin").then((m) => ({ default: m.WhatsAppPlugin })));
+const Exchange = lazy(() => import("./pages/Exchange").then((m) => ({ default: m.Exchange })));
+const IntegrationCenter = lazy(() => import("./pages/IntegrationCenter").then((m) => ({ default: m.IntegrationCenter })));
+const Knowledge = lazy(() => import("./pages/Knowledge").then((m) => ({ default: m.Knowledge })));
+const Competitors = lazy(() => import("./pages/Competitors").then((m) => ({ default: m.Competitors })));
+const Cases = lazy(() => import("./pages/Cases").then((m) => ({ default: m.Cases })));
+const Problems = lazy(() => import("./pages/Problems").then((m) => ({ default: m.Problems })));
+const Peers = lazy(() => import("./pages/Peers").then((m) => ({ default: m.Peers })));
+const Leaderboard = lazy(() => import("./pages/Leaderboard").then((m) => ({ default: m.Leaderboard })));
+const PlanTasks = lazy(() => import("./pages/PlanTasks").then((m) => ({ default: m.PlanTasks })));
+const DbMaintenance = lazy(() => import("./pages/DbMaintenance").then((m) => ({ default: m.DbMaintenance })));
+const Logs = lazy(() => import("./pages/Logs").then((m) => ({ default: m.Logs })));
+const UiAccess = lazy(() => import("./pages/UiAccess").then((m) => ({ default: m.UiAccess })));
+const PermissionAudit = lazy(() => import("./pages/PermissionAudit").then((m) => ({ default: m.PermissionAudit })));
+const ApprovalWorkflows = lazy(() => import("./pages/ApprovalWorkflows").then((m) => ({ default: m.ApprovalWorkflows })));
+const AiConfig = lazy(() => import("./pages/AiConfig").then((m) => ({ default: m.AiConfig })));
+const SalesSkillCenter = lazy(() => import("./pages/SalesSkillCenter").then((m) => ({ default: m.SalesSkillCenter })));
+const KbTraining = lazy(() => import("./pages/KbTraining").then((m) => ({ default: m.KbTraining })));
+const Exams = lazy(() => import("./pages/Exams").then((m) => ({ default: m.Exams })));
+const Wecom = lazy(() => import("./pages/Wecom").then((m) => ({ default: m.Wecom })));
+const Tools = lazy(() => import("./pages/Tools").then((m) => ({ default: m.Tools })));
+const GlobalMap = lazy(() => import("./pages/GlobalMap").then((m) => ({ default: m.GlobalMap })));
+const AiAgent = lazy(() => import("./pages/AiAgent").then((m) => ({ default: m.AiAgent })));
+const AgentSkills = lazy(() => import("./pages/AgentSkills").then((m) => ({ default: m.AgentSkills })));
+const Profile = lazy(() => import("./pages/Profile").then((m) => ({ default: m.Profile })));
+const MaintenanceCenter = lazy(() => import("./pages/MaintenanceCenter").then((m) => ({ default: m.MaintenanceCenter })));
+const SalesDistillation = lazy(() => import("./pages/SalesDistillation").then((m) => ({ default: m.SalesDistillation })));
+const ModuleConfig = lazy(() => import("./pages/ModuleConfig").then((m) => ({ default: m.ModuleConfig })));
+const PlatformDeep = lazy(() => import("./pages/deep/PlatformDeep").then((m) => ({ default: m.PlatformDeep })));
 
 function AppInner() {
   const route = useRoute();
@@ -93,6 +93,7 @@ function AppInner() {
   return (
     <Layout>
       <ErrorBoundary key={route.name} variant="page">
+      <Suspense fallback={<div style={{ padding: 32 }}>页面加载中…</div>}>
       {route.name === "dashboard" && <Dashboard />}
       {route.name === "customers" && <Customers />}
       {route.name === "leads" && <Leads />}
@@ -150,6 +151,7 @@ function AppInner() {
       {route.name === "sales-distillation" && <SalesDistillation />}
       {route.name === "module-config" && <ModuleConfig />}
       {route.name === "platform-ops" && <PlatformDeep />}
+      </Suspense>
       </ErrorBoundary>
     </Layout>
   );
