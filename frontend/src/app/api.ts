@@ -1,4 +1,5 @@
 import { clearSensitiveLocalStorage } from "../utils/session-cleanup";
+import { clearQueryCache } from "./query-cache";
 
 /**
  * Service CRM 新前端数据层：仿 Refine 的 dataProvider 契约。
@@ -65,10 +66,20 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: "请求失败" }));
     if (response.status === 401 && path !== "/api/auth/login") {
+      // 会话过期被踢：localStorage 和内存里的 useQuery 缓存都要清。
+      // 只清前者的话，同标签页换账号登录后会先看到上一账号的客户/线索
+      // （缓存 key 不含用户）；主动登出有整页 reload，唯独这条路漏。
       clearSensitiveLocalStorage();
+      clearQueryCache(false);
       window.location.hash = "#/login";
     }
     throw new ApiError(response.status, (body as { message?: string }).message || "请求失败");
+  }
+  if (path === "/api/auth/login") {
+    // 登录成功再清一次：兜住没走 401 就换账号的路径（如会话被服务端
+    // 换掉、或在登录页直接换人登录）。此时新账号还没取过数，清表无损；
+    // 同用户正常使用不走登录接口，缓存不受影响。
+    clearQueryCache(false);
   }
   return response.json() as Promise<T>;
 }

@@ -1,0 +1,74 @@
+/**
+ * useQuery 的模块级内存缓存（从 store.tsx 抽出，避免 api.ts ↔ store.tsx 循环引用）。
+ *
+ * 缓存 key 不含用户标识，所以换账号前必须整表清掉，否则同标签页里
+ * 会话过期（401）后换个账号登录，会先看到上一账号的客户/线索。
+ * 清理点：api.ts 的 401 与登录成功、store.tsx AuthProvider 发现用户变化。
+ * 主动登出走整页 reload，不需要在这里处理。
+ */
+
+export interface CacheEntry<T> {
+  data: T | null;
+  error: Error | null;
+  updatedAt: number;
+  promise: Promise<T> | null;
+}
+
+const cache = new Map<string, CacheEntry<unknown>>();
+
+export function getCacheEntry<T>(key: string): CacheEntry<T> {
+  let entry = cache.get(key) as CacheEntry<T> | undefined;
+  if (!entry) {
+    entry = { data: null, error: null, updatedAt: 0, promise: null };
+    cache.set(key, entry as CacheEntry<unknown>);
+  }
+  return entry;
+}
+
+/** 只读查看某 key 的缓存数据（不建条目）；供测试与排查用。 */
+export function peekQueryCache<T>(key: string): T | null {
+  return (cache.get(key)?.data as T | null | undefined) ?? null;
+}
+
+export function invalidateQueries(prefix?: string) {
+  for (const key of [...cache.keys()]) {
+    if (!prefix || key.startsWith(prefix)) cache.delete(key);
+  }
+  // 删了缓存要通知正在显示的页面重新取数，否则页面一直转圈：
+  // 以前只删缓存不通知，组件的 useEffect 只在 key 变化时才取数，
+  // 同一页内操作（比如在客户页把客户放回公池）删了缓存却没人触发 refetch，
+  // 列表就卡在 loading 上，非得点别的页面再回来才刷新。
+  notifyCacheInvalidated();
+}
+
+/**
+ * 整表清掉内存缓存（401 / 登录成功 / 换用户时调用）。
+ * 在途请求持有的是旧条目引用，清表后它们写回的是已脱离 Map 的旧条目，
+ * 不会把上一账号的数据写进新账号的缓存。
+ */
+export function clearQueryCache(notifyListeners = true) {
+  if (cache.size === 0) return;
+  cache.clear();
+  // 401/登录成功时页面马上切到登录页或新账号首页，不通知：
+  // 通知会让还挂着的旧页面立刻重新取数，白打一轮注定 401 的请求。
+  if (notifyListeners) notifyCacheInvalidated();
+}
+
+// 缓存失效订阅：正在显示的页面收到通知后，没有数据就重新取。
+const cacheListeners = new Set<() => void>();
+function notifyCacheInvalidated() {
+  cacheListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // 忽略单个监听的错误，不影响其他页面
+    }
+  });
+}
+
+export function subscribeCacheInvalidated(fn: () => void): () => void {
+  cacheListeners.add(fn);
+  return () => {
+    cacheListeners.delete(fn);
+  };
+}
