@@ -113,7 +113,7 @@ function TenantsTab() {
       {q.loading ? <Spinner /> : tenants.length === 0 ? (
         <EmptyState title="暂无租户" hint="在下方创建第一个租户公司，再给它初始化管理员。" />
       ) : tenants.map((t) => (
-        <div key={s(t.id)} className="deep-item deep-grid">
+        <div key={s(t.id)} className="deep-item deep-grid platform-tenant">
           <Kv rows={[
             ["租户", `${s(t.name)} · ${s(t.code)}`],
             ["状态", <StatusBadge key="st" value={s(t.status)} />],

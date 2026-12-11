@@ -183,3 +183,38 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-groups { gap: 4px; }
 .ua-switch.is-partial { background: linear-gradient(90deg, var(--brand) 55%, var(--line-strong) 55%); border-color: var(--brand); }
 .ua-switch.is-partial .ua-knob { border-color: var(--brand); background: var(--surface); }
+
+/* 三处小修（2026-12-12 线上实测）：开关层级 / 计数口径 / 重复总数 + 顶部再压。
+   学 Radix/shadcn Switch：状态靠轨道实色强度+滑块位置双编码。
+   全开=品牌实色最醒目；部分=品牌淡底+品牌描边+滑块居中，明显弱于全开；
+   未开=中性灰；锁定全开保持品牌实色（不整体发白），靠锁标+不可点表达禁用。 */
+.ua-switch.is-on { background: var(--brand); border-color: var(--brand); }
+.ua-switch.is-partial {
+  background: var(--brand-tint); border-color: var(--brand); border-style: solid;
+}
+.ua-switch.is-partial .ua-knob {
+  transform: translateX(10px); background: var(--surface); border-color: var(--brand);
+}
+.ua-switch.ua-small.is-partial .ua-knob { transform: translateX(7.5px); }
+.ua-switch:disabled { opacity: 0.55; }
+.ua-switch.is-locked:disabled { opacity: 1; cursor: not-allowed; }
+.ua-switch.is-locked.is-on:disabled { background: var(--brand); border-color: var(--brand); }
+.ua-switch.is-locked.is-on:disabled .ua-knob { background: var(--surface); border-color: var(--brand); }
+.ua-switch.is-locked:not(.is-on):disabled { background: var(--line-strong); border-color: var(--line-strong); }
+/* 顶部再压：预设说明并入角色行，工具栏一行容纳搜索/状态/分组/范围说明 */
+.ua-rolebar { gap: 8px 12px; }
+.ua-preset-note { margin-top: 0; padding: 4px 10px; flex: 1 1 320px; }
+.ua-sticky { padding: 6px 0; }
+.ua-toolbar { gap: 8px; }
+.ua-search { flex: 1 1 220px; max-width: 320px; }
+.ua-scope-help { position: relative; margin-left: auto; }
+.ua-scope-help summary { white-space: nowrap; }
+.ua-scope-help ul {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 300px;
+  margin: 0; padding: 10px 12px 10px 28px; background: var(--surface);
+  border: 1px solid var(--line); border-style: solid; border-radius: 10px;
+}
+@media (max-width: 720px) {
+  .ua-scope-help { margin-left: 0; }
+  .ua-scope-help ul { right: auto; left: 0; width: min(300px, 86vw); }
+}

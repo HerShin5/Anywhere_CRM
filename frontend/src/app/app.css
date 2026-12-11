@@ -1772,3 +1772,20 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
   .topbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .kanban-card.is-highlight { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+
+/* 平台运营租户卡片小修（2026-12-12 实测：右侧留白大、卡片偏高、原因框与按钮错位） */
+.platform-tenant {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 440px);
+  align-items: start; gap: 12px 24px;
+}
+.platform-tenant .deep-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+.platform-tenant .deep-kv-row { grid-template-columns: 104px minmax(0, 1fr); }
+.platform-tenant .deep-actions { display: flex; align-items: flex-end; gap: 8px; width: 100%; }
+.platform-tenant .deep-actions .deep-field { flex: 1; min-width: 0; }
+.platform-tenant .deep-actions .btn { flex: none; }
+@media (max-width: 1100px) {
+  .platform-tenant { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .platform-tenant .deep-kv { grid-template-columns: 1fr; }
+}
