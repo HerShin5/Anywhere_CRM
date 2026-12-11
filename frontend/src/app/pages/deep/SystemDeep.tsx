@@ -5,7 +5,8 @@
  * - 数据库导入（挂数据库维护页）：.sql/.sql.gz 浏览器端解析分批写入。
  *   需要服务器导入令牌（页面输入、不保存）；覆盖模式强确认。源文件不上传服务器。
  * - 客户导入导出（挂客户页）：CSV/粘贴行导入、导出 JSON/CSV、导入导出任务记录。
- * - 站内通知收件箱（挂设置页）：收件/未读/全部已读/发站内信/系统通知。
+ * - 站内通知收件箱（挂设置页）：只收不发，收件/未读/全部已读，手机号打码。
+ * - 发站内信（挂维护中心，系统管理区）：仅超级管理员可见可用，后端同口径 403。
  * - 系统设置（挂设置页）：单据 Excel 审批开关、单据 OCR 服务配置、公司资料。
  * 个人邮箱绑定与域名验证 B批已在邮件中心「邮箱账号」接通，这里不重复。
  */
@@ -20,14 +21,16 @@ import {
 import { parseMysqlDump, readMysqlDumpFile, sha256File, type MysqlDumpBatch, type MysqlDumpPlan } from "./mysqlDump";
 import { rowsToCsv } from "../../../utils/csv-escape";
 import { useAuth } from "../../store";
+import { maskPhoneNumbers } from "../../notifications";
 
-export type SystemSection = "updates" | "db-import" | "customer-io" | "inbox" | "settings";
+export type SystemSection = "updates" | "db-import" | "customer-io" | "inbox" | "send" | "settings";
 
 export function SystemDeep({ section }: { section: SystemSection }) {
   if (section === "updates") return <UpdatesSection />;
   if (section === "db-import") return <DbImportSection />;
   if (section === "customer-io") return <CustomerIoSection />;
   if (section === "inbox") return <InboxSection />;
+  if (section === "send") return <SendMessageSection />;
   return <SettingsSection />;
 }
 
@@ -408,16 +411,12 @@ function CustomerIoSection() {
   );
 }
 
-/* ================= 站内通知收件箱 ================= */
+/* ================= 站内通知收件箱（只收不发） ================= */
 
 function InboxSection() {
-  const [tab, setTab] = useState<"inbox" | "send">("inbox");
   const messagesQ = useLoader(() => apiClient<AnyObj>("/api/internal-messages"), []);
   const unreadQ = useLoader(() => apiClient<AnyObj>("/api/internal-messages/unread-count"), []);
-  const recipientsQ = useLoader(() => apiClient<AnyObj>("/api/internal-messages/recipients"), []);
   const messages = asArr(messagesQ.data?.messages ?? messagesQ.data?.items);
-  const recipients = asArr(recipientsQ.data?.recipients);
-  const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -430,81 +429,99 @@ function InboxSection() {
   }
 
   return (
-    <Card title={`站内通知${Number(unreadQ.data?.unreadCount || 0) > 0 ? `（${s(unreadQ.data?.unreadCount)} 条未读）` : ""}`} sub="公告、提醒和同事站内信都在这里">
+    <Card title={`站内通知${Number(unreadQ.data?.unreadCount || 0) > 0 ? `（${s(unreadQ.data?.unreadCount)} 条未读）` : ""}`} sub="公告、提醒和站内信都在这里">
       <div className="deep-grid">
-        <DeepTabs
-          tabs={[{ key: "inbox", label: "收件箱" }, { key: "send", label: "发站内信" }]}
-          value={tab} onChange={setTab}
-        />
         <Notice text={notice} error={error || messagesQ.error} />
-        {tab === "inbox" ? (
-          <>
-            <RowActions>
-              <SmallButton onClick={() => void Promise.all([messagesQ.reload(), unreadQ.reload()])}>刷新</SmallButton>
-              <SmallButton disabled={!!busy} onClick={() => void act("read-all", async () => {
-                const r = await apiClient<AnyObj>("/api/internal-messages/read-all", { method: "POST", body: "{}" });
-                return `已全部标为已读（${s(r.updatedCount)} 条）。`;
-              })}>全部已读</SmallButton>
-            </RowActions>
-            {messagesQ.loading ? <Spinner /> : messages.length === 0 ? (
-              <EmptyState title="收件箱是空的" hint="公告、商机提醒和同事的站内信会出现在这里。" />
-            ) : messages.map((m) => (
-              <div key={s(m.id)} className="deep-item deep-grid">
-                <Kv rows={[
-                  ["主题", s(m.subject)],
-                  ["发件人 / 时间", `${s(m.senderName) || s(m.senderId) || "系统"} · ${fmtTime(m.createdAt)}`],
-                  ["内容", s(m.content)],
-                  ["状态", m.readAt || m.isRead === true ? "已读" : "未读"],
-                ]} />
-                {!(m.readAt || m.isRead === true) && (
-                  <RowActions>
-                    <SmallButton disabled={!!busy} onClick={() => void act(`read-${s(m.id)}`, async () => {
-                      await apiClient(`/api/internal-messages/${encodeURIComponent(s(m.id))}/read`, { method: "POST", body: "{}" });
-                      return "已标为已读。";
-                    })}>标为已读</SmallButton>
-                  </RowActions>
-                )}
-              </div>
-            ))}
-            {messages.length === 0 && messagesQ.data && <JsonView title="收件箱返回（原文）" data={messagesQ.data} />}
-          </>
-        ) : (
-          <div className="deep-grid">
-            <div className="deep-cols">
-              <Field label="收件人 *">
-                <Select value={form.recipientId || ""} onChange={(e) => setForm({ ...form, recipientId: e.target.value })}>
-                  <option value="">请选择同事</option>
-                  {recipients.map((r) => <option key={s(r.id)} value={s(r.id)}>{s(r.name)}{s(r.role) ? ` · ${s(r.role)}` : ""}</option>)}
-                </Select>
-              </Field>
-              <Field label="主题 *"><Input value={form.subject || ""} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
-            </div>
-            <Field label="内容 *">
-              <textarea className="deep-textarea" rows={4} value={form.content || ""} onChange={(e) => setForm({ ...form, content: e.target.value })} />
-            </Field>
-            <RowActions>
-              <Button className="deep-btn" disabled={!!busy} onClick={() => void act("send", async () => {
-                if (!form.recipientId || !form.subject?.trim() || !form.content?.trim()) throw new Error("收件人、主题、内容都要填。");
-                await apiClient("/api/internal-messages", {
-                  method: "POST",
-                  body: JSON.stringify({ recipientId: form.recipientId, subject: form.subject.trim(), content: form.content.trim() }),
-                });
-                setForm({});
-                return "站内信已发送。";
-              })}>发送站内信</Button>
-              <SmallButton disabled={!!busy} onClick={() => void act("system", async () => {
-                if (!form.subject?.trim() || !form.content?.trim()) throw new Error("系统通知也要填主题和内容。");
-                if (!await confirmDialog("发送系统通知吗？会进入本团队全体成员的站内收件箱（需主管/管理员权限）。")) return "已取消。";
-                const r = await apiClient<AnyObj>("/api/internal-messages/system", {
-                  method: "POST",
-                  body: JSON.stringify({ subject: form.subject.trim(), content: form.content.trim(), scope: "team" }),
-                });
-                setForm({});
-                return `系统通知已发送给本团队 ${s(r.recipientCount) || "?"} 名成员。`;
-              })}>发系统通知</SmallButton>
-            </RowActions>
+        <RowActions>
+          <SmallButton onClick={() => void Promise.all([messagesQ.reload(), unreadQ.reload()])}>刷新</SmallButton>
+          <SmallButton disabled={!!busy} onClick={() => void act("read-all", async () => {
+            const r = await apiClient<AnyObj>("/api/internal-messages/read-all", { method: "POST", body: "{}" });
+            return `已全部标为已读（${s(r.updatedCount)} 条）。`;
+          })}>全部已读</SmallButton>
+        </RowActions>
+        {messagesQ.loading ? <Spinner /> : messages.length === 0 ? (
+          <EmptyState title="收件箱是空的" hint="公告、商机提醒和站内信会出现在这里。" />
+        ) : messages.map((m) => (
+          <div key={s(m.id)} className="deep-item deep-grid">
+            <Kv rows={[
+              ["主题", maskPhoneNumbers(s(m.subject))],
+              ["发件人 / 时间", `${maskPhoneNumbers(s((m.sender as AnyObj | undefined)?.name) || s(m.senderName)) || "系统"} · ${fmtTime(m.createdAt)}`],
+              ["内容", maskPhoneNumbers(s(m.content))],
+              ["状态", m.readAt || m.isRead === true ? "已读" : "未读"],
+            ]} />
+            {!(m.readAt || m.isRead === true) && (
+              <RowActions>
+                <SmallButton disabled={!!busy} onClick={() => void act(`read-${s(m.id)}`, async () => {
+                  await apiClient(`/api/internal-messages/${encodeURIComponent(s(m.id))}/read`, { method: "POST", body: "{}" });
+                  return "已标为已读。";
+                })}>标为已读</SmallButton>
+              </RowActions>
+            )}
           </div>
-        )}
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/* ================= 发站内信（仅超级管理员，挂维护中心） ================= */
+
+function SendMessageSection() {
+  const { user } = useAuth();
+  const recipientsQ = useLoader(() => apiClient<AnyObj>("/api/internal-messages/recipients"), []);
+  const recipients = asArr(recipientsQ.data?.recipients);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  // 双保险：维护中心路由本身仅 super_admin，这里再挡一层，普通用户看不到表单。
+  if (user && user.role !== "super_admin") return null;
+
+  async function act(key: string, fn: () => Promise<string>) {
+    setBusy(key); setError(""); setNotice("");
+    try { setNotice(await fn()); }
+    catch (e) { setError(errMsg(e)); }
+    finally { setBusy(""); }
+  }
+
+  return (
+    <Card title="发站内信（仅超级管理员）" sub="给单个同事发站内信，或给本团队全体成员发系统通知">
+      <div className="deep-grid">
+        <Notice text={notice} error={error || recipientsQ.error} />
+        <div className="deep-cols">
+          <Field label="收件人 *">
+            <Select value={form.recipientId || ""} onChange={(e) => setForm({ ...form, recipientId: e.target.value })}>
+              <option value="">请选择同事</option>
+              {recipients.map((r) => <option key={s(r.id)} value={s(r.id)}>{s(r.name)}{s(r.role) ? ` · ${s(r.role)}` : ""}</option>)}
+            </Select>
+          </Field>
+          <Field label="主题 *"><Input value={form.subject || ""} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
+        </div>
+        <Field label="内容 *">
+          <textarea className="deep-textarea" rows={4} value={form.content || ""} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+        </Field>
+        <RowActions>
+          <Button className="deep-btn" disabled={!!busy} onClick={() => void act("send", async () => {
+            if (!form.recipientId || !form.subject?.trim() || !form.content?.trim()) throw new Error("收件人、主题、内容都要填。");
+            await apiClient("/api/internal-messages", {
+              method: "POST",
+              body: JSON.stringify({ recipientId: form.recipientId, subject: form.subject.trim(), content: form.content.trim() }),
+            });
+            setForm({});
+            return "站内信已发送。";
+          })}>发送站内信</Button>
+          <SmallButton disabled={!!busy} onClick={() => void act("system", async () => {
+            if (!form.subject?.trim() || !form.content?.trim()) throw new Error("系统通知也要填主题和内容。");
+            if (!await confirmDialog("发送系统通知吗？会进入本团队全体成员的站内收件箱。")) return "已取消。";
+            const r = await apiClient<AnyObj>("/api/internal-messages/system", {
+              method: "POST",
+              body: JSON.stringify({ subject: form.subject.trim(), content: form.content.trim(), scope: "team" }),
+            });
+            setForm({});
+            return `系统通知已发送给本团队 ${s(r.recipientCount) || "?"} 名成员。`;
+          })}>发系统通知</SmallButton>
+        </RowActions>
       </div>
     </Card>
   );

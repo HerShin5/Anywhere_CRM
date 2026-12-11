@@ -67,9 +67,24 @@ function publicDailyReportComment(comment: ReturnType<typeof getStore>["dailyRep
   return { ...comment, author: collaborationUser(comment.authorId) };
 }
 
+/** 通知里手机号打码（与前端 notifications.ts 同口径）：138****5678，日期/金额不动。 */
+export function maskPhoneNumbersInText(text: string): string {
+  return (text || "")
+    .replace(/(?:\+?86[\s-]?)?1[3-9](?:[\s-]?\d){9}(?!\d)/g, (m) => {
+      const digits = m.replace(/\D/g, "").replace(/^86(?=1[3-9]\d{9}$)/, "");
+      return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
+    })
+    .replace(/\+\d[\d\s-]{9,}\d/g, (m) => {
+      const digits = m.replace(/\D/g, "");
+      return digits.length < 10 ? m : `+${digits.slice(0, 2)} ****${digits.slice(-2)}`;
+    });
+}
+
 function publicInternalMessage(message: ReturnType<typeof getStore>["internalMessages"][number]) {
   return {
     ...message,
+    subject: maskPhoneNumbersInText(message.subject),
+    content: maskPhoneNumbersInText(message.content),
     sender: collaborationUser(message.senderId),
     recipient: collaborationUser(message.recipientId)
   };
@@ -384,7 +399,12 @@ export function registerWorkspaceRoutes(app: Express) {
     res.status(201).json({ comment: publicDailyReportComment(comment) });
   }));
 
+  // 收件人目录只服务于发信表单：发站内信仅超级管理员（2026-12-12），普通用户不下发目录。
   app.get("/api/internal-messages/recipients", requireAuth, (req, res) => {
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有超级管理员可以发站内信" });
+      return;
+    }
     const recipients = getStore().users
       .filter((item) => item.status === "active" && item.id !== req.user!.id)
       .filter((item) => canSeeOwner(req.user!, item.id, item.teamId))
@@ -426,9 +446,8 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   // scope=self（默认）：通信自动化用签名会话把系统通知投进当前用户自己的收件箱，
-  // 保持原契约不变。scope=team：管理岗给本团队全体 active 成员发系统通知
-  // （前端「发系统通知」走这条；此前前端以为是广播、后端只发自己，属于假成功）。
-  // 广播权限用 member.manage（主管/管理员/自定义角色被授予者），普通销售不能群发。
+  // 保持原契约不变（只发自己，不是给别人发信）。scope=team：给本团队全体 active
+  // 成员发系统通知，2026-12-12 起仅超级管理员（发站内信收紧，主管/管理员也不行）。
   app.post("/api/internal-messages/system", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({
       subject: z.string().trim().min(1).max(180),
@@ -440,8 +459,8 @@ export function registerWorkspaceRoutes(app: Express) {
     const store = getStore();
     let recipients: Array<{ id: string; teamId: string }>;
     if (body.scope === "team") {
-      if (!req.user!.teamId || !hasIamPermission(req.user!, "member.manage")) {
-        res.status(403).json({ message: "只有主管/管理员可以给全团队发系统通知" });
+      if (!req.user!.teamId || req.user!.role !== "super_admin") {
+        res.status(403).json({ message: "只有超级管理员可以给全团队发系统通知" });
         return;
       }
       recipients = store.users
@@ -505,6 +524,11 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   app.post("/api/internal-messages", requireAuth, asyncRoute(async (req, res) => {
+    // 发站内信仅超级管理员（2026-12-12 顶栏+铃铛改造）：普通用户直达接口也 403。
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有超级管理员可以发站内信" });
+      return;
+    }
     const body = z.object({
       recipientId: z.string().min(1).max(64),
       subject: z.string().trim().min(1, "请填写主题").max(180),

@@ -206,15 +206,17 @@ try {
   assert.ok((customerExport.json.customers as Json[]).some((c) => c.company === "C批测试导入客户"));
   assert.equal((await request("/api/import-export/jobs", token)).status, 200);
 
-  const recipients = await request("/api/internal-messages/recipients", token);
+  // 发站内信仅超级管理员（2026-12-12）：admin 拿不到收件人目录，超管才行。
+  assert.equal((await request("/api/internal-messages/recipients", token)).status, 403, "admin 不应拿收件人目录");
+  const recipients = await request("/api/internal-messages/recipients", superSession.token);
   assert.equal(recipients.status, 200);
   const recipient = (recipients.json.recipients as Json[])[0];
   // 演示数据同团队可能只有管理员一人：有收件人走站内信，没有走系统通知到自己收件箱。
   const sent = recipient
-    ? await write("/api/internal-messages", "POST", {
+    ? await writeSuper("/api/internal-messages", "POST", {
         recipientId: recipient.id, subject: "C批测试站内信", content: "深水 C 批验证（内存演示数据）",
       })
-    : await write("/api/internal-messages/system", "POST", {
+    : await writeSuper("/api/internal-messages/system", "POST", {
         subject: "C批测试系统通知", content: "深水 C 批验证（内存演示数据）",
       });
   assert.equal(sent.status, 201, JSON.stringify(sent.json));

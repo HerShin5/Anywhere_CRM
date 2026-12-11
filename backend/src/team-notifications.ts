@@ -13,7 +13,7 @@
  *
  * 安全：
  * - 全部只发给本团队成员，跨团队收件人一律跳过。
- * - 公告只允许本团队 admin / manager / super_admin 发起。
+ * - 公告/商机提醒只允许超级管理员发起（2026-12-12 发站内信收紧）。
  * - 全部走 createInternalNotification（带 idempotencyKey 去重）。
  */
 
@@ -83,7 +83,7 @@ export function notifyCustomerAssigned(customer: Customer, assigneeId: string, a
  */
 export function notifyDealReminder(deal: Deal, actor: SessionUser, reason: string): boolean {
   if (actor.teamId !== deal.teamId) return false;
-  if (actor.role !== "admin" && actor.role !== "manager" && actor.role !== "super_admin") return false;
+  if (actor.role !== "super_admin") return false;
   if (deal.ownerId === actor.id) return false;
   const owner = getStore().users.find((user) => user.id === deal.ownerId && user.status === "active");
   if (!owner) return false;
@@ -114,8 +114,8 @@ export function broadcastAnnouncement(teamId: string, sender: SessionUser, subje
   if (sender.teamId !== teamId) {
     throw new Error("只能向本团队发送公告");
   }
-  if (sender.role !== "admin" && sender.role !== "manager" && sender.role !== "super_admin") {
-    throw new Error("只有本团队管理员可以发送公告");
+  if (sender.role !== "super_admin") {
+    throw new Error("只有超级管理员可以发送公告");
   }
   const store = getStore();
   const recipients = store.users.filter((user) =>

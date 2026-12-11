@@ -29,6 +29,7 @@ const MemberAuth = lazy(() => import("./pages/MemberAuth").then((m) => ({ defaul
 const OrgStructure = lazy(() => import("./pages/OrgStructure").then((m) => ({ default: m.OrgStructure })));
 const Approvals = lazy(() => import("./pages/Approvals").then((m) => ({ default: m.Approvals })));
 const Reminders = lazy(() => import("./pages/Reminders").then((m) => ({ default: m.Reminders })));
+const Notifications = lazy(() => import("./pages/Notifications").then((m) => ({ default: m.Notifications })));
 const Todo = lazy(() => import("./pages/Todo").then((m) => ({ default: m.Todo })));
 const DailyReports = lazy(() => import("./pages/DailyReports").then((m) => ({ default: m.DailyReports })));
 const Memos = lazy(() => import("./pages/Memos").then((m) => ({ default: m.Memos })));
@@ -119,6 +120,7 @@ function AppInner() {
       {route.name === "org" && <OrgStructure />}
       {route.name === "approvals" && <Approvals />}
       {route.name === "reminders" && <Reminders />}
+      {route.name === "notifications" && <Notifications />}
       {route.name === "todo" && <Todo />}
       {route.name === "daily-reports" && <DailyReports />}
       {route.name === "memos" && <Memos />}

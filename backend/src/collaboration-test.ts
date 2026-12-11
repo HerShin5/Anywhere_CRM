@@ -173,10 +173,11 @@ try {
   const otherTeamRecipients = await request("/api/internal-messages/recipients", {
     headers: auth(otherManagerToken)
   });
-  assert(!otherTeamRecipients.json.recipients?.some((item: { teamId: string }) => item.teamId === "europe"),
-    "recipient selector must not expose another team");
+  assert(otherTeamRecipients.response.status === 403,
+    "recipient directory is super_admin only (2026-12-12)");
 
-  const directMessage = await request("/api/internal-messages", {
+  // 发站内信仅超级管理员（2026-12-12）：销售直发 403，超管可发。
+  const salesDirect = await request("/api/internal-messages", {
     method: "POST",
     headers: auth(shirleyToken),
     body: JSON.stringify({
@@ -185,7 +186,24 @@ try {
       content: "请帮忙复核客户所在国家的认证要求。"
     })
   });
-  assert(directMessage.response.status === 201, "same-team direct message must be sent");
+  assert(salesDirect.response.status === 403, "sales must not send internal messages");
+  const adminSeed = store.users.find((u) => u.id === "u_admin")!;
+  store.users.push({
+    id: "u_super_collab", name: "Super Collab", email: "super-collab@service-crm.com",
+    password: adminSeed.password, role: "super_admin", teamId: "europe",
+    avatar: "SC", status: "active", authVersion: 1
+  });
+  const superToken = await login("super-collab@service-crm.com");
+  const directMessage = await request("/api/internal-messages", {
+    method: "POST",
+    headers: auth(superToken),
+    body: JSON.stringify({
+      recipientId: "u_sales_mia",
+      subject: "客户资料协同",
+      content: "请帮忙复核客户所在国家的认证要求。"
+    })
+  });
+  assert(directMessage.response.status === 201, "super_admin direct message must be sent");
   const directMessageId = directMessage.json.message?.id as string;
   const miaInboxBeforeRead = await request("/api/internal-messages?box=inbox", { headers: auth(miaToken) });
   assert(miaInboxBeforeRead.json.messages?.some((item: { id: string }) => item.id === directMessageId),
@@ -193,8 +211,8 @@ try {
   const alexInbox = await request("/api/internal-messages?box=inbox", { headers: auth(alexToken) });
   assert(!alexInbox.json.messages?.some((item: { id: string }) => item.id === directMessageId),
     "unrelated team member must not see direct message");
-  const shirleySent = await request("/api/internal-messages?box=sent", { headers: auth(shirleyToken) });
-  assert(shirleySent.json.messages?.some((item: { id: string }) => item.id === directMessageId),
+  const superSent = await request("/api/internal-messages?box=sent", { headers: auth(superToken) });
+  assert(superSent.json.messages?.some((item: { id: string }) => item.id === directMessageId),
     "sender sent box must contain direct message");
   const unauthorizedRead = await request(`/api/internal-messages/${directMessageId}/read`, {
     method: "POST",
