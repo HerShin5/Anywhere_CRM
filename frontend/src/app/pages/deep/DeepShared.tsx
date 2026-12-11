@@ -152,7 +152,7 @@ import { safeRandomUUID } from "../../store";
 export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(auto);
   const fnRef = useRef(fn); fnRef.current = fn;
   const reload = useCallback(async () => {
     setLoading(true);

@@ -30,15 +30,16 @@ export class ApiError extends Error {
 /** 单次请求超时：30 秒。之前没有超时，请求挂住时页面会无限转圈，没有错误态。 */
 const API_TIMEOUT_MS = 30_000;
 
-export async function apiClient<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiClient<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
+  const { timeoutMs, ...fetchInit } = init;
   const method = (init.method || "GET").toUpperCase();
   const csrfToken = cookieValue("gj_csrf");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs ?? API_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetch(path, {
-      ...init,
+      ...fetchInit,
       signal: controller.signal,
       credentials: "same-origin",
       headers: {
@@ -46,7 +47,7 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
         ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrfToken
           ? { "x-csrf-token": csrfToken }
           : {}),
-        ...(init.headers || {}),
+        ...(fetchInit.headers || {}),
       },
     });
   } catch (err) {
@@ -57,7 +58,7 @@ export async function apiClient<T>(path: string, init: RequestInit = {}): Promis
       err instanceof DOMException ? err.name === "AbortError"
       : !!err && typeof err === "object" && "name" in err && (err as { name?: unknown }).name === "AbortError"
     ) {
-      throw new ApiError(408, "请求超时（30 秒），请检查网络后重试");
+      throw new ApiError(408, `请求超时（${Math.round((timeoutMs ?? API_TIMEOUT_MS) / 1000)} 秒），请检查网络后重试`);
     }
     throw err;
   } finally {
