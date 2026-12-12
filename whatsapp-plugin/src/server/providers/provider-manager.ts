@@ -59,7 +59,7 @@ export class ProviderManager {
       throw new DomainError("REVOKE_PROVIDER_UNSUPPORTED", 409, "消息撤回当前仅支持 Baileys 免费通道");
     }
     if (this.officialOnly) {
-      throw new DomainError("UNOFFICIAL_PROVIDER_DISABLED", 403, "Baileys is disabled in this runtime");
+      throw new DomainError("UNOFFICIAL_PROVIDER_DISABLED", 409, "免费通道未开通，当前只能用 Meta 官方通道；已有联系人可查看，不能用该账号操作。");
     }
     return this.baileys.revokeMessage(accountId, messageId);
   }
@@ -74,6 +74,13 @@ export class ProviderManager {
   }
 
   async syncContacts(accountId: string): Promise<ContactSyncResult> {
+    const account = await this.repository.getAccount(accountId);
+    if (!account) throw new DomainError("ACCOUNT_NOT_FOUND", 404, "账号不存在");
+    // 同步联系人是只读刷新：通道未开通时返回已收到联系人计数，不再 403 冒充无权限。
+    if ((account.provider === "baileys" && this.officialOnly) || (account.provider === "demo" && !this.demoProviderEnabled)) {
+      const contacts = await this.repository.listContacts(accountId);
+      return { count: contacts.length };
+    }
     const provider = await this.forAccount(accountId);
     return provider.syncContacts(accountId);
   }
@@ -104,13 +111,13 @@ export class ProviderManager {
     // 而账号不存在是调用方可理解的 404。
     if (!account) throw new DomainError("ACCOUNT_NOT_FOUND", 404, "Account not found");
     if (account.provider === "demo" && !this.demoProviderEnabled) {
-      throw new DomainError("DEMO_PROVIDER_DISABLED", 403, "Demo Provider is disabled in this environment");
+      throw new DomainError("DEMO_PROVIDER_DISABLED", 409, "演示通道未开通，不能用该账号操作。");
     }
     if (account.provider === "baileys" && this.officialOnly) {
       throw new DomainError(
         "UNOFFICIAL_PROVIDER_DISABLED",
-        403,
-        "Baileys is disabled because this runtime accepts official WhatsApp channels only"
+        409,
+        "免费通道未开通，当前只能用 Meta 官方通道；已有联系人可查看，不能用该账号新增或发送。"
       );
     }
     return this.forProvider(account.provider);

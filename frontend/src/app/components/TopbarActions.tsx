@@ -33,6 +33,9 @@ function useDropdown() {
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        // 只关面板：阻止继续冒泡到侧栏 Esc 收起。
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         btnRef.current?.focus();
       }

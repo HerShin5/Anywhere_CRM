@@ -6,7 +6,7 @@
  * 全部照后端 files.ts / file-center.ts 真实接口；文件存储未就绪（503）时原样显示。
  * 分享链接是公开出口：创建前确认，密码只在创建时填、列表永不回显。
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { invalidateQueries } from "../../store";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner } from "../../components/ui";
@@ -58,6 +58,7 @@ function UploadTab() {
   const [error, setError] = useState("");
   const [kind, setKind] = useState("other");
   const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { const el = fileRef.current; if (!el) return; const onCancel = () => setNote("已取消选择，没有上传文件。"); el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, []);
 
   async function upload(file: File) {
     if (file.size === 0) { setError("空文件无法上传。"); return; }
@@ -86,7 +87,7 @@ function UploadTab() {
         </Field>
       </div>
       <RowActions>
-        <Button className="deep-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <Button className="deep-btn" disabled={busy} onClick={() => { setError(""); setNote("请选择要分片上传的大文件…（取消选择不会上传）"); fileRef.current?.click(); }}>
           {busy ? "分片上传中…" : "选择大文件分片上传"}
         </Button>
         <input ref={fileRef} type="file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />

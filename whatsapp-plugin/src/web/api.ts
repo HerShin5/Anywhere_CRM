@@ -178,6 +178,7 @@ export function humanizeWaError(message: string, status?: number): string {
   if (/[\u4e00-\u9fff]/.test(m)) return m;
   if (/not connected|disconnected|connection closed|socket/i.test(m)) return "WhatsApp 账号未连接或已断开，请重新扫码连接后再试。";
   if (/not found/i.test(m)) return "没找到对应的会话或联系人，请刷新后重试。";
+  if (/official|baileys|demo provider|disabled/i.test(m)) return "该 WhatsApp 通道未开通，已有联系人可查看；请改用 Meta 官方通道。";
   if (/unauthorized|forbidden|permission/i.test(m)) return "当前账号没有这个操作权限。";
   if (/timeout|timed out/i.test(m)) return "请求超时，请检查网络后重试。";
   if (/rate|too many/i.test(m)) return "操作太频繁，请稍后再试。";

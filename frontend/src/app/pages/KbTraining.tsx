@@ -306,7 +306,7 @@ export function KbTraining() {
                 label: "状态",
                 render: (r) => <Badge tone={RUN_STATUS_TONE[r.status] || "muted"} dot>{RUN_STATUS_LABEL[r.status] || r.status}</Badge>,
               },
-              { key: "model", label: "模型", render: (r) => `${r.engine || ""} ${r.model || ""}`.trim() || "—" },
+              { key: "model", label: "模型", render: (r) => { const m = [r.engine, r.model].filter((v) => v && v !== "none").join(" "); return m || "未配置模型"; } },
               {
                 key: "progress",
                 label: "进度",

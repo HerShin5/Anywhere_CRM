@@ -59,6 +59,7 @@ export function Files() {
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { const el = fileInputRef.current; if (!el) return; const onCancel = () => setNotice("已取消选择，没有上传文件。"); el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, []);
 
   const q = useQuery("file-center-stats", () => api.fileCenter.stats());
   const stats = q.data ?? {};
@@ -193,7 +194,7 @@ export function Files() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refreshList(); }} />
-          <Button magnetic onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+          <Button magnetic onClick={() => { setActionError(""); setNotice("请选择要上传的文件…（取消选择不会上传）"); fileInputRef.current?.click(); }} disabled={uploading}>
             {uploading ? "上传中…" : "上传文件"}
           </Button>
           {uploading && (
@@ -205,6 +206,7 @@ export function Files() {
             ref={fileInputRef}
             type="file"
             style={{ display: "none" }}
+           
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
