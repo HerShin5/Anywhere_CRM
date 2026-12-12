@@ -33,17 +33,9 @@ function useCountUp(target: number | undefined): number | null {
       setV(target);
       return;
     }
-    const start = performance.now();
-    const dur = 240;
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setV(from + (target - from) * eased);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // 银行式：金额/计数永不滚动经过假值，直接换值（截图瞥见即真值）
+    void from;
+    setV(target);
   }, [target]);
   return target === undefined ? null : v;
 }
@@ -97,9 +89,9 @@ export function Button({
       disabled={props.disabled || busy}
       aria-busy={busy || undefined}
       title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}
-      onMouseMove={magnetic ? (e) => { handleMagneticMouseMove(e); onMouseMove?.(e); } : onMouseMove}
-      onMouseLeave={magnetic ? (e) => { clearMagnetic(e); onMouseLeave?.(e); } : onMouseLeave}
-      className={`btn btn-${resolvedVariant}${magnetic ? " btn-magnetic" : ""}${busy ? " is-busy" : ""} ${props.className || ""}`}
+      onMouseMove={onMouseMove} /* 磁吸已砍：点击目标不许动（2026-12-13 巡检） */
+      onMouseLeave={onMouseLeave}
+      className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""} ${props.className || ""}`}
     >
       {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
       {props.children}
@@ -383,6 +375,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
 }
 
 /** 焦点陷阱用的可聚焦元素选择器（弹窗自身的 tabIndex=-1 不在其中）。 */
+const modalStack: symbol[] = [];
 const FOCUSABLE_SELECTOR = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 /**
@@ -423,15 +416,22 @@ export function Modal({
   }, []);
 
   useEffect(() => {
+    const stackId = Symbol("modal");
+    modalStack.push(stackId);
     previouslyFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
     if (dialog) {
-      const first = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (first ?? dialog).focus();
+      // 初始焦点给第一个输入框，没有输入框给取消按钮，绝不给右上 ✕（回车误关）
+      const firstInput = dialog.querySelector<HTMLElement>("input, select, textarea");
+      const cancelBtn = Array.from(dialog.querySelectorAll<HTMLElement>("button")).find((b) => /取消|知道了|关闭/.test(b.textContent || "") && b.getAttribute("aria-label") !== "关闭");
+      (firstInput ?? cancelBtn ?? dialog).focus();
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // 浮层栈：只有栈顶弹窗响应 Esc，底下表单不跟着关丢内容
+        if (modalStack[modalStack.length - 1] !== stackId) return;
         e.preventDefault();
+        e.stopPropagation();
         requestClose();
         return;
       }
@@ -455,6 +455,8 @@ export function Modal({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      const i = modalStack.indexOf(stackId);
+      if (i >= 0) modalStack.splice(i, 1);
       document.removeEventListener("keydown", onKeyDown);
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       const prev = previouslyFocusedRef.current;

@@ -104,7 +104,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       timers.current.set(
         id,
         // 带动作（撤销/下一步）的多留一会儿，给人看清再点
-        window.setTimeout(() => dismiss(id), action ? 8000 : AUTO_DISMISS_MS[kind])
+        kind === "error" ? 0 : window.setTimeout(() => dismiss(id), action ? 8000 : AUTO_DISMISS_MS[kind])
       );
     },
     [dismiss]
@@ -126,7 +126,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className={`toast toast-${t.kind}${closingIds.has(t.id) ? " is-closing" : ""}`}
             style={{ "--toast-index": toasts.length - 1 - i } as React.CSSProperties}
             role={t.kind === "error" ? "alert" : undefined}
-            onClick={() => dismiss(t.id)}
+            onClick={() => { if (t.kind !== "error") dismiss(t.id); }}
           >
             <span className="toast-icon" aria-hidden>
               {t.kind === "success" ? <Check size={14} /> : t.kind === "error" ? <TriangleAlert size={14} /> : <Info size={14} />}

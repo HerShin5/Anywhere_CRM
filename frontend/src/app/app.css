@@ -2168,3 +2168,9 @@ select.input {
 
 .toast-action { flex: none; border: 0; background: transparent; color: var(--brand-strong, var(--brand)); font-weight: 700; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
 .toast-action:hover { background: var(--surface-hover); }
+
+/* 动效减负（2026-12-13 巡检）：砍装饰，预算留给状态回音 */
+.btn-magnetic { transform: none !important; }
+.stat-card-kpi:hover { transform: none !important; box-shadow: none !important; }
+.topbar-bell-btn.has-unread::after { animation: none !important; opacity: 0 !important; }
+[class*="bell"] .badge-dot, .bell-dot { animation: none !important; }

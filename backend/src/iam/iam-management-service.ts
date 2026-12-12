@@ -71,17 +71,19 @@ async function assertDelegableBindings(
   }
 }
 
-function protectedRoleTemplate(code: string): "admin" | "manager" | "sales" | null {
+function protectedRoleTemplate(code: string): "admin" | "manager" | "sales" | "finance" | null {
   if (["legacy_admin", "company_admin"].includes(code)) return "admin";
   if (["legacy_manager", "sales_manager"].includes(code)) return "manager";
   if (["legacy_sales", "sales_rep"].includes(code)) return "sales";
+  if (["legacy_finance", "finance"].includes(code)) return "finance";
   return null;
 }
 
-const protectedRoleTemplateLabels: Record<"admin" | "manager" | "sales", string> = {
+const protectedRoleTemplateLabels: Record<"admin" | "manager" | "sales" | "finance", string> = {
   admin: "公司管理员",
   manager: "销售主管",
-  sales: "业务员"
+  sales: "业务员",
+  finance: "财务"
 };
 
 const iamScopeModeLabels: Record<IamScopeMode, string> = {

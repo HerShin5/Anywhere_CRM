@@ -225,13 +225,8 @@ export function Layout({ children }: { children: ReactNode }) {
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       // Esc 分层：弹窗/下拉/确认框开着时先关它们，侧栏不抢（否则一按全收）
       if (document.querySelector(".modal-backdrop, .topbar-dropdown, .stage-select-menu, [role='dialog'], [role='alertdialog']")) return;
+      // Esc 只关手机抽屉；桌面侧栏收起是布局偏好，不绑取消键（免界面自己变了还持久化）
       setSidebarOpen(false);
-      setCollapsed((v) => {
-        if (!v) {
-          try { window.localStorage.setItem("anywhere-sidebar-collapsed", "1"); } catch { /* 忽略 */ }
-        }
-        return true;
-      });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
