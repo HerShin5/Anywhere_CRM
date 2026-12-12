@@ -33,7 +33,7 @@ import {
   useMetaApps,
   useMetaConfigurations
 } from "../data";
-import { EmptyState, Spinner, StatusBadge } from "../components/ui";
+import { EmptyState, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -183,7 +183,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
     mutationFn: api.connectAccount,
     onSuccess: (account) => {
       setError(null);
-      setFeedback(account.status === "connected" ? `官方账号“${account.name}”验证通过并已连接。` : `“${account.name}”验证请求已完成，当前状态：${account.status}。`);
+      setFeedback(account.status === "connected" ? `官方账号“${account.name}”验证通过并已连接。` : `“${account.name}”验证请求已完成，当前状态：${accountStatusLabel(account.status)}。`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
       void queryClient.invalidateQueries({ queryKey: queryKeys.metaConfigurations });
     },
@@ -387,7 +387,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
             ) : (
               <>
                 <div className="meta-account-selector">
-                  <label><span>选择官方账号</span><select value={selectedMetaAccountId ?? ""} onChange={(event) => setSelectedMetaAccountId(event.target.value)}>{metaAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.status}</option>)}</select></label>
+                  <label><span>选择官方账号</span><select value={selectedMetaAccountId ?? ""} onChange={(event) => setSelectedMetaAccountId(event.target.value)}>{metaAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {accountStatusLabel(account.status)}</option>)}</select></label>
                   {selectedMetaAccount && <StatusBadge status={selectedMetaAccount.status} />}
                 </div>
                 {metaApps.length === 0 ? (

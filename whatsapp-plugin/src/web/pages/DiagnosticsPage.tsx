@@ -3,7 +3,7 @@ import { Activity, CheckCircle2, Clock3, Radio, Server, ShieldAlert, WifiOff } f
 import type { RealtimeEvent } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts } from "../data";
-import { Spinner, StatusBadge } from "../components/ui";
+import { Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 export function DiagnosticsPage({ lastEvent }: { lastEvent: RealtimeEvent | null }) {
   const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: api.health, refetchInterval: 10_000 });
@@ -16,7 +16,7 @@ export function DiagnosticsPage({ lastEvent }: { lastEvent: RealtimeEvent | null
     <div className="metric-strip"><div><Radio size={19} /><span><small>账号总数</small><strong>{accounts.length}</strong></span></div><div><Server size={19} /><span><small>API 状态</small><strong className={health?.status === "ok" ? "success-text" : "warning-text"}>{health?.status === "ok" ? "正常" : healthQuery.isError ? "连接失败" : "检测中"}</strong></span></div><div><Clock3 size={19} /><span><small>就绪状态</small><strong>{health?.ready ? "就绪" : healthQuery.isError ? "未就绪" : "检测中"}</strong></span></div></div>
     {healthQuery.isLoading && <div className="center-loading"><Spinner /> 正在连接 API</div>}
     {(healthQuery.isError || accountsQuery.isError) && <div className="notice error-notice"><ShieldAlert size={18} /><div><strong>诊断数据加载失败</strong><span>{(healthQuery.error as Error | null)?.message || (accountsQuery.error as Error | null)?.message || "连接失败"}</span></div><button className="button compact" onClick={() => { void healthQuery.refetch(); void accountsQuery.refetch(); }}>重试</button></div>}
-    {degraded.length > 0 && <div className="notice error-notice"><ShieldAlert size={18} /><div><strong>{degraded.length} 个账号需要处理</strong><span>{degraded.map((item) => `${item.name}: ${item.lastError ?? item.status}`).join("；")}</span></div></div>}
+    {degraded.length > 0 && <div className="notice error-notice"><ShieldAlert size={18} /><div><strong>{degraded.length} 个账号需要处理</strong><span>{degraded.map((item) => `${item.name}: ${item.lastError ?? accountStatusLabel(item.status)}`).join("；")}</span></div></div>}
     <div className="diagnostic-grid"><section className="settings-section"><header><Activity size={18} /><div><h2>账号连接</h2><p>单个账号异常不会影响其他账号。</p></div></header><div className="diagnostic-account-list">{accounts.map((account) => <div key={account.id}><span className="avatar">{account.name.slice(0, 2)}</span><span><strong>{account.name}</strong><small>{account.provider} · {account.phone ?? "未获取号码"}</small></span><StatusBadge status={account.status} /><span className="diagnostic-time">{account.lastEventAt ? new Date(account.lastEventAt).toLocaleTimeString("zh-CN") : "暂无事件"}</span></div>)}</div></section>
       <section className="settings-section"><header><Radio size={18} /><div><h2>最近实时事件</h2><p>仅显示标准化信封，不展示凭据。</p></div></header>{lastEvent ? <div className="event-view"><div><span className="live-dot is-online" /><strong>{lastEvent.eventType}</strong></div><dl className="detail-list"><div><dt>Event ID</dt><dd className="mono">{lastEvent.eventId.slice(0, 13)}…</dd></div><div><dt>Account</dt><dd className="mono">{lastEvent.accountId?.slice(0, 13) ?? "system"}</dd></div><div><dt>时间</dt><dd>{new Date(lastEvent.occurredAt).toLocaleString("zh-CN")}</dd></div></dl></div> : <div className="empty-inline"><WifiOff size={20} /><span>等待 WebSocket 事件</span></div>}</section>
     </div>

@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import { api } from "../api";
 import type { StewardMessage } from "../api";
 import { Button, Card, Input, Typewriter } from "../components/ui";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { navigate } from "../router";
 
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
@@ -63,6 +65,12 @@ export function AiSteward() {
         </div>
       </div>
 
+      {messages.some((m) => m.role === "assistant" && /未配置|未开通|没有可用模型|无可用模型|还没配置/.test(m.text)) && (
+        <NotEnabledNotice title="AI 模型未配置，AI 管家未开通。" badge="未配置">
+          配好模型后才能用。
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>
+        </NotEnabledNotice>
+      )}
       <Card>
         <div className="chat">
           <div className="chat-log" ref={logRef}>

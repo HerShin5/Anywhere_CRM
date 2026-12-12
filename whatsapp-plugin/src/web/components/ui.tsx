@@ -2,18 +2,23 @@ import { type PropsWithChildren, type ReactNode, useEffect, useId, useRef } from
 import { AlertTriangle, Trash2, X } from "lucide-react";
 import type { AccountStatus } from "@shared/types";
 
+export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
+  unconfigured: "未配置",
+  waiting_qr: "等待扫码",
+  connecting: "连接中",
+  connected: "在线",
+  reconnecting: "重连中",
+  logged_out: "已退出",
+  credential_invalid: "凭据失效",
+  degraded: "异常"
+};
+
+export function accountStatusLabel(status: string): string {
+  return ACCOUNT_STATUS_LABELS[status as AccountStatus] ?? "未知状态";
+}
+
 export function StatusBadge({ status }: { status: AccountStatus }) {
-  const labels: Record<AccountStatus, string> = {
-    unconfigured: "未配置",
-    waiting_qr: "等待扫码",
-    connecting: "连接中",
-    connected: "在线",
-    reconnecting: "重连中",
-    logged_out: "已退出",
-    credential_invalid: "凭据失效",
-    degraded: "异常"
-  };
-  return <span className={`status-badge status-${status}`}>{labels[status]}</span>;
+  return <span className={`status-badge status-${status}`}>{accountStatusLabel(status)}</span>;
 }
 
 export function Modal({

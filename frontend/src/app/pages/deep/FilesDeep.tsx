@@ -11,6 +11,7 @@ import { apiClient } from "../../api";
 import { invalidateQueries } from "../../store";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
+import { useToast } from "../../components/Toast";
 import {
   DeepTabs, Field, JsonView, Kv, MemberSelect, Notice, RowActions, SmallButton, StatusBadge,
   asArr, asObj, chunkedUpload, downloadViaApi, errMsg, fmtSize, fmtTime, s, uploadRaw, useLoader, type AnyObj,
@@ -58,7 +59,8 @@ function UploadTab() {
   const [error, setError] = useState("");
   const [kind, setKind] = useState("other");
   const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { const el = fileRef.current; if (!el) return; const onCancel = () => setNote("已取消选择，没有上传文件。"); el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, []);
+  const toast = useToast();
+  useEffect(() => { const el = fileRef.current; if (!el) return; const onCancel = () => { setNote(""); toast.info("已取消选择，没有上传文件。"); }; el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, [toast]);
 
   async function upload(file: File) {
     if (file.size === 0) { setError("空文件无法上传。"); return; }

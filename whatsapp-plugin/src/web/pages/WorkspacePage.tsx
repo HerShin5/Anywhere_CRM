@@ -37,7 +37,7 @@ import {
 import type { ChannelAccount, ChatMessage, Conversation, ConversationAnalysis, ConversationFollowUp } from "@shared/types";
 import { api, type ConversationIntelligenceSnapshot, type CrmCustomerSnapshot, type CrmTodoSnapshot } from "../api";
 import { queryKeys, useAccounts, useCapabilities } from "../data";
-import { EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink } from "../components/ui";
+import { EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink, accountStatusLabel } from "../components/ui";
 
 /**
  * 生成客户端消息 ID。
@@ -438,7 +438,7 @@ function AccountRail({ accounts, selectedAccountId, onSelect, onManage }: { acco
   return (
     <aside className="account-rail" aria-label="WhatsApp 账号切换">
       <div className="rail-accounts">
-        {accounts.map((account) => <button key={account.id} className={account.id === selectedAccountId ? "is-selected" : ""} onClick={() => onSelect(account.id)} title={`${account.name} · ${account.status}`}><span>{account.name.slice(0, 2)}</span><i className={`status-dot status-${account.status}`} />{account.id === selectedAccountId && <b />}</button>)}
+        {accounts.map((account) => <button key={account.id} className={account.id === selectedAccountId ? "is-selected" : ""} onClick={() => onSelect(account.id)} title={`${account.name} · ${accountStatusLabel(account.status)}`}><span>{account.name.slice(0, 2)}</span><i className={`status-dot status-${account.status}`} />{account.id === selectedAccountId && <b />}</button>)}
       </div>
       <button className="rail-add" onClick={onManage} title="管理或添加账号"><Plus size={18} /></button>
     </aside>
