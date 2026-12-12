@@ -116,7 +116,8 @@ export const autoSearchConfigSchema = z.object({
   autoSyncToCrm: z.boolean().default(true)
 }).strict();
 
-export const autoSearchConfigUpdateSchema = autoSearchConfigSchema.partial().strict();
+export const autoSearchConfigUpdateSchema = autoSearchConfigSchema.partial()
+  .extend({ status: z.enum(["active", "paused"]).optional() }).strict();
 
 export type CreateAutoSearchConfigInput = z.infer<typeof autoSearchConfigSchema>;
 export type UpdateAutoSearchConfigInput = z.infer<typeof autoSearchConfigUpdateSchema>;
@@ -205,10 +206,33 @@ export function getAutoSearchConfig(id: string, teamId: string): AutoSearchConfi
   return config;
 }
 
-export function listAutoSearchConfigs(teamId: string): AutoSearchConfig[] {
+export interface AutoSearchConfigListItem extends AutoSearchConfig {
+  lastRunAt?: string;
+  lastRunStatus?: string;
+  lastFound?: number;
+  totalFound: number;
+  candidateCount: number;
+}
+
+export function listAutoSearchConfigs(teamId: string): AutoSearchConfigListItem[] {
   return [...autoSearchConfigs.values()]
     .filter((c) => c.teamId === teamId)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .map((c) => {
+      const runs = [...autoSearchRuns.values()]
+        .filter((r) => r.configId === c.id && r.teamId === teamId)
+        .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+      const last = runs[0];
+      return {
+        ...c,
+        lastRunAt: last?.finishedAt || last?.startedAt,
+        lastRunStatus: last?.status,
+        lastFound: last?.totalFound,
+        totalFound: runs.reduce((sum, r) => sum + (r.totalFound || 0), 0),
+        candidateCount: [...autoSearchCandidates.values()]
+          .filter((x) => x.configId === c.id && x.teamId === teamId).length,
+      };
+    });
 }
 
 export function updateAutoSearchConfig(

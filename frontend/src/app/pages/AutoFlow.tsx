@@ -30,6 +30,11 @@ interface AutoSearchConfig {
   autoSyncToCrm: boolean;
   status: string;
   createdAt: string;
+  lastRunAt?: string;
+  lastRunStatus?: string;
+  lastFound?: number;
+  totalFound?: number;
+  candidateCount?: number;
 }
 
 interface AutoSearchStats {
@@ -44,6 +49,13 @@ const SOURCE_LABEL: Record<string, string> = {
   linkedin: "LinkedIn",
   industry_sites: "行业网站",
   ai_web_search: "AI 网页搜索",
+};
+
+const SOURCE_DESC: Record<string, string> = {
+  google_maps: "按地区找地图上的商家",
+  linkedin: "找公司与联系人（需开通）",
+  industry_sites: "行业网站名录",
+  ai_web_search: "AI 联网搜索（需配模型）",
 };
 
 const SIZE_LABEL: Record<string, string> = {
@@ -67,7 +79,7 @@ const emptyForm = {
   sources: ["google_maps"] as string[],
   limitPerRun: "20",
   intervalHours: "24",
-  autoSync: true,
+  autoSync: false,
 };
 
 export function AutoFlow() {
@@ -142,8 +154,15 @@ export function AutoFlow() {
   async function save() {
     const regionList = form.regions.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
     const keywordList = form.keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
-    if (!form.name.trim() || !form.industry.trim() || !regionList.length || !keywordList.length || !form.sources.length) {
-      setFormError("请填写名称、行业、地区、关键词，并至少选一个搜索源");
+    const missing = [
+      !form.name.trim() && "规则名称",
+      !form.industry.trim() && "行业",
+      !regionList.length && "地区",
+      !keywordList.length && "关键词",
+      !form.sources.length && "搜索源（至少选一个）",
+    ].filter(Boolean);
+    if (missing.length) {
+      setFormError(`还缺：${missing.join("、")}，填好再保存`);
       return;
     }
     setFormError("");
@@ -183,7 +202,12 @@ export function AutoFlow() {
     }
   }
 
-  async function runNow(id: string) {
+  async function runNow(c: AutoSearchConfig) {
+    const ok = await confirmDialog(
+      `立即运行「${c.name}」？\n搜谁：${c.industry} · ${c.regions.join("、")} · 关键词 ${c.keywords.join("、")}\n去哪搜：${c.sources.map((x) => SOURCE_LABEL[x] || x).join("、")}，每次最多 ${c.limitPerRun} 条\n结果：${c.autoSyncToCrm ? "找到的会自动同步为线索" : "只留候选，不自动进线索"}`,
+    );
+    if (!ok) return;
+    const id = c.id;
     setBusyId(id);
     setNotice("");
     setFormError("");
@@ -201,8 +225,25 @@ export function AutoFlow() {
     }
   }
 
+  async function togglePause(c: AutoSearchConfig) {
+    const next = c.status === "paused" ? "active" : "paused";
+    setBusyId(c.id);
+    try {
+      await apiClient(`/api/auto-search/configs/${encodeURIComponent(c.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      setNotice(next === "paused" ? "规则已停用（没删，随时可启用）。" : "规则已启用。");
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "操作失败");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function remove(c: AutoSearchConfig) {
-    if (!await confirmDialog(`停用并删除自动搜客规则「${c.name}」？已跑出的候选不受影响。`, { danger: true })) return;
+    if (!await confirmDialog(`删除规则「${c.name}」？删了找不回；已跑出的候选和线索不受影响。只想暂停请用「停用」。`, { danger: true })) return;
     setBusyId(c.id);
     setFormError("");
     try {
@@ -236,7 +277,7 @@ export function AutoFlow() {
 
       <NotEnabledNotice title="定时自动获客未开通（建设中）。" badge="建设中">
         规则可以先建好、手动点「立即运行」搜客；「每 N 小时自动跑」的定时调度后端还没接通，
-        间隔设置暂时不生效。停用即删除规则（后端没有单独的停用开关），不影响已跑出的候选和线索。
+        间隔设置暂时不生效。「停用」是真暂停（不删规则，随时启用），「删除」才删规则。
       </NotEnabledNotice>
 
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
@@ -260,7 +301,7 @@ export function AutoFlow() {
                     {c.name}
                     <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                       {c.industry}
-                      {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || "不限规模"}企业` : ""} · 计划每 {c.intervalHours} 小时（定时未开通）
+                      {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || "不限规模"}企业` : ""}
                     </span>
                   </span>
                 ),
@@ -288,7 +329,25 @@ export function AutoFlow() {
               {
                 key: "status",
                 label: "状态",
-                render: (c) => <Badge tone={c.status === "active" ? "green" : "muted"} dot>{statusLabel(c.status)}</Badge>,
+                render: (c) => c.status === "paused"
+                  ? <Badge tone="muted" dot>已停用</Badge>
+                  : <Badge tone="green" dot>手动运行（定时未开通）</Badge>,
+              },
+              {
+                key: "lastRun",
+                label: "上次运行 / 找到",
+                render: (c) => c.lastRunAt
+                  ? <span>{fmt(c.lastRunAt)}<span style={{ display: "block", color: "var(--muted)" }}>找到 {c.lastFound ?? 0} 条 · 累计 {c.totalFound ?? 0} 条</span></span>
+                  : "还没跑过",
+              },
+              {
+                key: "results",
+                label: "结果",
+                render: (c) => (
+                  <a href="#/prospect-list" style={{ color: "var(--brand-strong)", fontWeight: 600 }}>
+                    查看候选{c.candidateCount ? `（${c.candidateCount}）` : ""}
+                  </a>
+                ),
               },
               { key: "createdAt", label: "创建时间", render: (c) => fmt(c.createdAt) },
               {
@@ -296,14 +355,17 @@ export function AutoFlow() {
                 label: "操作",
                 render: (c) => (
                   <span style={{ display: "flex", gap: 6 }}>
-                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => runNow(c.id)}>
+                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => runNow(c)}>
                       立即运行
                     </Button>
                     <Button variant="subtle" disabled={busyId === c.id} onClick={() => openEdit(c)}>
                       编辑
                     </Button>
+                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => togglePause(c)}>
+                      {c.status === "paused" ? "启用" : "停用"}
+                    </Button>
                     <Button variant="danger" disabled={busyId === c.id} onClick={() => remove(c)}>
-                      停用
+                      删除规则
                     </Button>
                   </span>
                 ),
@@ -317,6 +379,7 @@ export function AutoFlow() {
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建自动搜客规则" : `编辑规则：${editing?.name}`} onClose={closeModal}>
           <div style={{ display: "grid", gap: 12 }}>
+            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>① 搜谁<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>想找什么样的客户</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 规则名称 *
@@ -347,7 +410,7 @@ export function AutoFlow() {
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              地区（逗号分隔）*
+              地区 *（多个用逗号、顿号或换行分开）
               <Input
                 placeholder="例如：美国、德国"
                 value={form.regions}
@@ -355,7 +418,7 @@ export function AutoFlow() {
               />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              关键词（逗号分隔）*
+              关键词 *（多个用逗号、顿号或换行分开）
               <Input
                 placeholder="例如：off-road accessories, 4x4 parts"
                 value={form.keywords}
@@ -363,16 +426,17 @@ export function AutoFlow() {
               />
             </label>
             <div style={{ fontSize: 13 }}>
-              <div style={{ marginBottom: 6 }}>搜索源</div>
+              <div style={{fontWeight:700,fontSize:14,marginTop:6}}>② 去哪搜<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>至少选一个；没开通的源跑不出结果</span></div><div style={{ marginBottom: 6 }}>搜索源 *</div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {Object.entries(SOURCE_LABEL).map(([id, label]) => (
                   <label key={id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <input type="checkbox" checked={form.sources.includes(id)} onChange={() => toggleSource(id)} />
-                    {label}
+                    <span>{label}<span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{SOURCE_DESC[id]}</span></span>
                   </label>
                 ))}
               </div>
             </div>
+            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>③ 结果怎么处理<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>找到以后怎么办</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 每次最多条数
@@ -386,25 +450,27 @@ export function AutoFlow() {
                 />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                间隔（小时）
+                间隔（小时）· 定时未开通，暂不生效
                 <Input
                   type="number"
                   min={1}
                   max={168}
                   value={form.intervalHours}
+                  disabled
+                  title="定时调度未开通，当前手动运行"
                   onChange={(e) => setForm({ ...form, intervalHours: e.target.value })}
                   style={{ width: 160 }}
                 />
               </label>
               <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
                 <input type="checkbox" checked={form.autoSync} onChange={(e) => setForm({ ...form, autoSync: e.target.checked })} />
-                自动同步为线索
+                <span>自动同步为线索<span style={{ display: "block", fontSize: 12, color: "var(--muted)", fontWeight: 400 }}>不勾（推荐）：只进候选清单，你看过再转线索；勾上：找到的直接进线索，可能带进不准的。</span></span>
               </label>
             </div>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
