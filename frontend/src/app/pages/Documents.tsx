@@ -235,8 +235,8 @@ export function Documents() {
     <div className="page-grid">
       <div className="page-head">
         <div>
-          <h1>单据平台</h1>
-          <p>{q.data ? `${rows.length} 张单据 · PI / CI / 报价单等外贸单据` : "加载中"}</p>
+          <h1>单据</h1>
+          <p>{q.data ? `${rows.length} 张单据 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <Button
@@ -252,6 +252,7 @@ export function Documents() {
         </div>
       </div>
 
+      <p className="deep-notice" title="PI=形式发票，客户确认报价用；CI=商业发票，出货收款用">流程：1 在下面选一张单据（没有就新建，或从商机直接生成）→ 2 送三方审批 → 3 下载发给客户并登记。</p>
       <div className="toolbar">
         <Input placeholder="搜索单据号、客户…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
@@ -262,7 +263,7 @@ export function Documents() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title="暂无单据" hint="从商机或订单一键生成 PI / CI 后，单据会出现在这里；也可以点右上角「新建单据」手工建。" />
+          <EmptyState compact title="暂无单据" hint="从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以点右上角「新建单据」手工填。" />
         ) : (
           <Table<TradeDocument>
             columns={[
