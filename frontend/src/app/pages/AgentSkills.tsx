@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -250,9 +250,7 @@ export function AgentSkills() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           {canManage && (
             <Button magnetic onClick={openCreate}>上架 Skill</Button>
           )}

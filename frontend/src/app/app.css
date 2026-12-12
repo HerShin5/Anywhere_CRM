@@ -2122,3 +2122,10 @@ select.input {
 .deep-tabs button, [role="tab"] { transition: background-color 240ms var(--ease-standard), color 240ms var(--ease-standard), transform 240ms var(--ease-standard); }
 .deep-tabs button:active, [role="tab"]:active { transform: scale(.97); }
 .funnel-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); }
+
+/* 动效3细节全局（适配才加，强动效每页≤2）：徽标/计数/进度旧值过渡，页签选中滑动 */
+.refresh-btn-small { height: 32px; padding: 0 10px; font-size: 12px; }
+.badge, .chip { transition: background-color 240ms var(--ease-standard), color 240ms var(--ease-standard); }
+.progress-bar, .dash-kpi-bar-fill, [class*="bar-fill"] { transition: width 500ms cubic-bezier(.22,1,.36,1); }
+.deep-tabs button.is-active, .deep-tabs button[aria-selected="true"], [role="tab"][aria-selected="true"] { view-transition-name: tab-active; }
+::view-transition-group(tab-active) { animation-duration: 280ms; animation-timing-function: cubic-bezier(.22,1,.36,1); }

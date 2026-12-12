@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -187,9 +187,7 @@ export function Shipments() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => { invalidateQueries("shipments"); q.refetch(); }}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { invalidateQueries("shipments"); await q.refetch(); }} />
           <Button magnetic onClick={syncAll} disabled={syncing}>
             {syncing ? "同步中…" : "同步全部物流"}
           </Button>

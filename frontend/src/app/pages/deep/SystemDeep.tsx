@@ -12,7 +12,7 @@
  */
 import { useRef, useState } from "react";
 import { apiClient, getCsrfToken } from "../../api";
-import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner } from "../../components/ui";
+import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
@@ -433,7 +433,7 @@ function InboxSection() {
       <div className="deep-grid">
         <Notice text={notice} error={error || messagesQ.error} />
         <RowActions>
-          <SmallButton onClick={() => void Promise.all([messagesQ.reload(), unreadQ.reload()])}>刷新</SmallButton>
+          <RefreshButton small onRefresh={async () => { await Promise.all([messagesQ.reload(), unreadQ.reload()]); }} />
           <SmallButton disabled={!!busy} onClick={() => void act("read-all", async () => {
             const r = await apiClient<AnyObj>("/api/internal-messages/read-all", { method: "POST", body: "{}" });
             return `已全部标为已读（${s(r.updatedCount)} 条）。`;

@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface Exam {
@@ -433,9 +433,7 @@ export function Exams() {
           <p>{q.data ? `${rows.length} 场考试` : "加载中"} · 题库出题、发布考试、查看成绩</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={openCreate} disabled={!canManage}>
             新建考试
           </Button>

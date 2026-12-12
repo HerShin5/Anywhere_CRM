@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { DatePicker } from "../../components/DatePicker";
 import {
@@ -216,7 +216,7 @@ function EnrichTab({ id, onChanged }: { id: string; onChanged?: () => void }) {
       <RowActions>
         <Button className="deep-btn" onClick={() => start(false)} disabled={busy || running}>{running ? "补全进行中…" : "查找联系人"}</Button>
         <SmallButton onClick={() => start(true)} disabled={busy}>强制重查</SmallButton>
-        <SmallButton onClick={() => q.reload()}>刷新</SmallButton>
+        <RefreshButton small onRefresh={async () => { await q.reload(); }} />
       </RowActions>
       <Notice text={notice} error={error || q.error} />
       {attempt && Object.keys(attempt).length ? (
@@ -429,7 +429,7 @@ function IdentityTab({ id, onChanged }: { id: string; onChanged?: () => void }) 
       <RowActions>
         <SmallButton onClick={discover} disabled={Boolean(busy)}>{busy === "discover" ? "查找中…" : "查找注册记录"}</SmallButton>
         <Button className="deep-btn" onClick={verify} disabled={Boolean(busy)}>{busy === "verify" ? "提交中…" : "开始身份核验"}</Button>
-        <SmallButton onClick={() => q.reload()}>刷新</SmallButton>
+        <RefreshButton small onRefresh={async () => { await q.reload(); }} />
       </RowActions>
       <Notice text={notice} error={error || q.error} />
       {discovered.length ? (

@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface CaseStudy {
@@ -103,7 +103,7 @@ export function Cases() {
           <p>{q.data ? `${rows.length} 个案例` : "加载中"} · 可复用的成交故事与打法</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           {canWrite && <Button magnetic onClick={openCreate}>新建案例</Button>}
         </div>
       </div>

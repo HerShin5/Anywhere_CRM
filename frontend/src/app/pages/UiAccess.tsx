@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, EmptyState, Input, Modal, Select, Skeleton } from "../components/ui";
+import { Badge, Button, EmptyState, Input, Modal, Select, Skeleton, RefreshButton } from "../components/ui";
 import { navigate } from "../router";
 import "./UiAccess.css";
 
@@ -496,9 +496,7 @@ export function UiAccess() {
             <button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>
           </p>
         </div>
-        <Button variant="subtle" onClick={() => void refresh()}>
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { await refresh(); }} />
       </div>
 
 
