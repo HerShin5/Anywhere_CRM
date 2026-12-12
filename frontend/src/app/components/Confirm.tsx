@@ -43,18 +43,20 @@ interface PendingConfirm {
 }
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const [queue, setQueue] = useState<PendingConfirm[]>([]);
+  const pending = queue[0] ?? null;
 
   const confirm = useCallback<ConfirmFn>((message, opts) => {
     return new Promise<boolean>((resolve) => {
-      setPending({
+      // 队列化：并发确认不再互相覆盖挂死，前一个答完才出下一个
+      setQueue((q) => [...q, {
         message,
         title: opts?.title ?? "请确认",
         confirmLabel: opts?.confirmLabel ?? "确定",
         cancelLabel: opts?.cancelLabel ?? "取消",
         danger: opts?.danger ?? false,
         resolve,
-      });
+      }]);
     });
   }, []);
 
@@ -66,9 +68,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, [confirm]);
 
   function answer(v: boolean) {
-    setPending((p) => {
-      p?.resolve(v);
-      return null;
+    setQueue((q) => {
+      q[0]?.resolve(v);
+      return q.slice(1);
     });
   }
 

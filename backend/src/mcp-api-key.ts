@@ -77,7 +77,7 @@ export async function generateMcpApiKey(
     authVersion: Number(user.authVersion || 1),
   };
   store.mcpApiKeys.push(record);
-  await store.persist().catch((err) => console.error("mcp api keys persist failed:", err));
+  await store.persist();
   return { record, plaintext };
 }
 
@@ -98,7 +98,7 @@ export async function revokeMcpApiKey(teamId: string, keyId: string, ownerId?: s
   );
   if (!key || key.revokedAt) return false;
   key.revokedAt = new Date().toISOString();
-  await store.persist().catch((err) => console.error("mcp api keys persist failed:", err));
+  await store.persist();
   return true;
 }
 

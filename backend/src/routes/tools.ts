@@ -832,7 +832,7 @@ export function registerToolsRoutes(app: Express) {
     if (existing) Object.assign(existing, product);
     else store.products.unshift(product);
     // 轻量级、同步落库：仅写 products 表，毫秒级完成，避免全量快照的卡顿，同时保证刷新不丢数据
-    await store.persistProducts().catch((err) => console.error("products persist failed:", err));
+    await store.persistProducts();
     res.json({ product, products: store.products.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)), categories: productCategoriesForUser(req.user!) });
   }));
 
@@ -845,7 +845,7 @@ export function registerToolsRoutes(app: Express) {
     }
     const removed = store.products[index];
     store.products.splice(index, 1);
-    await store.persistProducts().catch((err) => console.error("products delete persist failed:", err));
+    await store.persistProducts();
     res.json({ product: removed, products: store.products.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)), categories: productCategoriesForUser(req.user!) });
   }));
 
@@ -967,12 +967,12 @@ export function registerToolsRoutes(app: Express) {
     if (existing) Object.assign(existing, shipment);
     else store.shipments.unshift(shipment);
     // 轻量级、同步落库：仅写 shipments 表，毫秒级完成，保证刷新不丢数据
-    await store.persistShipments().catch((err) => console.error("shipments persist failed:", err));
+    await store.persistShipments();
     // 关联订单时再同步一次订单进度：这里必须走 store.persist()，因为
     // persistShipments 只写 shipments 表，订单的 shipped_qty 不会落库。
     if (shipment.orderId) {
       syncOrderFulfillment({ store, orderId: shipment.orderId, operatorId: req.user!.id });
-      await store.persist().catch((err) => console.error("order progress persist failed:", err));
+      await store.persist();
     }
     res.json({ shipment, shipments: store.shipments.filter((item) => item.ownerId === req.user!.id) });
   }));
@@ -986,11 +986,11 @@ export function registerToolsRoutes(app: Express) {
     }
     const removed = store.shipments[index];
     store.shipments.splice(index, 1);
-    await store.persistShipments().catch((err) => console.error("shipments delete persist failed:", err));
+    await store.persistShipments();
     // 删除发货单要允许进度回退：否则订单会永久停在「已发货」，而货其实没发。
     if (removed.orderId) {
       syncOrderFulfillment({ store, orderId: removed.orderId, operatorId: req.user!.id });
-      await store.persist().catch((err) => console.error("order progress rollback failed:", err));
+      await store.persist();
     }
     res.json({ shipment: removed, shipments: store.shipments.filter((item) => item.ownerId === req.user!.id) });
   }));
@@ -1037,7 +1037,7 @@ export function registerToolsRoutes(app: Express) {
       const reason = err instanceof Error ? err.message : "承运商查询失败";
       shipment.syncError = reason.slice(0, 500);
       shipment.updatedAt = new Date().toISOString();
-      await store.persistShipments().catch((persistError) => console.error("shipment sync error persist failed:", persistError));
+      await store.persistShipments();
       res.json({
         shipment,
         shipments: store.shipments.filter((item) => item.ownerId === req.user!.id),
@@ -1049,7 +1049,7 @@ export function registerToolsRoutes(app: Express) {
     const update = buildTrackingUpdate(shipment, snapshot);
     Object.assign(shipment, update);
     shipment.updatedAt = new Date().toISOString();
-    await store.persistShipments().catch((err) => console.error("shipments sync persist failed:", err));
+    await store.persistShipments();
     res.json({
       shipment,
       shipments: store.shipments.filter((item) => item.ownerId === req.user!.id),
@@ -1087,7 +1087,7 @@ export function registerToolsRoutes(app: Express) {
       }
     }
     await Promise.all(Array.from({ length: Math.min(5, targets.length) }, () => syncWorker()));
-    await store.persistShipments().catch((err) => console.error("shipments sync-all persist failed:", err));
+    await store.persistShipments();
     res.json({
       updated,
       total: targets.length,
@@ -1175,7 +1175,7 @@ export function registerToolsRoutes(app: Express) {
       teamId: req.user!.teamId
     };
     store.logs.unshift(log);
-    await store.persistLogs().catch((err) => console.error("logs persist failed:", err));
+    await store.persistLogs();
     res.json({ log, logs: store.logs.filter((item) => item.ownerId === req.user!.id) });
   }));
 
