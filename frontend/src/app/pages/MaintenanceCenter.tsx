@@ -17,7 +17,7 @@
 import { useMemo, useState } from "react";
 import { apiClient, ApiError } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { SystemDeep } from "./deep/SystemDeep";
@@ -245,9 +245,7 @@ export function MaintenanceCenter() {
           <p>系统健康、数据库备份与客户自动维护守护策略</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refreshAll()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refreshAll(); }} />
           <Button magnetic onClick={() => { setFormError(""); setShowForm(true); }}>新建守护策略</Button>
         </div>
       </div>

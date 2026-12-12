@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
@@ -304,9 +304,7 @@ export function SalesDistillation() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refreshAll()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refreshAll(); }} />
         </div>
       </div>
 

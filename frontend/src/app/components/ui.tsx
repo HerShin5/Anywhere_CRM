@@ -50,7 +50,7 @@ function useCountUp(target: number | undefined): number | null {
 
 /** 烁说AI细节1：刷新旋转→对勾→恢复；失败保留原数据、按钮变重试。
  * onRefresh 返回 false 或抛错视为失败（原数据由 useQuery 保留不清）。 */
-export function RefreshButton({ onRefresh, label = "刷新" }: { onRefresh: () => Promise<unknown>; label?: string }) {
+export function RefreshButton({ onRefresh, label = "刷新", small }: { onRefresh: () => Promise<unknown>; label?: string; small?: boolean }) {
   const [state, setState] = useState<"idle" | "spinning" | "done" | "failed">("idle");
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -67,7 +67,7 @@ export function RefreshButton({ onRefresh, label = "刷新" }: { onRefresh: () =
     timer.current = window.setTimeout(() => setState("idle"), 1400);
   }
   return (
-    <Button variant="subtle" onClick={click} aria-live="polite" className={`refresh-btn is-${state}`}>
+    <Button variant="subtle" onClick={click} aria-live="polite" className={`refresh-btn${small ? " refresh-btn-small" : ""} is-${state}`}>
       <span className="refresh-icon" aria-hidden="true">{state === "done" ? "✓" : state === "failed" ? "↻" : "↻"}</span>
       {state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}
     </Button>

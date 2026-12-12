@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -158,7 +158,7 @@ export function Problems() {
           <p>{q.data ? `${rows.length} 条问题 · ${openCount} 条未解决` : "加载中"} · 跟踪业务问题的原因与下一步</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={openCreate}>新建问题</Button>
         </div>
       </div>

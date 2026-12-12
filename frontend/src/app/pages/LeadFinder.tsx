@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { maskContactInfo } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
@@ -304,9 +304,7 @@ export function LeadFinder() {
           <p>按产品、行业、地区搜索公开来源的潜在客户，挑中的保存为线索</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => providersQ.refetch()}>
-            刷新搜索源
-          </Button>
+          <RefreshButton label="刷新搜索源" onRefresh={() => providersQ.refetch()} />
         </div>
       </div>
 

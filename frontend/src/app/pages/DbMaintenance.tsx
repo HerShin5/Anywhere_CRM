@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { SystemDeep } from "./deep/SystemDeep";
 import { formatShanghaiDateTime } from "../local-date";
@@ -150,9 +150,7 @@ export function DbMaintenance() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={createBackup} disabled={busy || !status?.backup.enabled}>
             新建备份
           </Button>

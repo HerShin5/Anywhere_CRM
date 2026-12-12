@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { DateTimePicker } from "../../components/DatePicker";
 import {
@@ -286,7 +286,7 @@ function ConnectorsTab() {
       <div className="deep-list">
         <div className="deep-item-head">
           <strong>已有连接（{conns.length}）</strong>
-          <SmallButton onClick={() => void refreshAll()}>刷新</SmallButton>
+          <RefreshButton small onRefresh={async () => { await refreshAll(); }} />
         </div>
         {conns.length === 0 ? (
           <EmptyState title="还没有连接" hint="在上方选连接器创建第一个连接。" />
@@ -440,7 +440,7 @@ function ToolsTab() {
       </p>
 
       <div className="deep-list">
-        <div className="deep-item-head"><strong>工具（{tools.length}）</strong><SmallButton onClick={() => void refreshAll()}>刷新</SmallButton></div>
+        <div className="deep-item-head"><strong>工具（{tools.length}）</strong><RefreshButton small onRefresh={async () => { await refreshAll(); }} /></div>
         {tools.length === 0 ? (
           <EmptyState title="还没有发现工具" hint="连接完成授权并发现工具后，这里会出现待审核工具。" />
         ) : tools.map((tool) => (
@@ -858,7 +858,7 @@ function RunnerTab() {
       </div>
 
       <div className="deep-list">
-        <div className="deep-item-head"><strong>已配对运行器（{runners.length}）</strong><SmallButton onClick={() => void refreshAll()}>刷新</SmallButton></div>
+        <div className="deep-item-head"><strong>已配对运行器（{runners.length}）</strong><RefreshButton small onRefresh={async () => { await refreshAll(); }} /></div>
         {runners.length === 0 ? (
           <EmptyState title="还没有配对的电脑" hint="在上方生成配对码，到那台电脑上运行配对命令。" />
         ) : runners.map((r: LocalRunner) => (

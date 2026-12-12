@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { navigate } from "../router";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
@@ -171,9 +171,7 @@ export function Approvals() {
             · 待我审批的事项可直接同意或驳回
           </p>
         </div>
-        <Button variant="subtle" onClick={refresh}>
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { await refresh(); }} />
       </div>
 
       <div className="toolbar">

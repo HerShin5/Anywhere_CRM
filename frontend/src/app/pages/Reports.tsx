@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
 
 interface MoneyRow {
   currency: string;
@@ -159,9 +159,7 @@ export function Reports() {
             {report.data?.headline ? ` · ${report.data.headline}` : ""}
           </p>
         </div>
-        <Button variant="subtle" onClick={refresh}>
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { await refresh(); }} />
       </div>
 
       <div className="stats-row">

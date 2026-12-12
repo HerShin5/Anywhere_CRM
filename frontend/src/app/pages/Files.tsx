@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
@@ -187,9 +187,7 @@ export function Files() {
           <p>合同、报价单、产品资料都沉淀在这里 · 可上传、下载、移入回收站与彻底删除</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => void refreshList()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refreshList(); }} />
           <Button magnetic onClick={() => fileInputRef.current?.click()} disabled={uploading}>
             {uploading ? "上传中…" : "上传文件"}
           </Button>

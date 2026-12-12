@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { formatShanghaiDateTime } from "../local-date";
 
 type LogLevel = "info" | "success" | "warning" | "error";
@@ -72,9 +72,7 @@ export function Logs() {
           <h1>系统日志</h1>
           <p>{q.data ? `${rows.length} 条日志` : "加载中"} · 按级别、分类筛选操作记录</p>
         </div>
-        <Button variant="subtle" onClick={() => q.refetch()}>
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { await q.refetch(); }} />
       </div>
 
       <div className="toolbar" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

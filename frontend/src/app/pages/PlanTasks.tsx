@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DateTimePicker } from "../components/DatePicker";
 
@@ -208,7 +208,7 @@ export function PlanTasks() {
           <p>{q.data ? `${rows.length} 个任务 · ${pendingCount} 个待执行` : "加载中"} · 个人计划：自己排的执行任务（不是系统定时任务）</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>刷新</Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={openCreate}>新建计划任务</Button>
         </div>
       </div>

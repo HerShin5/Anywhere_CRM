@@ -9,7 +9,7 @@
  */
 import { useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
@@ -384,7 +384,7 @@ function ImportTab() {
         <Button variant="subtle" className="deep-btn" disabled={busy === "ocr"} onClick={() => ocrRef.current?.click()}>
           {busy === "ocr" ? "识别中…" : "拍照识别单据（OCR）"}
         </Button>
-        <SmallButton onClick={() => void importsQ.reload()}>刷新</SmallButton>
+        <RefreshButton small onRefresh={async () => { await importsQ.reload(); }} />
         <input ref={fileRef} type="file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void analyzeFile(f); }} />
         <input ref={ocrRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void analyzeOcr(f); }} />
       </RowActions>

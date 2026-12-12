@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -263,9 +263,7 @@ export function Exchange() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => void refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={openCreate}>新建对接方</Button>
         </div>
       </div>

@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
@@ -151,7 +151,7 @@ function MissionsTab() {
         <div className="deep-list">
           <div className="deep-item-head">
             <strong>检查点（{checkpoints.length}）</strong>
-            <SmallButton onClick={() => void checkpointsQ.reload()}>刷新</SmallButton>
+            <RefreshButton small onRefresh={async () => { await checkpointsQ.reload(); }} />
           </div>
           {checkpointsQ.loading ? <Spinner /> : null}
           {checkpointsQ.error ? <Notice error={checkpointsQ.error} /> : null}
@@ -439,7 +439,7 @@ function TriggersTab() {
       </div>
 
       <div className="deep-list">
-        <div className="deep-item-head"><strong>触发器（{rules.length}）</strong><SmallButton onClick={() => void listQ.reload()}>刷新</SmallButton></div>
+        <div className="deep-item-head"><strong>触发器（{rules.length}）</strong><RefreshButton small onRefresh={async () => { await listQ.reload(); }} /></div>
         {rules.length === 0 ? (
           <EmptyState title="还没有触发器" hint="在上方创建第一个自动扫描规则。" />
         ) : rules.map((r) => (
@@ -533,7 +533,7 @@ function SequencesTab() {
         取消后剩余步骤不再发送，已发出的撤不回。
       </p>
       <div className="deep-list">
-        <div className="deep-item-head"><strong>外联序列（{sequences.length}）</strong><SmallButton onClick={() => void listQ.reload()}>刷新</SmallButton></div>
+        <div className="deep-item-head"><strong>外联序列（{sequences.length}）</strong><RefreshButton small onRefresh={async () => { await listQ.reload(); }} /></div>
         {sequences.length === 0 ? (
           <EmptyState title="还没有外联序列" hint="Agent 任务里审批通过的外联计划会生成序列出现在这里。" />
         ) : sequences.map((seq) => {
@@ -611,7 +611,7 @@ function GovernanceTab() {
       <div className="deep-item">
         <div className="deep-item-head">
           <strong>近 24 小时模型调用</strong>
-          <SmallButton onClick={() => void govQ.reload()}>刷新</SmallButton>
+          <RefreshButton small onRefresh={async () => { await govQ.reload(); }} />
         </div>
         <Kv rows={[
           ["调用次数", `${s(last24.calls)}（成功 ${s(last24.successes)} / 失败 ${s(last24.failures)}）`],

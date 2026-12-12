@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { api, apiClient, type Member, type User } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, ErrorState, Input, Modal, Spinner } from "../components/ui";
+import { Badge, Button, Card, ErrorState, Input, Modal, Spinner, RefreshButton } from "../components/ui";
 
 const ROLE_LABEL: Record<string, string> = {
   sales: "业务员",
@@ -104,9 +104,7 @@ export function Profile() {
           <p>当前登录账号的档案 · 可直接改姓名，改密码请去设置页</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => { void me.refetch(); void members.refetch(); }}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await Promise.all([me.refetch(), members.refetch()]); }} />
           <Button magnetic onClick={openEdit} disabled={!user}>编辑姓名</Button>
           <a href="#/settings" style={{ textDecoration: "none" }}>
             <Button variant="subtle">去设置页改密码</Button>

@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 
@@ -239,9 +239,7 @@ export function KbTraining() {
           <p>{runsQ.data ? `${runs.length} 个训练批次` : "加载中"} · 从知识资产提炼问答，沉淀到知识库</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建训练"}</Button>
         </div>
       </div>

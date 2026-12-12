@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface GmapsStatus {
@@ -103,9 +103,7 @@ export function GlobalMap() {
           <h1>地图搜商家</h1>
           <p>在地图数据里按关键词与地区找海外商家（原「全球航线」，不是航线/物流功能）</p>
         </div>
-        <Button variant="subtle" onClick={() => statusQ.refetch()}>
-          刷新状态
-        </Button>
+        <RefreshButton label="刷新状态" onRefresh={() => statusQ.refetch()} />
       </div>
 
       <Card title="搜索服务状态">

@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { AgentDeep } from "./deep/AgentDeep";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
@@ -153,9 +153,7 @@ export function AiAgent() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => refresh()}>
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { await refresh(); }} />
           <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "下发任务"}</Button>
         </div>
       </div>
