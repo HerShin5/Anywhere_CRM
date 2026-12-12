@@ -133,6 +133,28 @@ export function Layout({ children }: { children: ReactNode }) {
   // 平台运营入口仅平台账号可见：探活权限能力，source=platform 才显示，
   // 普通账号（含公司管理员）侧边栏不暴露该入口。探活失败一律隐藏。
   const [isPlatform, setIsPlatform] = useState(false);
+  const [navBadges, setNavBadges] = useState<Partial<Record<RouteName, number>>>({});
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () => {
+      void Promise.allSettled([
+        apiClient<{ unreadCount?: number }>("/api/internal-messages/unread-count"),
+        apiClient<{ tasks?: unknown[] }>("/api/v1/approval-tasks?status=pending"),
+        apiClient<{ todos?: Array<{ done?: boolean }> }>("/api/todos"),
+      ]).then(([n, a, t]) => {
+        if (cancelled) return;
+        setNavBadges({
+          notifications: n.status === "fulfilled" ? Math.max(0, Number(n.value.unreadCount) || 0) : 0,
+          approvals: a.status === "fulfilled" ? (a.value.tasks?.length ?? 0) : 0,
+          todo: t.status === "fulfilled" ? (t.value.todos ?? []).filter((x) => !x.done).length : 0,
+        });
+      });
+    };
+    load();
+    const id = window.setInterval(load, 60000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, [user?.id]);
   useEffect(() => {
     if (!user || user.role !== "super_admin") { setIsPlatform(false); return; }
     let cancelled = false;
@@ -323,6 +345,11 @@ export function Layout({ children }: { children: ReactNode }) {
                         >
                           <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>
                           <span className="nav-item-label">{r.label}</span>
+                          {(navBadges[r.name] ?? 0) > 0 && (
+                            <span className="nav-count" aria-label={`${navBadges[r.name]} 项待处理`}>
+                              {(navBadges[r.name] ?? 0) > 99 ? "99+" : navBadges[r.name]}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -357,6 +384,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             </div>
           )}
+          <div className="nav-end-spacer" aria-hidden="true" />
         </nav>
         <div className="sidebar-foot">
           {/* 旧版已全部移植到新版，入口已去掉（2026-12-07，大哥确认只用新版） */}

@@ -64,7 +64,7 @@ function buildPipelineHealth(deals: Deal[], customers: Customer[]) {
   const maxCount = Math.max(...stages.map((stage) => activeDeals.filter((deal) => deal.stage === stage).length), 1);
   return stages.map((stage) => {
     const stageDeals = activeDeals.filter((deal) => deal.stage === stage);
-    const amount = stageDeals.reduce((sum, deal) => sum + deal.amount, 0);
+    const amounts = reportMoneyRows(stageDeals);
     const riskCount = stageDeals.filter((deal) => {
       const customer = customers.find((item) => item.id === deal.customerId);
       return Boolean((customer?.nextReminder || "").includes("逾期")) || (customer?.health ?? 100) < 60;
@@ -72,7 +72,7 @@ function buildPipelineHealth(deals: Deal[], customers: Customer[]) {
     return {
       stage,
       count: stageDeals.length,
-      amount,
+      amounts,
       riskCount,
       width: stageDeals.length ? Math.max(8, Math.round((stageDeals.length / maxCount) * 100)) : 0,
       tone: riskCount ? "amber" : "aqua"
@@ -185,8 +185,9 @@ export function registerReportsRoutes(app: Express) {
     const overdueTodos = pendingTodos.filter((todo) => todo.priority === "high");
     const historyTodos = scopedTodos.filter(isHistoricalTodo);
     const riskCustomers = scopedCustomers.filter((customer) => customer.nextReminder.includes("逾期") || customer.health < 60);
-    const riskAmount = riskCustomers.reduce((sum, customer) => sum + customer.amount, 0);
-    const forecastAmount = scopedDeals.reduce((sum, deal) => sum + deal.amount, 0);
+    const riskAmounts = riskCustomers.length ? [{ currency: "未设置币种", amount: riskCustomers.reduce((sum, customer) => sum + customer.amount, 0) }] : [];
+    const forecastAmounts = reportMoneyRows(scopedDeals);
+
     const wecomBound = scopedCustomers.filter((customer) => customer.wecomBound).length;
     const pendingKnowledge = scopedKnowledge.filter((asset) => asset.status !== "published");
     const publishedExams = scopedExams.filter((exam) => exam.status === "published");
@@ -203,6 +204,7 @@ export function registerReportsRoutes(app: Express) {
     const priorityTasks = buildPriorityTasks(scopedDeals, scopedCustomers, pendingTodos);
     const topDeals = priorityTasks.map((task) => task.deal);
     const pipelineHealth = buildPipelineHealth(scopedDeals, scopedCustomers);
+    const closableAmounts = reportMoneyRows(readyDeals);
     const todoDueDateKey = (dueAt: string) => {
       const value = dueAt.trim();
       const explicitDate = value.match(/^(\d{4}-\d{2}-\d{2})/);
@@ -315,15 +317,15 @@ export function registerReportsRoutes(app: Express) {
         action: overdueTodos.length
           ? `先处理 ${overdueTodos.length} 个高优先级待办，再跟进金额最高的商机。`
           : `按今日节奏完成待办，并把可成交商机推进到下一阶段。`,
-        impact: riskAmount
-          ? `${moneyText(riskAmount)} 风险金额，处理后可降低逾期和报价流失。`
-          : `${moneyText(readyDeals.reduce((sum, deal) => sum + deal.amount, 0))} 可推进金额，适合用于晨会安排。`,
-        riskAmount,
+        impact: riskAmounts.length
+          ? `${periodMoneyText(riskAmounts)} 风险金额（客户金额未设币种，不与商机金额相加），处理后可降低逾期和报价流失。`
+          : `${periodMoneyText(closableAmounts)} 可推进金额（按币种分列），适合用于晨会安排。`,
+        riskAmounts,
         riskLabel: hasFullTeamDashboardScope
           ? "团队风险金额"
           : (dashboardScope?.ownerIds.length || 0) > 1 ? "授权组织风险金额" : "本人名下风险",
         closableDeals: readyDeals.length,
-        closableAmount: readyDeals.reduce((sum, deal) => sum + deal.amount, 0),
+        closableAmounts,
         unreadWecom: pendingMessages.length
       },
       metrics: {
@@ -331,7 +333,7 @@ export function registerReportsRoutes(app: Express) {
         riskCustomers: riskCustomers.length,
         todos: pendingTodos.length,
         overdueTodos: overdueTodos.length,
-        forecastAmount,
+        forecastAmounts,
         wecomBoundRate: scopedCustomers.length ? Math.round((wecomBound / scopedCustomers.length) * 100) : 0,
         pendingKnowledge: pendingKnowledge.length,
         examPassRate: averagePassRate,
