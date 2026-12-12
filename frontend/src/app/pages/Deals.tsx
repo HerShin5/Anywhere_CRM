@@ -7,7 +7,7 @@
  * 注意：新建/编辑时客户、标题、产品、数量、单价、下一步、下一步时间都是后端必填；
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
@@ -35,6 +35,71 @@ interface FormState {
   nextAction: string;
   nextActionAt: string;
   expectedCloseAt: string;
+}
+
+/** 商机卡阶段自定义选择框：完整显示阶段名（原生 select 在窄卡里只露一个字），
+ * 扁平圆角与全站控件统一；点选后仍走原来的推进弹窗逻辑。 */
+function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?: boolean; onPick: (s: DealStage) => void }) {
+  const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onScroll = () => setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [open]);
+  const toggle = () => {
+    if (!open && ref.current) {
+      // 看板横滚容器会裁绝对定位菜单，改固定定位按按钮位置浮出
+      const r = ref.current.getBoundingClientRect();
+      setMenuPos({ left: r.left, top: r.bottom + 4, width: r.width });
+    }
+    setOpen((v) => !v);
+  };
+  return (
+    <div className="stage-select" ref={ref} onDragStart={(e) => e.preventDefault()}>
+      <button
+        type="button"
+        className="stage-select-btn"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`改阶段，当前${value}`}
+        onClick={toggle}
+      >
+        <span>{value}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="stage-select-menu" role="listbox" aria-label="选择阶段" style={menuPos ? { position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto" } : undefined}>
+          {DEAL_STAGES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="option"
+              aria-selected={s === value}
+              className={`stage-select-item${s === value ? " is-current" : ""}`}
+              onClick={() => { setOpen(false); onPick(s); }}
+            >
+              <span>{s}</span>
+              {s === value && <span aria-hidden="true">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const EMPTY_FORM: FormState = {
@@ -298,21 +363,13 @@ export function Deals() {
                     </div>
                     <div className="kanban-card-meta num">{moneyText(d.amount, d.currency)}{d.currency ? ` ${d.currency.toUpperCase()}` : ""}</div>
                     {d.nextAction && <div className="kanban-card-meta">下一步：{d.nextAction}</div>}
-                    <div style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "center" }}>
-                      <Select
-                        value={d.stage}
-                        disabled={stageChangingId === d.id}
-                        onChange={(e) => changeStage(d, e.target.value as DealStage)}
-                        style={{ flex: 1, fontSize: 12 }}
-                        aria-label="改阶段"
-                      >
-                        {DEAL_STAGES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </Select>
-                      <button className="btn btn-ghost" onClick={() => openEdit(d)}>编辑</button>
-                      <button className="btn btn-ghost" disabled={d.stage !== "成交"} title={d.stage === "成交" ? "归档已成交商机" : "只有已成交商机可以归档"} onClick={() => archiveDeal(d)}>归档</button>
-                      {canDeleteDeal && <button className="btn btn-ghost" onClick={() => remove(d)}>删除</button>}
+                    <div className="kanban-card-actions">
+                      <StageSelect value={d.stage} disabled={stageChangingId === d.id} onPick={(s) => changeStage(d, s)} />
+                      <div className="kanban-card-btns">
+                        <button className="btn btn-ghost" onClick={() => openEdit(d)}>编辑</button>
+                        <button className="btn btn-ghost" disabled={d.stage !== "成交"} title={d.stage === "成交" ? "归档已成交商机" : "只有已成交商机可以归档"} onClick={() => archiveDeal(d)}>归档</button>
+                        {canDeleteDeal && <button className="btn btn-ghost" onClick={() => remove(d)}>删除</button>}
+                      </div>
                     </div>
                   </div>
                 ))}
