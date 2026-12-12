@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Contact } from "@shared/types";
 import { api } from "../api";
-import { queryKeys, useAccounts } from "../data";
+import { queryKeys, useAccounts, useCapabilities } from "../data";
 import { EmptyState, Modal, Spinner, StatusBadge, Toggle, WhatsAppNumberLink } from "../components/ui";
 
 interface Props {
@@ -35,14 +35,22 @@ const originLabels: Record<Contact["origin"], string> = {
 
 type ContactAccountOption = { id: string; name: string; provider: string; status: string };
 
-function canProvisionContact(account: ContactAccountOption): boolean {
-  // 未开通/未连接提前禁用：账号没在线就别让填完才报 403。
-  return account.status === "connected";
+function canProvisionContact(
+  account: ContactAccountOption,
+  capabilities?: { officialOnly: boolean; demoProviderEnabled: boolean },
+): boolean {
+  // 未开通/未连接提前禁用：officialOnly 时 Baileys 即使显示已连接，
+  // 通道门也会拦新增（409 免费通道未开通），不能只看 connected。
+  if (account.status !== "connected") return false;
+  if (account.provider === "baileys" && capabilities?.officialOnly) return false;
+  if (account.provider === "demo" && capabilities && !capabilities.demoProviderEnabled) return false;
+  return true;
 }
 
 export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConversation }: Props) {
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
+  const capabilitiesQuery = useCapabilities();
   const [search, setSearch] = useState("");
   const [origin, setOrigin] = useState<Contact["origin"] | "all">("all");
   const [showManualAdd, setShowManualAdd] = useState(false);
@@ -96,8 +104,8 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
   });
 
   const account = accountsQuery.data?.find((item) => item.id === selectedAccountId);
-  const provisionableAccounts = (accountsQuery.data ?? []).filter(canProvisionContact);
-  const manualAddReady = provisionableAccounts.length > 0;
+  const provisionableAccounts = (accountsQuery.data ?? []).filter((a) => canProvisionContact(a, capabilitiesQuery.data));
+  const manualAddReady = Boolean(capabilitiesQuery.data) && provisionableAccounts.length > 0;
   const contacts = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return (contactsQuery.data ?? []).filter((item) => {
@@ -127,7 +135,7 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           <button className="button secondary" disabled={accountsQuery.data?.length === 0} onClick={() => setShowHistoryImport(true)}>
             <FileUp size={16} /> 导入聊天记录
           </button>
-          <button className="button primary" disabled={!manualAddReady} title={manualAddReady ? undefined : "WhatsApp 账号未开通/未连接，先扫码绑定或配置官方账号"} onClick={() => setShowManualAdd(true)}>
+          <button className="button primary" disabled={!manualAddReady} title={manualAddReady ? undefined : "免费通道未开通或账号未连接，暂时无法新增联系人；请配置 Meta 官方账号"} onClick={() => setShowManualAdd(true)}>
             <UserPlus size={16} /> {manualAddReady ? "手动添加" : "手动添加（未开通）"}
           </button>
         </div>
@@ -322,7 +330,8 @@ function CrmImportModal({
   onImported(result: Awaited<ReturnType<typeof api.importCrmContact>>): void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const eligibleAccounts = accounts.filter(canProvisionContact);
+  const capabilitiesQuery = useCapabilities();
+  const eligibleAccounts = accounts.filter((a) => canProvisionContact(a, capabilitiesQuery.data));
   const initialAccountId = eligibleAccounts.some((account) => account.id === defaultAccountId)
     ? defaultAccountId
     : eligibleAccounts[0]?.id ?? "";
@@ -339,7 +348,7 @@ function CrmImportModal({
     <Modal title="从 GoodJob CRM 导入联系人" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
         <label><span>CRM 联系人</span><select name="crmContactId" required>{crmContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.phone}</option>)}</select></label>
-        <label><span>目标 WhatsApp 账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account)}>{account.name} · {account.provider} · {canProvisionContact(account) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
+        <label><span>目标 WhatsApp 账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
         <div className="notice subtle-notice"><ArrowDownToLine size={16} /><span>导入会校验号码并创建账号级渠道身份与会话；CRM 主联系人仍按 E.164 手机号复用，不复制客户档案。</span></div>
         {error && <div className="form-error">{error}</div>}
         <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={importContact.isPending || eligibleAccounts.length === 0}>{importContact.isPending ? <Spinner /> : <ArrowDownToLine size={16} />} 导入联系人</button></div>
@@ -360,7 +369,8 @@ function ManualContactModal({
   onCreated(result: Awaited<ReturnType<typeof api.createContact>>): void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const eligibleAccounts = accounts.filter(canProvisionContact);
+  const capabilitiesQuery = useCapabilities();
+  const eligibleAccounts = accounts.filter((a) => canProvisionContact(a, capabilitiesQuery.data));
   const initialAccountId = eligibleAccounts.some((account) => account.id === defaultAccountId)
     ? defaultAccountId
     : eligibleAccounts[0]?.id ?? "";
@@ -379,7 +389,7 @@ function ManualContactModal({
   return (
     <Modal title="手动添加 WhatsApp 联系人" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>发送账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account)}>{account.name} · {account.provider} · {canProvisionContact(account) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
+        <label><span>发送账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
         <div className="form-grid two">
           <label><span>联系人姓名</span><input name="displayName" required maxLength={80} placeholder="例如：Maria Garcia" /></label>
           <label><span>WhatsApp 号码</span><input name="phone" required inputMode="tel" placeholder="例如：+34612123456" /><small>必须包含国家区号，服务端按 E.164 校验；真实 Baileys 账号还会检查该号码是否注册 WhatsApp。</small></label>

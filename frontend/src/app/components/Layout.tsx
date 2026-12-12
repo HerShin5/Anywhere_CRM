@@ -209,10 +209,12 @@ export function Layout({ children }: { children: ReactNode }) {
     if (g) {
       setOpenGroups((prev) => (prev.has(g.key) ? prev : new Set(prev).add(g.key)));
     }
-    const raf = requestAnimationFrame(() => {
+    // 分组展开动画 480ms，一帧时位置还没定，底部当前项会被收起条裁半截；
+    // 动画结束后再滚，且留出底部间距。
+    const timer = window.setTimeout(() => {
       navRef.current?.querySelector(".nav-item.active")?.scrollIntoView({ block: "nearest" });
-    });
-    return () => cancelAnimationFrame(raf);
+    }, 520);
+    return () => window.clearTimeout(timer);
   }, [route.name]);
 
   // Esc 收起：桌面图标栏 / 手机抽屉都收（输入框里按 Esc 不抢，留给表单取消）
