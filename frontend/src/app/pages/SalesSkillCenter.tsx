@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -134,15 +134,7 @@ export function SalesSkillCenter() {
           <p>内置销售技能目录与超级销售归拢训练</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              skillsQ.refetch();
-              runsQ.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return (await Promise.all([skillsQ.refetch(), runsQ.refetch()])).every((v) => v !== false); }} />
           <Button magnetic onClick={() => { setFormError(""); setFormMsg(""); setShowCreate(true); }}>新建训练</Button>
         </div>
       </div>

@@ -14,6 +14,7 @@ import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
+import { formatMoney } from "../currency";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
 
@@ -91,6 +92,19 @@ export function Shipments() {
   );
   const rows = q.data?.shipments ?? [];
   const total = q.data?.total ?? 0;
+  // 关联订单/客户都下拉选，不再手填订单 id / 客户名。
+  const ordersQ = useQuery("shipments-orders", () =>
+    apiClient<{ orders: Array<{ id: string; orderNo: string; companyOrderNo?: string; customerName: string; status: string; amount: number; currency: string }> }>("/api/orders?page=1&pageSize=100"),
+  );
+  const customersQ = useQuery("shipments-customers", () =>
+    apiClient<{ customers: Array<{ id: string; company: string; country?: string }> }>("/api/customers?scope=team&page=1&pageSize=100"),
+  );
+  const orderOptions = ordersQ.data?.orders ?? [];
+  const customerOptions = customersQ.data?.customers ?? [];
+  const ORDER_STATUS_LABEL: Record<string, string> = {
+    pending: "待确认（不能关联，先去订单页确认）", confirmed: "已确认", in_production: "生产中",
+    ready_to_ship: "待发货", shipped: "已发货", delivered: "已签收", completed: "已完成（不能关联）", cancelled: "已取消（不能关联）",
+  };
 
   async function syncAll() {
     setSyncing(true);
@@ -256,12 +270,36 @@ export function Shipments() {
               <Input value={form.shipmentNo} onChange={(e) => setForm({ ...form, shipmentNo: e.target.value })} placeholder="例如：SHIP-2026-001" />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              关联订单号（订单 id，可留空；订单须已确认才能关联）
-              <Input value={form.orderId} onChange={(e) => setForm({ ...form, orderId: e.target.value })} placeholder="例如：ord_…，留空则为独立发货单" />
+              关联订单（下拉选择，可留空；订单须已确认才能关联）
+              <Select
+                value={form.orderId}
+                onChange={(e) => {
+                  const order = orderOptions.find((o) => o.id === e.target.value);
+                  setForm({ ...form, orderId: e.target.value, customerName: order?.customerName || form.customerName });
+                }}
+              >
+                <option value="">{ordersQ.loading ? "订单加载中…" : "不关联订单（独立发货单）"}</option>
+                {orderOptions.map((o) => (
+                  <option key={o.id} value={o.id} disabled={["pending", "cancelled", "completed"].includes(o.status)}>
+                    {o.companyOrderNo || o.orderNo} · {o.customerName} · {ORDER_STATUS_LABEL[o.status] || o.status} · {formatMoney(o.currency || "USD", Number(o.amount || 0))}
+                  </option>
+                ))}
+              </Select>
+              {orderOptions.some((o) => o.status === "pending") && (
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>灰色的待确认订单不能关联：先去「订单」页点行内「确认订单」。</span>
+              )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              客户
-              <Input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} placeholder="客户公司名" />
+              客户（下拉选择）
+              <Select value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })}>
+                <option value="">{customersQ.loading ? "客户加载中…" : "请选择客户"}</option>
+                {form.customerName && !customerOptions.some((c) => c.company === form.customerName) && (
+                  <option value={form.customerName}>{form.customerName}（当前值）</option>
+                )}
+                {customerOptions.map((c) => (
+                  <option key={c.id} value={c.company}>{c.company}{c.country ? `（${c.country}）` : ""}</option>
+                ))}
+              </Select>
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               承运商

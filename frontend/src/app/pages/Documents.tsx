@@ -13,13 +13,14 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 import { DocumentDeep } from "./deep/DocumentDeep";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
+import { formatMoney } from "../currency";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
 type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
@@ -38,6 +39,8 @@ interface TradeDocument {
   buyer: string;
   seller?: string;
   currency: string;
+  incoterm?: string;
+  paymentTerm?: string;
   status: DocumentStatus;
   approvalVotes?: TripleApprovalVote[];
   submittedByName?: string;
@@ -89,6 +92,8 @@ interface FormState {
   buyer: string;
   seller: string;
   currency: string;
+  incoterm: string;
+  paymentTerm: string;
   itemProduct: string;
   itemQty: string;
   itemUnitPrice: string;
@@ -102,6 +107,8 @@ const EMPTY_FORM: FormState = {
   buyer: "",
   seller: "",
   currency: "USD",
+  incoterm: "",
+  paymentTerm: "",
   itemProduct: "",
   itemQty: "1",
   itemUnitPrice: "",
@@ -142,6 +149,8 @@ export function Documents() {
       buyer: d.buyer || "",
       seller: d.seller || "",
       currency: d.currency || "USD",
+      incoterm: d.incoterm || "",
+      paymentTerm: d.paymentTerm || "",
       itemProduct: firstItem?.product || "",
       itemQty: String(firstItem?.quantity ?? 1),
       itemUnitPrice: String(firstItem?.unitPrice ?? ""),
@@ -193,6 +202,8 @@ export function Documents() {
             buyer: form.buyer.trim(),
             seller: form.seller.trim(),
             currency: form.currency,
+            incoterm: form.incoterm.trim(),
+            paymentTerm: form.paymentTerm.trim(),
             items,
           }),
         });
@@ -208,6 +219,8 @@ export function Documents() {
             buyer: form.buyer.trim(),
             seller: form.seller.trim(),
             currency: form.currency,
+            incoterm: form.incoterm.trim(),
+            paymentTerm: form.paymentTerm.trim(),
             items,
             status: editing.status,
           }),
@@ -239,15 +252,7 @@ export function Documents() {
           <p>{q.data ? `${rows.length} 张单据 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("trade-documents");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
           <Button magnetic onClick={openCreate}>新建单据</Button>
         </div>
       </div>
@@ -276,9 +281,14 @@ export function Documents() {
                 label: "金额",
                 render: (r) => (
                   <span className="num">
-                    {r.currency} {totalAmount(r).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {formatMoney(r.currency, totalAmount(r), 2)}
                   </span>
                 ),
+              },
+              {
+                key: "terms",
+                label: "条款",
+                render: (r) => [r.incoterm, r.paymentTerm].filter(Boolean).join(" · ") || "未填条款",
               },
               {
                 key: "status",
@@ -349,6 +359,16 @@ export function Documents() {
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
                 币种
                 <CurrencyInput value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                贸易术语
+                <Input value={form.incoterm} onChange={(e) => setForm({ ...form, incoterm: e.target.value })} placeholder="例如：FOB Shenzhen" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                付款条件
+                <Input value={form.paymentTerm} onChange={(e) => setForm({ ...form, paymentTerm: e.target.value })} placeholder="例如：30% 订金，70% 发货前付清" />
               </label>
             </div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>明细（第一行；更多明细行请在单据详情里维护）</div>

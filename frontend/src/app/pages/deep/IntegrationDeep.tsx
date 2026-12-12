@@ -278,7 +278,7 @@ function ConnectorsTab() {
             {tx.authorizationUrl ? (
               <a href={tx.authorizationUrl} target="_blank" rel="noreferrer">打开外部平台授权页 ↗</a>
             ) : <span className="deep-muted">授权链接生成中…</span>}
-            <SmallButton disabled={busy === "poll"} onClick={() => void pollTx()}>刷新授权状态</SmallButton>
+            <RefreshButton small label="刷新授权状态" disabled={busy === "poll"} onRefresh={async () => { await pollTx(); }} />
           </RowActions>
         </div>
       ) : null}
@@ -328,7 +328,7 @@ function ConnectorsTab() {
                   <SmallButton onClick={() => void act(`resume-${conn.id}`, () => client.resumeConnection(conn.id), "连接已恢复。")}>恢复</SmallButton>
                 ) : null}
                 {["active", "degraded", "pending_review"].includes(conn.status) ? (
-                  <SmallButton onClick={() => void act(`refresh-${conn.id}`, () => client.refreshTools(conn.id), "已排队重新发现工具，稍后到「工具与审批」查看。")}>刷新工具</SmallButton>
+                  <SmallButton onClick={() => void act(`refresh-${conn.id}`, () => client.refreshTools(conn.id), "已排队重新发现工具，稍后到「工具与审批」查看。")}>重新发现工具</SmallButton>
                 ) : null}
                 {conn.status !== "disconnected" && conn.status !== "disconnecting" ? (
                   <SmallButton
@@ -850,7 +850,7 @@ function RunnerTab() {
               <textarea className="input" rows={2} readOnly style={{ width: "100%" }} value={pairing.command} />
             </Field>
             <RowActions>
-              <SmallButton onClick={() => void refreshAll()}>我配对好了，刷新列表</SmallButton>
+              <RefreshButton small label="我配对好了，刷新列表" onRefresh={async () => { await refreshAll(); }} />
               <SmallButton onClick={() => setPairing(null)}>关闭（配对码不再显示）</SmallButton>
             </RowActions>
           </div>

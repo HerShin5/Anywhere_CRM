@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
 import { AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
 import { DatePicker } from "../../components/DatePicker";
@@ -130,7 +130,7 @@ function InboxTab() {
     <div className="deep-grid">
       <AccordionSection title="邮箱账号与同步" summary="同步把 IMAP 邮件拉进 CRM 并自动关联客户/线索" hideCardHead><Card title="邮箱账号与同步" sub="同步把 IMAP 邮件拉进 CRM 并自动关联客户/线索">
         <div className="deep-grid">
-          <RowActions><SmallButton onClick={() => accountsQ.reload()}>刷新账号</SmallButton></RowActions>
+          <RowActions><RefreshButton small label="刷新账号" onRefresh={async () => { await accountsQ.reload(); }} /></RowActions>
           {accountsQ.loading && !accountsQ.data ? <Spinner /> : accountsQ.error ? (
             <Unavailable title="邮件中心不可用" hint={`${accountsQ.error}。后端邮件中心/发件邮箱池未就绪时这里明确显示，不会假装有账号。`} />
           ) : accounts.length === 0 ? (
@@ -172,7 +172,7 @@ function InboxTab() {
             </Field>
           </div>
           <RowActions>
-            <SmallButton onClick={() => { setOffset(0); void messagesQ.reload(); }}>搜索/刷新</SmallButton>
+            <RefreshButton small label="搜索/刷新" onRefresh={async () => { setOffset(0); await messagesQ.reload(); }} />
             <SmallButton disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 30))}>上一页</SmallButton>
             <SmallButton disabled={offset + 30 >= total} onClick={() => setOffset(offset + 30)}>下一页</SmallButton>
             <span className="deep-muted">第 {Math.floor(offset / 30) + 1} 页</span>
@@ -761,7 +761,7 @@ function OutreachPlansCard() {
         <RowActions>
           <SmallButton onClick={previewTargets} disabled={Boolean(busy)}>预览符合目标</SmallButton>
           <Button className="deep-btn" onClick={create} disabled={Boolean(busy)}>{busy === "create" ? "创建中…" : "创建自动发送方案"}</Button>
-          <SmallButton onClick={() => q.reload()}>刷新方案</SmallButton>
+          <RefreshButton small label="刷新方案" onRefresh={async () => { await q.reload(); }} />
         </RowActions>
         {preview ? <JsonView title="目标预览原文" data={preview} /> : null}
         {q.loading && !q.data ? <Spinner /> : plans.length === 0 ? (
@@ -870,7 +870,7 @@ function TrackingTab() {
           </div>
           <RowActions>
             <SmallButton onClick={saveConfig} disabled={busy === "config"}>保存追踪域名</SmallButton>
-            <SmallButton onClick={() => { void logsQ.reload(); void replyQ.reload(); void configQ.reload(); }}>刷新追踪数据</SmallButton>
+            <RefreshButton small label="刷新追踪数据" onRefresh={async () => { await Promise.all([logsQ.reload(), replyQ.reload(), configQ.reload()]); }} />
           </RowActions>
           <Notice text={notice} error={error || logsQ.error || configQ.error} />
         </div>

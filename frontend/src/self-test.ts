@@ -13,6 +13,7 @@ import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
+import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -187,4 +188,11 @@ check(read("./app/pages/Exchange.tsx").includes("基础 URL（回调地址）"),
 check(read("./app/api.ts").includes("humanizeApiMessage"), "API 英文报错应统一中文");
 check(permAudit.includes('timeZone: "Asia/Shanghai"'), "权限审计时间应统一上海时区");
 
+check(formatMoney("USD", 137.5, 2) === "$137.50", "USD 必须显示 $ 不是 ¥");
+check(formatMoney("CNY", 100) === "¥100", "CNY 显示 ¥");
+check(formatMoneyByCurrency([{ currency: "USD", amount: 10 }, { currency: "CNY", amount: 20 }]) === "$10 + ¥20", "多币种分列不相加");
+check(read("./app/pages/deep/DocumentDeep.tsx").includes("未审批不能正式导出"), "正式导出未审批应醒目提示并禁用");
+check(read("./app/pages/Shipments.tsx").includes("关联订单（下拉选择"), "发货关联订单应下拉选择");
+check(read("./app/pages/Orders.tsx").includes("确认订单") && read("./app/pages/Orders.tsx").includes("推进交付"), "订单应有确认与推进交付入口");
+check(read("./app/pages/deep/SystemDeep.tsx").includes("不预填示例"), "客户导入框不预填示例");
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

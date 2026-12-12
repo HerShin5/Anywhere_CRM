@@ -46,6 +46,23 @@ export const ORDER_STATUS_FLOW: OrderStatus[] = [
 
 export type OrderTone = "warn" | "info" | "accent" | "ok" | "done" | "muted";
 
+/**
+ * 交付里程碑（已完成步数）→ 订单状态。
+ * 1 合同签订 / 2 订金到账 = 已确认；3 生产开始 / 4 生产完成 = 生产中；
+ * 5 质检通过 = 待发货；6 发货 = 已发货；7 尾款到账 = 已完成。
+ * 只往前同步：当前状态已更靠后（或已取消/已完成）时不回退。
+ */
+export function statusForMilestone(milestoneIndex: number, current: OrderStatus): OrderStatus {
+  if (current === "cancelled" || current === "completed") return current;
+  const target: OrderStatus =
+    milestoneIndex >= 7 ? "completed" :
+    milestoneIndex >= 6 ? "shipped" :
+    milestoneIndex >= 5 ? "ready_to_ship" :
+    milestoneIndex >= 3 ? "in_production" :
+    milestoneIndex >= 1 ? "confirmed" : "pending";
+  return ORDER_STATUS_FLOW.indexOf(target) > ORDER_STATUS_FLOW.indexOf(current) ? target : current;
+}
+
 /** 允许的迁移：仅相邻前进；回退另由权限 + 原因控制。 */
 export const ORDER_NEXT_STATUS: Record<OrderStatus, OrderStatus[]> = {
   pending: ["confirmed", "cancelled"],

@@ -11,7 +11,7 @@ import { api, apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
@@ -154,15 +154,7 @@ export function CustomerPool() {
           <h1>客户公池</h1>
           <p>{q.data ? `${rows.length} 位待领取客户` : "加载中"} · 同团队可领取，领取后归到自己名下</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            invalidateQueries("pool");
-            q.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
       </div>
 
       <div className="toolbar">

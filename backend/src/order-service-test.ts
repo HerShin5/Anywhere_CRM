@@ -6,6 +6,7 @@ import {
   deriveOrder,
   ensureOrderForWonDeal,
   nextOrderNo,
+  statusForMilestone,
   recalcShippedQty,
   sumOrderItems,
   syncOrderFulfillment
@@ -261,4 +262,14 @@ clearForwardTimestamps(cancelledHistory, "cancelled");
 assert.equal(cancelledHistory.confirmedAt, "2026-10-01T00:00:00.000Z");
 assert.equal(cancelledHistory.shippedAt, "2026-10-03T00:00:00.000Z");
 
-console.log("order-service: 13 组断言全部通过");
+// 14) 里程碑推进状态同步：只往前，已取消/已完成不动
+assert.equal(statusForMilestone(1, "pending"), "confirmed");
+assert.equal(statusForMilestone(2, "pending"), "confirmed");
+assert.equal(statusForMilestone(3, "confirmed"), "in_production");
+assert.equal(statusForMilestone(5, "in_production"), "ready_to_ship");
+assert.equal(statusForMilestone(6, "ready_to_ship"), "shipped");
+assert.equal(statusForMilestone(7, "shipped"), "completed");
+assert.equal(statusForMilestone(1, "shipped"), "shipped", "状态已更靠后不回退");
+assert.equal(statusForMilestone(7, "cancelled"), "cancelled");
+
+console.log("order-service: 14 组断言全部通过");

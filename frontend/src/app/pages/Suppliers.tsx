@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Supplier {
@@ -165,15 +165,7 @@ export function Suppliers() {
           <p>{q.data ? `${rows.length} 家供应商` : "加载中"} · 团队共用的供应商库</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("suppliers");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
           <Button magnetic onClick={openCreate}>新建供应商</Button>
         </div>
       </div>

@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
 
 interface AuditEvent {
@@ -84,15 +84,7 @@ export function PermissionAudit() {
             {overviewQ.data ? ` · 共 ${permissions.length} 项权限（已授权与覆盖同源统计）` : ""}
           </p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            auditQ.refetch();
-            overviewQ.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { return (await Promise.all([auditQ.refetch(), overviewQ.refetch()])).every((v) => v !== false); }} />
       </div>
 
       <Card title="角色权限矩阵">

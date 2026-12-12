@@ -6,11 +6,12 @@
  * 本页是只读 KPI 报表，没有可增删改的业务记录；唯一可配置项是
  * 「经营备注」：GET 返回 reportNote，编辑走 PATCH /api/reports/executive/note。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
+import { formatMoney } from "../currency";
 
 interface MoneyRow {
   currency: string;
@@ -62,7 +63,7 @@ interface ExecutiveReport {
 
 function moneyRows(rows: MoneyRow[]): string {
   if (!rows || rows.length === 0) return "—";
-  return rows.map((r) => `${r.currency} ${Math.round(r.amount).toLocaleString("en-US")}`).join("、");
+  return rows.map((r) => formatMoney(r.currency, Math.round(r.amount))).join("、");
 }
 
 export function Reports() {
@@ -88,11 +89,20 @@ export function Reports() {
     [report.data],
   );
 
-  function refresh() {
-    invalidateQueries("reports-");
-    void report.refetch();
-    void customers.refetch();
+  async function refresh() {
+    // 不先失效删数据：旧数留着后台换新，客户总数不会先变「—」。
+    const results = await Promise.all([report.refetch(), customers.refetch()]);
+    return results.every(Boolean);
   }
+  // 首次进报表自动后台刷新一次：缓存里可能是成交前的旧快照，
+  // 不能等用户手点刷新才对齐；旧数据先显示，新数据回来自动替换。
+  const autoRefreshed = useRef(false);
+  useEffect(() => {
+    if (autoRefreshed.current) return;
+    autoRefreshed.current = true;
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function openNoteModal() {
     setNoteDraft(report.data?.reportNote ?? "");
@@ -159,11 +169,11 @@ export function Reports() {
             {report.data?.headline ? ` · ${report.data.headline}` : ""}
           </p>
         </div>
-        <RefreshButton onRefresh={async () => { await refresh(); }} />
+        <RefreshButton onRefresh={refresh} />
       </div>
 
       <div className="stats-row">
-        <StatCard label="客户总数" value={customers.data ? String(customers.data.total ?? customers.data.customers.length) : "—"} sub={customers.error ? "客户数加载失败，点刷新重试" : "团队范围"} />
+        <StatCard label="客户总数" value={customers.data ? String(customers.data.total ?? customers.data.customers.length) : customers.error ? "—" : "…"} sub={customers.error ? "客户数加载失败，点刷新重试" : customers.data ? "团队范围" : "加载中"} />
         <StatCard label="活跃商机" value={String(m?.activeDealCount ?? 0)} sub="未成交、未丢单" />
         <StatCard label="本月成交金额" value={moneyRows(m?.wonThisMonth ?? [])} sub={`${m?.closedCount ?? 0} 个本月已关闭商机`} />
         <StatCard label="本月赢单率" value={winRate} sub={`风险商机 ${m?.riskDealCount ?? 0} 个`} />

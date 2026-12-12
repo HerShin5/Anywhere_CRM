@@ -12,6 +12,7 @@ export interface CacheEntry<T> {
   error: Error | null;
   updatedAt: number;
   promise: Promise<T> | null;
+  generation?: number;
 }
 
 const cache = new Map<string, CacheEntry<unknown>>();
@@ -31,13 +32,15 @@ export function peekQueryCache<T>(key: string): T | null {
 }
 
 export function invalidateQueries(prefix?: string) {
-  for (const key of [...cache.keys()]) {
-    if (!prefix || key.startsWith(prefix)) cache.delete(key);
+  for (const [key, entry] of cache.entries()) {
+    if (!prefix || key.startsWith(prefix)) {
+      // 只标过期、不删数据：刷新期间旧数先留着，新数回来再换。
+      // 以前直接删条目，报表客户总数等辅助数字会先变「—」，
+      // 且在途请求写回已脱离 Map 的旧条目，新条目永远等不到数据。
+      entry.updatedAt = 0;
+      entry.generation = (entry.generation || 0) + 1;
+    }
   }
-  // 删了缓存要通知正在显示的页面重新取数，否则页面一直转圈：
-  // 以前只删缓存不通知，组件的 useEffect 只在 key 变化时才取数，
-  // 同一页内操作（比如在客户页把客户放回公池）删了缓存却没人触发 refetch，
-  // 列表就卡在 loading 上，非得点别的页面再回来才刷新。
   notifyCacheInvalidated();
 }
 

@@ -8,6 +8,7 @@
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { currencySymbol } from "../currency";
 import { createPortal } from "react-dom";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
@@ -19,10 +20,9 @@ import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 
-const CURRENCY_SYMBOL: Record<string, string> = { USD: "$", CNY: "¥", RMB: "¥", EUR: "€", GBP: "£", JPY: "¥", AED: "د.إ ", HKD: "HK$" };
 export function moneyText(amount: number, currency?: string): string {
-  const code = (currency || "CNY").toUpperCase();
-  const symbol = CURRENCY_SYMBOL[code];
+  const code = (currency || "USD").toUpperCase();
+  const symbol = currencySymbol(code);
   return symbol ? `${symbol}${amount.toLocaleString()}` : `${code} ${amount.toLocaleString()}`;
 }
 

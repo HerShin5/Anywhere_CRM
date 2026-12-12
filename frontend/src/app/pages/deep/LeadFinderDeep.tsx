@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
 import { AccordionGroup, AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
 import {
@@ -379,7 +379,7 @@ function SuperTab() {
   const detailMission = asObj(detail?.mission);
   return (
     <div className="deep-grid">
-      <RowActions><SmallButton onClick={() => q.reload()}>刷新任务</SmallButton></RowActions>
+      <RowActions><RefreshButton small label="刷新任务" onRefresh={async () => { await q.reload(); }} /></RowActions>
       <Notice text={notice} error={error || q.error} />
       {missions.length === 0 ? (
         <EmptyState title="还没有超级搜索任务" hint="在「启动任务」里切到超级搜索模式启动第一个。" />
@@ -473,7 +473,7 @@ function RunsTab() {
   return (
     <div className="deep-grid">
       <RowActions>
-        <SmallButton onClick={() => { void runsQ.reload(); void jobsQ.reload(); }}>刷新运行与任务</SmallButton>
+        <RefreshButton small label="刷新运行与任务" onRefresh={async () => { await Promise.all([runsQ.reload(), jobsQ.reload()]); }} />
       </RowActions>
       <Notice text={notice} error={error || runsQ.error || jobsQ.error} />
       <strong>搜客运行（{runs.length}）</strong>
@@ -533,7 +533,7 @@ function SourcesTab() {
   const logs = asArr(logsQ.data?.logs);
   return (
     <div className="deep-grid">
-      <RowActions><SmallButton onClick={() => { void catalogQ.reload(); void logsQ.reload(); }}>刷新目录与日志</SmallButton></RowActions>
+      <RowActions><RefreshButton small label="刷新目录与日志" onRefresh={async () => { await Promise.all([catalogQ.reload(), logsQ.reload()]); }} /></RowActions>
       <Notice error={catalogQ.error || logsQ.error} />
       <strong>数据源目录（{providers.length}）</strong>
       {catalogQ.loading && !catalogQ.data ? <Spinner /> : providers.length === 0 ? (

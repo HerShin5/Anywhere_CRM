@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
 import { PermissionModule } from "../components/PermissionModule";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -280,15 +280,7 @@ export function Roles() {
           <p>{q.data ? `${rows.length} 个角色` : "加载中"} · 角色决定成员能看、能改哪些数据</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("roles");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
           <Button onClick={openCreate}>新建角色</Button>
         </div>
       </div>

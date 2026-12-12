@@ -59,6 +59,7 @@ import {
   removeModuleFromLayout,
 } from "../modules/dashboard-grid-drag";
 import { ICONS } from "../components/icons";
+import { formatMoney, formatMoneyByCurrency } from "../currency";
 
 type DealEventRow = {
   id: string;
@@ -109,8 +110,12 @@ export function Dashboard() {
 
     const won = ds.filter((d) => d.stage === "成交");
     const active = ds.filter((d) => !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
-    const pipeline = active.reduce((sum, d) => sum + d.amount, 0);
-    const quotedAmount = active.filter((d) => d.stage === "已报价").reduce((sum, d) => sum + d.amount, 0);
+    // 币种统一口径：USD 显示 $、CNY 显示 ¥，多币种分列，绝不跨币种相加。
+    const pipelineRows = active.map((d) => ({ currency: d.currency || "USD", amount: d.amount }));
+    const quotedRows = active.filter((d) => d.stage === "已报价").map((d) => ({ currency: d.currency || "USD", amount: d.amount }));
+    const pipelineCurrencies = [...new Set(pipelineRows.map((r) => r.currency.toUpperCase()))];
+    const pipeline = pipelineCurrencies.length === 1 ? pipelineRows.reduce((sum, d) => sum + d.amount, 0) : 0;
+    const pipelineCurrency = pipelineCurrencies[0] || "USD";
 
     // 本月新增线索（createdAt 在本月内）
     const leadsThisMonth = ls.filter((l) => inMonth(l.createdAt, range));
@@ -119,7 +124,8 @@ export function Dashboard() {
       events.filter((e) => e.type === "created" && inMonth(e.createdAt, range)).map((e) => e.dealId),
     );
     const newDealsActive = ds.filter((d) => createdIds.has(d.id) && !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
-    const newPipeline = newDealsActive.reduce((sum, d) => sum + d.amount, 0);
+    const newPipelineRows = newDealsActive.map((d) => ({ currency: d.currency || "USD", amount: d.amount }));
+    const newPipeline = pipelineCurrencies.length === 1 ? newPipelineRows.reduce((sum, d) => sum + d.amount, 0) : 0;
 
     // 本月进入某阶段的商机数（阶段变更事件 toStage 在本月内，按商机去重）
     const enteredThisMonth = (stage: string): number =>
@@ -167,9 +173,11 @@ export function Dashboard() {
       newDealsActive: newDealsActive.length,
       newDealsPct: pct(newDealsActive.length, active.length),
       pipeline,
-      quotedAmount,
-      newPipeline,
-      newPipelinePct: pct(newPipeline, pipeline),
+      pipelineCurrency,
+      pipelineText: formatMoneyByCurrency(pipelineRows),
+      quotedText: formatMoneyByCurrency(quotedRows),
+      newPipelineText: formatMoneyByCurrency(newPipelineRows),
+      newPipelinePct: pipelineCurrencies.length === 1 ? pct(newPipeline, pipeline) : pct(newDealsActive.length, active.length),
       funnel,
       funnelBase,
       trend,
@@ -359,12 +367,12 @@ export function Dashboard() {
             />
             <StatCard
               label="在途金额"
-              value={`¥${stats.pipeline.toLocaleString()}`}
-              countTo={stats.pipeline}
-              format={(n) => `¥${Math.round(n).toLocaleString()}`}
-              delta={`其中已报价 ¥${stats.quotedAmount.toLocaleString()}`}
+              value={stats.pipelineText}
+              countTo={stats.pipeline || undefined}
+              format={(n) => formatMoney(stats.pipelineCurrency, Math.round(n))}
+              delta={`其中已报价 ${stats.quotedText}`}
               progress={stats.newPipelinePct}
-              target={`本月新增 ¥${stats.newPipeline.toLocaleString()} · 占在途 ${stats.newPipelinePct}%`}
+              target={`本月新增 ${stats.newPipelineText} · 占在途 ${stats.newPipelinePct}%`}
               icon={ICONS.money ? <ICONS.money /> : undefined}
             />
           </div>

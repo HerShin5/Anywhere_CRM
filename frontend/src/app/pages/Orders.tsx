@@ -14,11 +14,12 @@ import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
+import { formatMoney } from "../currency";
 
 export type OrderStatus =
   | "pending"
@@ -280,8 +281,8 @@ export function Orders() {
       const no = o.companyOrderNo || o.orderNo;
       toast.success(
         current + 1 >= ORDER_MILESTONES.length
-          ? `「${no}」交付已满 7/7，状态已自动标为「已完成」。`
-          : `「${no}」已推进到「${ORDER_MILESTONES[current + 1]}」。`,
+          ? `「${no}」交付已满 7/7，状态已自动同步为「已完成」。`
+          : `「${no}」已推进到「${ORDER_MILESTONES[current + 1]}」，订单状态已自动同步。`,
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "推进失败");
@@ -302,6 +303,25 @@ export function Orders() {
       toast.success(`「${no}」已标记完成。`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "标记完成失败");
+    }
+  };
+  /** 确认订单入口：待确认订单行内直接确认（后端校验条款/明细/金额）。 */
+  const confirmOrder = async (o: Order) => {
+    if (!o.incoterm?.trim() || !o.paymentTerm?.trim()) {
+      toast.error("确认前先点「编辑」补全贸易术语（如 FOB）和付款条件（如 30% 订金、70% 尾款）。");
+      openEdit(o);
+      return;
+    }
+    if (!await confirmDialog(`确认订单「${o.companyOrderNo || o.orderNo}」吗？确认后才能关联发货单。`)) return;
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(o.id)}/status`, {
+        method: "POST",
+        body: JSON.stringify({ toStatus: "confirmed", expectedStatus: o.status }),
+      });
+      await refresh();
+      toast.success(`「${o.companyOrderNo || o.orderNo}」已确认，可以建发货单关联了。`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "确认失败");
     }
   };
   const [page, setPage] = useState(1);
@@ -474,15 +494,7 @@ export function Orders() {
           <p>{q.data ? `${total} 笔订单` : "加载中"} · 成交商机转来的订单履约进度</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("orders");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
           <Button magnetic onClick={openCreate}>新建订单</Button>
         </div>
       </div>
@@ -514,7 +526,7 @@ export function Orders() {
                 render: (r) => <span className="cell-primary">{r.companyOrderNo || r.orderNo}</span>,
               },
               { key: "customerName", label: "客户", render: (r) => r.customerName || "—" },
-              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => `${r.currency || "USD"} ${Number(r.amount || 0).toLocaleString()}` },
+              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => formatMoney(r.currency || "USD", Number(r.amount || 0)) },
               {
                 key: "status",
                 label: "状态",
@@ -542,6 +554,14 @@ export function Orders() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
+                    {r.status === "pending" && (
+                      <button className="btn btn-subtle" onClick={() => void confirmOrder(r)}>确认订单</button>
+                    )}
+                    {(r.milestoneIndex || 0) < 7 && r.status !== "cancelled" && r.status !== "completed" && (
+                      <button className="btn btn-subtle" disabled={advancing} onClick={() => void advanceMilestone(r)} title={`下一步：${nextMilestoneName(Math.min(7, Math.max(0, r.milestoneIndex || 0)))}`}>
+                        推进交付 {(r.milestoneIndex || 0)}/7
+                      </button>
+                    )}
                     {(r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" && (
                       <button className="btn btn-ghost" onClick={() => void completeOrder(r)}>一键标记完成</button>
                     )}

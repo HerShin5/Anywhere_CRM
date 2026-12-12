@@ -17,6 +17,7 @@ import {
 } from "./DeepShared";
 import { invalidateQueries, useAuth } from "../../store";
 import { statusLabel } from "../../labels";
+import { formatMoney } from "../../currency";
 import { canCastTripleVote, tripleRoleLabel, TripleApprovalProgress, type TripleApprovalVote } from "../../components/TripleApproval";
 
 type Tab = "ops" | "import" | "assets" | "history";
@@ -114,7 +115,7 @@ function OpsTab() {
             <Kv rows={[
               ["状态", <StatusBadge key="st" value={s(doc.status)} />],
               ["买方 / 卖方", `${s(doc.buyer) || "—"} / ${s(doc.seller) || "未填（去设置填公司资料，或在单据默认配置维护卖方）"}`],
-              ["币种 / 条款", `${s(doc.currency)} · ${s(doc.incoterm)} · ${s(doc.paymentTerm)}`],
+              ["币种 / 条款", [s(doc.currency), s(doc.incoterm), s(doc.paymentTerm)].filter(Boolean).join(" · ") || "未填条款"],
               ["审批备注", s(doc.approvalNote)],
               ["三方审批", <TripleApprovalProgress key="triple" votes={(doc.approvalVotes as TripleApprovalVote[] | undefined) || []} />],
               ["提交人", s(doc.submittedByName) || "—"],
@@ -192,7 +193,12 @@ function OpsTab() {
             </RowActions>
           </div>
           <div className="deep-item deep-grid">
-            <strong>下载成文件</strong><p className="deep-notice">把单据下载成 Excel 或 PDF，拿去发客户或打印。</p>
+            <strong>下载成文件</strong><p className="deep-notice">把单据下载成 Excel 或 PDF，拿去发客户或打印。预览随时可看，正式导出必须三方审批通过。</p>
+            {doc && !["approved", "exported"].includes(s(doc.status)) && (
+              <p role="alert" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "var(--amber-tint, #fff7e6)", border: "1px solid var(--amber, #d97706)", color: "var(--amber)", fontSize: 13, fontWeight: 600 }}>
+                ⚠ 当前是「{statusLabel(s(doc.status))}」，未审批不能正式导出。先完成第 2 步三方审批，正式 Excel / PDF 按钮才会解锁；现在只能下载预览。
+              </p>
+            )}
             <div className="deep-cols">
               <Field label="Excel 模板">
                 <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
@@ -234,13 +240,13 @@ function OpsTab() {
                 <input type="checkbox" checked={excelOpts.images === "1"} onChange={(e) => setExcelOpts({ ...excelOpts, images: e.target.checked ? "1" : "" })} />
                 Excel 带产品图
               </label>
-              <SmallButton disabled={!!busy} onClick={() => void act("export-xlsx", async () => {
+              <SmallButton disabled={!!busy || !doc || !["approved", "exported"].includes(s(doc.status))} onClick={() => void act("export-xlsx", async () => {
                 if (!templateId) throw new Error("请先选择 Excel 模板。");
                 const { name } = await downloadViaApi(`/api/trade-documents/${encodeURIComponent(s(needDoc().id))}/export-xlsx`, {
                   method: "POST", body: JSON.stringify({ templateId }),
                 }, `${s(needDoc().number)}.xlsx`);
                 return `已下载 ${name}。`;
-              })}>下载 Excel</SmallButton>
+              })}>正式导出 Excel</SmallButton>
               <SmallButton disabled={!!busy} onClick={() => void act("preview-xlsx", async () => {
                 if (!templateId) throw new Error("请先选择 Excel 模板。");
                 const { name } = await downloadViaApi(`/api/trade-documents/${encodeURIComponent(s(needDoc().id))}/preview-xlsx`, {
@@ -248,7 +254,7 @@ function OpsTab() {
                 }, `${s(needDoc().number)}-预览.pdf`);
                 return `已下载预览 ${name}（预览服务不可用时后端会明确报错）。`;
               })}>下载 Excel 预览 PDF</SmallButton>
-              <SmallButton disabled={!!busy} onClick={() => void act("export-pdf", async () => {
+              <SmallButton disabled={!!busy || !doc || !["approved", "exported"].includes(s(doc.status))} onClick={() => void act("export-pdf", async () => {
                 const r = await post("export");
                 return `正式 PDF 导出任务已创建：${s(r.fileName)}（审批通过后才能导出；任务状态见返回原文）。`;
               })}>创建正式 PDF 导出任务</SmallButton>
@@ -272,8 +278,8 @@ function OpsTab() {
               {(genSource === "deal" ? dealOptions : orderOptions).map((o) => (
                 <option key={s(o.id)} value={s(o.id)}>
                   {genSource === "deal"
-                    ? `${s(o.title) || s(o.product) || "未命名商机"} · ${s(o.stage)} · ¥${Number(o.amount || 0).toLocaleString()}`
-                    : `${s(o.companyOrderNo) || s(o.orderNo) || "未编号订单"} · ${s(o.status)} · ¥${Number(o.amount || 0).toLocaleString()}`}
+                    ? `${s(o.title) || s(o.product) || "未命名商机"} · ${s(o.stage)} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}`
+                    : `${s(o.companyOrderNo) || s(o.orderNo) || "未编号订单"} · ${s(o.status)} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}${s(o.incoterm) ? ` · ${s(o.incoterm)}` : ""}${s(o.paymentTerm) ? ` · ${s(o.paymentTerm)}` : ""}`}
                 </option>
               ))}
             </Select>

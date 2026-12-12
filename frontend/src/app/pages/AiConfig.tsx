@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
@@ -256,16 +256,7 @@ export function AiConfig() {
           <p>AI 引擎来源与模型配置 · 密钥由后端加密保存，本页不显示任何密钥</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("ai-config");
-              q.refetch();
-              modelsQ.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return (await Promise.all([q.refetch(), modelsQ.refetch()])).every((v) => v !== false); }} />
           <Button magnetic onClick={openModelCreate}>新建模型配置</Button>
         </div>
       </div>
