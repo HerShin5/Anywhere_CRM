@@ -200,6 +200,13 @@ export function Dashboard() {
   // 点“完成”或按 Esc 退出。只在桌面显示入口（hook.enabled：pointer:fine
   // 且宽 > 1024px），手机 / 触屏不渲染。
   const [editing, setEditing] = useState(false);
+  const [viewMode, setViewMode] = useState<"custom" | "ops">(() => {
+    try { return window.localStorage.getItem("anywhere-dashboard-view") === "ops" ? "ops" : "custom"; } catch { return "custom"; }
+  });
+  const switchView = (mode: "custom" | "ops") => {
+    setViewMode(mode); setEditing(false); setLibraryOpen(false);
+    try { window.localStorage.setItem("anywhere-dashboard-view", mode); } catch { /* ignore */ }
+  };
   const [libraryOpen, setLibraryOpen] = useState(false);
 
   /** 写回整个 layout 对象（不许只写部分字段），配置页订阅同一事件自动同步。 */
@@ -311,7 +318,7 @@ export function Dashboard() {
       return;
     }
     commitLayout(res.items);
-    toast.success(`已添加${labelOf(id)}`);
+    toast.success(`已添加${labelOf(id)}，下一步可拖动调整位置`, { label: "知道了", onClick: () => {} });
   };
 
   // 最新动态轮换：超过 5 条时每 5 秒轮换一条（淡入新进入的一条，整列表不滚动）；
@@ -512,7 +519,20 @@ export function Dashboard() {
   );
   // 普通模式与编辑布局同一张网格：已开启模块按 rect 穿插直接可见
   // （世界时间在趋势/漏斗之间等），不再把次级卡抽成全宽手风琴藏起来。
-  const canvasModules = enabledModules;
+  const OPS_MODULES: DashboardModuleEntry[] = [
+    { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "today-followups", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
+    { id: "todos", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
+    { id: "approval-tasks", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "my-deals", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
+    { id: "pending-shipments", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
+    { id: "today-leads", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
+    { id: "clock", enabled: true, rect: { x: 0, y: 5, w: 4, h: 2 } },
+    { id: "feed", enabled: true, rect: { x: 4, y: 5, w: 8, h: 2 } },
+  ];
+  const canvasModules = viewMode === "ops"
+    ? OPS_MODULES.filter((e) => isModuleVisibleToRole(e.id, user?.role))
+    : enabledModules;
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -571,8 +591,13 @@ export function Dashboard() {
         </div>
         {/* F2 编辑入口：只在桌面渲染（pointer:fine 且宽 > 1024px）。
             “添加模块”放在“编辑布局”旁边，只在编辑模式下出现。 */}
-        {gridDrag.enabled && (
-          <div className="dash-head-actions">
+        <div className="dash-head-actions">
+            <div className="ua-seg" role="group" aria-label="仪表盘视图">
+              <button type="button" className={viewMode === "ops" ? "is-on" : ""} aria-pressed={viewMode === "ops"} onClick={() => switchView("ops")}>今日操作台</button>
+              <button type="button" className={viewMode === "custom" ? "is-on" : ""} aria-pressed={viewMode === "custom"} onClick={() => switchView("custom")}>我的布局</button>
+            </div>
+        {gridDrag.enabled && viewMode === "custom" && (
+          <>
             {editing && (
               <Button variant="subtle" onClick={() => setLibraryOpen(true)}>
                 添加模块
@@ -587,8 +612,9 @@ export function Dashboard() {
             >
               {editing ? "完成" : "编辑布局"}
             </Button>
-          </div>
+          </>
         )}
+        </div>
       </div>
 
       {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，位置与大小按 rect 走。

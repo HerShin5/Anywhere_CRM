@@ -2174,3 +2174,12 @@ select.input {
 .stat-card-kpi:hover { transform: none !important; box-shadow: none !important; }
 .topbar-bell-btn.has-unread::after { animation: none !important; opacity: 0 !important; }
 [class*="bell"] .badge-dot, .bell-dot { animation: none !important; }
+
+/* 夜间批：侧栏最后一项不裁切、角标、操作台切换 */
+.nav-end-spacer { flex: none; height: 24px; }
+.sidebar .nav-item, .sidebar .nav-group-header { scroll-margin-bottom: 28px; scroll-margin-top: 12px; }
+.nav-count { margin-left: auto; }
+.sidebar.collapsed .nav-count { position: absolute; top: 2px; right: 2px; margin: 0; padding: 0 4px; font-size: 10px; }
+.sidebar.collapsed .nav-item { position: relative; }
+.dash-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ua-seg .ua-count { background: var(--surface-2, rgba(0,0,0,.06)); border-radius: 999px; padding: 0 6px; }

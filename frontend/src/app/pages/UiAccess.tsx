@@ -578,7 +578,7 @@ export function UiAccess() {
               </Select>
               {selected && (
                 <span className="ua-role-meta">
-                  {selected.memberCount ? `${selected.memberCount} 名成员，改动影响全部 · ` : ""}模块全开 {moduleCounts.open} · 部分{" "}
+                  {(selected.memberCount ?? 0) > 0 ? `${selected.memberCount} 名成员，改动影响全部 · ` : ""}模块全开 {moduleCounts.open} · 部分{" "}
                   {moduleCounts.partial} · 未开 {moduleCounts.closed} · 权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}
@@ -621,7 +621,7 @@ export function UiAccess() {
                   onClick={() => setStatusFilter(key)}
                 >
                   {label}
-                  <span className="ua-count">{statusCounts[key]}</span>
+                  <span className="ua-count" aria-label={`${label} ${statusCounts[key]} 个模块`}>{statusCounts[key]}</span>
                 </button>
               ))}
             </div>
