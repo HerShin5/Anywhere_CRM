@@ -10,6 +10,7 @@
  * 训练服务未启用时后端返回 503，本页如实展示错误。
  */
 import { useMemo, useState } from "react";
+import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
@@ -273,7 +274,7 @@ export function KbTraining() {
                       <input type="checkbox" checked={selectedAssets.includes(a.id)} onChange={() => toggleAsset(a.id)} />
                       <span>{a.title || a.name || a.id}</span>
                       <span style={{ color: "var(--muted)" }}>
-                        {a.type || ""} {a.status || ""}
+                        {statusLabel(a.type, "")} {statusLabel(a.status, "")}
                       </span>
                     </label>
                   ))}

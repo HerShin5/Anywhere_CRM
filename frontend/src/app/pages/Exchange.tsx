@@ -240,8 +240,12 @@ export function Exchange() {
           body: JSON.stringify({ topic: "ping", method: "POST", payload: { ping: true, from: "service-crm" } }),
         },
       );
+      setMsgDirection("all");
+      setOnlyFailed(false);
       setNotice(
-        res.message.status === "ok"
+        res.message.status === "received"
+          ? "入站测试报文已记录，下方报文台账第一条就是它。"
+          : res.message.status === "ok"
           ? `测试报文已发出，HTTP ${res.message.httpStatus ?? "—"}，耗时 ${res.message.durationMs ?? "—"} ms。`
           : `测试报文发送失败：${res.message.errorMessage || `HTTP ${res.message.httpStatus ?? "—"}`}。`,
       );

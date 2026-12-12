@@ -154,11 +154,13 @@ export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true)
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(auto);
   const fnRef = useRef(fn); fnRef.current = fn;
+  const seqRef = useRef(0);
   const reload = useCallback(async () => {
+    const seq = ++seqRef.current;
     setLoading(true);
-    try { setData(await fnRef.current()); setError(""); }
-    catch (e) { setError(errMsg(e, "加载失败")); }
-    finally { setLoading(false); }
+    try { const next = await fnRef.current(); if (seq === seqRef.current) { setData(next); setError(""); } }
+    catch (e) { if (seq === seqRef.current) setError(errMsg(e, "加载失败")); }
+    finally { if (seq === seqRef.current) setLoading(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { if (auto) void reload(); }, [reload, auto]);

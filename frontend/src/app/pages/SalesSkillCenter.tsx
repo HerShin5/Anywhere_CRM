@@ -6,6 +6,7 @@
  * 内置技能由系统维护，本页不可新建 / 编辑技能。
  */
 import { useMemo, useState } from "react";
+import { statusLabel } from "../labels";
 import { api } from "../api";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
@@ -189,7 +190,7 @@ export function SalesSkillCenter() {
                     label: "状态",
                     render: (s) => (
                       <Badge tone={s.status === "active" ? "green" : "muted"} dot>
-                        {s.status === "active" ? "启用" : s.status || "—"}
+                        {statusLabel(s.status, "—")}
                       </Badge>
                     ),
                   },
@@ -218,7 +219,7 @@ export function SalesSkillCenter() {
                   key: "status",
                   label: "状态",
                   render: (r) => (
-                    <Badge tone={RUN_STATUS_TONE[r.status || ""] || "muted"} dot>{r.status || "—"}</Badge>
+                    <Badge tone={RUN_STATUS_TONE[r.status || ""] || "muted"} dot>{statusLabel(r.status, "—")}</Badge>
                   ),
                 },
                 { key: "sourceUserName", label: "来源成员", render: (r) => r.sourceUserName || r.sourceUserId || "—" },

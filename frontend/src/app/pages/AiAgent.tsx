@@ -93,6 +93,7 @@ export function AiAgent() {
   const [goal, setGoal] = useState("");
   const [formError, setFormError] = useState("");
   const [formOk, setFormOk] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const catalog = useQuery("agent-catalog", () =>
     apiClient<{ tools: AgentTool[] }>("/api/agent/catalog"),
   );
@@ -123,6 +124,8 @@ export function AiAgent() {
       setFormError("请填写任务目标（至少 2 个字）");
       return;
     }
+    if (submitting) return;
+    setSubmitting(true);
     setFormError("");
     setFormOk("");
     try {
@@ -132,12 +135,16 @@ export function AiAgent() {
       });
       setGoal("");
       setShowForm(false);
-      setFormOk(`任务已下发，运行 ${result.run?.id || ""} 开始规划`);
+      setFormOk(result.run?.status === "waiting_user"
+        ? (result.run.summary || "任务还没有执行：请先配好 AI 模型。")
+        : result.run?.status === "completed"
+          ? `任务已完成：${result.run.summary || ""}`
+          : `任务已下发，运行 ${result.run?.id || ""} 开始规划`);
       invalidateQueries("agent-runs");
       await runs.refetch();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "下发任务失败");
-    }
+    } finally { setSubmitting(false); }
   }
 
   return (
@@ -178,8 +185,8 @@ export function AiAgent() {
             {formError && <ErrorState error={new Error(formError)} />}
             {formOk && <p style={{ margin: 0, color: "green" }}>{formOk}</p>}
             <div>
-              <Button magnetic onClick={runTask} disabled={goal.trim().length < 2}>
-                开始执行
+              <Button magnetic onClick={runTask} disabled={submitting || goal.trim().length < 2} title={goal.trim().length < 2 ? "先填写任务目标（至少 2 个字）" : undefined}>
+                {submitting ? "提交中…" : "开始执行"}
               </Button>
             </div>
           </div>

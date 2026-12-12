@@ -3341,13 +3341,15 @@ async function ensureSchema(pool: mysql.Pool) {
     assignment_status VARCHAR(30) DEFAULT 'pending',
     attempt_count INT DEFAULT 0,
     best_score DECIMAL(5,2) DEFAULT 0,
-    latest_attempt_id VARCHAR(64) DEFAULT '',
+    latest_attempt_id VARCHAR(128) DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_exam_assignment (exam_id, user_id),
     INDEX idx_exam_assignments_user (user_id),
     INDEX idx_exam_assignments_team (team_id)
   )`);
+  // 旧库 latest_attempt_id 只有 64，长 attempt id 落库报 Data too long（开始答题服务器失败）
+  await pool.query("ALTER TABLE exam_assignments MODIFY latest_attempt_id VARCHAR(128) DEFAULT ''").catch(() => undefined);
   await pool.query(`CREATE TABLE IF NOT EXISTS exam_snapshots (
     exam_id VARCHAR(64) PRIMARY KEY,
     questions_json JSON NOT NULL,

@@ -8,6 +8,7 @@
  */
 import { useRef, useState } from "react";
 import { apiClient } from "../../api";
+import { invalidateQueries } from "../../store";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
@@ -441,7 +442,7 @@ function CategoryTab() {
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
-    try { setNotice(await fn()); await categoriesQ.reload(); }
+    try { setNotice(await fn()); await categoriesQ.reload(); invalidateQueries("file-center-stats"); invalidateQueries("files-list-"); }
     catch (e) { setError(errMsg(e)); }
     finally { setBusy(""); }
   }
@@ -449,8 +450,8 @@ function CategoryTab() {
   return (
     <div className="deep-grid">
       <Notice text={notice} error={error || categoriesQ.error} />
-      <strong>文件分类</strong>
-      {categoriesQ.loading ? <Spinner /> : categories.length === 0 ? <p className="deep-notice">暂无自定义分类，在下方新增。</p> :
+      <strong>文件分类（{categories.length} 个）</strong>
+      {categoriesQ.loading && categories.length === 0 ? <Spinner /> : categories.length === 0 ? <p className="deep-notice">暂无自定义分类，在下方新增。</p> :
         categories.map((c) => (
           <RowActions key={s(c.id)}>
             <span>{s(c.name)} · {CATEGORIES.find(([v]) => v === s(c.category))?.[1] || s(c.category)} · {s(c.fileCount)} 个文件</span>

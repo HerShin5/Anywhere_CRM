@@ -209,9 +209,14 @@ function NotificationBell() {
         <div className="topbar-dropdown topbar-dropdown-bell" role="menu" aria-label="站内通知">
           <div className="topbar-dropdown-head">
             <span className="topbar-dropdown-title">站内通知{unread > 0 ? `（${unread} 条未读）` : ""}</span>
-            <button type="button" className="topbar-dropdown-action" disabled={busy || unread === 0} onClick={() => void readAll()}>
-              全部已读
-            </button>
+            <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+              <button type="button" className="topbar-dropdown-action" disabled={busy || unread === 0} title={unread === 0 ? "没有未读通知" : undefined} onClick={() => void readAll()}>
+                全部已读
+              </button>
+              <button type="button" className="topbar-dropdown-action" aria-label="关闭通知面板" title="关闭" onClick={() => { setOpen(false); btnRef.current?.focus(); }}>
+                关闭 ✕
+              </button>
+            </span>
           </div>
           <div className="topbar-notif-list">
             {loading ? (
@@ -234,7 +239,7 @@ function NotificationBell() {
                   <span className="topbar-notif-main">
                     <span className="topbar-notif-subject">{maskPhoneNumbers(m.subject) || "（无主题）"}</span>
                     <span className="topbar-notif-meta">
-                      {senderLabel(m)} · {fmtNotificationTime(m.createdAt)} · {unreadItem ? "未读" : "已读"}
+                      {senderLabel(m)} · {fmtNotificationTime(m.createdAt)} · <span className={unreadItem ? "topbar-notif-state is-unread" : "topbar-notif-state"}>{unreadItem ? "未读" : "已读"}</span>
                     </span>
                   </span>
                 </button>

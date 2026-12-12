@@ -7,6 +7,7 @@
  * 公池/无权客户 detail 返回 404：有列表行兜底时显示基本信息+认领入口，否则错误态。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { statusLabel } from "../labels";
 import { apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerDetail as Detail, TimelineItem, TimelineType } from "../api";
 import { useQuery } from "../store";
@@ -469,7 +470,7 @@ export function CustomerDetailView({
                   <li key={o.id}>
                     <div className="cust-rel-title">{o.companyOrderNo || o.orderNo}</div>
                     <div className="cust-rel-meta">
-                      <Badge tone="muted">{o.status}</Badge>
+                      <Badge tone="muted">{statusLabel(o.status)}</Badge>
                       <span className="num">{fmtMoney(o.amount, o.currency)}</span>
                       {o.createdAt && <span>{o.createdAt.slice(0, 10)}</span>}
                     </div>

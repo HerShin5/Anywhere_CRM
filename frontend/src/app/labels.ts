@@ -146,6 +146,10 @@ const STATUS_LABEL: Record<string, string> = {
   member: "成员",
   organization: "组织",
   permission: "权限",
+  collecting: "采集样本中", cleaning: "清洗中", labeling: "标注中", training: "训练中",
+  evaluating: "评估中", planned: "已计划", waiting_user: "等用户补充",
+  awaiting_confirmation: "待确认", planning: "规划中", partial: "部分完成",
+  unknown: "未知", not_started: "未开始", needs_confirmation: "待确认",
 };
 
 /** 状态人话：中文原样、已知代码映射、未知英文不透传。 */

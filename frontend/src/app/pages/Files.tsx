@@ -57,6 +57,7 @@ export function Files() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const q = useQuery("file-center-stats", () => api.fileCenter.stats());
@@ -119,6 +120,7 @@ export function Files() {
     setUploading(true);
     setUploadProgress(0);
     setActionError("");
+    setNotice(`正在上传「${file.name}」…`);
     try {
       if (file.size > DIRECT_UPLOAD_MAX) {
         // 大文件走分片上传：逐片确认进度，断网重试同会话续传。
@@ -126,8 +128,11 @@ export function Files() {
       } else {
         await uploadWithProgress(file, (p) => setUploadProgress(p));
       }
+      setUploadProgress(100);
       await refreshList();
+      setNotice(`上传完成：「${file.name}」已进入文件列表，分类统计已刷新。`);
     } catch (err) {
+      setNotice("");
       setActionError(err instanceof Error ? err.message : "上传失败");
     } finally {
       setUploading(false);
@@ -209,6 +214,7 @@ export function Files() {
         </div>
       </div>
 
+      {notice && <p role="status" style={{ margin: 0 }}>{notice}</p>}
       {actionError && <ErrorState error={new Error(actionError)} />}
 
       {q.loading ? (

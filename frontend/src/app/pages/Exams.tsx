@@ -7,6 +7,7 @@
  * 题目走 POST /api/exam-questions、PATCH /api/exam-questions/:id、DELETE /api/exam-questions/:id。
  */
 import { useMemo, useState } from "react";
+import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
@@ -581,7 +582,7 @@ export function Exams() {
               <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
                 {detailQ.data.questions.length} 道题
                 {detailQ.data.latestAttempt
-                  ? ` · 我的最新作答：${detailQ.data.latestAttempt.status || ""}${detailQ.data.latestAttempt.score !== undefined ? `，${detailQ.data.latestAttempt.score} 分` : ""}`
+                  ? ` · 我的最新作答：${statusLabel(detailQ.data.latestAttempt.status, "")}${detailQ.data.latestAttempt.score !== undefined ? `，${detailQ.data.latestAttempt.score} 分` : ""}`
                   : " · 暂无我的作答"}
               </p>
               <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
@@ -609,7 +610,7 @@ export function Exams() {
                         label: "最新成绩",
                         render: (a) => {
                           const last = (a.attempts || [])[(a.attempts || []).length - 1];
-                          return last?.score !== undefined ? `${last.score} 分` : last?.status || "—";
+                          return last?.score !== undefined ? `${last.score} 分` : statusLabel(last?.status, "—");
                         },
                       },
                     ]}

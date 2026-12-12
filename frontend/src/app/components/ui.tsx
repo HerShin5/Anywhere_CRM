@@ -87,14 +87,23 @@ export function Button({
 }) {
   // 取消/保存区分：没显式指定样式时，「取消」自动降为次要按钮，
   // 不再和橙色「保存」长得一模一样；显式 variant 的调用方不受影响。
-  const resolvedVariant = variant ?? (props.children === "取消" ? "subtle" : "primary");
+  const label = typeof props.children === "string" ? props.children : "";
+  const busy = /保存中|提交中|处理中|上传中|发送中|生成中|加载中|删除中|确认中/.test(label);
+  const danger = /^(删除|彻底删除|永久删除|清空|停用并删除)/.test(label);
+  const resolvedVariant = variant ?? (label === "取消" ? "subtle" : danger ? "danger" : "primary");
   return (
     <button
       {...props}
+      disabled={props.disabled || busy}
+      aria-busy={busy || undefined}
+      title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}
       onMouseMove={magnetic ? (e) => { handleMagneticMouseMove(e); onMouseMove?.(e); } : onMouseMove}
       onMouseLeave={magnetic ? (e) => { clearMagnetic(e); onMouseLeave?.(e); } : onMouseLeave}
-      className={`btn btn-${resolvedVariant}${magnetic ? " btn-magnetic" : ""} ${props.className || ""}`}
-    />
+      className={`btn btn-${resolvedVariant}${magnetic ? " btn-magnetic" : ""}${busy ? " is-busy" : ""} ${props.className || ""}`}
+    >
+      {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
+      {props.children}
+    </button>
   );
 }
 
