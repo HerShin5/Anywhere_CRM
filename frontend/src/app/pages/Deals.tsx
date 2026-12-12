@@ -8,6 +8,7 @@
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
@@ -43,9 +44,13 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     const onScroll = () => setOpen(false);
     document.addEventListener("mousedown", onDoc);
@@ -61,9 +66,14 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
   }, [open]);
   const toggle = () => {
     if (!open && ref.current) {
-      // 看板横滚容器会裁绝对定位菜单，改固定定位按按钮位置浮出
+      // 菜单 portal 到 body + fixed 定位：卡片入场动画 fill both 保留 transform，
+      // 会让 fixed 困在卡片坐标系、再被看板横滚 overflow 裁掉（选项在 DOM 却看不见）。
       const r = ref.current.getBoundingClientRect();
-      setMenuPos({ left: r.left, top: r.bottom + 4, width: r.width });
+      const menuH = DEAL_STAGES.length * 36 + 10;
+      const top = r.bottom + 4 + menuH > window.innerHeight && r.top - menuH - 4 > 0
+        ? r.top - menuH - 4
+        : r.bottom + 4;
+      setMenuPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8)), top, width: r.width });
     }
     setOpen((v) => !v);
   };
@@ -81,8 +91,8 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
         <span>{value}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      {open && (
-        <div className="stage-select-menu" role="listbox" aria-label="选择阶段" style={menuPos ? { position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto" } : undefined}>
+      {open && menuPos && createPortal(
+        <div ref={menuRef} className="stage-select-menu" role="listbox" aria-label="选择阶段" style={{ position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto", zIndex: 300, opacity: 1 }}>
           {DEAL_STAGES.map((s) => (
             <button
               key={s}
@@ -96,7 +106,8 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
               {s === value && <span aria-hidden="true">✓</span>}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
