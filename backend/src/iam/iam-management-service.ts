@@ -280,7 +280,7 @@ async function queryOverview(pool: Queryable, tenantId: string) {
   // 合成一行超级管理员（全部权限），否则权限审计缺行、成员合计对不上。
   const superMembers = members.filter((m) => m.legacyRole === "super_admin");
   if (superMembers.length && !roles.some((r) => r.code === "super_admin")) {
-    roles.unshift({ id: "legacy_super_admin", name: "超级管理员", code: "super_admin", description: "全部数据（含系统管理）", source: "legacy_policy", status: "active", is_protected: 1 });
+    roles.unshift({ id: "legacy_super_admin", name: "超级管理员", code: "super_admin", description: "全部数据（含系统管理）", source: "legacy_policy", status: "active", is_protected: true });
     roleMembers.set("legacy_super_admin", superMembers.length);
     for (const m of superMembers) { m.roleId = "legacy_super_admin"; m.roleCode = "super_admin"; m.roleName = "超级管理员"; }
   }
@@ -313,7 +313,9 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     company: tenant ? { id: tenant.id, name: tenant.name, status: tenant.status, planCode: tenant.plan_code, seatLimit: Number(tenant.seat_limit), authorizationRevision: Number(tenant.authz_revision) } : null,
     metrics: tenant ? { memberCount: members.length, activeMemberCount: members.filter((m) => m.status === "active").length, pendingMemberCount: members.filter((m) => m.status === "pending").length, roleCount: roles.length, organizationUnitCount: rows<any>(orgRows).length, unassignedMemberCount: members.filter((m) => !m.organizationUnitId).length } : null,
     organizationUnits: rows<any>(orgRows).map((org) => ({ id: org.id, parentId: org.parent_id || "", name: org.name, type: org.type, memberCount: new Set(relationRows.filter((item) => item.org_unit_id === org.id).map((item) => item.membership_id)).size, status: org.status, code: org.code })),
-    roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").length, savedPermissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").map((p) => p.module)).size })),
+    // MySQL BOOLEAN 实际是 TINYINT，mysql2 返回数字 0/1；接口契约声明 boolean，
+    // 必须在这里转真布尔，否则前端 {role.is_protected && ...} 会把 0 渲染成孤立「0」。
+    roles: roles.map((role) => ({ ...role, is_protected: Boolean(role.is_protected), memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").length, savedPermissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").map((p) => p.module)).size })),
     permissions, members
   };
 }
