@@ -22,26 +22,56 @@ export function useDebouncedValue<T>(value: T, delayMs = 300): T {
 
 /** 视频1 Count Up：数字从 0 递增到目标值，700ms easeOut。 */
 function useCountUp(target: number | undefined): number | null {
-  const [v, setV] = useState(0);
+  // 烁说AI细节3：数字先准——首帧直接准确值，之后变化从旧值过渡，不从零重数。
+  const [v, setV] = useState(target ?? 0);
+  const prevRef = useRef(target);
   useEffect(() => {
     if (target === undefined) return;
-    if (prefersReducedMotion()) {
+    const from = prevRef.current ?? target;
+    prevRef.current = target;
+    if (prefersReducedMotion() || from === target) {
       setV(target);
       return;
     }
     const start = performance.now();
-    const dur = 700;
+    const dur = 500;
     let raf = 0;
     const tick = (now: number) => {
       const p = Math.min(1, (now - start) / dur);
       const eased = 1 - Math.pow(1 - p, 3);
-      setV(target * eased);
+      setV(from + (target - from) * eased);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [target]);
   return target === undefined ? null : v;
+}
+
+/** 烁说AI细节1：刷新旋转→对勾→恢复；失败保留原数据、按钮变重试。
+ * onRefresh 返回 false 或抛错视为失败（原数据由 useQuery 保留不清）。 */
+export function RefreshButton({ onRefresh, label = "刷新" }: { onRefresh: () => Promise<unknown>; label?: string }) {
+  const [state, setState] = useState<"idle" | "spinning" | "done" | "failed">("idle");
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  async function click() {
+    if (state === "spinning") return;
+    setState("spinning");
+    try {
+      const r = await onRefresh();
+      if (r === false) throw new Error("refresh failed");
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+    timer.current = window.setTimeout(() => setState("idle"), 1400);
+  }
+  return (
+    <Button variant="subtle" onClick={click} aria-live="polite" className={`refresh-btn is-${state}`}>
+      <span className="refresh-icon" aria-hidden="true">{state === "done" ? "✓" : state === "failed" ? "↻" : "↻"}</span>
+      {state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}
+    </Button>
+  );
 }
 
 export function Button({
