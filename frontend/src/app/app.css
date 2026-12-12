@@ -189,8 +189,9 @@
   --motion-sidebar: 480ms;
   --ease-sidebar: cubic-bezier(.65, 0, .35, 1);
   /* 文字比宽略快一点淡完，展开时晚 70ms 出字（宽先走一小截再出字，不挤在窄条里） */
-  --motion-sidebar-label: 360ms;
-  --motion-sidebar-label-delay: 70ms;
+  --motion-sidebar-label: 240ms;
+  /* 展开时等宽度走过半程（480ms 的约 55%）文字再淡入，不在窄条里挤字 */
+  --motion-sidebar-label-delay: 260ms;
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
@@ -857,6 +858,24 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   .sidebar.collapsed .nav-chevron {
     opacity: 0;
     transition: transform var(--motion-sidebar) var(--ease-sidebar), opacity var(--motion-sidebar-label) var(--ease-sidebar) 0ms;
+  }
+  /* 收起态图标悬停/聚焦出名称提示（Linear/shadcn icon rail 做法）：
+     自定义 tooltip 贴图标右侧，150ms 淡入，不用原生 title 的慢延迟 */
+  .sidebar.collapsed .nav { overflow: visible; }
+  .sidebar.collapsed [data-tooltip] { position: relative; }
+  .sidebar.collapsed [data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute; left: calc(100% + 14px); top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+    background: var(--side-2); color: var(--side-strong);
+    font-size: 12px; font-weight: 500; line-height: 16px;
+    opacity: 0; pointer-events: none; z-index: 60;
+    transition: opacity 150ms var(--ease-standard), transform 150ms var(--ease-standard);
+  }
+  .sidebar.collapsed [data-tooltip]:hover::after,
+  .sidebar.collapsed [data-tooltip]:focus-visible::after {
+    opacity: 1; transform: translateY(-50%) translateX(0);
   }
 }
 

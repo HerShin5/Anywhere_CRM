@@ -215,6 +215,24 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => cancelAnimationFrame(raf);
   }, [route.name]);
 
+  // Esc 收起：桌面图标栏 / 手机抽屉都收（输入框里按 Esc 不抢，留给表单取消）
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      setSidebarOpen(false);
+      setCollapsed((v) => {
+        if (!v) {
+          try { window.localStorage.setItem("anywhere-sidebar-collapsed", "1"); } catch { /* 忽略 */ }
+        }
+        return true;
+      });
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function toggleGroup(key: string) {
     setOpenGroups((prev) => {
       const next = new Set(prev);
@@ -279,8 +297,9 @@ export function Layout({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   className={`nav-group-header ${active ? "active-group" : ""}`}
-                  aria-expanded={open}
-                  title={g.label}
+                  aria-expanded={collapsed ? false : open}
+                  aria-label={g.label}
+                  data-tooltip={collapsed ? g.label : undefined}
                   onClick={() => handleGroupClick(g.key)}
                 >
                   <span className="nav-icon">{Icon ? <Icon /> : null}</span>
@@ -349,7 +368,7 @@ export function Layout({ children }: { children: ReactNode }) {
             className="sidebar-collapse-btn"
             aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
             aria-expanded={!collapsed}
-            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            data-tooltip={collapsed ? "展开侧边栏" : undefined}
             onClick={toggleCollapsed}
           >
             <span className="nav-icon" style={collapsed ? { transform: "scaleX(-1)" } : undefined}>
