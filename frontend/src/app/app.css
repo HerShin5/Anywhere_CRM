@@ -2183,3 +2183,18 @@ select.input {
 .sidebar.collapsed .nav-item { position: relative; }
 .dash-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ua-seg .ua-count { background: var(--surface-2, rgba(0,0,0,.06)); border-radius: 999px; padding: 0 6px; }
+
+/* 夜间跟进：分组角标汇总 + 操作台卡高过渡 */
+.nav-group-header { position: relative; }
+.nav-count-group { flex: none; }
+.sidebar.collapsed .nav-count-group { position: absolute; top: 0; right: 0; margin: 0; padding: 0 4px; font-size: 10px; }
+.dash-grid { transition: height 320ms var(--ease-standard, ease); }
+.dash-grid.dash-switching .dash-cell { animation: dash-cell-in 320ms var(--ease-standard, ease) both; }
+@keyframes dash-cell-in {
+  from { opacity: 0.35; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-grid { transition: none; }
+  .dash-grid.dash-switching .dash-cell { animation: none; }
+}
