@@ -99,7 +99,7 @@ export function GlobalSearch() {
 
   const onInputKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       setOpen(false);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();

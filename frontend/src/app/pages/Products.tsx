@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -105,7 +105,7 @@ export function Products() {
           hsCode: form.hsCode.trim(),
         }),
       });
-      invalidateQueries("products");
+      invalidateRelated("products");
       await q.refetch();
       setShowCreate(false);
       setEditing(null);
@@ -121,7 +121,7 @@ export function Products() {
     if (!await confirmDialog(`确定删除产品「${p.nameZh}」吗？删除后报价、商机里引用它的地方将只剩名称。`, { danger: true })) return;
     try {
       await apiClient(`/api/tools/products/${encodeURIComponent(p.id)}`, { method: "DELETE" });
-      invalidateQueries("products");
+      invalidateRelated("products");
       await q.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除失败");

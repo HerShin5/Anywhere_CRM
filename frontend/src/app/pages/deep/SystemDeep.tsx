@@ -183,13 +183,13 @@ function DbImportSection() {
   }
 
   async function pickFile(file: File) {
-    setError(""); setNotice(""); setPlan(null);
+    setError(""); setNotice(`已选《${file.name}》，正在读取解析…`); setPlan(null); setBusy(true);
     try {
       const [sql, sha256] = await Promise.all([readMysqlDumpFile(file), sha256File(file)]);
       const parsed = parseMysqlDump(sql, 50);
       setPlan({ file, plan: parsed, sha256 });
       setNotice(`解析完成：${Object.keys(parsed.tableRows).length} 张表、${parsed.rowCount} 行、忽略 ${parsed.ignoredStatements} 条非数据语句。核对下方清单再开始导入。`);
-    } catch (e) { setError(errMsg(e, "文件解析失败")); }
+    } catch (e) { setError(errMsg(e, "文件解析失败")); } finally { setBusy(false); }
   }
 
   async function runImport() {
@@ -387,12 +387,12 @@ function CustomerIoSection() {
           />
         </Field>
         <RowActions>
-          <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => fileRef.current?.click()}>选 CSV 文件填入</Button>
+          <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => fileRef.current?.click()}>{busy === "read-csv" ? "读取中…" : "选 CSV 文件填入"}</Button>
           <input
             ref={fileRef} type="file" accept=".csv,.txt,.tsv" style={{ display: "none" }}
             onChange={(e) => {
               const f = e.target.files?.[0]; e.target.value = "";
-              if (f) void f.text().then(setText).catch(() => setError("读取文件失败"));
+              if (f) { setBusy("read-csv"); setNotice(`已选《${f.name}》，正在读取…`); void f.text().then((txt) => { setText(txt); setNotice(`已选《${f.name}》，共 ${txt.split(/\r?\n/).filter(Boolean).length} 行，核对后点导入。`); }).catch(() => setError("读取文件失败")).finally(() => setBusy("")); }
             }}
           />
           <Button className="deep-btn" disabled={!!busy} onClick={() => void doImport()}>导入客户</Button>

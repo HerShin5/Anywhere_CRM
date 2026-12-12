@@ -10,7 +10,7 @@ import type { User } from "./api";
 import { clearQueryCache, getCacheEntry, subscribeCacheInvalidated } from "./query-cache";
 import type { CacheEntry } from "./query-cache";
 
-export { invalidateQueries } from "./query-cache";
+export { invalidateQueries, invalidateRelated } from "./query-cache";
 
 /* ===================== Auth ===================== */
 

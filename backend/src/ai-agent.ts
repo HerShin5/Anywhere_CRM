@@ -2122,7 +2122,7 @@ export async function createAgentPlan(
     summary = "第一轮没有形成能完成目标的可靠动作，我没有用无关查询冒充结果。";
     askUser = "是否启用高自由度推理？我会花更长时间读取相关接口契约、逐步验证中间结果，并持续执行到取得可下载成果。";
   }
-  if (!config && !context.evaluationMode && requestKind === "execute" && !fallbackIntent?.steps.length && !directApiInstruction) {
+  if (!config && !context.evaluationMode && !fixedSmallTalk && requestKind === "conversation") {
     rawSteps = [];
     summary = "AI 模型未开通，这个任务还没有执行，也没有完成。请先在「AI 配置」里配好模型，再重新下发。";
     askUser = "AI 模型未开通：请先配好模型后重新下发任务。";
@@ -2138,7 +2138,7 @@ export async function createAgentPlan(
   } else if (context.automationPolicy === "internal") {
     rawSteps = rawSteps.filter((item) => TOOL_RISKS[item.tool] !== "external");
   }
-  if (requestKind === "conversation") {
+  if (requestKind === "conversation" && !askUser.startsWith("AI 模型未开通")) {
     goalSpec = compileAgentGoalSpec(goal, normalizedContext(context));
     rawSteps = [];
     askUser = "";
@@ -2168,6 +2168,7 @@ export async function createAgentPlan(
         : "目标已理解，正在形成回复",
     detail: askUser || (steps.length ? `已准备 ${steps.length} 个行动步骤` : "无需调用业务工具")
   });
+  if (!config && !context.evaluationMode && !fixedSmallTalk && steps.length && !summary.startsWith("规则模式")) summary = `规则模式（AI 模型未开通）：${summary}`;
   const now = new Date();
   const conversationComplete = requestKind === "conversation" && !askUser && steps.length === 0;
   const run: AgentRun = {

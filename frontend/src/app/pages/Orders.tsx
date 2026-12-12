@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { api, apiClient } from "../api";
 import type { Customer } from "../api";
-import { invalidateQueries, useAuth, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -362,7 +362,7 @@ export function Orders() {
   };
 
   const refresh = async () => {
-    invalidateQueries("orders");
+    invalidateRelated("orders");
     await q.refetch();
   };
 

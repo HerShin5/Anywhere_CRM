@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { api, apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -70,7 +70,7 @@ export function CustomerPool() {
         method: "POST",
         body: JSON.stringify({}),
       });
-      invalidateQueries("pool");
+      invalidateRelated("pool");
       invalidateQueries("customers-");
       await q.refetch();
       toast.success(`「${target?.company || "客户"}」已认领到你名下。`);
@@ -120,7 +120,7 @@ export function CustomerPool() {
         source: form.source.trim(),
         ...contactFields,
       });
-      invalidateQueries("pool");
+      invalidateRelated("pool");
       await q.refetch();
       setEditing(null);
       setForm(EMPTY_FORM);
@@ -139,7 +139,7 @@ export function CustomerPool() {
         method: "POST",
         body: JSON.stringify({ ids: [c.id] }),
       });
-      invalidateQueries("pool");
+      invalidateRelated("pool");
       await q.refetch();
     } catch (err) {
       // 后端 bulk-delete 跳过公池客户，这里会原样显示后端报错（见文件头注释）。

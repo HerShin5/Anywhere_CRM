@@ -295,6 +295,8 @@ define("PATCH /api/competitors/{id}", objectSchema([], { company: string({ minLe
 define("DELETE /api/competitors/{id}", emptySchema, "删除当前账号可见的竞品档案，需要明确确认。");
 define("PATCH /api/competitors/{id}/threat", objectSchema(["threatLevel"], { threatLevel: oneOf("high", "medium", "low") }), "更新竞品威胁等级。");
 define("POST /api/case-studies", objectSchema(["title"], { title: string({ minLength: 1 }), customer: string(), country: string(), product: string(), industry: string(), result: string(), story: string(), reusablePoints: string(), status: oneOf("draft", "published") }), "创建案例，禁止编造客户结果。");
+define("PATCH /api/case-studies/{id}", objectSchema([], { title: string({ minLength: 1 }), customer: string(), country: string(), product: string(), industry: string(), result: string(), story: string(), reusablePoints: string(), status: oneOf("draft", "published") }), "编辑案例，禁止编造客户结果。");
+define("DELETE /api/case-studies/{id}", emptySchema, "删除案例；服务端按当前角色复核权限。");
 defineMany(["PATCH /api/case-studies/{id}/publish", "PATCH /api/knowledge/assets/{id}/publish"], emptySchema, "发布内容；服务端按当前角色复核权限。");
 const knowledgeAssetFields: Record<string, JsonSchema> = { title: string({ minLength: 1, maxLength: 200 }), category: string({ minLength: 1, maxLength: 100 }), version: string({ minLength: 1, maxLength: 40 }), sourceUrl: string({ format: "uri", maxLength: 2048 }), shareCode: string({ maxLength: 64 }), fileType: oneOf("pdf", "word", "excel", "image", "video", "archive", "link", "other"), description: string({ maxLength: 2000 }), tags: array(string({ minLength: 1, maxLength: 60 }), { maxItems: 30 }) };
 define("POST /api/knowledge/assets", objectSchema(["title", "sourceUrl"], knowledgeAssetFields), "创建 URL 资料记录；只接受 HTTPS，百度分享链接可附提取码。");

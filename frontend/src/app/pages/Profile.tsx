@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { api, apiClient, type Member, type User } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, ErrorState, Input, Modal, Spinner, RefreshButton } from "../components/ui";
+import { useToast } from "../components/Toast";
 
 const ROLE_LABEL: Record<string, string> = {
   sales: "业务员",
@@ -21,6 +22,7 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export function Profile() {
+  const toast = useToast();
   const me = useQuery("profile-me", () => api.auth.me());
   const members = useQuery("profile-members", () => api.members.list());
 
@@ -74,6 +76,7 @@ export function Profile() {
       if (!user.username && username) body.username = username;
       await apiClient("/api/profile", { method: "PATCH", body: JSON.stringify(body) });
       invalidateQueries("profile-me");
+      toast.success("个人资料已保存");
       await me.refetch();
       setShowEdit(false);
     } catch (e) {

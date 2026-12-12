@@ -218,7 +218,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // Esc 收起：桌面图标栏 / 手机抽屉都收（输入框里按 Esc 不抢，留给表单取消）
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       // Esc 分层：弹窗/下拉/确认框开着时先关它们，侧栏不抢（否则一按全收）

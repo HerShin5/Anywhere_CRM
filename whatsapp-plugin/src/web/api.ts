@@ -197,6 +197,10 @@ class ApiClient {
         ...options,
         headers: {
           "content-type": "application/json",
+          // CRM 代理层对 Cookie 会话写请求强制 CSRF 校验；缺头会被 403 拦在插件外。
+          ...((options?.method || "GET").toUpperCase() !== "GET"
+            ? { "x-csrf-token": document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gj_csrf="))?.slice("gj_csrf=".length) || "" }
+            : {}),
           ...options?.headers
         }
       });

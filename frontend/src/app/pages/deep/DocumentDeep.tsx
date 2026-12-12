@@ -106,7 +106,7 @@ function OpsTab() {
             <Select value={s(doc?.id)} onChange={(e) => setDocId(e.target.value)}>
               {docs.map((d) => (
                 <option key={s(d.id)} value={s(d.id)}>
-                  {s(d.number)} · {s(d.type)} · {s(d.title)} · {statusLabel(s(d.status))}
+                  {s(d.number)} · {DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || "单据"} · {s(d.title)} · {statusLabel(s(d.status))}
                 </option>
               ))}
             </Select>
@@ -278,8 +278,8 @@ function OpsTab() {
               {(genSource === "deal" ? dealOptions : orderOptions).map((o) => (
                 <option key={s(o.id)} value={s(o.id)}>
                   {genSource === "deal"
-                    ? `${s(o.title) || s(o.product) || "未命名商机"} · ${s(o.stage)} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}`
-                    : `${s(o.companyOrderNo) || s(o.orderNo) || "未编号订单"} · ${s(o.status)} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}${s(o.incoterm) ? ` · ${s(o.incoterm)}` : ""}${s(o.paymentTerm) ? ` · ${s(o.paymentTerm)}` : ""}`}
+                    ? `${s(o.title) || s(o.product) || "未命名商机"} · ${statusLabel(s(o.stage))} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}`
+                    : `${s(o.companyOrderNo) || s(o.orderNo) || "未编号订单"} · ${statusLabel(s(o.status))} · ${formatMoney(s(o.currency) || "USD", Number(o.amount || 0))}${s(o.incoterm) ? ` · ${s(o.incoterm)}` : ""}${s(o.paymentTerm) ? ` · ${s(o.paymentTerm)}` : ""}`}
                 </option>
               ))}
             </Select>
@@ -442,7 +442,7 @@ function ImportTab() {
         </Field>
         {templates.length === 0 ? <p className="deep-notice">暂无识别模板。在上方分析里点「存为识别模板」创建。</p> : templates.map((t) => (
           <RowActions key={s(t.id)}>
-            <span>{s(t.name)} · {s(t.documentType) || s(t.type)} · {s(t.status) || (t.archivedAt ? "archived" : "active")}</span>
+            <span>{s(t.name)} · {DOC_TYPES.find(([v]) => v === (s(t.documentType) || s(t.type)))?.[1] || "模板"} · {statusLabel(s(t.status) || (t.archivedAt ? "archived" : "active"))}</span>
             {t.archivedAt || s(t.status) === "archived" ? (
               <SmallButton disabled={!!busy} onClick={() => void act(`restore-${s(t.id)}`, async () => {
                 await apiClient(`/api/trade-document-recognition-templates/${encodeURIComponent(s(t.id))}/restore`, { method: "POST", body: "{}" });
@@ -683,7 +683,7 @@ function HistoryTab() {
       {historyQ.loading ? <Spinner /> : docs.length === 0 ? <EmptyState compact title="暂无历史单据" /> : docs.map((d) => (
         <div key={s(d.id)} className="deep-item deep-grid">
           <Kv rows={[
-            ["单据", [s(d.number), DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || s(d.type), s(d.title)].filter(Boolean).join(" · ")],
+            ["单据", [s(d.number), DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || "单据", s(d.title)].filter(Boolean).join(" · ")],
             ["状态 / 日期", `${statusLabel(s(d.status))} · ${s(d.issueDate).slice(0, 10)}`],
             ["客户", s(d.buyer)],
             ["金额", s(d.currency) ? `${s(d.currency)} ${asArr(d.items).reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""],

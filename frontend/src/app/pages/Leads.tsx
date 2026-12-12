@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import type { Lead, SavedViewFilters } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -121,7 +121,7 @@ export function Leads() {
           body: JSON.stringify(payload),
         });
       }
-      invalidateQueries("leads");
+      invalidateRelated("leads");
       await q.refetch();
       setShowCreate(false);
       setEditing(null);
@@ -140,7 +140,7 @@ export function Leads() {
         method: "DELETE",
         body: JSON.stringify({ reason: "手动删除" }),
       });
-      invalidateQueries("leads");
+      invalidateRelated("leads");
       await q.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除失败");
@@ -158,7 +158,7 @@ export function Leads() {
         method: "POST",
         body: JSON.stringify({ customerMode: "create", createDeal: false }),
       });
-      invalidateQueries("leads");
+      invalidateRelated("leads");
       // 转线索会新建一条客户记录，客户页的缓存也要清掉，否则去客户页看不到新客户。
       invalidateQueries("customers-");
       await q.refetch();
