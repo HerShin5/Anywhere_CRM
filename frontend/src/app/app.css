@@ -2076,3 +2076,39 @@ select.input {
 /* 白天世界时间是浅色卡：城市名与时间也要跟浅色走，不能留白字 */
 :root[data-color-scheme="light"] .clock-city,
 :root[data-color-scheme="light"] .clock-time { color: var(--ink); }
+
+/* 商机看板排版（HubSpot/Pipedrive/Linear 层级）：列头计数金额弱化、卡片标题>金额>产品>下一步、
+   操作区选择框独占一行完整显阶段名、按钮等宽对齐、空列虚线空状态、阶段色克制扁平 */
+.kanban-col-head { align-items: center; padding: 2px 4px 12px; border-bottom: 1px solid var(--line-soft); margin-bottom: 10px; }
+.kanban-col-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.kanban-col-count { font-size: var(--fs-caption); color: var(--faint); }
+.kanban-col-empty { border: 1px dashed var(--line); border-radius: 10px; padding: 22px 4px; background: transparent; }
+.kanban-card { padding: 12px; }
+.kanban-card-title { font-size: 14px; font-weight: 600; line-height: 20px; }
+.kanban-card-meta { margin-top: 3px; line-height: 18px; }
+.kanban-card-meta.num { margin-top: 6px; font-size: 15px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.kanban-card-actions { display: grid; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.kanban-card-btns { display: flex; gap: 6px; }
+.kanban-card-btns .btn { flex: 1; justify-content: center; min-height: 36px; }
+.stage-select { position: relative; }
+.stage-select-btn {
+  width: 100%; height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
+  border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--surface); color: var(--ink);
+  font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+}
+.stage-select-btn:hover:not(:disabled) { border-color: var(--line-strong); }
+.stage-select-btn:focus-visible { outline: none; border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-ring); }
+.stage-select-btn:disabled { background: var(--surface-muted); color: var(--faint); cursor: not-allowed; }
+.stage-select-menu {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px;
+  box-shadow: var(--shadow-sm); animation: dropdown-in var(--motion-dropdown) var(--ease-out);
+}
+.stage-select-item {
+  width: 100%; height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
+  border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text);
+  font-size: 13px; font-family: inherit; cursor: pointer; text-align: left;
+}
+.stage-select-item:hover { background: var(--surface-2); }
+.stage-select-item.is-current { color: var(--brand-strong); font-weight: 600; background: var(--brand-tint); }
