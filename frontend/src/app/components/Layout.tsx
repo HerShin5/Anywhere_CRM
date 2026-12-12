@@ -313,6 +313,9 @@ export function Layout({ children }: { children: ReactNode }) {
             const Icon = ICONS[g.icon];
             const open = openGroups.has(g.key);
             const active = g.routes.some((r) => r.name === route.name);
+            // 分组角标汇总：组收起/侧栏收起时子项角标看不见，分组头显总和；
+            // 组展开时子项各自显，分组头不重复。
+            const groupBadge = g.routes.reduce((sum, r) => sum + (navBadges[r.name] ?? 0), 0);
             return (
               <div className="nav-group" key={g.key}>
                 <button
@@ -325,6 +328,11 @@ export function Layout({ children }: { children: ReactNode }) {
                 >
                   <span className="nav-icon">{Icon ? <Icon /> : null}</span>
                   <span className="nav-group-label">{g.label}</span>
+                  {groupBadge > 0 && (collapsed || !open) && (
+                    <span className="nav-count nav-count-group" aria-label={`${g.label}共 ${groupBadge} 项待处理`}>
+                      {groupBadge > 99 ? "99+" : groupBadge}
+                    </span>
+                  )}
                   <span className={`nav-chevron ${open ? "open" : ""}`} aria-hidden="true" />
                 </button>
                 <div className={`nav-sub-wrap${open ? " is-open" : ""}`} aria-hidden={!open}>
@@ -378,6 +386,11 @@ export function Layout({ children }: { children: ReactNode }) {
                     >
                       <span className="nav-icon">{SubIcon ? <SubIcon /> : null}</span>
                       <span className="nav-item-label">{r.label}</span>
+                      {(navBadges[r.name] ?? 0) > 0 && (
+                        <span className="nav-count" aria-label={`${navBadges[r.name]} 项待处理`}>
+                          {(navBadges[r.name] ?? 0) > 99 ? "99+" : navBadges[r.name]}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

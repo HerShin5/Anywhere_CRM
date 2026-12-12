@@ -577,9 +577,9 @@ export function UiAccess() {
                 )}
               </Select>
               {selected && (
-                <span className="ua-role-meta">
-                  {(selected.memberCount ?? 0) > 0 ? `${selected.memberCount} 名成员，改动影响全部 · ` : ""}模块全开 {moduleCounts.open} · 部分{" "}
-                  {moduleCounts.partial} · 未开 {moduleCounts.closed} · 权限 {totalGranted}/{permissions.length} 项
+                <span className="ua-role-meta" data-testid="ua-role-meta">
+                  {(selected.memberCount ?? 0) > 0 ? `${selected.memberCount} 名成员，改动影响全部 · ` : ""}
+                  模块全开 {moduleCounts.open} 个 · 部分开通 {moduleCounts.partial} 个 · 未开 {moduleCounts.closed} 个 · 已开通权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}
             {selected?.is_protected && (
@@ -620,8 +620,8 @@ export function UiAccess() {
                   aria-pressed={statusFilter === key}
                   onClick={() => setStatusFilter(key)}
                 >
-                  {label}
-                  <span className="ua-count" aria-label={`${label} ${statusCounts[key]} 个模块`}>{statusCounts[key]}</span>
+                  <span className="ua-seg-label">{label}</span>
+                  <span className="ua-count" aria-label={`${label} ${statusCounts[key]} 个模块`}>{statusCounts[key]} 个</span>
                 </button>
               ))}
             </div>
@@ -687,11 +687,11 @@ export function UiAccess() {
                           {allRows.map((m) => m.name).join(" · ")}
                         </span>
                         <span className="ua-group-counts">
-                          全开 {allRows.filter((m) => m.status === "open").length} · 部分{" "}
-                          {allRows.filter((m) => m.status === "partial").length} · 未开{" "}
-                          {allRows.filter((m) => m.status === "closed").length}
+                          全开 {allRows.filter((m) => m.status === "open").length} 个 · 部分开通{" "}
+                          {allRows.filter((m) => m.status === "partial").length} 个 · 未开{" "}
+                          {allRows.filter((m) => m.status === "closed").length} 个
                           {filtering && rows.length !== allRows.length
-                            ? ` · 命中 ${rows.length}`
+                            ? ` · 命中 ${rows.length} 个`
                             : ""}
                         </span>
                       </button>

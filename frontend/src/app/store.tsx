@@ -59,6 +59,8 @@ export interface QueryResult<T> {
   data: T | null;
   error: Error | null;
   loading: boolean;
+  /** 有旧缓存但已被失效/超过 60 秒：首帧不能拿旧数冒充现数时用它挡一下。 */
+  stale: boolean;
   refetch: () => Promise<boolean>;
 }
 
@@ -148,5 +150,11 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   }, [key]);
 
   const entry = getEntry();
-  return { data: entry.data, error: entry.error, loading: !entry.data && !entry.error, refetch };
+  return {
+    data: entry.data,
+    error: entry.error,
+    loading: !entry.data && !entry.error,
+    stale: Boolean(entry.data) && (entry.updatedAt === 0 || Date.now() - entry.updatedAt > 60_000),
+    refetch,
+  };
 }

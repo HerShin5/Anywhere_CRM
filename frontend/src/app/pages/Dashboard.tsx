@@ -93,11 +93,15 @@ function fmtFeedTime(iso: string | undefined): string {
 }
 
 export function Dashboard() {
-  const customers = useQuery("dashboard-customers", () => api.customers.list("team"));
-  const leads = useQuery("dashboard-leads", () => api.leads.list());
-  const deals = useQuery("dashboard-deals", () => api.deals.list());
+  // v2 key：旧缓存里的商机可能缺 currency，首帧会把跨币种误算成单币种合计；
+  // 换 key 直接丢旧形状，首帧走骨架，新数回来即按币种分列。
+  const customers = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
+  const leads = useQuery("dashboard-leads-v2", () => api.leads.list());
+  const deals = useQuery("dashboard-deals-v2", () => api.deals.list());
 
-  const loading = customers.loading || leads.loading || deals.loading;
+  // 商机缓存已失效时不拿旧金额占首帧（跨币种分列会先闪旧合计），骨架等新数；
+  // 刷新失败则放行旧数 + 错误态，不无限骨架。
+  const loading = customers.loading || leads.loading || deals.loading || (deals.stale && !deals.error);
   const error = customers.error || leads.error || deals.error;
 
   const stats = useMemo(() => {
@@ -203,10 +207,29 @@ export function Dashboard() {
   const [viewMode, setViewMode] = useState<"custom" | "ops">(() => {
     try { return window.localStorage.getItem("anywhere-dashboard-view") === "ops" ? "ops" : "custom"; } catch { return "custom"; }
   });
+  const [gridHeight, setGridHeight] = useState<number | null>(null);
+  const [gridSwitching, setGridSwitching] = useState(false);
   const switchView = (mode: "custom" | "ops") => {
+    if (mode === viewMode) return;
+    // 操作台/我的布局卡高不同：先钉住旧高度，换布局后过渡到新高度，
+    // 卡片不再整页跳高。减动效时直达。
+    const grid = document.querySelector<HTMLElement>(".dash-grid");
+    if (grid && !prefersReducedMotion()) {
+      setGridHeight(grid.getBoundingClientRect().height);
+      setGridSwitching(true);
+    }
     setViewMode(mode); setEditing(false); setLibraryOpen(false);
     try { window.localStorage.setItem("anywhere-dashboard-view", mode); } catch { /* ignore */ }
   };
+  useEffect(() => {
+    if (!gridSwitching) return;
+    const raf = window.requestAnimationFrame(() => {
+      const grid = document.querySelector<HTMLElement>(".dash-grid");
+      if (grid) setGridHeight(grid.scrollHeight);
+    });
+    const timer = window.setTimeout(() => { setGridHeight(null); setGridSwitching(false); }, 360);
+    return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
+  }, [viewMode, gridSwitching]);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
   /** 写回整个 layout 对象（不许只写部分字段），配置页订阅同一事件自动同步。 */
@@ -623,7 +646,11 @@ export function Dashboard() {
           F2：编辑模式下每格右下角有改大小手柄（KPI 除外）；拖动时被拖的卡
           半透明跟随指针（transform），目标位置显示琥珀占位框；改大小时
           显示目标尺寸的虚影框 + 尺寸标签。 */}
-      <div className={`dash-grid${editing ? " dash-editing" : ""}`} ref={gridDrag.gridRef}>
+      <div
+        className={`dash-grid${editing ? " dash-editing" : ""}${gridSwitching ? " dash-switching" : ""}`}
+        ref={gridDrag.gridRef}
+        style={gridHeight !== null ? { height: gridHeight, overflow: "hidden" } : undefined}
+      >
         {canvasModules.map((m) => {
           const node = renderModule(m.id);
           if (!node) return null;

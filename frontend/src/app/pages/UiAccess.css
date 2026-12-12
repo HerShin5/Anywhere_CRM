@@ -278,3 +278,8 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
   .ua-group-body .ua-module-row { padding-left: 16px; }
   .ua-group-body .ua-perms { padding-left: 16px; }
 }
+
+/* 孤立 0 DOM 定位修复：筛选计数与标签同为按钮内 flex 子项，数字带单位，不单独成行/成块 */
+.ua-seg button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ua-seg .ua-count { margin-left: 0; font-variant-numeric: tabular-nums; }
+.ua-role-meta { font-variant-numeric: tabular-nums; }
