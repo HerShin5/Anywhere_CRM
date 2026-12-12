@@ -28,22 +28,22 @@ const DOC_TYPES: Array<[string, string]> = [
 export function DocumentDeep() {
   const [tab, setTab] = useState<Tab>("ops");
   return (
-    <Card title="单据深水：审批 · 转换 · 导出 · 导入识别 · 素材" sub="新建/编辑在上方表格；审批流、Excel、OCR 导入和印章签名素材在这里">
+    <Card title="做单据" sub="PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走">
       <div className="deep-grid">
         <DeepTabs
           tabs={[
-            { key: "ops", label: "审批/转换/发送/导出" },
-            { key: "import", label: "导入与 OCR 识别" },
-            { key: "assets", label: "抬头/印章/签名/默认" },
-            { key: "history", label: "历史与报价" },
+            { key: "ops", label: "做单据（审批导出）" },
+            { key: "import", label: "导入识别" },
+            { key: "assets", label: "公司抬头" },
+            { key: "history", label: "历史记录" },
           ]}
           value={tab}
           onChange={setTab}
         />
         {tab === "ops" && <OpsTab />}
-        {tab === "import" && <ImportTab />}
-        {tab === "assets" && <AssetsTab />}
-        {tab === "history" && <HistoryTab />}
+        {tab === "import" && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
+        {tab === "assets" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
+        {tab === "history" && <><p className="deep-notice">以前做过的单据和报过的价都在这里，只看不改，方便回查当时报了多少。</p><HistoryTab /></>}
       </div>
     </Card>
   );
@@ -98,7 +98,7 @@ function OpsTab() {
     <div className="deep-grid">
       <Notice text={notice} error={error || docsQ.error} />
       {docs.length === 0 ? (
-        <div className="empty-inline">还没有单据可审批/导出——先在上方新建，或到「导入与 OCR 识别」导入一份；下方仍可从商机/订单一键生成。</div>
+        <div className="empty-inline">还没有单据——先在上方新建一张，或到「导入识别」把客户发来的文件变成单据；下方也能从商机/订单直接生成。</div>
       ) : (
         <>
           <Field label="选择单据">
@@ -122,7 +122,7 @@ function OpsTab() {
             ]} />
           )}
           <div className="deep-item deep-grid">
-            <strong>审批流</strong>
+            <strong>第 2 步：送审批</strong><p className="deep-notice">单据要财务、销售主管、老板三个人都点头才能发给客户，防止报价写错。</p>
             <Field label="审批备注 / 驳回原因（驳回必填）">
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：金额与商机一致 / 单价与报价不符请修正" />
             </Field>
@@ -148,7 +148,7 @@ function OpsTab() {
             </RowActions>
           </div>
           <div className="deep-item deep-grid">
-            <strong>转换与修订</strong>
+            <strong>换一种单据 / 改一版</strong><p className="deep-notice">比如形式发票 PI 确认后换成商业发票 CI；改内容就另存新版本，老版本留底。</p>
             <div className="deep-cols">
               <Field label="转换目标类型">
                 <Select value={targetType} onChange={(e) => setTargetType(e.target.value)}>
@@ -168,7 +168,7 @@ function OpsTab() {
             </RowActions>
           </div>
           <div className="deep-item deep-grid">
-            <strong>记录发送（只留记录，不真发）</strong>
+            <strong>第 3 步：发给客户后登记</strong>
             <p className="deep-notice">后端发送接口只登记「通过什么渠道发给了谁」，不会真的发邮件或 WhatsApp；真发请走邮件中心/WhatsApp 页，发完回来登记。</p>
             <div className="deep-cols">
               <Field label="渠道">
@@ -192,7 +192,7 @@ function OpsTab() {
             </RowActions>
           </div>
           <div className="deep-item deep-grid">
-            <strong>导出</strong>
+            <strong>下载成文件</strong><p className="deep-notice">把单据下载成 Excel 或 PDF，拿去发客户或打印。</p>
             <div className="deep-cols">
               <Field label="Excel 模板">
                 <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
@@ -257,7 +257,7 @@ function OpsTab() {
         </>
       )}
       <div className="deep-item deep-grid">
-        <strong>一键生成 PI/CI · 报关资料导出</strong>
+        <strong>从商机/订单直接生成单据</strong><p className="deep-notice">不用手填：选一个商机或订单，系统把客户、产品、金额自动填成形式发票 PI 或商业发票 CI。</p>
         <div className="deep-cols">
           <Field label="生成来源">
             <Select value={genSource} onChange={(e) => { setGenSource(e.target.value as "deal" | "order"); setGenId(""); }}>
@@ -302,7 +302,7 @@ function OpsTab() {
               method: "POST", body: JSON.stringify(body),
             });
             return `已生成 ${s(asObj(r.document).type)} 单据 ${s(asObj(r.document).number)}，在上方表格查看。`;
-          })}>一键生成</SmallButton>
+          })}>生成单据</SmallButton>
           <SmallButton disabled={!!busy} onClick={() => void act("customs", async () => {
             if (!customsDealId.trim()) throw new Error("请先选择商机。");
             const { name } = await downloadViaApi("/api/customs-documents/export", {
@@ -371,7 +371,7 @@ function ImportTab() {
     });
     return r.duplicate === true
       ? `这份分析已生成过单据 ${s(asObj(r.document).number)}，没有重复生成。`
-      : `已生成单据 ${s(asObj(r.document).number)}，去「审批/转换/发送/导出」走审批。`;
+      : `已生成单据 ${s(asObj(r.document).number)}，去「做单据」送审批。`;
   });
 
   return (
@@ -379,16 +379,16 @@ function ImportTab() {
       <Notice text={notice} error={error || importsQ.error} />
       <RowActions>
         <Button variant="subtle" className="deep-btn" disabled={busy === "analyze"} onClick={() => fileRef.current?.click()}>
-          {busy === "analyze" ? "分析中…" : "导入单据文件分析（Excel/PDF/文本）"}
+          {busy === "analyze" ? "分析中…" : "上传客户文件变成单据（Excel/PDF）"}
         </Button>
         <Button variant="subtle" className="deep-btn" disabled={busy === "ocr"} onClick={() => ocrRef.current?.click()}>
-          {busy === "ocr" ? "识别中…" : "OCR 识别单据图片"}
+          {busy === "ocr" ? "识别中…" : "拍照识别单据（OCR）"}
         </Button>
         <SmallButton onClick={() => void importsQ.reload()}>刷新</SmallButton>
         <input ref={fileRef} type="file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void analyzeFile(f); }} />
         <input ref={ocrRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void analyzeOcr(f); }} />
       </RowActions>
-      <p className="deep-notice">OCR 需要先在系统设置里配好识别服务（百度/硅基流动）或可用的视觉模型；没配时后端会明确报错，不会假装识别成功。配置入口在「设置」页的系统深水里。</p>
+      <p className="deep-notice">拍照识别（OCR 就是把图片里的字读出来）需要先配好识别服务，没配时会明确报错，不会假装成功。配置在「设置」页。</p>
       {importsQ.loading ? <Spinner /> : analyses.length === 0 ? (
         <EmptyState compact title="暂无导入分析" hint="导入一份客户发来的 PI/报价文件，或拍一张单据图片 OCR，核对草稿后一键生成正式单据。" />
       ) : analyses.map((a) => (
@@ -430,7 +430,7 @@ function ImportTab() {
         </div>
       ))}
       <div className="deep-item deep-grid">
-        <strong>识别模板</strong>
+        <strong>记住客户的版式</strong><p className="deep-notice">同一个客户每次发来的单据长得一样，存成模板后下次自动认。</p>
         <Field label="新模板名称（存模板时用，可空）">
           <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="例如：某客户 PI 版式" />
         </Field>
@@ -545,7 +545,7 @@ function AssetsTab() {
         </div>
       ))}
       <div className="deep-item deep-grid">
-        <strong>新增素材</strong>
+        <strong>新增公司抬头/印章/签名</strong><p className="deep-notice">抬头就是单据上印的我方公司名、地址、银行账号；印章签名是盖在单据上的图片。</p>
         <div className="deep-cols">
           {([["name", "素材名称 *"], ["companyName", "公司名称（抬头必填）"], ["address", "地址"], ["phone", "电话"],
             ["email", "邮箱"], ["website", "网站"], ["contact", "联系人"], ["taxNo", "税号"],
@@ -579,7 +579,7 @@ function AssetsTab() {
         <p className="deep-notice">印章/签名必须先上传图片到本系统（后端校验真实 PNG/JPEG），外链图片会被拒绝。</p>
       </div>
       <div className="deep-item deep-grid">
-        <strong>单据默认配置{defaultsQ.data?.canManage === true ? "" : "（当前账号只读，保存需系统设置权限）"}</strong>
+        <strong>每次做单据自动带入的公司信息{defaultsQ.data?.canManage === true ? "" : "（当前账号只读，保存需系统设置权限）"}</strong>
         <div className="deep-cols">
           {([["seller", "默认卖方公司"], ["sellerAddress", "卖方地址"], ["sellerContact", "卖方联系人"], ["sellerPhone", "卖方电话"],
             ["sellerEmail", "卖方邮箱"], ["sellerWebsite", "卖方网站"], ["sellerTaxNo", "卖方税号"], ["currency", "默认币种"],
@@ -631,7 +631,7 @@ function AssetsTab() {
             });
             setDefaultsForm(null);
             return "单据默认配置已保存，新建/生成单据会自动带入。";
-          })}>保存默认配置</Button>
+          })}>保存公司信息</Button>
         </RowActions>
       </div>
     </div>
@@ -673,32 +673,61 @@ function HistoryTab() {
         <Button variant="subtle" className="deep-btn" onClick={() => setApplied(keyword.trim())}>查询历史</Button>
       </RowActions>
       <Notice error={error || historyQ.error || quotesQ.error} />
-      <strong>单据历史（共 {s(historyQ.data?.total) || docs.length} 张）</strong>
+      <strong>以前做过的单据（共 {s(historyQ.data?.total) || docs.length} 张）</strong>
       {historyQ.loading ? <Spinner /> : docs.length === 0 ? <EmptyState compact title="暂无历史单据" /> : docs.map((d) => (
         <div key={s(d.id)} className="deep-item deep-grid">
           <Kv rows={[
-            ["单据", `${s(d.number)} · ${s(d.type)} · ${s(d.title)}`],
-            ["状态 / 日期", `${s(d.status)} · ${s(d.issueDate)}`],
-            ["买方", s(d.buyer)],
-            ["审计条数", String(asArr(d.audits).length)],
+            ["单据", [s(d.number), DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || s(d.type), s(d.title)].filter(Boolean).join(" · ")],
+            ["状态 / 日期", `${statusLabel(s(d.status))} · ${s(d.issueDate).slice(0, 10)}`],
+            ["客户", s(d.buyer)],
+            ["金额", s(d.currency) ? `${s(d.currency)} ${asArr(d.items).reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""],
           ]} />
-          <JsonView title="单据审计与发送记录" data={{ audits: d.audits, sendRecords: d.sendRecords }} />
+          <JsonView title="高级：审计与发送记录原文（一般不用看）" data={{ audits: d.audits, sendRecords: d.sendRecords }} />
         </div>
       ))}
-      <strong>报价历史</strong>
+      <strong>以前报过的价</strong>
       {quotesQ.loading ? <Spinner /> : quotes.length === 0 ? (
-        <EmptyState compact title="暂无报价历史" hint="报价单导出/发送后会沉淀到这里，可按产品和客户回查历史报价。" />
+        <EmptyState compact title="暂无报价记录" hint="报价单导出或发给客户后会记到这里，以后能回查当时给谁报了多少。" />
       ) : quotes.map((qRow, i) => (
         <RowActions key={s(qRow.id) || i}>
           <span>
-            {s(qRow.number) || s(qRow.documentNumber)} · {s(qRow.product) || s(qRow.productName)} · {s(qRow.customer) || s(qRow.buyer)} · {s(qRow.unitPrice)} {s(qRow.currency)} · {fmtTime(qRow.createdAt || qRow.issueDate)}
+            {[
+              s(qRow.documentNumber) || s(qRow.number),
+              s(qRow.customerName) || s(qRow.customer) || s(qRow.buyer),
+              asArr(qRow.items).map((it) => s(it.product)).filter(Boolean).join("、") || s(qRow.product) || s(qRow.productName),
+              Number(qRow.totalAmount) ? `${s(qRow.currency)} ${Number(qRow.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "",
+              fmtTime(qRow.quotedAt || qRow.createdAt || qRow.issueDate),
+            ].filter(Boolean).join(" · ")}
           </span>
-          {s(qRow.id) && <SmallButton onClick={() => void showQuote(s(qRow.id))}>详情</SmallButton>}
+          {s(qRow.id) && <SmallButton onClick={() => void showQuote(s(qRow.id))}>看详情</SmallButton>}
         </RowActions>
       ))}
-      {detail && <JsonView title="报价详情（原文）" data={detail} />}
-      {!quotes.length && quotesQ.data && <JsonView title="报价历史返回（原文）" data={quotesQ.data} />}
-      <Unavailable title="说明" hint="历史只读回查；改单据请回上方表格编辑或另存新版本，已审批单据不能直接覆盖。" />
+      {detail && (
+        <div className="deep-item deep-grid">
+          <strong>报价详情</strong>
+          <Kv rows={[
+            ["单号", s(detail.documentNumber) || s(detail.number)],
+            ["客户", s(detail.customerName) || s(detail.customer) || s(detail.buyer)],
+            ["商机", s(detail.dealTitle)],
+            ["当时阶段", s(detail.dealStage)],
+            ["币种", s(detail.currency)],
+            ["总额", Number(detail.totalAmount) ? `${s(detail.currency)} ${Number(detail.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""],
+            ["报价时间", fmtTime(detail.quotedAt || detail.createdAt || detail.issueDate)],
+          ]} />
+          {asArr(detail.items).length > 0 && (
+            <div className="deep-grid">
+              <strong>明细</strong>
+              {asArr(detail.items).map((it, i) => (
+                <RowActions key={i}>
+                  <span>{[s(it.product), s(it.model), Number(it.quantity) ? `${s(it.quantity)} ${s(it.unit)}` : "", Number(it.unitPrice) ? `单价 ${s(detail.currency)} ${Number(it.unitPrice).toLocaleString()}` : "", Number(it.lineTotal) ? `小计 ${s(detail.currency)} ${Number(it.lineTotal).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""].filter(Boolean).join(" · ")}</span>
+                </RowActions>
+              ))}
+            </div>
+          )}
+          <JsonView title="高级：原文数据（一般不用看）" data={detail} />
+        </div>
+      )}
+      <Unavailable title="说明" hint="这里只能看不能改；要改单据回上方列表编辑或另存新版本，审批通过的单据不能直接改。" />
     </div>
   );
 }
