@@ -17,7 +17,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useAuth, useQuery } from "../store";
+import { useAuth, useQuery } from "../store";
 import { Badge, Button, EmptyState, Input, Modal, Select, Skeleton, RefreshButton } from "../components/ui";
 import { navigate } from "../router";
 import "./UiAccess.css";
@@ -347,7 +347,7 @@ export function UiAccess() {
   const adminCount = modules.length - businessCount;
 
   async function refresh() {
-    invalidateQueries("ui-access-overview");
+    // 不先 invalidate 清缓存：清了计数会闪孤立 0/0 再跳回。refetch 保留旧数据直达新数据。
     await q.refetch();
   }
 
@@ -491,7 +491,7 @@ export function UiAccess() {
         <div>
           <h1>界面开通</h1>
           <p>
-            给角色开或关功能模块 · {q.data ? `${businessCount} 个业务 + ${adminCount} 个管理模块 · ${permissions.length} 项权限` : "正在读取模块清单…"} ·{" "}
+            给角色开或关功能模块 · {q.data && permissions.length ? `${businessCount} 个业务 + ${adminCount} 个管理模块 · ${permissions.length} 项权限` : "正在读取模块清单…"} ·{" "}
             <button type="button" className="ua-textlink" onClick={() => navigate("/roles")}>1 角色管理</button>
             {" → "}<b>2 界面开通</b>{" → "}
             <button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>
@@ -578,7 +578,7 @@ export function UiAccess() {
               </Select>
               {selected && (
                 <span className="ua-role-meta">
-                  {selected.memberCount ?? 0} 名成员，改动影响全部 · 模块全开 {moduleCounts.open} · 部分{" "}
+                  {selected.memberCount ? `${selected.memberCount} 名成员，改动影响全部 · ` : ""}模块全开 {moduleCounts.open} · 部分{" "}
                   {moduleCounts.partial} · 未开 {moduleCounts.closed} · 权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}

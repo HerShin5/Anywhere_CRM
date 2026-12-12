@@ -2160,3 +2160,8 @@ select.input {
 .skeleton-row { min-height: 18px; }
 .spinner { min-height: 20px; }
 @media (prefers-reduced-motion: reduce) { .btn-spinner { animation: none; } .acc-body-inner { transition: none; } }
+
+/* 侧栏底部当前项裁切（2026-12-13 复查）：flex 子项不压缩、滚动区底部留白 */
+.sidebar .nav { scroll-padding-bottom: 16px; padding-bottom: 16px; }
+.nav-group, .nav-item, .nav-group-header { flex: none; }
+.sidebar-foot { flex: none; }
