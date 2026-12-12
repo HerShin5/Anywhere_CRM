@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -115,7 +115,7 @@ export function Shipments() {
         timeoutMs: 120_000,
       });
       setSyncNote(`已同步 ${result.updated} / ${result.total} 单`);
-      invalidateQueries("shipments");
+      invalidateRelated("shipments");
       await q.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "同步失败，请重试");
@@ -167,7 +167,7 @@ export function Shipments() {
           estimatedArrival: form.estimatedArrival.trim(),
         }),
       });
-      invalidateQueries("shipments");
+      invalidateRelated("shipments");
       await q.refetch();
       setShowCreate(false);
       setEditing(null);
@@ -183,7 +183,7 @@ export function Shipments() {
     if (!await confirmDialog(`确定删除发货单「${s.trackingCode || s.shipmentNo || s.id}」吗？`, { danger: true })) return;
     try {
       await apiClient(`/api/tools/shipments/${encodeURIComponent(s.id)}`, { method: "DELETE" });
-      invalidateQueries("shipments");
+      invalidateRelated("shipments");
       await q.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除失败");
@@ -201,7 +201,7 @@ export function Shipments() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <RefreshButton onRefresh={async () => { invalidateQueries("shipments"); await q.refetch(); }} />
+          <RefreshButton onRefresh={async () => { invalidateRelated("shipments"); await q.refetch(); }} />
           <Button magnetic onClick={syncAll} disabled={syncing}>
             {syncing ? "同步中…" : "同步全部物流"}
           </Button>

@@ -38,6 +38,7 @@ interface OverviewPermission {
   riskLevel?: string;
   scopeModes?: string[];
   grants: Record<string, string>;
+  effectiveGrants?: Record<string, string>;
   protectedScopes?: Record<string, string>;
 }
 
@@ -249,6 +250,7 @@ export function UiAccess() {
   }
 
   const grantOf = (p: OverviewPermission) => (selected ? p.grants?.[selected.id] || "none" : "none");
+  const effectiveOf = (p: OverviewPermission) => (selected ? p.effectiveGrants?.[selected.id] ?? grantOf(p) : "none");
   const baselineOf = (p: OverviewPermission) =>
     selected ? p.protectedScopes?.[selected.id] : undefined;
 
@@ -265,7 +267,7 @@ export function UiAccess() {
     return ordered.map(({ name, group }) => {
       const perms = byModule.get(name) || [];
       const granted = selected
-        ? perms.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length
+        ? perms.filter((p) => (p.effectiveGrants?.[selected.id] ?? p.grants?.[selected.id] ?? "none") !== "none").length
         : 0;
       const status: ModuleStatus =
         granted === 0 ? "closed" : granted === perms.length ? "open" : "partial";
@@ -334,7 +336,7 @@ export function UiAccess() {
   }, [query]);
 
   const totalGranted = selected
-    ? permissions.filter((p) => (p.grants?.[selected.id] || "none") !== "none").length
+    ? permissions.filter((p) => (p.effectiveGrants?.[selected.id] ?? p.grants?.[selected.id] ?? "none") !== "none").length
     : 0;
   const moduleCounts = {
     open: modules.filter((m) => m.status === "open").length,
@@ -459,8 +461,8 @@ export function UiAccess() {
     if (floor && !scopeCovers(scope, floor)) return;
     void applyChanges(
       new Map([[p.code, scope]]),
-      `界面开通：调整范围 ${p.name} 为 ${SCOPE_LABEL[scope] || scope}`,
-      `「${p.name}」范围已改为${SCOPE_LABEL[scope] || scope}。`,
+      `界面开通：调整范围 ${p.name} 为 ${SCOPE_LABEL[scope] || "其他范围"}`,
+      `「${p.name}」范围已改为${SCOPE_LABEL[scope] || "其他范围"}。`,
       p.code,
     );
   }
@@ -806,7 +808,7 @@ export function UiAccess() {
                                       {floor && (
                                         <span
                                           className="ua-perm-lock"
-                                          title={`系统预设基础权限，最低范围${SCOPE_LABEL[floor] || floor}，不能关`}
+                                          title={`系统预设基础权限，最低范围${SCOPE_LABEL[floor] || "其他范围"}，不能关`}
                                         >
                                           基础权限
                                         </span>
@@ -821,17 +823,20 @@ export function UiAccess() {
                                           >
                                             {scopeOptions.map((s) => (
                                               <option key={s} value={s}>
-                                                {SCOPE_LABEL[s] || s}
+                                                {SCOPE_LABEL[s] || "其他范围"}
                                               </option>
                                             ))}
                                             {!scopeOptions.includes(grant) && (
                                               <option value={grant}>
-                                                {SCOPE_LABEL[grant] || grant}
+                                                {SCOPE_LABEL[grant] || "其他范围"}
                                               </option>
                                             )}
                                           </Select>
                                         ) : (
                                           <span className="ua-perm-off">未授权</span>
+                                        )}
+                                        {grant !== effectiveOf(p) && (
+                                          <span className="ua-perm-off" title="已保存范围超过该角色上限，实际生效以右侧为准">已保存但不生效，实际：{SCOPE_LABEL[effectiveOf(p)] || "未授权"}</span>
                                         )}
                                       </span>
                                       <Switch
@@ -907,13 +912,13 @@ export function UiAccess() {
                   >
                     {(p.scopeModes?.length ? p.scopeModes : ["tenant"]).map((s) => (
                       <option key={s} value={s}>
-                        {SCOPE_LABEL[s] || s}
+                        {SCOPE_LABEL[s] || "其他范围"}
                       </option>
                     ))}
                   </Select>
                 ) : (
                   <span style={{ color: "var(--muted)", flex: "none" }}>
-                    现在是{SCOPE_LABEL[grantOf(p)] || grantOf(p)}
+                    现在是{SCOPE_LABEL[grantOf(p)] || "其他范围"}
                   </span>
                 )}
               </div>

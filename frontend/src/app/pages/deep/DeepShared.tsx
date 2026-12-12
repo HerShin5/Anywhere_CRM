@@ -4,7 +4,9 @@
  * 按钮一律 border-style:solid 写死（全站 Tailwind 关了 preflight，
  * button 默认 border-style 不是 solid，不写死边框会消失/变 outset）。
  */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useToast } from "../../components/Toast";
+import { subscribeCacheInvalidated } from "../../query-cache";
 import { Badge, Button, Select } from "../../components/ui";
 import { formatShanghaiDateTime } from "../../local-date";
 import { statusLabel } from "../../labels";
@@ -120,6 +122,13 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function Notice({ text, error }: { text?: string; error?: string }) {
+  const toast = useToast();
+  const seen = useRef("");
+  useEffect(() => {
+    const msg = error || text || "";
+    if (msg && msg !== seen.current) { seen.current = msg; if (error) toast.error(msg); else toast.success(msg); }
+    if (!msg) seen.current = "";
+  }, [text, error, toast]);
   if (error) return <p className="deep-notice is-error" role="alert">{error}</p>;
   if (text) return <p className="deep-notice" role="status">{text}</p>;
   return null;
@@ -145,7 +154,7 @@ export function SmallButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 /* ===== C批共享：加载器 / 下载 / 原始上传 / 分片上传 ===== */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { apiClient, getCsrfToken } from "../../api";
 import { safeRandomUUID } from "../../store";
 
@@ -164,6 +173,7 @@ export function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { if (auto) void reload(); }, [reload, auto]);
+  useEffect(() => subscribeCacheInvalidated(() => { if (auto) void reload(); }), [reload, auto]);
   return { data, error, loading, reload, setData };
 }
 

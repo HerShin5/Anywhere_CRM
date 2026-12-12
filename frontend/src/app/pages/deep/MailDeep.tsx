@@ -396,6 +396,8 @@ function ComposeTab() {
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) { setAttachments([]); return; }
+    setBusy("attachments"); setError(""); setNotice(`已选 ${files.length} 个附件，正在读取…`);
+    try {
     const list: typeof attachments = [];
     for (const file of [...files]) {
       const buf = await file.arrayBuffer();
@@ -405,7 +407,8 @@ function ComposeTab() {
       list.push({ filename: file.name, contentBase64: btoa(binary), contentType: file.type || "" });
     }
     setAttachments(list);
-    setNotice(`已选 ${list.length} 个附件（总大小上限 12MB，后端会校验）。`);
+    setNotice(`已选 ${list.length} 个附件：${list.map((x) => x.filename).join("、")}（总大小上限 12MB，后端会校验）。`);
+    } catch (e) { setError(errMsg(e, "附件读取失败")); } finally { setBusy(""); }
   }
 
   async function renderTemplate() {

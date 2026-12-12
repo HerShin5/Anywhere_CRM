@@ -98,7 +98,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-switch.is-on .ua-knob { transform: translateX(18px); border-color: var(--brand); }
 .ua-switch.is-partial { background: var(--amber-tint); border-color: var(--amber); }
 .ua-switch.is-partial .ua-knob { transform: translateX(9px); border-color: var(--amber); }
-.ua-switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.ua-switch:disabled { opacity: 0.68; cursor: not-allowed; }
 .ua-switch.ua-small { width: 36px; height: 21px; }
 .ua-switch.ua-small .ua-knob { width: 15px; height: 15px; }
 .ua-switch.ua-small.is-on .ua-knob { transform: translateX(15px); }
@@ -168,7 +168,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-lock-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .ua-switch { background: var(--line-strong); }
 .ua-switch.is-on { background: var(--brand); border-color: var(--brand); }
-.ua-switch:disabled { opacity: 0.55; }
+.ua-switch:disabled { opacity: 0.7; }
 .page-grid { gap: 10px; }
 /* 设计原则落地（shadcn/Radix Switch、Ant Design 4/8 网格与 14px 正文阶梯）：
    层级只靠字号/字重/颜色梯度，间距全取 4/8/12/16，开关 44×24、滑块 20、行热区 48。 */
@@ -201,7 +201,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
   transform: translateX(10px); background: var(--surface); border-color: var(--brand);
 }
 .ua-switch.ua-small.is-partial .ua-knob { transform: translateX(7.5px); }
-.ua-switch:disabled { opacity: 0.55; }
+.ua-switch:disabled { opacity: 0.7; }
 .ua-switch.is-locked:disabled { opacity: 1; cursor: not-allowed; }
 .ua-switch.is-locked.is-on:disabled { background: var(--brand); border-color: var(--brand); }
 .ua-switch.is-locked.is-on:disabled .ua-knob { background: var(--surface); border-color: var(--brand); }

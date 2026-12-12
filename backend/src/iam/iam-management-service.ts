@@ -280,7 +280,8 @@ async function queryOverview(pool: Queryable, tenantId: string) {
   }
   const permissions = rows<any>(permissionRows).filter((permission) => !String(permission.code).startsWith("commission.")).map((permission) => {
     const grants: Record<string, string> = {};
-    if (superMembers.length) grants["legacy_super_admin"] = "tenant";
+    const effectiveGrants: Record<string, string> = {};
+    if (superMembers.length) { grants["legacy_super_admin"] = "tenant"; effectiveGrants["legacy_super_admin"] = "tenant"; }
     const protectedScopes: Record<string, string> = {};
     for (const role of roles) {
       const roleBindings = bindings.filter((binding) => binding.role_id === role.id && binding.permission_code === permission.code);
@@ -288,8 +289,16 @@ async function queryOverview(pool: Queryable, tenantId: string) {
       const template = role.is_protected ? protectedRoleTemplate(String(role.code)) : null;
       const baseline = template ? legacyPermissionScope(template, permission.code) : null;
       if (baseline) protectedScopes[role.id] = baseline;
+      // 生效口径：预设角色受 legacy 天花板裁剪，已保存范围超过天花板的不生效，
+      // 界面必须明示，不能把 72/72 已保存冒充 72/72 生效（lead.assign 被拒真因）。
+      if (role.id !== "legacy_super_admin") {
+        const saved = grants[role.id] || "none";
+        effectiveGrants[role.id] = template
+          ? ((scopeRank[saved] || 0) <= (scopeRank[baseline || "none"] || 0) ? saved : (baseline || "none"))
+          : saved;
+      }
     }
-    return { code: permission.code, module: permission.module, name: permission.name, riskLevel: permission.riskLevel, scopeModes: jsonArray(permission.scope_modes_json), introducedVersion: permission.introducedVersion || "", grants, protectedScopes };
+    return { code: permission.code, module: permission.module, name: permission.name, riskLevel: permission.riskLevel, scopeModes: jsonArray(permission.scope_modes_json), introducedVersion: permission.introducedVersion || "", grants, effectiveGrants, protectedScopes };
   });
   const tenant = one<any>(tenantRows);
   return {
@@ -298,7 +307,7 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     company: tenant ? { id: tenant.id, name: tenant.name, status: tenant.status, planCode: tenant.plan_code, seatLimit: Number(tenant.seat_limit), authorizationRevision: Number(tenant.authz_revision) } : null,
     metrics: tenant ? { memberCount: members.length, activeMemberCount: members.filter((m) => m.status === "active").length, pendingMemberCount: members.filter((m) => m.status === "pending").length, roleCount: roles.length, organizationUnitCount: rows<any>(orgRows).length, unassignedMemberCount: members.filter((m) => !m.organizationUnitId).length } : null,
     organizationUnits: rows<any>(orgRows).map((org) => ({ id: org.id, parentId: org.parent_id || "", name: org.name, type: org.type, memberCount: new Set(relationRows.filter((item) => item.org_unit_id === org.id).map((item) => item.membership_id)).size, status: org.status, code: org.code })),
-    roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => p.grants[role.id] !== "none").map((p) => p.module)).size })),
+    roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").length, savedPermissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => (p.effectiveGrants?.[role.id] ?? p.grants[role.id]) !== "none").map((p) => p.module)).size })),
     permissions, members
   };
 }

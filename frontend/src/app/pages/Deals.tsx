@@ -12,7 +12,7 @@ import { currencySymbol } from "../currency";
 import { createPortal } from "react-dom";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
-import { invalidateQueries, useAuth, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
@@ -187,7 +187,7 @@ export function Deals() {
   };
 
   const refresh = async () => {
-    invalidateQueries("deals");
+    invalidateRelated("deals");
     await q.refetch();
   };
 

@@ -13,6 +13,7 @@ import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
   Unavailable, asArr, asObj, errMsg, fmtTime, s, type AnyObj,
 } from "./DeepShared";
+import { statusLabel } from "../../labels";
 
 function useLoader<T>(fn: () => Promise<T>, deps: unknown[] = [], auto = true) {
   const [data, setData] = useState<T | null>(null);
@@ -97,7 +98,7 @@ function MissionsTab() {
           <option value="">请选择一个任务运行</option>
           {runs.map((r) => (
             <option key={s(r.id)} value={s(r.id)}>
-              {(s(r.goal) || s(r.id)).slice(0, 50)}（{s(r.status)} · {fmtTime(r.createdAt)}）
+              {(s(r.goal) || s(r.id)).slice(0, 50)}（{statusLabel(s(r.status))} · {fmtTime(r.createdAt)}）
             </option>
           ))}
         </Select>
@@ -299,11 +300,11 @@ function MemoriesTab() {
               <div className="deep-item-head">
                 <strong>{s(m.title)}</strong>
                 <Badge tone={s(m.status) === "active" ? "green" : s(m.status) === "proposed" ? "amber" : "muted"} dot>
-                  {MEMORY_STATUS[s(m.status)] || s(m.status)}
+                  {MEMORY_STATUS[s(m.status)] || "其他"}
                 </Badge>
               </div>
               <Kv rows={[
-                ["类型 / 范围", `${MEMORY_TYPE[s(m.type)] || s(m.type)} / ${MEMORY_SCOPE[s(m.scope)] || s(m.scope)}`],
+                ["类型 / 范围", `${MEMORY_TYPE[s(m.type)] || "其他"} / ${MEMORY_SCOPE[s(m.scope)] || "其他"}`],
                 ["内容", s(m.content)],
                 ["可信度", s(m.confidence)],
                 ["关联对象", s(m.subjectId)],
@@ -451,7 +452,7 @@ function TriggersTab() {
               </Badge>
             </div>
             <Kv rows={[
-              ["事件 / 模式", `${TRIGGER_EVENT[s(r.eventType)] || s(r.eventType)} / ${TRIGGER_MODE[s(r.mode)] || s(r.mode)}`],
+              ["事件 / 模式", `${TRIGGER_EVENT[s(r.eventType)] || "其他"} / ${TRIGGER_MODE[s(r.mode)] || "其他"}`],
               ["扫描间隔", `${s(r.intervalMinutes)} 分钟`],
               ["阈值", `超期 ${s(r.thresholdDays)} 天 · 健康度 < ${s(r.healthBelow)} · 每轮最多 ${s(r.maxPerScan)}`],
               ["上次扫描", fmtTime(r.lastScanAt)],

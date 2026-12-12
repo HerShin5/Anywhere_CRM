@@ -63,6 +63,7 @@ export function AccordionSection({
         className={`acc-body${open ? " is-open" : ""}`}
         onKeyDown={(e) => {
           if (e.key === "Escape" && open) {
+            e.preventDefault(); e.stopPropagation();
             setManualOpen(false);
             headRef.current?.focus();
           }

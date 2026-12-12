@@ -218,7 +218,7 @@ function coerceShipmentItems(input: unknown): ShipmentItem[] {
  * 这里用权限码 + 团队 + 归属三者显式判断。
  */
 function ordCanLink(user: SessionUser, order: Order): boolean {
-  if (isPlatformIdentity(user)) return false;
+  if (isPlatformIdentity(user) && !user.teamId) return false;
   if (order.teamId !== user.teamId) return false;
   if (user.role === "super_admin" || user.role === "admin" || user.role === "manager") return true;
   const scopes = user.iamPermissions?.["order.read"];

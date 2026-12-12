@@ -181,11 +181,8 @@ export function useRoute(): Route {
         setRoute(next);
         return;
       }
-      if (supportsViewTransition()) {
-        (document as DocumentWithViewTransition).startViewTransition!(() => setRoute(next));
-      } else {
-        setRoute(next);
-      }
+      // 不包 View Transition：nav 无 view-transition-name，包了只会等全页快照、高亮滞后。
+      setRoute(next);
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);

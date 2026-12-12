@@ -31,6 +31,18 @@ export function peekQueryCache<T>(key: string): T | null {
   return (cache.get(key)?.data as T | null | undefined) ?? null;
 }
 
+const RELATED: Record<string, string[]> = {
+  deals: ["deals", "dashboard-", "reports", "customers-", "orders", "shipments-orders"],
+  leads: ["leads", "dashboard-", "reports", "customers-"],
+  orders: ["orders", "dashboard-", "reports", "shipments-orders", "customers-"],
+  products: ["products", "dashboard-", "deals"],
+  shipments: ["shipments", "orders", "dashboard-", "reports"],
+  pool: ["pool", "customers-", "dashboard-"],
+  customers: ["customers-", "dashboard-", "deals", "reports"],
+};
+export function invalidateRelated(entity: string) {
+  for (const prefix of RELATED[entity] || [entity]) invalidateQueries(prefix);
+}
 export function invalidateQueries(prefix?: string) {
   for (const [key, entry] of cache.entries()) {
     if (!prefix || key.startsWith(prefix)) {
