@@ -176,13 +176,20 @@ const pluginBasePath = import.meta.env.BASE_URL.replace(/\/$/u, "");
 
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
-    const response = await fetch(`${pluginBasePath}/api${path}`, {
-      ...options,
-      headers: {
-        "content-type": "application/json",
-        ...options?.headers
-      }
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${pluginBasePath}/api${path}`, {
+        credentials: "include",
+        cache: "no-store",
+        ...options,
+        headers: {
+          "content-type": "application/json",
+          ...options?.headers
+        }
+      });
+    } catch {
+      throw new Error("连接插件服务失败，请检查网络后重试");
+    }
     if (!response.ok) {
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       throw new Error(payload.error ?? `Request failed (${response.status})`);
@@ -353,7 +360,7 @@ class ApiClient {
 
   crmContacts = async (): Promise<CrmSandboxContact[]> => {
     try {
-      const response = await fetch("/api/customers", { credentials: "include" });
+      const response = await fetch("/api/customers?scope=team", { credentials: "include" });
       if (response.ok) {
         const payload = (await response.json()) as { customers?: Array<{ id: string; company: string; contact?: string; whatsapp?: string; createdAt?: string }> };
         return (payload.customers ?? [])
@@ -366,7 +373,7 @@ class ApiClient {
     return this.request<CrmSandboxContact[]>("/v1/crm/contacts");
   };
   crmCustomers = async (): Promise<CrmCustomerSnapshot[]> => {
-    const response = await fetch("/api/customers", { credentials: "include" });
+    const response = await fetch("/api/customers?scope=team", { credentials: "include" });
     if (!response.ok) throw new Error(`读取 CRM 客户失败 (${response.status})`);
     const payload = (await response.json()) as { customers?: CrmCustomerSnapshot[] };
     return payload.customers ?? [];

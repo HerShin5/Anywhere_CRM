@@ -275,7 +275,7 @@ export function LeadAds() {
           placeholder="搜索公司、联系人、邮箱、电话、广告系列…"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
-          style={{ width: 320 }}
+          style={{ width: "min(520px, 100%)", flex: "1 1 360px" }}
         />
       </div>
 

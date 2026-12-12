@@ -28,7 +28,7 @@ export function Notifications() {
     setError("");
     try {
       const r = await apiClient<{ messages?: InternalMessage[]; unreadCount?: number }>("/api/internal-messages");
-      setItems(r.messages ?? []);
+      setItems([...new Map((r.messages ?? []).map((m) => [m.id, m])).values()]);
       setUnread(Math.max(0, Number(r.unreadCount) || 0));
     } catch {
       setError("通知没加载出来，检查一下网络，点刷新再试。");

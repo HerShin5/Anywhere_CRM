@@ -19,7 +19,6 @@ import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { ClockCard } from "../components/ClockCard";
-import { AccordionGroup, AccordionSection } from "../components/Accordion";
 import { TrendChart } from "../components/TrendChart";
 import { TodayTodos } from "../components/TodayTodos";
 import { MonthLeads } from "../components/MonthLeads";
@@ -109,7 +108,7 @@ export function Dashboard() {
     const range = monthRange(now);
 
     const won = ds.filter((d) => d.stage === "成交");
-    const active = ds.filter((d) => d.stage !== "成交" && d.stage !== "丢单");
+    const active = ds.filter((d) => !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
     const pipeline = active.reduce((sum, d) => sum + d.amount, 0);
     const quotedAmount = active.filter((d) => d.stage === "已报价").reduce((sum, d) => sum + d.amount, 0);
 
@@ -119,7 +118,7 @@ export function Dashboard() {
     const createdIds = new Set(
       events.filter((e) => e.type === "created" && inMonth(e.createdAt, range)).map((e) => e.dealId),
     );
-    const newDealsActive = ds.filter((d) => createdIds.has(d.id) && d.stage !== "成交" && d.stage !== "丢单");
+    const newDealsActive = ds.filter((d) => createdIds.has(d.id) && !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
     const newPipeline = newDealsActive.reduce((sum, d) => sum + d.amount, 0);
 
     // 本月进入某阶段的商机数（阶段变更事件 toStage 在本月内，按商机去重）
@@ -350,10 +349,10 @@ export function Dashboard() {
               icon={ICONS.leads ? <ICONS.leads /> : undefined}
             />
             <StatCard
-              label="进行中商机"
+              label="活跃商机"
               value={String(stats.active)}
               countTo={stats.active}
-              delta={`${stats.won} 个已成交`}
+              delta={`${stats.won} 个已成交 · 未成交/未丢单/未归档`}
               progress={stats.newDealsPct}
               target={`本月新增 ${stats.newDealsActive} · 占进行中 ${stats.newDealsPct}%`}
               icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined}
@@ -503,11 +502,9 @@ export function Dashboard() {
   const enabledModules = layout.items.filter(
     (entry) => entry.enabled && isModuleVisibleToRole(entry.id, user?.role),
   );
-  // 手风琴改造（2026-12-12）：KPI+趋势+漏斗摊开在画布，次级模块收成画布下方摘要行；
-  // 编辑布局时全部回画布（拖拽/改大小照旧），数据与模块开关不动。
-  const PRIMARY_MODULES = new Set<DashboardModuleId>(["kpi", "trend", "funnel"]);
-  const canvasModules = editing ? enabledModules : enabledModules.filter((m) => PRIMARY_MODULES.has(m.id));
-  const secondaryModules = editing ? [] : enabledModules.filter((m) => !PRIMARY_MODULES.has(m.id));
+  // 普通模式与编辑布局同一张网格：已开启模块按 rect 穿插直接可见
+  // （世界时间在趋势/漏斗之间等），不再把次级卡抽成全宽手风琴藏起来。
+  const canvasModules = enabledModules;
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -667,19 +664,6 @@ export function Dashboard() {
           </div>
         )}
       </div>
-
-      {secondaryModules.length > 0 && (
-        <AccordionGroup label="仪表盘次级模块">
-          {secondaryModules.map((m) => {
-            const meta = MODULES.find((x) => x.id === m.id);
-            return (
-              <AccordionSection key={m.id} title={meta?.label ?? m.id} summary={meta?.hint} hideCardHead>
-                {renderModule(m.id)}
-              </AccordionSection>
-            );
-          })}
-        </AccordionGroup>
-      )}
 
       {/* F2 模块库：编辑模式内点“添加模块”打开，只列当前角色可见的模块
           （中文名 + hint，来自 MODULES 元数据）；看不见的连名字都不出现。

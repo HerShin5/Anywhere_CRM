@@ -28,12 +28,24 @@ interface OverviewMember {
 }
 
 const ROLE_LABEL: Record<string, string> = {
-  super_admin: "最高所有者",
+  super_admin: "超级管理员",
   admin: "公司管理员",
   manager: "销售主管",
   sales: "业务员",
   finance: "财务",
 };
+
+/** IAM 角色代码（legacy_sales 等）归一到可改的基础角色，否则下拉会消失只剩纯文本。 */
+function baseRole(code?: string): string {
+  const map: Record<string, string> = {
+    legacy_admin: "admin", company_admin: "admin",
+    legacy_manager: "manager", sales_manager: "manager",
+    legacy_sales: "sales", sales_rep: "sales",
+    legacy_finance: "finance", finance_rep: "finance",
+    legacy_super_admin: "super_admin", owner: "super_admin",
+  };
+  return map[code || ""] || code || "sales";
+}
 
 const ROLE_TONE: Record<string, "green" | "amber" | "muted" | "rose" | "info"> = {
   super_admin: "rose",
@@ -72,7 +84,7 @@ export function MemberAuth() {
   }, [members, keyword]);
 
   const changeRole = async (m: OverviewMember, role: string) => {
-    if (role === m.roleCode) return;
+    if (role === baseRole(m.roleCode)) return;
     if (!await confirmDialog(`把「${m.name}」的角色改为「${ROLE_LABEL[role] || role}」吗？`)) return;
     setSavingId(m.id);
     setSaveError(null);
@@ -172,12 +184,21 @@ export function MemberAuth() {
                   </div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <span style={{ fontSize: 13 }}>改角色</span>
-                    {m.roleCode === "super_admin" || !MEMBER_ROLES.some((r) => r.value === m.roleCode) ? (
-                      <span style={{ color: "var(--muted)", fontSize: 13 }}>{roleLabel(m.roleCode, m.roleName)}</span>
-                    ) : (
-                      <Select value={m.roleCode} disabled={savingId === m.id} onChange={(e) => void changeRole(m, e.target.value)} style={{ width: 140 }}>
-                        {MEMBER_ROLES.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
-                      </Select>
+                    <Select
+                      aria-label={`改 ${m.name} 的角色`}
+                      value={baseRole(m.roleCode)}
+                      disabled={savingId === m.id || baseRole(m.roleCode) === "super_admin"}
+                      onChange={(e) => void changeRole(m, e.target.value)}
+                      style={{ width: 160 }}
+                    >
+                      {baseRole(m.roleCode) === "super_admin" && <option value="super_admin">超级管理员</option>}
+                      {!MEMBER_ROLES.some((r) => r.value === baseRole(m.roleCode)) && baseRole(m.roleCode) !== "super_admin" && (
+                        <option value={baseRole(m.roleCode)}>{roleLabel(m.roleCode, m.roleName)}</option>
+                      )}
+                      {MEMBER_ROLES.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
+                    </Select>
+                    {baseRole(m.roleCode) === "super_admin" && (
+                      <span style={{ color: "var(--muted)", fontSize: 12 }}>超级管理员不在此降级</span>
                     )}
                   </div>
                 </div>

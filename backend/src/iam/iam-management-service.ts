@@ -232,7 +232,7 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     // 待审核不能压成已停用（巡检 C 批：成员待审核数字各页对不上就源于此）
     status: member.user_status === "pending" || member.status === "pending" ? "pending" : member.status === "active" ? "active" : "disabled",
     department: member.department || "", managerId: member.manager_id || "", managerName: "",
-    roleId: "", roleCode: member.legacy_role || "sales",
+    roleId: "", roleCode: member.legacy_role || "sales", legacyRole: member.legacy_role || "sales",
     roleName: roleNames[member.legacy_role] || member.legacy_role || "未配置角色", employeeNo: member.employee_no || "", title: member.title || "",
     organizationUnitId: member.primary_org_unit_id || "", organizationUnitName: "未分配组织"
   }));
@@ -269,8 +269,17 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     member.roleIds = memberAssignments.map((item) => item.role_id);
     member.temporaryGrants = grants.filter((item) => item.membership_id === member.membershipId).map((item) => ({ id: item.id, permissionCode: item.permission_code, scopeMode: item.scope_mode, validUntil: new Date(item.valid_until).toISOString(), reason: item.reason || "" }));
   }
+  // 超级管理员不是租户 roles 表里的行，但成员合计必须含他：
+  // 合成一行超级管理员（全部权限），否则权限审计缺行、成员合计对不上。
+  const superMembers = members.filter((m) => m.legacyRole === "super_admin");
+  if (superMembers.length && !roles.some((r) => r.code === "super_admin")) {
+    roles.unshift({ id: "legacy_super_admin", name: "超级管理员", code: "super_admin", description: "全部数据（含系统管理）", source: "legacy_policy", status: "active", is_protected: 1 });
+    roleMembers.set("legacy_super_admin", superMembers.length);
+    for (const m of superMembers) { m.roleId = "legacy_super_admin"; m.roleCode = "super_admin"; m.roleName = "超级管理员"; }
+  }
   const permissions = rows<any>(permissionRows).map((permission) => {
     const grants: Record<string, string> = {};
+    if (superMembers.length) grants["legacy_super_admin"] = "tenant";
     const protectedScopes: Record<string, string> = {};
     for (const role of roles) {
       const roleBindings = bindings.filter((binding) => binding.role_id === role.id && binding.permission_code === permission.code);
@@ -286,7 +295,7 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     foundation: { schemaVersion: IAM_FOUNDATION_SCHEMA_VERSION, mode: "iam", permissionCount: permissions.length },
     companies: tenant ? [{ id: tenant.id, name: tenant.name, memberCount: members.length }] : [],
     company: tenant ? { id: tenant.id, name: tenant.name, status: tenant.status, planCode: tenant.plan_code, seatLimit: Number(tenant.seat_limit), authorizationRevision: Number(tenant.authz_revision) } : null,
-    metrics: tenant ? { memberCount: members.length, activeMemberCount: members.filter((m) => m.status === "active").length, roleCount: roles.length, organizationUnitCount: rows<any>(orgRows).length, unassignedMemberCount: members.filter((m) => !m.organizationUnitId).length } : null,
+    metrics: tenant ? { memberCount: members.length, activeMemberCount: members.filter((m) => m.status === "active").length, pendingMemberCount: members.filter((m) => m.status === "pending").length, roleCount: roles.length, organizationUnitCount: rows<any>(orgRows).length, unassignedMemberCount: members.filter((m) => !m.organizationUnitId).length } : null,
     organizationUnits: rows<any>(orgRows).map((org) => ({ id: org.id, parentId: org.parent_id || "", name: org.name, type: org.type, memberCount: new Set(relationRows.filter((item) => item.org_unit_id === org.id).map((item) => item.membership_id)).size, status: org.status, code: org.code })),
     roles: roles.map((role) => ({ ...role, memberCount: roleMembers.get(role.id) || 0, permissionCount: permissions.filter((p) => p.grants[role.id] !== "none").length, moduleCount: new Set(permissions.filter((p) => p.grants[role.id] !== "none").map((p) => p.module)).size })),
     permissions, members

@@ -17,7 +17,7 @@ import { navigate } from "../router";
 const MAX_ROWS = 5;
 
 const ROLE_LABEL: Record<string, string> = {
-  super_admin: "最高所有者",
+  super_admin: "超级管理员",
   admin: "公司管理员",
   manager: "销售主管",
   sales: "业务员",

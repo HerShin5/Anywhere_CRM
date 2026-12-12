@@ -15,6 +15,10 @@ export const ROLE_LABEL: Record<string, string> = {
   legacy_manager: "销售主管",
   legacy_sales: "业务员",
   legacy_finance: "财务",
+  company_admin: "公司管理员",
+  sales_manager: "销售主管",
+  sales_rep: "业务员",
+  owner: "超级管理员",
 };
 
 /** 角色中文名：优先后端给的中文名，其次代码映射，最后「未设置角色」。 */

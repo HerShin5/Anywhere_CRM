@@ -16,7 +16,7 @@ import { ICONS } from "./icons";
 import { useToast } from "./Toast";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, loadModuleConfig, matchPreset, saveModuleConfig } from "../modules/themes";
-import { CLOCK_STYLES, clockCapacity, visibleClockZones } from "../modules/clock-capacity";
+import { CLOCK_STYLES, visibleClockZones } from "../modules/clock-capacity";
 import type { ClockConfig, ClockStyleId } from "../modules/clock-capacity";
 
 export interface ClockSettingsProps {
@@ -40,7 +40,7 @@ export function ClockSettings({ rect, innerWidthPx }: ClockSettingsProps) {
 
   // 有效地区 = zones 去掉 hidden 含有的时区；面板里的容量一律用有效地区数。
   const effectiveZones = visibleClockZones(clock);
-  const visibleCount = clockCapacity(clock.style, rect.w, rect.h, innerWidthPx);
+  const visibleCount = effectiveZones.length;
 
   const updatePosition = () => {
     const el = gearRef.current;
@@ -111,12 +111,8 @@ export function ClockSettings({ rect, innerWidthPx }: ClockSettingsProps) {
     if (id === clock.style) return;
     const nextClock = { ...clock, style: id };
     const m = visibleClockZones(nextClock).length;
-    const n = clockCapacity(id, rect.w, rect.h, innerWidthPx);
     const label = CLOCK_STYLES.find((s) => s.id === id)?.label ?? id;
-    const message =
-      m > n
-        ? `已切换为${label}，当前 ${m} 个地区在 ${rect.w}×${rect.h} 卡片下只显示 ${n} 个`
-        : `已切换为${label}`;
+    const message = `已切换为${label}，已选 ${m} 个地区全部显示`;
     applyChange(nextClock, message);
   }
 
@@ -145,7 +141,7 @@ export function ClockSettings({ rect, innerWidthPx }: ClockSettingsProps) {
   }
 
   const hiddenSet = new Set(clock.hidden);
-  const overCount = effectiveZones.length - visibleCount;
+  const overCount = 0;
 
   return (
     <>
@@ -233,8 +229,7 @@ export function ClockSettings({ rect, innerWidthPx }: ClockSettingsProps) {
           )}
 
           <p className={`clock-panel-status${overCount > 0 ? " is-warn" : ""}`}>
-            当前卡片 {rect.w}×{rect.h} 可显示 {visibleCount} 个 · 已选 {effectiveZones.length} 个
-            {overCount > 0 && `，超出 ${overCount} 个，只显示前 ${visibleCount} 个`}
+            已选 {effectiveZones.length} 个地区，全部显示（卡片内可滚动）
           </p>
         </div>
       )}

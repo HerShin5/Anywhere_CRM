@@ -57,7 +57,7 @@ import {
   PRESETS,
 } from "../modules/themes";
 import type { BarStyleId, CardStyleId, LineStyleId, ModuleConfig, PaletteId, PresetId } from "../modules/themes";
-import { CLOCK_STYLES, PRESET_CLOCK_ZONES, clockCapacity } from "../modules/clock-capacity";
+import { CLOCK_STYLES, PRESET_CLOCK_ZONES } from "../modules/clock-capacity";
 import type { ClockStyleId, ClockZone } from "../modules/clock-capacity";
 
 /** 自定义时区下拉：Intl.supportedValuesOf('timeZone')（约 426 个 IANA 时区，零依赖）；
@@ -99,10 +99,6 @@ export function ModuleConfig() {
   /* ---- 世界时间（时钟样式设计 §3.1 / §3.5）：所有角色可见 ----
    * 当前卡片尺寸从仪表盘布局读（clock 的 rect）；读不到时回落默认 4×3。
    * 样式与数字开关点选即生效；地区列表先改本地草稿，点“保存地区”才生效。 */
-  const clockEntry = layout.items.find((m) => m.id === "clock");
-  const clockW = clockEntry?.rect.w ?? 4;
-  const clockH = clockEntry?.rect.h ?? 3;
-  const clockVisible = clockCapacity(config.clock.style, clockW, clockH);
 
   const [draftZones, setDraftZones] = useState<ClockZone[]>(() => config.clock.zones);
   // 与仪表盘时钟卡同一口径：只数未隐藏（有效）地区，hidden 的不算已选。
@@ -205,13 +201,9 @@ export function ModuleConfig() {
   function handleClockStyle(id: ClockStyleId) {
     if (id === config.clock.style) return;
     const next = { ...config.clock, style: id };
-    const n = clockCapacity(id, clockW, clockH);
     const m = next.zones.length;
     const label = CLOCK_STYLES.find((s) => s.id === id)?.label ?? id;
-    const message =
-      m > n
-        ? `已切换为${label}，当前 ${m} 个地区在 ${clockW}×${clockH} 卡片下只显示 ${n} 个`
-        : `已切换为${label}`;
+    const message = `已切换为${label}，已选 ${m} 个地区全部显示`;
     applyChange({ ...config, clock: next }, message);
   }
 
@@ -775,12 +767,10 @@ export function ModuleConfig() {
             margin: "4px 0 0",
             fontSize: 13,
             lineHeight: 1.6,
-            color: effectiveDraftCount > clockVisible ? "#B45309" : "var(--muted)",
+            color: "var(--muted)",
           }}
         >
-          当前卡片 {clockW}×{clockH} 可显示 {clockVisible} 个，已选 {effectiveDraftCount} 个
-          {effectiveDraftCount > clockVisible &&
-            ` · 超出 ${effectiveDraftCount - clockVisible} 个，卡片只显示前 ${clockVisible} 个，放大卡片查看`}
+          已选 {effectiveDraftCount} 个地区，全部显示（卡片内可滚动）
         </p>
 
         {/* 已选地区列表：名字 + 时区 + 上移 / 下移 / 删除 */}

@@ -204,7 +204,7 @@ export function ProspectList() {
 
       <AccordionGroup label="搜客清单分区">
       <AccordionSection title="候选清单" summary={q.data ? `${rows.length} / ${counts.all || 0} 条候选，认领后进入线索` : "加载中…"} defaultOpen forceOpen={keyword.trim() ? true : undefined}>
-      <div className="toolbar" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
         <Input
           placeholder="搜索公司、国家、网址、联系方式…"
           value={keyword}

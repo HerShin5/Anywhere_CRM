@@ -1104,8 +1104,9 @@ export class MysqlFileRepository {
     if (keyword) {
       // P2-4 FIX (2026-12-06): Escape LIKE wildcards to prevent wildcard injection.
       // Previously, q=% would match all files. Now % _ \ are escaped.
-      const escapedKeyword = keyword.slice(0, 60).replace(/[%_\\]/g, "\\$&");
-      where.push("(f.original_name LIKE ? ESCAPE '\\' OR f.id = ?)");
+      const escapedKeyword = keyword.slice(0, 60).replace(/[!%_]/g, "!$&");
+      // ESCAPE 用 ! 不用反斜杠：mysql2 格式化会吞掉反斜杠导致 SQL 语法错（带搜索词进回收站必挂）。
+      where.push("(f.original_name LIKE ? ESCAPE '!' OR f.id = ?)");
       params.push(`%${escapedKeyword}%`, keyword);
     }
     const clause = where.join(" AND ");
