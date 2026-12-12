@@ -13,6 +13,8 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { AgentDeep } from "./deep/AgentDeep";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
+import { NotEnabledNotice } from "../components/StatusNotice";
+import { navigate } from "../router";
 
 type AgentRisk = "read" | "draft" | "write" | "external";
 
@@ -193,6 +195,11 @@ export function AiAgent() {
         </Card>
       )}
 
+      {(runs.data?.runs ?? []).some((r) => r.status === "waiting_user" && /未开通|未配置|没有可用模型/.test(r.summary || "")) && (
+        <NotEnabledNotice title="AI 模型未配置，智能体未开通，任务还没执行。" badge="未配置">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>
+        </NotEnabledNotice>
+      )}
       <AccordionGroup label="AI 智能体分区">
       <AccordionSection title="运行记录" summary={runs.data ? `最近 ${runs.data.runs.length} 条运行` : "加载中…"} defaultOpen>
         {runs.loading ? (

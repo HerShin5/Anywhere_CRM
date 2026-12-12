@@ -34,7 +34,7 @@ function useCountUp(target: number | undefined): number | null {
       return;
     }
     const start = performance.now();
-    const dur = 500;
+    const dur = 240;
     let raf = 0;
     const tick = (now: number) => {
       const p = Math.min(1, (now - start) / dur);
@@ -120,36 +120,6 @@ function clearMagnetic(e: React.MouseEvent<HTMLButtonElement>) {
   e.currentTarget.style.transform = "";
 }
 
-/** 视频动效 Text Scramble：数字加载/更新时先用 300ms 随机数字过渡，再显示真实数字；减动效时直接显示最终数字。 */
-function useScramble(display: string, target: number | undefined): string | null {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (target === undefined || prefersReducedMotion()) {
-      setTick(0);
-      return;
-    }
-    setTick(1);
-    const id = window.setInterval(() => {
-      setTick((t) => {
-        if (t >= 6) {
-          window.clearInterval(id);
-          return 0;
-        }
-        return t + 1;
-      });
-    }, 50);
-    return () => window.clearInterval(id);
-  }, [target]);
-  if (tick === 0 || target === undefined) return null;
-  // 把 display 里的每个数字换成伪随机数字（由 tick 和位置决定，渲染结果确定）
-  let i = 0;
-  return display.replace(/[0-9]/g, (d) => {
-    const r = (tick * 7 + i * 13 + Number(d)) % 10;
-    i += 1;
-    return String(r);
-  });
-}
-
 /** 视频动效 Spotlight：鼠标跟随的柔和聚光高亮，hover 才有（--mx/--my 由 mousemove 写；CSS 的 .spotlight::before 负责画）。
  * 第 2 批只在 StatCard（KPI 瓦片）上用；第 3 批抽成通用做法，Card 传 spotlight 也能用。减动效时不动。 */
 function handleSpotlightMouseMove(e: React.MouseEvent<HTMLElement>) {
@@ -231,7 +201,7 @@ export function StatCard({
 }) {
   const animated = useCountUp(countTo);
   const display = animated !== null ? (format ?? ((n: number) => String(Math.round(n))))(animated) : value;
-  const scrambled = useScramble(display, countTo);
+  // 数字先准：不再随机 scramble，避免截图/瞥见误读真实值。
   const isKpi = delta !== undefined || progress !== undefined || target !== undefined;
   const pct = progress === undefined ? undefined : Math.max(0, Math.min(100, Math.round(progress)));
   return (
@@ -244,7 +214,7 @@ export function StatCard({
         <div className="stat-label">{label}</div>
         {icon && <span className="kpi-ico" aria-hidden="true">{icon}</span>}
       </div>
-      <div className="stat-value">{scrambled ?? display}</div>
+      <div className="stat-value" aria-label={countTo !== undefined ? (format ?? ((n: number) => String(Math.round(n))))(countTo) : undefined}>{display}</div>
       {isKpi ? (
         <>
           {delta !== undefined && <div className="kpi-delta">{delta}</div>}

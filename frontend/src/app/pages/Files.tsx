@@ -13,6 +13,7 @@ import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
+import { useToast } from "../components/Toast";
 import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
 import { AccordionSection } from "../components/Accordion";
@@ -59,7 +60,8 @@ export function Files() {
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { const el = fileInputRef.current; if (!el) return; const onCancel = () => setNotice("已取消选择，没有上传文件。"); el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, []);
+  const toast = useToast();
+  useEffect(() => { const el = fileInputRef.current; if (!el) return; const onCancel = () => { setNotice(""); toast.info("已取消选择，没有上传文件。"); }; el.addEventListener("cancel", onCancel); return () => el.removeEventListener("cancel", onCancel); }, [toast]);
 
   const q = useQuery("file-center-stats", () => api.fileCenter.stats());
   const stats = q.data ?? {};
@@ -216,7 +218,7 @@ export function Files() {
         </div>
       </div>
 
-      {notice && <p role="status" style={{ margin: 0 }}>{notice}</p>}
+      {notice && <p role="status" className="inline-notice">{notice}</p>}
       {actionError && <ErrorState error={new Error(actionError)} />}
 
       {q.loading ? (

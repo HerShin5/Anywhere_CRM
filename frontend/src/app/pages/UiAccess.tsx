@@ -491,8 +491,7 @@ export function UiAccess() {
         <div>
           <h1>界面开通</h1>
           <p>
-            给角色开或关功能模块 · {businessCount} 个业务 + {adminCount} 个管理模块 ·{" "}
-            {permissions.length} 项权限 ·{" "}
+            给角色开或关功能模块 · {q.data ? `${businessCount} 个业务 + ${adminCount} 个管理模块 · ${permissions.length} 项权限` : "正在读取模块清单…"} ·{" "}
             <button type="button" className="ua-textlink" onClick={() => navigate("/roles")}>1 角色管理</button>
             {" → "}<b>2 界面开通</b>{" → "}
             <button type="button" className="ua-textlink" onClick={() => navigate("/member-auth")}>3 成员授权</button>

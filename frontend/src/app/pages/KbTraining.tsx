@@ -92,6 +92,11 @@ export function KbTraining() {
     apiClient<{ assets: KnowledgeAsset[] }>("/api/knowledge/assets"),
   );
   const runs = runsQ.data?.runs ?? [];
+  const runLabel = (r: KbTrainingRun) => {
+    const idx = runs.findIndex((x) => x.id === r.id);
+    const when = r.createdAt ? new Date(r.createdAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+    return `第 ${runs.length - idx} 批${when ? ` · ${when}` : ""}`;
+  };
   const bases = useMemo(() => kbQ.data?.items ?? [], [kbQ.data]);
   const enabledIds = useMemo(() => kbQ.data?.enabledIds ?? [], [kbQ.data]);
   const assets = assetsQ.data?.assets ?? [];
@@ -201,7 +206,7 @@ export function KbTraining() {
       setSelectedAssets([]);
       setKbName("");
       setShowForm(false);
-      setFormMsg(`训练批次已创建：${result.run?.id || ""}`);
+      setFormMsg("训练批次已创建，正在下方列表里跑。"); void result;
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "创建训练失败");
@@ -300,7 +305,7 @@ export function KbTraining() {
         ) : (
           <Table<KbTrainingRun>
             columns={[
-              { key: "id", label: "批次", render: (r) => r.id },
+              { key: "id", label: "批次", render: (r) => <span title={`批次编号 ${r.id}`}>{runLabel(r)}</span> },
               {
                 key: "status",
                 label: "状态",

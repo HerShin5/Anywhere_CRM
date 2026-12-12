@@ -20,7 +20,7 @@ import {
 import type { ChannelAccount, ProviderKind } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference } from "../data";
-import { ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge } from "../components/ui";
+import { ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -302,7 +302,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
             ) : connect.isPending || reconnectForQr.isPending || ["connecting", "reconnecting", "waiting_qr"].includes(qrAccount.status) ? (
               <div className="qr-result-state"><Spinner /><strong>正在生成登录二维码</strong><span>二维码生成后会自动显示，请保持此窗口打开。</span></div>
             ) : (
-              <div className="qr-result-state is-error"><AlertTriangle size={24} /><strong>登录尚未完成</strong><span>{qrAccount.lastError ?? `当前状态：${qrAccount.status}`}</span><div className="modal-actions"><button className="button secondary" onClick={closeQr}>关闭</button><button className="button primary" disabled={connect.isPending || reconnectForQr.isPending} onClick={() => startQrLogin(qrAccount)}>{connect.isPending || reconnectForQr.isPending ? <Spinner /> : <RefreshCw size={16} />} 重新扫码</button></div></div>
+              <div className="qr-result-state is-error"><AlertTriangle size={24} /><strong>登录尚未完成</strong><span>{qrAccount.lastError ?? `当前状态：${accountStatusLabel(qrAccount.status)}`}</span><div className="modal-actions"><button className="button secondary" onClick={closeQr}>关闭</button><button className="button primary" disabled={connect.isPending || reconnectForQr.isPending} onClick={() => startQrLogin(qrAccount)}>{connect.isPending || reconnectForQr.isPending ? <Spinner /> : <RefreshCw size={16} />} 重新扫码</button></div></div>
             )}
           </div>
         </Modal>
