@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
 
@@ -150,15 +150,7 @@ export function Wecom() {
           <p>{messagesQ.data ? `${messages.length} 条会话摘要（${pending} 条待归档）` : "加载中"} · 企微消息摘要与指令回调</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              messagesQ.refetch();
-              endpointsQ.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return (await Promise.all([messagesQ.refetch(), endpointsQ.refetch()])).every((v) => v !== false); }} />
           <Button magnetic onClick={archiveAll} disabled={pending === 0}>
             全部归档
           </Button>

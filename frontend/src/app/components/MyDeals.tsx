@@ -11,6 +11,7 @@ import { api } from "../api";
 import { useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
+import { formatMoney, formatMoneyByCurrency } from "../currency";
 
 const MAX_ROWS = 5;
 
@@ -40,7 +41,7 @@ export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /**
       (d) => d.ownerId === user.id && d.stage !== "成交" && d.stage !== "丢单",
     ).length;
   }, [dealsQ.data, user]);
-  const pipeline = rows.reduce((s, d) => s + Number(d.amount || 0), 0);
+  const pipelineText = formatMoneyByCurrency(rows.map((d) => ({ currency: d.currency || "USD", amount: Number(d.amount || 0) })));
 
   const loading = dealsQ.loading || customersQ.loading;
   const error = dealsQ.error || customersQ.error;
@@ -53,7 +54,7 @@ export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /**
     <Card
       dragHandle={dragHandle}
       title="我的进行中商机"
-      sub={dealsQ.data ? (rows.length > 0 ? `进行中 ${activeCount} 个 · 前 ${rows.length} 个合计 ¥${pipeline.toLocaleString()}` : "没有进行中的商机") : "我名下未成交未丢单的商机"}
+      sub={dealsQ.data ? (rows.length > 0 ? `进行中 ${activeCount} 个 · 前 ${rows.length} 个合计 ${pipelineText}` : "没有进行中的商机") : "我名下未成交未丢单的商机"}
       extra={
         <>
           {editExtra}
@@ -98,7 +99,7 @@ export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /**
                 ) : null}
               </span>
               <span style={{ fontSize: 12, color: "var(--muted)", flex: "0 0 auto" }}>
-                {d.currency || "¥"} {Number(d.amount || 0).toLocaleString()}
+                {formatMoney(d.currency || "USD", Number(d.amount || 0))}
               </span>
               <Badge tone="muted">{d.stage}</Badge>
             </button>

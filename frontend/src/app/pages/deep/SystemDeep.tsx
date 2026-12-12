@@ -383,7 +383,7 @@ function CustomerIoSection() {
         <Field label="粘贴 CSV（首行表头：公司名称,国家,联系人,邮箱,电话,WhatsApp,网站,阶段,来源,等级,金额）">
           <textarea
             className="deep-textarea" rows={6} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={"公司名称,国家,联系人,邮箱\nExample Trading LLC,美国,John,john@example.com"}
+            placeholder="把 CSV 内容粘贴到这里（首行表头：公司名称,国家,联系人,邮箱…）。这里不预填示例，粘贴你自己的客户数据。"
           />
         </Field>
         <RowActions>
@@ -397,7 +397,7 @@ function CustomerIoSection() {
           />
           <Button className="deep-btn" disabled={!!busy} onClick={() => void doImport()}>导入客户</Button>
           {canExportCustomers && <Button variant="subtle" className="deep-btn" disabled={!!busy} onClick={() => void doExport()}>导出客户清单 CSV</Button>}
-          <SmallButton onClick={() => void jobsQ.reload()}>刷新任务</SmallButton>
+          <RefreshButton small label="刷新任务" onRefresh={async () => { await jobsQ.reload(); }} />
         </RowActions>
         <strong>导入导出任务记录</strong>
         {jobsQ.loading ? <Spinner /> : jobs.length === 0 ? <div className="empty-inline">暂无导入导出记录——导入或导出一次后，任务记录会出现在这里。</div> : jobs.slice(0, 20).map((j) => (

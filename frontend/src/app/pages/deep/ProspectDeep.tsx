@@ -164,7 +164,7 @@ function ResearchTab({ id, candidateId }: { id: string; candidateId: string }) {
         <Button className="deep-btn" onClick={run} disabled={busy || Boolean(jobId)}>
           {jobId ? "背调进行中…" : busy ? "提交中…" : research && Object.keys(research).length ? "重新背调" : "开始 AI 背调"}
         </Button>
-        <SmallButton onClick={() => q.reload()}>刷新记录</SmallButton>
+        <RefreshButton small label="刷新记录" onRefresh={async () => { await q.reload(); }} />
         {q.data?.completedAt ? <span className="deep-muted">最近完成：{fmtTime(q.data.completedAt)}{s(q.data.engine) ? ` · 引擎 ${s(q.data.engine)}` : ""}</span> : null}
       </RowActions>
       <Notice text={notice} error={error || q.error} />
@@ -286,7 +286,7 @@ function ProbeTab({ id, onChanged }: { id: string; onChanged?: () => void }) {
       ) : cap.error ? <Notice error={`探测能力查询失败：${cap.error}`} /> : null}
       <RowActions>
         <Button className="deep-btn" onClick={start} disabled={busy || running}>{running ? "探测进行中…" : "开始网站探测"}</Button>
-        {s(att.id) ? <SmallButton onClick={() => refreshAttempt(s(att.id)).catch((e) => setError(errMsg(e)))}>刷新进度</SmallButton> : null}
+        {s(att.id) ? <RefreshButton small label="刷新进度" onRefresh={async () => { await refreshAttempt(s(att.id)); }} /> : null}
       </RowActions>
       <Notice text={notice} error={error} />
       {!attempt ? (
@@ -509,7 +509,7 @@ function QualifyTab({ id, candidate }: { id: string; candidate: DeepCandidate })
   return (
     <div className="deep-grid">
       <RowActions>
-        <SmallButton onClick={() => q.reload()}>刷新判定</SmallButton>
+        <RefreshButton small label="刷新判定" onRefresh={async () => { await q.reload(); }} />
         <SmallButton disabled={Boolean(busy)} onClick={() => act("eval", `/api/prospect-list/${id}/qualification/contactability/evaluate`, { requestId: safeRandomUUID() }, "可联系性已重新评估。")}>
           评估可联系性
         </SmallButton>
@@ -943,7 +943,7 @@ export function OutreachBatches({ candidates }: { candidates: DeepCandidate[] })
           <Button className="deep-btn" onClick={create} disabled={busy === "create" || !selected.size}>
             {busy === "create" ? "创建中…" : `用勾选的 ${selected.size} 家建批次草稿`}
           </Button>
-          <SmallButton onClick={() => q.reload()}>刷新批次</SmallButton>
+          <RefreshButton small label="刷新批次" onRefresh={async () => { await q.reload(); }} />
         </RowActions>
 
         {q.loading && !q.data ? <Spinner /> : batches.length === 0 ? (

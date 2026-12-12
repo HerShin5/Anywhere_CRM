@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { MiscDeep } from "./deep/MiscDeep";
 import { shanghaiToday } from "../local-date";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -110,15 +110,7 @@ export function Tools() {
           <h1>小工具</h1>
           <p>在线翻译与参考汇率（按汇率日期标注）· 轻量工具合集</p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            historyQ.refetch();
-            ratesQ.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { return (await Promise.all([historyQ.refetch(), ratesQ.refetch()])).every((v) => v !== false); }} />
       </div>
 
       <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }, { label: "对接中心", path: "/exchange" }]}>

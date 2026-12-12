@@ -79,6 +79,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     const entry = getEntry();
     // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
     const seq = ++seqRef.current;
+    const generation = entry.generation || 0;
     if (entry.promise && seq === 1) {
       await entry.promise.catch(() => undefined);
       return true;
@@ -87,10 +88,18 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     // 自动重取一次，别把 "signal is aborted without reason" 这种原始报错直接甩给用户。
     // 只有取消/超时才重试，其他错（比如 500、权限）不重试。
     for (let attempt = 0; attempt < 2; attempt++) {
-      entry.promise = fetcher();
+      const promise = fetcher();
+      entry.promise = promise;
       try {
-        const data = await entry.promise;
+        const data = await promise;
         if (seq !== seqRef.current) return true; // 过期请求丢弃，不覆盖新结果
+        if ((entry.generation || 0) !== generation) {
+          // 请求在途时数据又变了：这份结果可能已旧，留作占位并立刻重取。
+          entry.data = data;
+          entry.error = null;
+          entry.updatedAt = 0;
+          return refetch();
+        }
         entry.data = data;
         entry.error = null;
         entry.updatedAt = Date.now();
@@ -101,7 +110,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
         const isTimeout =
           !!err && typeof err === "object" && "status" in err && (err as { status?: unknown }).status === 408;
         if ((isAbort || isTimeout) && attempt === 0) {
-          entry.promise = null;
+          if (entry.promise === promise) entry.promise = null;
           continue;
         }
         if (seq !== seqRef.current) return true;
@@ -110,7 +119,8 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
         if (mounted.current) bump((n) => n + 1);
         return false;
       } finally {
-        entry.promise = null;
+        // 过期请求收尾不能清掉新请求的 promise 标记。
+        if (entry.promise === promise) entry.promise = null;
         if (mounted.current) bump((n) => n + 1);
       }
     }
@@ -131,7 +141,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   useEffect(() => {
     const onInvalidated = () => {
       const entry = getEntry();
-      if (!entry.data && !entry.promise) void refetch();
+      if (!entry.promise && (!entry.data || entry.updatedAt === 0)) void refetch();
     };
     return subscribeCacheInvalidated(onInvalidated);
     // eslint-disable-next-line react-hooks/exhaustive-deps

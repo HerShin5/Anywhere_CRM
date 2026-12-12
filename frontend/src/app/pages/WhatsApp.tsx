@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { formatShanghaiDateTime } from "../local-date";
 
@@ -230,20 +230,7 @@ export function WhatsApp() {
           <p>{q.data ? `${threads.length} 个会话` : "加载中"} · 客户 WhatsApp 对话，手动记录与发送</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button magnetic
-            onClick={() => window.open("/whatsapp-plugin/", "_blank", "noopener,noreferrer")}
-          >
-            打开 WhatsApp 插件（扫码登录）
-          </Button>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("whatsapp-threads");
-              void q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
         </div>
       </div>
 

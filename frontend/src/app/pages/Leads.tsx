@@ -11,7 +11,7 @@ import type { Lead, SavedViewFilters } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { SavedViewsBar } from "../components/SavedViews";
 import { useRoute } from "../router";
@@ -178,15 +178,7 @@ export function Leads() {
           <p>{q.data ? `${total} 条线索` : "加载中"} · 自动搜客与 Google Maps 同步的线索先到这里</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button
-            variant="subtle"
-            onClick={() => {
-              invalidateQueries("leads");
-              q.refetch();
-            }}
-          >
-            刷新
-          </Button>
+          <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
           <Button magnetic onClick={openCreate}>新建线索</Button>
         </div>
       </div>

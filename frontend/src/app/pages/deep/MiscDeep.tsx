@@ -8,7 +8,7 @@
 import { useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
+import { Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
@@ -123,7 +123,7 @@ function CardTab() {
           ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple style={{ display: "none" }}
           onChange={(e) => { const f = e.target.files; e.target.value = ""; if (f?.length) void uploadCards(f); }}
         />
-        <SmallButton onClick={() => void q.reload()}>刷新当前批次</SmallButton>
+        <RefreshButton small label="刷新当前批次" onRefresh={async () => { await q.reload(); }} />
         {batchId && (
           <SmallButton danger disabled={!!busy} onClick={() => void act("delete-batch", async () => {
             if (!await confirmDialog("删除当前名片批次吗？图片和识别结果都会删掉。", { danger: true })) return "已取消。";

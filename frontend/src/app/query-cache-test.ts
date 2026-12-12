@@ -36,7 +36,7 @@ let nextResponse = { status: 200, body: {} as unknown };
 });
 
 const { apiClient } = await import("./api");
-const { getCacheEntry, peekQueryCache } = await import("./query-cache");
+const { getCacheEntry, peekQueryCache, invalidateQueries } = await import("./query-cache");
 
 function seedPreviousAccountCache() {
   getCacheEntry("customers").data = [{ company: "上一账号的测试客户" }];
@@ -82,4 +82,11 @@ await assert.rejects(
 );
 assert.ok(peekQueryCache("customers"), "登录失败不应清缓存");
 
-console.log("query-cache-test: 401/登录成功清缓存、同用户不清，全部通过");
+// 6) 主动失效只标过期保留旧数：报表刷新时客户总数不能先变「—」
+seedPreviousAccountCache();
+getCacheEntry("customers").updatedAt = Date.now();
+invalidateQueries("customers");
+assert.ok(peekQueryCache("customers"), "失效后旧数据应保留占位");
+assert.equal(getCacheEntry("customers").updatedAt, 0, "失效后应标过期触发重取");
+
+console.log("query-cache-test: 401/登录成功清缓存、同用户不清、失效保留旧数，全部通过");

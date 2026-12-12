@@ -50,12 +50,12 @@ function useCountUp(target: number | undefined): number | null {
 
 /** 烁说AI细节1：刷新旋转→对勾→恢复；失败保留原数据、按钮变重试。
  * onRefresh 返回 false 或抛错视为失败（原数据由 useQuery 保留不清）。 */
-export function RefreshButton({ onRefresh, label = "刷新", small }: { onRefresh: () => Promise<unknown>; label?: string; small?: boolean }) {
+export function RefreshButton({ onRefresh, label = "刷新", small, disabled }: { onRefresh: () => Promise<unknown>; label?: string; small?: boolean; disabled?: boolean }) {
   const [state, setState] = useState<"idle" | "spinning" | "done" | "failed">("idle");
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   async function click() {
-    if (state === "spinning") return;
+    if (state === "spinning" || disabled) return;
     setState("spinning");
     try {
       const r = await onRefresh();
@@ -67,7 +67,7 @@ export function RefreshButton({ onRefresh, label = "刷新", small }: { onRefres
     timer.current = window.setTimeout(() => setState("idle"), 1400);
   }
   return (
-    <Button variant="subtle" onClick={click} aria-live="polite" className={`refresh-btn${small ? " refresh-btn-small" : ""} is-${state}`}>
+    <Button variant="subtle" disabled={disabled} onClick={click} aria-live="polite" className={`refresh-btn${small ? " refresh-btn-small" : ""} is-${state}`}>
       <span className="refresh-icon" aria-hidden="true">{state === "done" ? "✓" : state === "failed" ? "↻" : "↻"}</span>
       {state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}
     </Button>
@@ -75,7 +75,7 @@ export function RefreshButton({ onRefresh, label = "刷新", small }: { onRefres
 }
 
 export function Button({
-  variant = "primary",
+  variant,
   magnetic,
   onMouseMove,
   onMouseLeave,
@@ -85,12 +85,15 @@ export function Button({
   /** 第 3 批 Magnetic Button：朝鼠标方向微移（压在 4px 以内），减动效时不吸；只在客户页主按钮上用。 */
   magnetic?: boolean;
 }) {
+  // 取消/保存区分：没显式指定样式时，「取消」自动降为次要按钮，
+  // 不再和橙色「保存」长得一模一样；显式 variant 的调用方不受影响。
+  const resolvedVariant = variant ?? (props.children === "取消" ? "subtle" : "primary");
   return (
     <button
       {...props}
       onMouseMove={magnetic ? (e) => { handleMagneticMouseMove(e); onMouseMove?.(e); } : onMouseMove}
       onMouseLeave={magnetic ? (e) => { clearMagnetic(e); onMouseLeave?.(e); } : onMouseLeave}
-      className={`btn btn-${variant}${magnetic ? " btn-magnetic" : ""} ${props.className || ""}`}
+      className={`btn btn-${resolvedVariant}${magnetic ? " btn-magnetic" : ""} ${props.className || ""}`}
     />
   );
 }

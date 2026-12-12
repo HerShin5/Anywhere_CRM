@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { MEMBER_ROLES, apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
@@ -132,15 +132,7 @@ export function MemberAuth() {
             {" "}· 行内下拉框可直接改角色
           </p>
         </div>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            invalidateQueries("member-auth");
-            q.refetch();
-          }}
-        >
-          刷新
-        </Button>
+        <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
       </div>
 
       <PageRelationNotice links={[{ label: "角色管理", path: "/roles" }, { label: "组织架构", path: "/org" }, { label: "成员管理", path: "/members" }]}>
