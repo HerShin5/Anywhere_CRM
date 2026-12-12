@@ -582,7 +582,7 @@ export function UiAccess() {
                   模块全开 {moduleCounts.open} 个 · 部分开通 {moduleCounts.partial} 个 · 未开 {moduleCounts.closed} 个 · 已开通权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}
-            {selected?.is_protected && (
+            {selected?.is_protected ? (
               <details className="ua-preset-note">
                 <summary><b>系统预设角色</b>：基础权限不能关，其余可开关</summary>
                 <p>
@@ -590,7 +590,7 @@ export function UiAccess() {
                 整包开通/关闭前会先弹窗列清每一项。超出这个角色定位的权限（比如给业务员开导出），
                 系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。</p>
               </details>
-            )}
+            ) : null}
             </div>
           </div>
 
