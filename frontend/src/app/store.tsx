@@ -59,7 +59,7 @@ export interface QueryResult<T> {
   data: T | null;
   error: Error | null;
   loading: boolean;
-  refetch: () => Promise<void>;
+  refetch: () => Promise<boolean>;
 }
 
 export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult<T> {
@@ -74,11 +74,14 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
 
   const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
-  const refetch = useCallback(async () => {
+  const seqRef = useRef(0);
+  const refetch = useCallback(async (): Promise<boolean> => {
     const entry = getEntry();
-    if (entry.promise) {
+    // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
+    const seq = ++seqRef.current;
+    if (entry.promise && seq === 1) {
       await entry.promise.catch(() => undefined);
-      return;
+      return true;
     }
     // 请求被中途取消（比如登录跳转、路由切换、网络抖动）是暂时的，
     // 自动重取一次，别把 "signal is aborted without reason" 这种原始报错直接甩给用户。
@@ -86,7 +89,9 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     for (let attempt = 0; attempt < 2; attempt++) {
       entry.promise = fetcher();
       try {
-        entry.data = await entry.promise;
+        const data = await entry.promise;
+        if (seq !== seqRef.current) return true; // 过期请求丢弃，不覆盖新结果
+        entry.data = data;
         entry.error = null;
         entry.updatedAt = Date.now();
         break;
@@ -99,13 +104,17 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
           entry.promise = null;
           continue;
         }
+        if (seq !== seqRef.current) return true;
+        // 失败保留原数据（entry.data 不清），只记错误供重试提示
         entry.error = err instanceof Error ? err : new Error(String(err));
-        break;
+        if (mounted.current) bump((n) => n + 1);
+        return false;
       } finally {
         entry.promise = null;
         if (mounted.current) bump((n) => n + 1);
       }
     }
+    return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 

@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { useRoute } from "../router";
-import { Button, Card, EmptyState, Spinner } from "../components/ui";
+import { Button, Card, EmptyState, Spinner, RefreshButton } from "../components/ui";
 import {
   fmtNotificationTime, isUnread, maskPhoneNumbers, senderLabel, type InternalMessage,
 } from "../notifications";
@@ -83,7 +83,7 @@ export function Notifications() {
           <p>公告、提醒和站内信都在这里</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button variant="subtle" onClick={() => void load()}>刷新</Button>
+          <RefreshButton onRefresh={async () => { await load(); }} />
           <Button variant="subtle" disabled={!!busy || unread === 0} onClick={() => void readAll()}>全部已读</Button>
         </div>
       </div>

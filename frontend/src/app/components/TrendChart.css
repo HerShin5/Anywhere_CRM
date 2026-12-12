@@ -10,7 +10,7 @@
 .trend-bars { position: relative; display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0 36px; border-bottom: 1px solid var(--line); }
 .trend-bar-col { flex: 1; display: grid; grid-template-rows: 18px 1fr 22px; height: 100%; }
 .trend-bar-val { font-size: 12px; font-weight: 700; justify-self: center; align-self: end; line-height: 18px; }
-.trend-bar { width: 100%; max-width: 44px; background: var(--chart-bar-dim); justify-self: center; align-self: end; }
+.trend-bar { transition: height 500ms cubic-bezier(.22,1,.36,1); width: 100%; max-width: 44px; background: var(--chart-bar-dim); justify-self: center; align-self: end; }
 .trend-bar.is-max { background: var(--chart-bar); }
 .trend-bar--rounded { border-radius: 6px 6px 0 0; }
 .trend-bar--flat { border-radius: 0; background: var(--chart-bar); }
@@ -29,7 +29,7 @@
 .trend-hbar-row { display: flex; align-items: center; gap: 10px; }
 .trend-hbar-label { font-size: 12px; color: var(--muted); width: 28px; flex: 0 0 28px; }
 .trend-hbar-track { flex: 1; height: 18px; background-color: transparent; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; }
-.trend-hbar-fill { height: 100%; background: var(--chart-bar-dim); border-radius: 0 4px 4px 0; }
+.trend-hbar-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); height: 100%; background: var(--chart-bar-dim); border-radius: 0 4px 4px 0; }
 .trend-hbar-fill.is-max { background: var(--chart-bar); }
 .trend-hbar-val { font-size: 12px; font-weight: 700; width: 24px; text-align: right; }
 

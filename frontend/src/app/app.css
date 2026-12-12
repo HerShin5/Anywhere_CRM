@@ -2112,3 +2112,13 @@ select.input {
 }
 .stage-select-item:hover { background: var(--surface-2); }
 .stage-select-item.is-current { color: var(--brand-strong); font-weight: 600; background: var(--brand-tint); }
+
+/* 烁说AI动效3细节：刷新旋转→对勾→恢复；标签选中滑动；图表旧值过渡 */
+.refresh-btn .refresh-icon { display: inline-block; margin-right: 6px; }
+.refresh-btn.is-spinning .refresh-icon { animation: refresh-spin 700ms linear infinite; }
+.refresh-btn.is-done { color: var(--green, #15803d); }
+.refresh-btn.is-failed { color: var(--rose); }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+.deep-tabs button, [role="tab"] { transition: background-color 240ms var(--ease-standard), color 240ms var(--ease-standard), transform 240ms var(--ease-standard); }
+.deep-tabs button:active, [role="tab"]:active { transform: scale(.97); }
+.funnel-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); }

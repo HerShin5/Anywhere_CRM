@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner, StatCard, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
 import { AccordionSection } from "../components/Accordion";
 
 interface LeaderboardEntry {
@@ -65,7 +65,7 @@ export function Leaderboard() {
             <option value="quarter">近 90 天</option>
             <option value="year">近 365 天</option>
           </Select>
-          <Button variant="subtle" onClick={() => q.refetch()}>刷新</Button>
+          <RefreshButton onRefresh={() => q.refetch()} />
         </div>
       </div>
 
