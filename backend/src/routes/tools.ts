@@ -879,7 +879,12 @@ export function registerToolsRoutes(app: Express) {
         .some((v) => (v || "").toLowerCase().includes(keyword)))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
     const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
-    res.json({ shipments: result.items, ...pageMeta(result) });
+    // 列表显示订单号不显示内部 id：按 orderId 回填公司订单号/系统订单号。
+    const shipments = result.items.map((item) => {
+      const order = item.orderId ? store.orders.find((o) => o.id === item.orderId) : undefined;
+      return { ...item, orderNo: order?.orderNo || "", companyOrderNo: order?.companyOrderNo || "" };
+    });
+    res.json({ shipments, ...pageMeta(result) });
   });
 
   app.post("/api/tools/shipments", requireAuth, asyncRoute(async (req, res) => {

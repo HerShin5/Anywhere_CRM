@@ -58,11 +58,15 @@ async function assertDelegableBindings(
   actor: SessionUser,
   entries: Array<{ permissionCode: string; scopeMode: IamScopeMode }>
 ) {
+  // 超级管理员不在角色天花板内：快照只含其被分配角色的 DB 绑定（如 lead.assign 仅本人），
+  // 不能拿快照当可授予上限，否则超管给自定义角色开通会被误拒。
+  if (actor.role === "super_admin") return;
   const snapshot = await loadIamCapabilitySnapshot(queryable as mysql.Pool, actor);
   for (const entry of entries) {
     const grantedScopes = snapshot.permissions[entry.permissionCode] || [];
     if (!grantedScopes.some((scope) => scopeCovers(scope, entry.scopeMode))) {
-      throw Object.assign(new Error(`不能授予超出当前账号范围的权限：${entry.permissionCode} (${entry.scopeMode})`), { status: 403 });
+      const def = IAM_PERMISSION_CATALOG.find((item) => item.code === entry.permissionCode);
+      throw Object.assign(new Error(`不能授予超出当前账号范围的权限：「${def?.name || entry.permissionCode}」要给到${iamScopeModeLabels[entry.scopeMode] || entry.scopeMode}，当前账号只有${grantedScopes.map((s) => iamScopeModeLabels[s] || s).join("、") || "未授权"}。请让超级管理员开通，或改小范围。`), { status: 403 });
     }
   }
 }

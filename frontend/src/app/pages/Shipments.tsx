@@ -30,6 +30,8 @@ interface Shipment {
   shippedAt: string;
   estimatedArrival: string;
   orderId?: string;
+  orderNo?: string;
+  companyOrderNo?: string;
   updatedAt: string;
 }
 
@@ -233,7 +235,7 @@ export function Shipments() {
                 label: "运单号",
                 render: (r) => <span className="cell-primary">{r.trackingCode || r.shipmentNo || "未填单号"}</span>,
               },
-              { key: "orderId", label: "订单号", render: (r) => r.orderId || r.dealTitle || "—" },
+              { key: "orderId", label: "订单号", render: (r) => { const o = orderOptions.find((x) => x.id === r.orderId); return r.companyOrderNo || o?.companyOrderNo || r.orderNo || o?.orderNo || r.dealTitle || "未关联订单"; } },
               { key: "customerName", label: "客户" },
               {
                 key: "status",

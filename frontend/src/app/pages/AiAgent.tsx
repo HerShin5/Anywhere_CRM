@@ -61,7 +61,7 @@ const RUN_STATUS_LABEL: Record<AgentRunStatus, string> = {
   awaiting_confirmation: "待确认",
   running: "运行中",
   paused: "已暂停",
-  waiting_user: "等用户",
+  waiting_user: "未开通/等用户",
   completed: "已完成",
   failed: "失败",
   cancelled: "已取消",
@@ -213,7 +213,7 @@ export function AiAgent() {
                   </span>
                 ),
               },
-              { key: "status", label: "状态", render: (r) => <Badge tone={runTone(r.status)} dot>{RUN_STATUS_LABEL[r.status] || r.status}</Badge> },
+              { key: "status", label: "状态", render: (r) => <Badge tone={runTone(r.status)} dot>{r.status === "waiting_user" && /未开通/.test(r.summary || "") ? "未开通·未执行" : RUN_STATUS_LABEL[r.status] || r.status}</Badge> },
               {
                 key: "progress",
                 label: "进度",

@@ -77,7 +77,7 @@ const CONN_STATUS: Record<string, string> = {
   draft: "草稿", authorizing: "待授权", pending_confirmation: "待确认账号",
   discovering: "发现工具中", pending_review: "待审核工具", active: "已连接",
   degraded: "异常降级", paused: "已暂停", reauthorization_required: "需重新授权",
-  failed: "失败", disconnecting: "断开中", disconnected: "已断开",
+  failed: "失败", disconnecting: "断开中", disconnected: "已断开", connected: "已连接", none: "未配置", not_connected: "未连接",
 };
 const AUTH_LABEL: Record<string, string> = {
   oauth2: "OAuth 授权", api_token: "API 凭据", none: "无需凭据", future: "尚未开放",
