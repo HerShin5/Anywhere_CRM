@@ -278,13 +278,13 @@ async function queryOverview(pool: Queryable, tenantId: string) {
     roleMembers.set("legacy_super_admin", superMembers.length);
     for (const m of superMembers) { m.roleId = "legacy_super_admin"; m.roleCode = "super_admin"; m.roleName = "超级管理员"; }
   }
-  const permissions = rows<any>(permissionRows).map((permission) => {
+  const permissions = rows<any>(permissionRows).filter((permission) => !String(permission.code).startsWith("commission.")).map((permission) => {
     const grants: Record<string, string> = {};
     if (superMembers.length) grants["legacy_super_admin"] = "tenant";
     const protectedScopes: Record<string, string> = {};
     for (const role of roles) {
       const roleBindings = bindings.filter((binding) => binding.role_id === role.id && binding.permission_code === permission.code);
-      grants[role.id] = roleBindings.sort((a, b) => (scopeRank[b.scope_mode] || 0) - (scopeRank[a.scope_mode] || 0))[0]?.scope_mode || "none";
+      if (role.id !== "legacy_super_admin") grants[role.id] = roleBindings.sort((a, b) => (scopeRank[b.scope_mode] || 0) - (scopeRank[a.scope_mode] || 0))[0]?.scope_mode || "none";
       const template = role.is_protected ? protectedRoleTemplate(String(role.code)) : null;
       const baseline = template ? legacyPermissionScope(template, permission.code) : null;
       if (baseline) protectedScopes[role.id] = baseline;

@@ -1558,6 +1558,37 @@ export function registerWorkspaceRoutes(app: Express) {
     res.json({ caseStudy });
   }));
 
+  app.patch("/api/case-studies/:id", requireAuth, asyncRoute(async (req, res) => {
+    const schema = z.object({
+      title: z.string().min(1).optional(),
+      customer: z.string().optional(), country: z.string().optional(),
+      product: z.string().optional(), industry: z.string().optional(),
+      result: z.string().optional(), story: z.string().optional(),
+      reusablePoints: z.string().optional(),
+      status: z.enum(["draft", "published"]).optional()
+    });
+    const body = schema.parse(req.body);
+    const store = getStore();
+    const caseStudy = store.caseStudies.find((item) => item.id === req.params.id);
+    if (!caseStudy || !canSeeOwner(req.user!, caseStudy.ownerId, caseStudy.teamId)) {
+      res.status(404).json({ message: "成功案例不存在" }); return;
+    }
+    Object.assign(caseStudy, body, { updatedAt: new Date().toISOString() });
+    await store.persist();
+    res.json({ caseStudy });
+  }));
+
+  app.delete("/api/case-studies/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const caseStudy = store.caseStudies.find((item) => item.id === req.params.id);
+    if (!caseStudy || !canSeeOwner(req.user!, caseStudy.ownerId, caseStudy.teamId)) {
+      res.status(404).json({ message: "成功案例不存在" }); return;
+    }
+    store.caseStudies = filterRowsAndMarkDeleted(store, "case_studies", store.caseStudies, (item) => item.id !== caseStudy.id);
+    await store.persist();
+    res.json({ deleted: caseStudy.id });
+  }));
+
   app.patch("/api/case-studies/:id/publish", requireAuth, asyncRoute(async (req, res) => {
     const store = getStore();
     const caseStudy = store.caseStudies.find((item) => item.id === req.params.id);

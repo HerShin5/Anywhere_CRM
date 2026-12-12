@@ -198,7 +198,7 @@ export function registerIamRoutes(app: Express) {
         authorization: "permission.assign",
         audit: "audit.read"
       };
-      if (store.getIamCapabilitySnapshot) {
+      if (req.user?.role !== "super_admin" && store.getIamCapabilitySnapshot) {
         const snapshot = await store.getIamCapabilitySnapshot(req.user!);
         const required = snapshot.source === "platform"
           ? query.page === "audit" ? "platform.audit.read" : "platform.tenant.metadata.read"

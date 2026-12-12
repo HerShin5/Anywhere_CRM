@@ -300,8 +300,17 @@ export function registerExchangeRoutes(app: Express) {
       res.status(400).json({ message: "对接方已停用，请先启用后再发送" });
       return;
     }
-    if (!endpoint.baseUrl) {
-      res.status(400).json({ message: "该对接方未配置基础 URL，无法推送报文" });
+    if (endpoint.direction === "inbound" || !endpoint.baseUrl) {
+      // 入站对接方没有回调 URL：测试报文按入站方向落台账，列表立刻能看到，不再报无 URL 后无记录。
+      const message = await repository.insertMessage({
+        teamId: endpoint.teamId, endpointId: endpoint.id, endpointName: endpoint.name,
+        direction: "inbound", topic: input.topic, method: input.method,
+        url: "/api/exchange/in/(测试)", requestHeadersJson: "{}",
+        requestBody: JSON.stringify(input.payload ?? null), status: "received",
+        httpStatus: 200, responseHeadersJson: "{}", responseBody: JSON.stringify({ ok: true, test: true }),
+        durationMs: 0, errorMessage: "", leadId: ""
+      });
+      res.json({ message: publicExchangeMessage(message) });
       return;
     }
     let extraHeaders: Record<string, string> = {};

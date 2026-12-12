@@ -540,7 +540,7 @@ function AssetsTab() {
       <Notice text={notice} error={error || assetsQ.error || defaultsQ.error} />
       {groups.map(({ kind, label }) => (
         <div key={kind} className="deep-item deep-grid">
-          <strong>{label}</strong>
+          <strong>{label}（{asArr(assetsQ.data?.[kind]).length} 个）</strong>
           {asArr(assetsQ.data?.[kind]).length === 0 ? <p className="deep-notice">暂无，在下方表单新增。</p> :
             asArr(assetsQ.data?.[kind]).map((a) => (
               <RowActions key={s(a.id)}>

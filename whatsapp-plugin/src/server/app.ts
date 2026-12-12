@@ -626,11 +626,11 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     createCrmContact?: boolean;
     existingCrmContact?: CrmSandboxContact | null;
   }) => {
-    if (!isE164PhoneNumber(input.phone)) throw new Error("Invalid E.164 phone number");
+    if (!isE164PhoneNumber(input.phone)) throw new DomainError("INVALID_PHONE", 400, "手机号格式不对，请用国际格式，如 +8613800000000");
     const account = await repository.getAccount(input.accountId);
     if (!account) throw new Error("Account not found");
     const providerContactId = await providers.resolveContactAddress(input.accountId, input.phone);
-    if (!providerContactId) throw new Error("Phone number is not registered on WhatsApp");
+    if (!providerContactId) throw new DomainError("NOT_ON_WHATSAPP", 422, "这个号码没有注册 WhatsApp，或账号未连接");
     let contact = await repository.upsertContact({
       accountId: input.accountId,
       providerContactId,
@@ -1214,7 +1214,8 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/accounts/:id/sync/contacts",
-    requireManager,
+    // 只读刷新已收到联系人计数，账号归属校验在 ownedAccount；销售可用，不再 403。
+    
     asyncRoute(async (request, response) => {
       const accountId = routeParam(request.params.id);
       await ownedAccount(request, accountId);

@@ -10,6 +10,7 @@
  * 因此本页不提供删除操作；如需删除流程，需后端补 DELETE /api/v1/approval-workflows/:id。
  */
 import { useMemo, useState } from "react";
+import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
@@ -262,13 +263,13 @@ export function ApprovalWorkflows() {
               <AccordionSection
                 key={w.id}
                 title={w.name}
-                summary={`${BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType} · ${w.status || "草稿"} · 触发${w.triggerConfig?.enabled === false ? "未启用" : "已启用"} · 优先级 ${w.priority ?? 100}`}
+                summary={`${BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType} · ${statusLabel(w.status, "草稿")} · 触发${w.triggerConfig?.enabled === false ? "未启用" : "已启用"} · 优先级 ${w.priority ?? 100}`}
                 forceOpen={keyword.trim() ? true : undefined}
               >
                 <div style={{ display: "grid", gap: 10, padding: "4px 2px" }}>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: "var(--muted)" }}>
                     <span>编码 {w.code}</span>
-                    <Badge tone={w.status === "published" ? "green" : "muted"} dot>{w.status || "草稿"}</Badge>
+                    <Badge tone={w.status === "published" ? "green" : "muted"} dot>{statusLabel(w.status, "草稿")}</Badge>
                     <span>触发{w.triggerConfig?.enabled === false ? "未启用" : "已启用"}</span>
                     <span>优先级 {String(w.priority ?? 100)}</span>
                   </div>

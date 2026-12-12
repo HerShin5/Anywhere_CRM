@@ -15,6 +15,7 @@
  * - POST /api/agent/customer-maintenance —— 新建守护策略
  */
 import { useMemo, useState } from "react";
+import { statusLabel } from "../labels";
 import { apiClient, ApiError } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
@@ -323,7 +324,7 @@ export function MaintenanceCenter() {
               存储模式：{maintStatus.data?.store || "—"} · 迁移导入：
               {maintStatus.data?.migration.enabled ? "已开启" : "未开启"} · 最近任务：
               {maintStatus.data?.latest
-                ? `${maintStatus.data.latest.type === "backup" ? "备份" : "迁移"} · ${maintStatus.data.latest.status || ""} · ${fmt(maintStatus.data.latest.createdAt)}`
+                ? `${maintStatus.data.latest.type === "backup" ? "备份" : "迁移"} · ${statusLabel(maintStatus.data.latest.status, "")} · ${fmt(maintStatus.data.latest.createdAt)}`
                 : "无"}
             </p>
             {(maintJobs.data?.jobs.length ?? 0) === 0 ? (
@@ -332,7 +333,7 @@ export function MaintenanceCenter() {
               <Table<MaintJob>
                 columns={[
                   { key: "type", label: "类型", render: (j) => <Badge tone="muted">{j.type === "backup" ? "备份" : "迁移"}</Badge> },
-                  { key: "status", label: "状态", render: (j) => j.status || "—" },
+                  { key: "status", label: "状态", render: (j) => statusLabel(j.status, "—") },
                   { key: "fileName", label: "文件", render: (j) => j.fileName || j.id },
                   { key: "createdAt", label: "创建时间", render: (j) => fmt(j.createdAt) },
                   { key: "errorMessage", label: "备注", render: (j) => j.errorMessage || "—" },

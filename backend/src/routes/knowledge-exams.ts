@@ -1269,7 +1269,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     let assignment = examAssignmentFor(exam.id, req.user!.id);
     if (!assignment) {
       const now = new Date().toISOString();
-      assignment = { id: `exa_${exam.id}_${req.user!.id}`, examId: exam.id, userId: req.user!.id, assignedById: exam.ownerId || req.user!.id, teamId: req.user!.teamId, status: "pending", attemptCount: 0, bestScore: 0, latestAttemptId: "", createdAt: now, updatedAt: now };
+      assignment = { id: `exa_${randomIdSuffix()}${Date.now().toString(36)}`, examId: exam.id, userId: req.user!.id, assignedById: exam.ownerId || req.user!.id, teamId: req.user!.teamId, status: "pending", attemptCount: 0, bestScore: 0, latestAttemptId: "", createdAt: now, updatedAt: now };
       store.examAssignments.push(assignment);
     }
     const existing = store.examAttempts.find((item) => item.examId === exam.id && item.userId === req.user!.id && !isSubmittedExamAttempt(item));
@@ -1285,7 +1285,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     const examDeadline = exam.endAt ? new Date(exam.endAt).getTime() : Number.POSITIVE_INFINITY;
     const expiresAt = new Date(Math.min(durationDeadline, examDeadline)).toISOString();
     const attempt: ExamAttempt = {
-      id: `attempt_${exam.id}_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
+      id: `att_${Date.now().toString(36)}_${randomIdSuffix()}`,
       examId: exam.id,
       userId: req.user!.id,
       score: 0,

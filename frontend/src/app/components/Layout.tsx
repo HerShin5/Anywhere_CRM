@@ -221,6 +221,8 @@ export function Layout({ children }: { children: ReactNode }) {
       if (e.key !== "Escape") return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      // Esc 分层：弹窗/下拉/确认框开着时先关它们，侧栏不抢（否则一按全收）
+      if (document.querySelector(".modal-backdrop, .topbar-dropdown, .stage-select-menu, [role='dialog'], [role='alertdialog']")) return;
       setSidebarOpen(false);
       setCollapsed((v) => {
         if (!v) {
@@ -316,7 +318,7 @@ export function Layout({ children }: { children: ReactNode }) {
                           className={`nav-item ${route.name === r.name ? "active" : ""}`}
                           /* 费纸张第 7 集：选中高亮的 view-transition-name 按分组取，
                              同组同名＝滑动，跨组不同名＝淡入淡出 */
-                          style={{ ...(route.name === r.name ? { viewTransitionName: `pill-crm-${g.key}` } : null), "--i": i } as CSSProperties}
+                          style={{ "--i": i } as CSSProperties}
                           onMouseEnter={() => prefetchRoute(r.name)}
                           onFocus={() => prefetchRoute(r.name)}
                           onClick={() => navigate(r.path)}
@@ -345,7 +347,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     <button
                       key={r.name}
                       className={`nav-item ${route.name === r.name ? "active" : ""}`}
-                      style={route.name === r.name ? { viewTransitionName: "pill-crm-other" } : undefined}
+
                       onMouseEnter={() => prefetchRoute(r.name)}
                       onFocus={() => prefetchRoute(r.name)}
                       onClick={() => navigate(r.path)}

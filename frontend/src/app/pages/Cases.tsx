@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface CaseStudy {
@@ -31,6 +32,7 @@ export function Cases() {
   const canWrite = user?.role === "super_admin";
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<CaseStudy | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
@@ -52,6 +54,7 @@ export function Cases() {
 
   function closeModal() {
     setShowCreate(false);
+    setEditing(null);
     setFormError("");
   }
 
@@ -59,6 +62,24 @@ export function Cases() {
     setForm(emptyForm);
     setFormError("");
     setShowCreate(true);
+  }
+
+  function openEdit(c: CaseStudy) {
+    setEditing(c);
+    setForm({ title: c.title, customer: c.customer || "", country: c.country || "", product: c.product || "", industry: c.industry || "", result: c.result || "", story: c.story || "", reusablePoints: c.reusablePoints || "" });
+    setFormError("");
+    setShowCreate(true);
+  }
+
+  async function remove(c: CaseStudy) {
+    if (!await confirmDialog(`确定删除成功案例「${c.title}」吗？删除后无法恢复。`, { danger: true })) return;
+    setBusyId(c.id);
+    try {
+      await apiClient(`/api/case-studies/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "删除失败");
+    } finally { setBusyId(""); }
   }
 
   async function create() {
@@ -69,10 +90,17 @@ export function Cases() {
     setFormError("");
     setSaving(true);
     try {
-      await apiClient("/api/case-studies", {
-        method: "POST",
-        body: JSON.stringify({ ...form, title: form.title.trim() }),
-      });
+      if (editing) {
+        await apiClient(`/api/case-studies/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      } else {
+        await apiClient("/api/case-studies", {
+          method: "POST",
+          body: JSON.stringify({ ...form, title: form.title.trim() }),
+        });
+      }
       setForm(emptyForm);
       closeModal();
       await refresh();
@@ -108,10 +136,11 @@ export function Cases() {
         </div>
       </div>
 
-      <NotEnabledNotice title="案例编辑 / 删除未开通（建设中）。" badge="建设中">
-        已建案例目前只能新建和发布，改不了、删不掉（后端还没提供编辑/删除接口）；
-        表格里的「编辑」「删除」已灰掉，填错请先不要发布。
-      </NotEnabledNotice>
+      {!canWrite && (
+        <NotEnabledNotice title="成功案例只读。" badge="未开通">
+          只有超级管理员可以新建、编辑、发布和删除案例；你当前可以查看和搜索。
+        </NotEnabledNotice>
+      )}
 
       <div className="toolbar">
         <Input placeholder="搜索标题、客户、产品…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -141,8 +170,8 @@ export function Cases() {
                     {c.status !== "published" && canWrite && (
                       <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>
                     )}
-                    <Button variant="subtle" disabled title="编辑未开通（建设中）">编辑</Button>
-                    <Button variant="subtle" disabled title="删除未开通（建设中）">删除</Button>
+                    {canWrite && <Button variant="subtle" disabled={busyId === c.id} onClick={() => openEdit(c)}>编辑</Button>}
+                    {canWrite && <Button variant="danger" disabled={busyId === c.id} onClick={() => void remove(c)}>删除</Button>}
                   </span>
                 ),
               },
@@ -155,7 +184,7 @@ export function Cases() {
 
 
       {showCreate && (
-        <Modal title="新建成功案例" onClose={closeModal}>
+        <Modal title={editing ? `编辑成功案例：${editing.title}` : "新建成功案例"} onClose={closeModal}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               案例标题 *
