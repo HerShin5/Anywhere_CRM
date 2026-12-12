@@ -14,16 +14,18 @@ import type { ReactNode } from "react";
 import { Check, Info, TriangleAlert, X } from "lucide-react";
 import { prefersReducedMotion } from "./ui";
 
+export interface ToastAction { label: string; onClick: () => void }
 export interface ToastItem {
   id: number;
   kind: "success" | "error" | "info";
   message: string;
+  action?: ToastAction;
 }
 
 interface ToastApi {
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
+  success: (message: string, action?: ToastAction) => void;
+  error: (message: string, action?: ToastAction) => void;
+  info: (message: string, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -96,21 +98,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const push = useCallback(
-    (kind: ToastItem["kind"], message: string) => {
+    (kind: ToastItem["kind"], message: string, action?: ToastAction) => {
       const id = ++idRef.current;
-      setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
+      setToasts((prev) => [...prev.slice(-3), { id, kind, message, action }]);
       timers.current.set(
         id,
-        window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS[kind])
+        // 带动作（撤销/下一步）的多留一会儿，给人看清再点
+        window.setTimeout(() => dismiss(id), action ? 8000 : AUTO_DISMISS_MS[kind])
       );
     },
     [dismiss]
   );
 
   const api: ToastApi = {
-    success: (message) => push("success", message),
-    error: (message) => push("error", message),
-    info: (message) => push("info", message),
+    success: (message, action) => push("success", message, action),
+    error: (message, action) => push("error", message, action),
+    info: (message, action) => push("info", message, action),
   };
 
   return (
@@ -129,6 +132,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {t.kind === "success" ? <Check size={14} /> : t.kind === "error" ? <TriangleAlert size={14} /> : <Info size={14} />}
             </span>
             <span className="toast-message">{t.message}</span>
+            {t.action && (
+              <button className="toast-action" onClick={(e) => { e.stopPropagation(); t.action!.onClick(); dismiss(t.id); }}>
+                {t.action.label}
+              </button>
+            )}
             <button
               className="toast-close"
               aria-label="关闭"

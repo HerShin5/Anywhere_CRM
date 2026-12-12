@@ -92,9 +92,9 @@ const STATUS_TONE: Record<OrderStatus, "muted" | "green" | "amber" | "info"> = {
 /** 交付里程碑：7 步固定流程。milestoneIndex 表示“已完成几步”，0 未开始，7 全部完成。 */
 export const ORDER_MILESTONES = ["合同签订", "30% 订金到账", "生产开始", "生产完成", "质检通过", "发货", "尾款到账"] as const;
 
-/** 推进后将成为“当前”步的名字；推满 7 步时返回“全部完成”。 */
+/** 下一步要完成的那步名字（done=已完成几步，下一步下标就是 done）。 */
 function nextMilestoneName(done: number): string {
-  return done + 1 >= ORDER_MILESTONES.length ? "全部完成" : ORDER_MILESTONES[done + 1];
+  return done >= ORDER_MILESTONES.length ? "全部完成" : ORDER_MILESTONES[done];
 }
 
 function MilestoneBar({ index }: { index: number }) {
@@ -282,7 +282,16 @@ export function Orders() {
       toast.success(
         current + 1 >= ORDER_MILESTONES.length
           ? `「${no}」交付已满 7/7，状态已自动同步为「已完成」。`
-          : `「${no}」已推进到「${ORDER_MILESTONES[current + 1]}」，订单状态已自动同步。`,
+          : `「${no}」已完成「${ORDER_MILESTONES[current]}」（${current + 1}/7），状态已自动同步。`,
+        {
+          label: "撤销",
+          onClick: () => {
+            void apiClient(`/api/orders/${encodeURIComponent(o.id)}`, {
+              method: "PATCH",
+              body: JSON.stringify({ milestoneIndex: current }),
+            }).then(() => refresh()).catch((err) => toast.error(err instanceof Error ? err.message : "撤销失败"));
+          },
+        },
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "推进失败");
@@ -558,8 +567,8 @@ export function Orders() {
                       <button className="btn btn-subtle" onClick={() => void confirmOrder(r)}>确认订单</button>
                     )}
                     {(r.milestoneIndex || 0) < 7 && r.status !== "cancelled" && r.status !== "completed" && (
-                      <button className="btn btn-subtle" disabled={advancing} onClick={() => void advanceMilestone(r)} title={`下一步：${nextMilestoneName(Math.min(7, Math.max(0, r.milestoneIndex || 0)))}`}>
-                        推进交付 {(r.milestoneIndex || 0)}/7
+                      <button className="btn btn-subtle" disabled={advancing} onClick={() => void advanceMilestone(r)} title={`点一下表示这步已完成，推进后可撤销`}>
+                        ✓ {nextMilestoneName(Math.min(7, Math.max(0, r.milestoneIndex || 0)))} {(r.milestoneIndex || 0)}/7
                       </button>
                     )}
                     {(r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" && (

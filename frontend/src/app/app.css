@@ -2165,3 +2165,6 @@ select.input {
 .sidebar .nav { scroll-padding-bottom: 16px; padding-bottom: 16px; }
 .nav-group, .nav-item, .nav-group-header { flex: none; }
 .sidebar-foot { flex: none; }
+
+.toast-action { flex: none; border: 0; background: transparent; color: var(--brand-strong, var(--brand)); font-weight: 700; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.toast-action:hover { background: var(--surface-hover); }
