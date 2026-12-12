@@ -10,6 +10,7 @@ import { apiClient } from "../../api";
 import { Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { AccordionSection } from "../../components/Accordion";
+import { roleLabel, statusLabel } from "../../labels";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
   asArr, asObj, errMsg, fmtTime, s, useLoader, type AnyObj,
@@ -145,7 +146,7 @@ function TenantsTab() {
               })}>恢复租户</SmallButton>
             )}
             {s(t.status) !== "active" && s(t.status) !== "trial" && s(t.status) !== "suspended" && (
-              <span>当前状态（{s(t.status) || "未知"}）不能暂停/恢复</span>
+              <span>当前状态（{statusLabel(s(t.status), "未知")}）不能暂停/恢复</span>
             )}
             <Field label={s(t.status) === "suspended" ? "恢复原因" : "暂停原因"}>
               <Input
@@ -236,7 +237,7 @@ function OperatorsTab() {
           <Kv rows={[
             ["运营商/人员", s(o.name) || s(o.displayName)],
             ["邮箱", s(o.email)],
-            ["角色 / 状态", `${s(o.role)} · ${s(o.status)}`],
+            ["角色 / 状态", `${roleLabel(s(o.role) || s(o.roleCode), s(o.roleName))} · ${statusLabel(s(o.status))}`],
             ["最近活跃（上海）", fmtTime(o.lastActiveAt || o.updatedAt)],
           ]} />
         </div>
@@ -460,7 +461,7 @@ function AuditTab() {
           {services.length === 0 ? <EmptyState title="暂无服务状态" /> : services.map((svc, i) => (
             <Kv key={s(svc.code) || i} rows={[
               ["服务", s(svc.name) || s(svc.code)],
-              ["状态", s(svc.status) === "healthy" ? "正常" : s(svc.status) || "未知"],
+              ["状态", s(svc.status) === "healthy" ? "正常" : statusLabel(s(svc.status), "未知")],
               ["响应耗时", `${s(svc.latencyMs) || "0"} 毫秒`],
             ]} />
           ))}

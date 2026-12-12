@@ -248,7 +248,7 @@ export class AutomationRhythmService {
           } else result.skipped += 1;
           if (await this.repository.claimAutomationDelivery(ownerUserId, followup.id, runDate, "notification")) {
               const notified = await this.crmWrite(ownerUserId, "/api/internal-messages/system", {
-                subject: `WhatsApp 今日跟进：${followup.title}`,
+                subject: `WhatsApp 今日跟进：${conversation.contactName} · ${followup.title}`,
                 content: `${conversation.contactName}（${conversation.contactPhone}）需要跟进。${followup.reason}`,
                 relatedId: followup.id,
                 idempotencyKey: `whatsapp-insight:${followup.id}:notification:${runDate}`

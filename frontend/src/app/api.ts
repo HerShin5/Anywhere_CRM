@@ -220,6 +220,8 @@ export interface Deal {
   stageChangedAt?: string;
   /** 成交时间（进入“成交”阶段时写入；仪表盘“本月成交”统计用）。 */
   closedAt?: string;
+  /** 归档时间；活跃商机口径排除已归档（与商机/报表一致）。 */
+  archivedAt?: string;
 }
 
 export interface MailTemplate {

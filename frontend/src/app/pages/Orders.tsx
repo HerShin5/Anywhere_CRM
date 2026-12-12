@@ -527,7 +527,7 @@ export function Orders() {
                     </Badge>
                   ) : (
                     <Badge tone={STATUS_TONE[r.status] || "muted"} dot>
-                      {STATUS_LABEL[r.status] || "其他状态"}
+                      {STATUS_LABEL[r.status] || ((r.status as string) === "active" ? "进行中" : r.status || "待确认")}
                     </Badge>
                   ),
               },

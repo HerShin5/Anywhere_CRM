@@ -420,9 +420,17 @@ export function registerWorkspaceRoutes(app: Express) {
   app.get("/api/internal-messages", requireAuth, (req, res) => {
     const box = z.enum(["inbox", "sent"]).catch("inbox").parse(req.query.box);
     const store = getStore();
+    const seen = new Set<string>();
     const messages = store.internalMessages
       .filter((item) => box === "sent" ? item.senderId === req.user!.id : item.recipientId === req.user!.id)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      // 同 id / 同幂等键只留最新一条，历史重复写入不在收件箱重复出现。
+      .filter((item) => {
+        const key = item.idempotencyKey ? `k:${item.recipientId}:${item.idempotencyKey}` : `id:${item.id}`;
+        if (seen.has(key) || seen.has(`id:${item.id}`)) return false;
+        seen.add(key); seen.add(`id:${item.id}`);
+        return true;
+      })
       .slice(0, 300)
       .map(publicInternalMessage);
     res.json({

@@ -213,7 +213,7 @@ const routerSource = readFileSync(path.join(here, "../../frontend/src/app/router
 assert.ok(!routerSource.includes("adminOnly"), "router 不应再有 adminOnly 缺省口径");
 const routeEntries = [...routerSource.matchAll(/\{ name: "([^"]+)", path: "[^"]+", label: "[^"]+", icon: "[^"]+", allowedRoles: \[([^\]]*)\]/gu)]
   .map((match) => ({ name: match[1], roles: [...match[2].matchAll(/"([^"]+)"/gu)].map((item) => item[1]) }));
-assert.equal(routeEntries.length, 57, `前端路由应 57 条全显式（提成路由已删），实际 ${routeEntries.length}`);
+assert.equal(routeEntries.length, 58, `前端路由应 58 条全显式（54 页+4 隐藏页，提成路由已删），实际 ${routeEntries.length}`);
 const byName = new Map(routeEntries.map((entry) => [entry.name, entry.roles]));
 assert.ok(!byName.has("commission"), "提成路由应已删除");
 for (const name of ["platform-ops", "maintenance-center", "ui-access", "logs", "db-maintenance", "member-auth", "org", "lead-finder", "integration-center", "ai-agent", "roles", "permission-audit", "approval-workflows", "ai-config", "exchange"]) {

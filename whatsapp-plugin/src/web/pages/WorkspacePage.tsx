@@ -140,7 +140,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const selectedConversation = conversationsQuery.data?.find((item) => item.id === selectedConversationId);
   const selectedContact = contactsQuery.data?.find((item) => item.id === selectedConversation?.contactId);
-  const crmCustomer = crmCustomersQuery.data?.find((item) => item.id === selectedContact?.crmContactId || item.whatsapp === selectedConversation?.contactPhone);
+  const normalizePhone = (v?: string) => (v || "").replace(/\D/g, "");
+  const crmCustomer = crmCustomersQuery.data?.find((item) => item.id === selectedContact?.crmContactId || (normalizePhone(item.whatsapp) && normalizePhone(item.whatsapp) === normalizePhone(selectedConversation?.contactPhone)));
   const customerTodos = crmTodosQuery.data?.filter((item) => !item.done && (item.customerId === crmCustomer?.id || (!item.customerId && crmCustomer && item.related?.includes(crmCustomer.company)))).sort((left, right) => left.dueAt.localeCompare(right.dueAt)).slice(0, 4) ?? [];
   const filteredConversations = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -276,6 +277,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
           onCreateGoodJobTodo={(followup) => createGoodJobTodo.mutate(followup)}
           onCreateCrm={() => selectedContact && createCrm.mutate(selectedContact.id)}
           crmCustomer={crmCustomer}
+          crmError={crmCustomersQuery.isError ? (crmCustomersQuery.error as Error).message : undefined}
+          crmLoading={crmCustomersQuery.isLoading}
           customerTodos={customerTodos}
           onRefreshCrm={() => {
             void queryClient.invalidateQueries({ queryKey: queryKeys.crmCustomers });
@@ -308,6 +311,8 @@ function InspectorContent({
   onCreateGoodJobTodo,
   onCreateCrm,
   crmCustomer,
+  crmError,
+  crmLoading,
   customerTodos,
   onRefreshCrm,
   onClose
@@ -329,6 +334,8 @@ function InspectorContent({
   onCreateGoodJobTodo(followup: ConversationFollowUp): void;
   onCreateCrm(): void;
   crmCustomer?: CrmCustomerSnapshot;
+  crmError?: string;
+  crmLoading?: boolean;
   customerTodos: CrmTodoSnapshot[];
   onRefreshCrm(): void;
   onClose(): void;
@@ -402,7 +409,7 @@ function InspectorContent({
               <div className="crm-metric-grid"><div><span>健康度</span><strong>{crmCustomer.health ?? "--"}<small>/100</small></strong></div><div><span>活跃商机</span><strong>{crmCustomer.activeDealCount ?? 0}<small> 个</small></strong></div><div><span>管道金额</span><strong>${Math.round((crmCustomer.pipelineAmount ?? 0) / 1000)}k</strong></div></div>
               <dl className="detail-list compact-details"><div><dt>公司</dt><dd>{crmCustomer.company}</dd></div><div><dt>负责人</dt><dd>{crmCustomer.ownerName || "未分配"}</dd></div><div><dt>下一提醒</dt><dd>{crmCustomer.nextReminder || "尚未安排"}</dd></div></dl>
               {showActivityForm && <form className="activity-quick-form" onSubmit={submitActivity}><div className="form-grid two"><label><span>互动类型</span><select name="type" defaultValue="meeting"><option value="meeting">会议</option><option value="call">电话</option><option value="whatsapp">WhatsApp</option><option value="email">邮件</option><option value="note">备注</option></select></label><label><span>下次跟进</span><input name="nextReminder" type="datetime-local" /></label></div><label><span>结果与约定</span><textarea name="content" required rows={3} placeholder="例如：客户确认周四 15:00 评审报价，需提前发送规格对照表。" /></label><div className="activity-form-actions"><button type="button" className="button compact secondary" onClick={() => setShowActivityForm(false)}>取消</button><button className="button compact primary" disabled={addActivity.isPending}>{addActivity.isPending ? <Spinner /> : <Check size={14} />} 保存到 CRM</button></div>{addActivity.error && <span className="error-text">{addActivity.error.message}</span>}</form>}
-            </> : crmContactId ? <div className="analysis-empty"><span>联系人已关联，但当前账号无权读取该 CRM 客户详情。</span></div> : <button className="button secondary full" disabled={!canCreateCrm || creatingCrm} onClick={onCreateCrm}>{creatingCrm ? <Spinner /> : <UserPlus size={16} />} 创建并关联 CRM 客户</button>}
+            </> : crmContactId ? <div className="analysis-empty"><span>{crmLoading ? "正在读取 CRM 客户详情…" : crmError ? `CRM 客户详情读取失败：${crmError}，点刷新重试。` : "联系人已关联，但 CRM 客户列表里没找到该客户（可能已删除或在公池），请到 CRM 客户页确认。"}</span></div> : <button className="button secondary full" disabled={!canCreateCrm || creatingCrm} onClick={onCreateCrm}>{creatingCrm ? <Spinner /> : <UserPlus size={16} />} 创建并关联 CRM 客户</button>}
           </div>
           <div className="inspector-section intelligence-section">
             <div className="section-action-title"><h4>客户特点与决策信号</h4><button className="icon-button" title="重新分析客户" onClick={onAnalyze} disabled={analyzing}>{analyzing ? <Spinner /> : <Sparkles size={15} />}</button></div>

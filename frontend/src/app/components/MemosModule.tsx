@@ -64,7 +64,7 @@ export function MemosModule({ dragHandle, editExtra }: { dragHandle?: ReactNode;
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState title="暂无备忘录" hint="点右上角「查看全部」，去备忘录页记下第一条备忘。" />
+        <EmptyState title="暂无备忘录" hint="去备忘录页记下第一条备忘。" action={<Button variant="subtle" onClick={() => navigate("/memos")}>去记备忘</Button>} />
       ) : (
         <div>
           {rows.map((m) => (

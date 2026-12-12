@@ -12,7 +12,7 @@ import { Card } from "./ui";
 import { WorldClock } from "./WorldClock";
 import { ClockSettings } from "./ClockSettings";
 import { useModuleConfig } from "../modules/useModuleConfig";
-import { clockCapacity, visibleClockZones } from "../modules/clock-capacity";
+import { visibleClockZones } from "../modules/clock-capacity";
 
 export interface ClockCardProps {
   /** 卡片网格尺寸（w×h 格）。 */
@@ -45,8 +45,8 @@ export function ClockCard({ rect, dragHandle, editControls }: ClockCardProps) {
   }, []);
 
   const effectiveZones = visibleClockZones(clock);
-  const visibleCount = clockCapacity(clock.style, rect.w, rect.h, innerW);
-  const hiddenCount = Math.max(0, effectiveZones.length - visibleCount);
+  // 已选地区全部显示（卡内滚动），不再按容量截断成只显前几个。
+  const visibleCount = effectiveZones.length;
 
   return (
     <Card
@@ -70,7 +70,6 @@ export function ClockCard({ rect, dragHandle, editControls }: ClockCardProps) {
             zones={effectiveZones}
             visibleCount={visibleCount}
           />
-          {hiddenCount > 0 && <p className="clock-hint">另有 {hiddenCount} 个地区未显示 · 放大卡片查看</p>}
         </div>
       </div>
     </Card>
