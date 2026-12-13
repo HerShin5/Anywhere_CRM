@@ -21,6 +21,7 @@ import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Produc
 import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { providerErrorFromUnknown } from "../provider-contract.js";
 import { syncOrderFulfillment } from "../order-service.js";
+import { enrichLog } from "../audit-log.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { recognizeTrackingCode } from "../shipment-ocr.js";
 import {
@@ -1100,6 +1101,10 @@ export function registerToolsRoutes(app: Express) {
     const level = typeof req.query.level === "string" ? req.query.level : "";
     const category = typeof req.query.category === "string" ? req.query.category : "";
     const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim().toLowerCase() : "";
+    const businessCategory = typeof req.query.businessCategory === "string" ? req.query.businessCategory : "";
+    const sensitiveOnly = req.query.sensitive === "1";
+    const fromDate = typeof req.query.from === "string" ? req.query.from : "";
+    const toDate = typeof req.query.to === "string" ? req.query.to : "";
     const limitRaw = Number(req.query.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200;
     const u = req.user!;
@@ -1134,11 +1139,14 @@ export function registerToolsRoutes(app: Express) {
         (item.action || "").toLowerCase().includes(keyword)
       );
     }
-    logs = logs
-      .slice()
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-      .slice(0, limit);
-    res.json({ logs });
+    // 日期按上海日界：from 当天 00:00、to 当天 23:59（+08:00）
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) logs = logs.filter((i) => i.createdAt >= `${fromDate}T00:00:00+08:00`);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) logs = logs.filter((i) => i.createdAt <= `${toDate}T23:59:59+08:00`);
+    let enriched = logs.map(enrichLog);
+    if (businessCategory) enriched = enriched.filter((i) => i.businessCategory === businessCategory);
+    if (sensitiveOnly) enriched = enriched.filter((i) => i.sensitive);
+    enriched = enriched.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, limit);
+    res.json({ logs: enriched, total: enriched.length, refreshedAt: new Date().toISOString() });
   }));
 
   app.post("/api/tools/logs", requireAuth, asyncRoute(async (req, res) => {

@@ -34,6 +34,13 @@ function redactMeta(meta: Record<string, unknown>): Record<string, unknown> {
       out[key] = redactAuditText(value);
     } else if (typeof value === "number" || typeof value === "boolean" || value === null) {
       out[key] = value;
+    } else if ((key === "before" || key === "after") && value && typeof value === "object" && !Array.isArray(value)) {
+      const inner: Record<string, unknown> = {};
+      for (const [k2, v2] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
+        inner[k2] = /password|token|secret|credential/iu.test(k2) ? "[已脱敏]"
+          : typeof v2 === "string" ? redactAuditText(v2) : (typeof v2 === "number" || typeof v2 === "boolean" || v2 === null ? v2 : "[略]");
+      }
+      out[key] = inner;
     } else {
       // 复杂对象不进审计日志，避免把业务原文/凭证整包带进来。
       out[key] = "[略]";
@@ -90,9 +97,67 @@ export function auditOp(
   user: { id: string; name: string; teamId: string },
   action: string,
   message: string,
+  meta?: Record<string, unknown>,
 ): void {
   void appendAuditLog(store, {
-    category: "system", action, message,
+    category: "system", action, message, meta,
     actorId: user.id, actorName: user.name, teamId: user.teamId,
   }).catch(() => undefined);
+}
+
+/** 系统日志详情推导：业务分类/敏感动作/对象链接/变更前后/原因建议。
+ *  存量日志只有 action+message+meta，读时推导，不改历史数据。 */
+export type BusinessCategory = "auth" | "permission" | "customer" | "deal" | "document" | "shipment" | "backup" | "integration" | "system";
+export const BUSINESS_CATEGORY_LABEL: Record<BusinessCategory, string> = {
+  auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单",
+  document: "单据与审批", shipment: "发货物流", backup: "数据备份", integration: "对接集成", system: "系统其他",
+};
+const SENSITIVE_RE = /delete|删除|disable|停用|backup_download|下载备份|login_failed|登录失败|permission|权限|iam_|member_reject|驳回|export|导出|restore|恢复|reset|重置/iu;
+export function businessCategoryOf(e: LogEntry): BusinessCategory {
+  const a = `${e.action} ${e.message}`;
+  if (/backup|备份/iu.test(a)) return "backup";
+  if (/member_|iam_|权限|成员|角色/iu.test(a)) return "permission";
+  if (/login|登录|mfa|二次验证/iu.test(a) || e.category === "auth") return "auth";
+  if (/单据|审批|PI|CI/iu.test(a)) return "document";
+  if (/发货|物流|运单/iu.test(a) || e.category === "shipment") return "shipment";
+  if (/商机|订单|成交/iu.test(a)) return "deal";
+  if (/客户|线索|竞争公司/iu.test(a)) return "customer";
+  if (/对接|集成|exchange|api|密钥/iu.test(a)) return "integration";
+  if (e.category === "product") return "deal";
+  return "system";
+}
+const OBJECT_ROUTE: Record<BusinessCategory, string> = {
+  auth: "#/members", permission: "#/members", customer: "#/customers", deal: "#/deals",
+  document: "#/documents", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange", system: "#/logs",
+};
+export function enrichLog(e: LogEntry) {
+  const meta = (e.meta || {}) as Record<string, unknown>;
+  const bc = businessCategoryOf(e);
+  const sensitive = SENSITIVE_RE.test(`${e.action} ${e.message}`) || e.level === "error";
+  const quoted = /「([^」]+)」/u.exec(e.message || "")?.[1] || "";
+  const objLabel = String(meta.objectLabel || quoted || e.action || "—");
+  const objHref = typeof meta.objectHref === "string" && meta.objectHref.startsWith("#/") ? meta.objectHref : OBJECT_ROUTE[bc];
+  const changes: Array<{ field: string; before: string; after: string }> = [];
+  const before = meta.before, after = meta.after;
+  if (before && after && typeof before === "object" && typeof after === "object") {
+    for (const k of new Set([...Object.keys(before as object), ...Object.keys(after as object)])) {
+      const b = String((before as Record<string, unknown>)[k] ?? "—"), a2 = String((after as Record<string, unknown>)[k] ?? "—");
+      if (b !== a2) changes.push({ field: k, before: b, after: a2 });
+    }
+  } else if (meta.from !== undefined || meta.to !== undefined) {
+    changes.push({ field: String(meta.field || "状态"), before: String(meta.from ?? "—"), after: String(meta.to ?? "—") });
+  } else {
+    const m = /([^\s「」→]+)\s*→\s*([^\s，。]+)/u.exec(e.message || "");
+    if (m) changes.push({ field: "状态/阶段", before: m[1], after: m[2] });
+  }
+  const reason = String(meta.reason || meta.note || (/[:：](.+)$/u.exec(e.message || "")?.[1] || "")).trim();
+  const suggestion = sensitive
+    ? (bc === "auth" ? "核对是否本人操作；不是本人请立即改密码并检查成员列表。"
+      : bc === "backup" ? "确认备份文件去向，下载后妥善保管，不要外传。"
+      : bc === "permission" ? "确认变更符合预期，必要时在成员授权里复核生效范围。"
+      : "确认是本人有意操作；误删可在回收站/备份中恢复。")
+    : "无需处理，留痕备查。";
+  return { ...e, businessCategory: bc, businessCategoryLabel: BUSINESS_CATEGORY_LABEL[bc], sensitive,
+    sensitiveReason: sensitive ? "涉及删除/权限/备份/登录失败等敏感动作" : "",
+    object: { label: objLabel, href: objHref }, changes, reason, suggestion };
 }
