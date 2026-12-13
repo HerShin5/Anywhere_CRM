@@ -38,9 +38,9 @@ export function isLastActiveAdmin(
   return false;
 }
 
-async function auditMemberChange(req: Request, action: string, message: string) {
+async function auditMemberChange(req: Request, action: string, message: string, meta?: Record<string, unknown>) {
   await appendAuditLog(getStore(), {
-    level: "info", category: "auth", action, message,
+    level: "warning", category: "auth", action, message, meta,
     actorId: req.user!.id, actorName: req.user!.name, teamId: req.user!.teamId
   });
 }
@@ -93,9 +93,13 @@ async function sendIamMutation(req: Request, res: Response, operation: Parameter
   try {
     const result = await service.mutate(req.user!, operation, payload, iamMutationContext(req));
     if (operation === "member.create" || operation === "member.update" || operation === "member.delete") await getStore().reloadIamUsers?.();
-    // 权限/成员变更进系统日志（只记操作类型，不记 payload 里的凭证类字段）。
+    // 权限/成员变更进系统日志：人话摘要 + 对象 + 变更前后 + 原因，
+    // 不记 payload 里的凭证类字段。logDetail 由 IAM 服务在事务内算好。
+    const detail = (result as { logDetail?: Record<string, unknown> | null }).logDetail || null;
+    const reason = String(req.body?.reason || "").slice(0, 500);
     await auditMemberChange(req, `iam_${operation.replaceAll(".", "_")}`,
-      `${req.user!.name} 执行了权限管理操作 ${operation}`);
+      detail?.summary ? `${req.user!.name} ${String(detail.summary)}` : `${req.user!.name} 执行了权限管理操作 ${operation}`,
+      { ...(detail || {}), ...(reason ? { reason } : {}) });
     res.json(result);
   } catch (error) {
     sendIamError(res, error, "权限管理操作失败");

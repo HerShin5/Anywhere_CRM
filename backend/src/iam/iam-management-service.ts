@@ -94,6 +94,27 @@ const iamScopeModeLabels: Record<IamScopeMode, string> = {
   public_pool: "客户公池"
 };
 
+/** 系统日志人话详情：权限码→中文名（范围），加减清单直接可读。 */
+export function permissionBindingLabel(code: string, scope: string): string {
+  const def = IAM_PERMISSION_CATALOG.find((item) => item.code === code);
+  return `${def?.name || code}（${iamScopeModeLabels[scope as IamScopeMode] || scope}）`;
+}
+export function diffPermissionBindings(
+  before: Array<{ permissionCode: string; scopeMode: string }>,
+  after: Array<{ permissionCode: string; scopeMode: string }>,
+): { added: string[]; removed: string[]; scopeChanged: string[] } {
+  const key = (e: { permissionCode: string; scopeMode: string }) => `${e.permissionCode}|${e.scopeMode}`;
+  const bMap = new Map(before.map((e) => [e.permissionCode, e]));
+  const aMap = new Map(after.map((e) => [e.permissionCode, e]));
+  const added: string[] = [], removed: string[] = [], scopeChanged: string[] = [];
+  for (const e of after) {
+    const b = bMap.get(e.permissionCode);
+    if (!b) added.push(permissionBindingLabel(e.permissionCode, e.scopeMode));
+    else if (key(b) !== key(e)) scopeChanged.push(`${permissionBindingLabel(e.permissionCode, b.scopeMode)} → ${iamScopeModeLabels[e.scopeMode as IamScopeMode] || e.scopeMode}`);
+  }
+  for (const e of before) if (!aMap.has(e.permissionCode)) removed.push(permissionBindingLabel(e.permissionCode, e.scopeMode));
+  return { added, removed, scopeChanged };
+}
 function assertProtectedRoleBaseline(roleCode: string, entries: Array<{ permissionCode: string; scopeMode: IamScopeMode }>) {
   const template = protectedRoleTemplate(roleCode);
   if (!template) return;
@@ -379,6 +400,7 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
       try {
         await connection.beginTransaction();
         let targetType = "tenant"; let targetId = tenantId; let before: unknown = null; let after: unknown = null;
+        let logDetail: Record<string, unknown> | null = null;
         if (operation === "member.create") {
           const name = String(payload.name || "").trim(); const email = String(payload.email || "").trim().toLowerCase(); const password = String(payload.password || ""); const roleId = String(payload.roleId || "");
           if (!name || !email || password.length < 8 || !roleId) throw Object.assign(new Error("成员姓名、邮箱、密码和角色不能为空"), { status: 400 });
@@ -565,6 +587,7 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           targetId = id("role"); await connection.query(`INSERT INTO roles (id, tenant_id, name, code, description, source, status, is_protected, version_no, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'custom', 'active', FALSE, 1, ?, ?, NOW(3), NOW(3))`, [targetId, tenantId, name, code, String(payload.description || source?.description || ""), actor.id, actor.id]);
           if (source) await connection.query(`INSERT INTO role_permission_bindings (id, tenant_id, role_id, permission_code, scope_mode, scope_config_json, created_by, created_at) SELECT CONCAT('rpb_', LEFT(SHA2(CONCAT(?, permission_code, scope_mode), 256), 40)), tenant_id, ?, permission_code, scope_mode, scope_config_json, ?, NOW(3) FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [targetId, targetId, actor.id, tenantId, sourceId]);
           after = { name, code, clonedFrom: sourceId };
+          logDetail = { objectLabel: `角色「${name}」`, objectHref: "#/ui-access", summary: source ? `复制角色「${source.name}」为「${name}」` : `新建角色「${name}」`, after: { 角色: name } };
         } else if (operation === "role.update" || operation === "role.disable") {
           targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT * FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]);
           if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 }); if (role.is_protected && operation === "role.disable") throw Object.assign(new Error("系统保护角色不能停用"), { status: 400 });
@@ -574,8 +597,11 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           }
           before = { name: role.name, status: role.status }; const name = payload.name === undefined ? role.name : String(payload.name).trim(); const status = operation === "role.disable" ? "disabled" : (payload.status === "draft" ? "draft" : "active");
           await connection.query(`UPDATE roles SET name = ?, description = ?, status = ?, version_no = version_no + 1, updated_by = ?, updated_at = NOW(3) WHERE tenant_id = ? AND id = ?`, [name, String(payload.description || role.description || ""), status, actor.id, tenantId, targetId]); after = { name, status };
+          logDetail = { objectLabel: `角色「${name}」`, objectHref: "#/ui-access", summary: operation === "role.disable" ? `停用角色「${name}」` : `修改角色「${name}」`, before: { 角色名: String(role.name), 状态: role.status === "disabled" ? "已停用" : "启用" }, after: { 角色名: name, 状态: status === "disabled" ? "已停用" : "启用" } };
         } else if (operation === "role.permissions.replace") {
-          targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT id, code, is_protected FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]); if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
+          targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT id, code, name, is_protected FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]); if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
+          const [beforeBindingRows] = await connection.query(`SELECT permission_code, scope_mode FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);
+          const beforeBindings = rows<any>(beforeBindingRows).map((e) => ({ permissionCode: String(e.permission_code), scopeMode: String(e.scope_mode) }));
           const entries = (Array.isArray(payload.bindings) ? payload.bindings as Array<Record<string, unknown>> : []).map((entry) => ({ permissionCode: String(entry.permissionCode || ""), scopeMode: String(entry.scopeMode || "") as IamScopeMode }));
           for (const entry of entries) { const permissionCode = String(entry.permissionCode || ""); const scopeMode = String(entry.scopeMode || ""); const definition = IAM_PERMISSION_CATALOG.find((item) => item.code === permissionCode); if (!definition || !definition.scopeModes.includes(scopeMode as IamScopeMode)) throw Object.assign(new Error(`权限范围无效：${permissionCode}`), { status: 400 }); }
           await assertDelegableBindings(connection, actor, entries);
@@ -583,6 +609,12 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           await connection.query(`DELETE FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);
           for (const entry of entries) await connection.query(`INSERT INTO role_permission_bindings (id, tenant_id, role_id, permission_code, scope_mode, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3))`, [id("rpb"), tenantId, targetId, entry.permissionCode, entry.scopeMode, actor.id]);
           const [memberRows] = await connection.query(`SELECT membership_id FROM member_role_assignments WHERE tenant_id = ? AND role_id = ? AND status = 'active'`, [tenantId, targetId]); affected.push(...rows<{ membership_id: string }>(memberRows).map((item) => item.membership_id)); after = { bindingCount: entries.length };
+          const diff = diffPermissionBindings(beforeBindings, entries);
+          const parts = [diff.added.length ? `新增 ${diff.added.length} 项` : "", diff.removed.length ? `收回 ${diff.removed.length} 项` : "", diff.scopeChanged.length ? `范围变更 ${diff.scopeChanged.length} 项` : ""].filter(Boolean);
+          logDetail = { objectLabel: `角色「${role.name}」`, objectHref: "#/ui-access",
+            summary: `修改角色「${role.name}」权限：${parts.length ? parts.join("、") : "无实际变化"}（现共 ${entries.length} 项，影响 ${rows<any>(memberRows).length} 名成员）`,
+            before: { 新增权限: "—", 收回权限: "—", 范围变更: "—" },
+            after: { 新增权限: diff.added.join("、") || "无", 收回权限: diff.removed.join("、") || "无", 范围变更: diff.scopeChanged.join("、") || "无" } };
         } else if (operation === "member.roles.replace") {
           const membershipId = String(payload.membershipId || ""); const member = one<any>((await connection.query(`SELECT id FROM tenant_memberships WHERE tenant_id = ? AND id = ?`, [tenantId, membershipId]))[0]); if (!member) throw Object.assign(new Error("成员不存在"), { status: 404 });
           const roleIds = Array.isArray(payload.roleIds) ? payload.roleIds.map(String).filter(Boolean) : [];
@@ -594,6 +626,11 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           await connection.query(`UPDATE member_role_assignments SET status = 'revoked', revoked_by = ?, revoked_at = NOW(3) WHERE tenant_id = ? AND membership_id = ? AND status = 'active'`, [actor.id, tenantId, membershipId]);
           for (const roleId of roleIds) await connection.query(`INSERT INTO member_role_assignments (id, tenant_id, membership_id, role_id, status, reason, granted_by, created_at) VALUES (?, ?, ?, ?, 'active', ?, ?, NOW(3)) ON DUPLICATE KEY UPDATE status = 'active', reason = VALUES(reason), granted_by = VALUES(granted_by), revoked_by = NULL, revoked_at = NULL, created_at = NOW(3)`, [id("mra"), tenantId, membershipId, roleId, String(payload.reason || "权限配置"), actor.id]);
           affected.push(membershipId); targetType = "membership"; targetId = membershipId; after = { roleIds };
+          const [roleNameRows] = await connection.query(`SELECT id, name FROM roles WHERE tenant_id = ? AND id IN (${roleIds.map(() => "?").join(",")})`, [tenantId, ...roleIds]);
+          const beforeRoleIds = (Array.isArray(before) ? before : []).map((r: any) => String(r.role_id));
+          const [beforeRoleRows] = beforeRoleIds.length ? await connection.query(`SELECT id, name FROM roles WHERE tenant_id = ? AND id IN (${beforeRoleIds.map(() => "?").join(",")})`, [tenantId, ...beforeRoleIds]) : [[]];
+          const memberRow = one<any>((await connection.query(`SELECT u.name FROM tenant_memberships tm JOIN users u ON u.id = tm.user_id WHERE tm.tenant_id = ? AND tm.id = ?`, [tenantId, membershipId]))[0]);
+          logDetail = { objectLabel: `成员「${memberRow?.name || membershipId}」`, objectHref: "#/member-auth", summary: `修改成员「${memberRow?.name || ""}」的角色`, before: { 角色: rows<any>(beforeRoleRows).map((r) => r.name).join("、") || "无" }, after: { 角色: rows<any>(roleNameRows).map((r) => r.name).join("、") || "无" } };
         } else if (operation === "member.grants.create") {
           const membershipId = String(payload.membershipId || ""); const permissionCode = String(payload.permissionCode || ""); const scopeMode = String(payload.scopeMode || ""); const validUntil = String(payload.validUntil || "");
           const validUntilTime = new Date(validUntil).getTime();
@@ -601,14 +638,16 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           await assertDelegableBindings(connection, actor, [{ permissionCode, scopeMode: scopeMode as IamScopeMode }]);
           const member = one<any>((await connection.query(`SELECT id FROM tenant_memberships WHERE tenant_id = ? AND id = ?`, [tenantId, membershipId]))[0]); if (!member) throw Object.assign(new Error("成员不存在"), { status: 404 });
           targetType = "membership"; targetId = membershipId; await connection.query(`INSERT INTO member_permission_grants (id, tenant_id, membership_id, permission_code, scope_mode, valid_until, reason, ticket_no, granted_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3))`, [id("grant"), tenantId, membershipId, permissionCode, scopeMode, mysqlDate(validUntil), String(payload.reason || ""), String(payload.ticketNo || ""), actor.id]); affected.push(membershipId); after = { permissionCode, scopeMode, validUntil };
+          logDetail = { objectLabel: "成员临时授权", objectHref: "#/member-auth", summary: `发放临时授权：${permissionBindingLabel(permissionCode, scopeMode)}，至 ${validUntil}`, after: { 临时授权: permissionBindingLabel(permissionCode, scopeMode), 到期: validUntil } };
         } else if (operation === "member.grants.revoke") {
           targetId = String(payload.grantId || ""); const grant = one<any>((await connection.query(`SELECT * FROM member_permission_grants WHERE tenant_id = ? AND id = ? AND status = 'active'`, [tenantId, targetId]))[0]); if (!grant) throw Object.assign(new Error("临时授权不存在"), { status: 404 });
           await connection.query(`UPDATE member_permission_grants SET status = 'revoked', revoked_by = ?, revoked_at = NOW(3) WHERE tenant_id = ? AND id = ?`, [actor.id, tenantId, targetId]); affected.push(grant.membership_id); after = { status: "revoked" }; targetType = "grant";
+          logDetail = { objectLabel: "成员临时授权", objectHref: "#/member-auth", summary: `撤销临时授权：${permissionBindingLabel(String(grant.permission_code), String(grant.scope_mode))}`, before: { 临时授权: permissionBindingLabel(String(grant.permission_code), String(grant.scope_mode)) }, after: { 临时授权: "已撤销" } };
         } else throw Object.assign(new Error("不支持的权限管理操作"), { status: 400 });
         revision = await bumpRevision(connection, tenantId, affected);
         auditId = await audit(connection, actor, tenantId, operation, targetType, targetId, before, after, context, revision);
         await connection.commit();
-        return { ok: true, data: after || {}, auditId, authorizationRevision: revision, requestId: context.requestId || "" };
+        return { ok: true, data: after || {}, auditId, authorizationRevision: revision, requestId: context.requestId || "", logDetail };
       } catch (error) {
         await connection.rollback();
         const retryCount = Number(payload.__deadlockRetry || 0);

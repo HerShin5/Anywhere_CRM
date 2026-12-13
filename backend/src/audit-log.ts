@@ -21,8 +21,8 @@ const MAX_LOG_ENTRIES = 10_000;
 
 const SECRET_PATTERN = /((?:password|passwd|pwd|token|secret|api[-_]?key|authorization|cookie|credential)\s*[:=]\s*)\S+/giu;
 
-export function redactAuditText(value: string): string {
-  return value.replace(SECRET_PATTERN, "$1[已脱敏]").slice(0, 800);
+export function redactAuditText(value: string, max = 800): string {
+  return value.replace(SECRET_PATTERN, "$1[已脱敏]").slice(0, max);
 }
 
 function redactMeta(meta: Record<string, unknown>): Record<string, unknown> {
@@ -37,8 +37,9 @@ function redactMeta(meta: Record<string, unknown>): Record<string, unknown> {
     } else if ((key === "before" || key === "after") && value && typeof value === "object" && !Array.isArray(value)) {
       const inner: Record<string, unknown> = {};
       for (const [k2, v2] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
+        // 权限加减清单可能很长，给足长度，别把关键信息截没。
         inner[k2] = /password|token|secret|credential/iu.test(k2) ? "[已脱敏]"
-          : typeof v2 === "string" ? redactAuditText(v2) : (typeof v2 === "number" || typeof v2 === "boolean" || v2 === null ? v2 : "[略]");
+          : typeof v2 === "string" ? redactAuditText(v2, 4000) : (typeof v2 === "number" || typeof v2 === "boolean" || v2 === null ? v2 : "[略]");
       }
       out[key] = inner;
     } else {
@@ -127,7 +128,7 @@ export function businessCategoryOf(e: LogEntry): BusinessCategory {
   return "system";
 }
 const OBJECT_ROUTE: Record<BusinessCategory, string> = {
-  auth: "#/members", permission: "#/members", customer: "#/customers", deal: "#/deals",
+  auth: "#/members", permission: "#/ui-access", customer: "#/customers", deal: "#/deals",
   document: "#/documents", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange", system: "#/logs",
 };
 export function enrichLog(e: LogEntry) {
@@ -135,13 +136,23 @@ export function enrichLog(e: LogEntry) {
   const bc = businessCategoryOf(e);
   const sensitive = SENSITIVE_RE.test(`${e.action} ${e.message}`) || e.level === "error";
   const quoted = /「([^」]+)」/u.exec(e.message || "")?.[1] || "";
-  const objLabel = String(meta.objectLabel || quoted || e.action || "—");
+  // 存量 iam_* 日志对象不能露技术名，给人话（新日志带 objectLabel=角色/成员名）。
+  const IAM_ACTION_LABEL: Record<string, string> = {
+    iam_role_permissions_replace: "角色权限", iam_role_update: "角色资料", iam_role_create: "新建角色",
+    iam_role_clone: "复制角色", iam_role_disable: "停用角色", iam_member_roles_replace: "成员角色",
+    iam_member_grants_create: "成员临时授权", iam_member_grants_revoke: "撤销临时授权",
+    iam_member_create: "新建成员", iam_member_update: "成员资料", iam_member_delete: "删除成员",
+    iam_organization_create: "组织节点", iam_organization_update: "组织节点", iam_organization_assign: "成员组织归属",
+  };
+  const objLabel = String(meta.objectLabel || quoted || IAM_ACTION_LABEL[e.action] || e.action || "—");
   const objHref = typeof meta.objectHref === "string" && meta.objectHref.startsWith("#/") ? meta.objectHref : OBJECT_ROUTE[bc];
   const changes: Array<{ field: string; before: string; after: string }> = [];
   const before = meta.before, after = meta.after;
-  if (before && after && typeof before === "object" && typeof after === "object") {
-    for (const k of new Set([...Object.keys(before as object), ...Object.keys(after as object)])) {
-      const b = String((before as Record<string, unknown>)[k] ?? "—"), a2 = String((after as Record<string, unknown>)[k] ?? "—");
+  if ((before && typeof before === "object") || (after && typeof after === "object")) {
+    const bObj = (before && typeof before === "object" ? before : {}) as Record<string, unknown>;
+    const aObj = (after && typeof after === "object" ? after : {}) as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(bObj), ...Object.keys(aObj)])) {
+      const b = String(bObj[k] ?? "—"), a2 = String(aObj[k] ?? "—");
       if (b !== a2) changes.push({ field: k, before: b, after: a2 });
     }
   } else if (meta.from !== undefined || meta.to !== undefined) {

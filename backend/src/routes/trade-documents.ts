@@ -2069,7 +2069,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     document.updatedAt = new Date().toISOString();
     appendDocumentAudit(document, "status", oldStatus, document.status, req.user!);
     await store.persist();
-    auditOp(store, req.user!, "单据提交审批", `单据 ${document.number} 提交三方审批`, { objectLabel: document.number, objectHref: "#/documents", field: "单据状态", from: oldStatus, to: document.status });
+    auditOp(store, req.user!, "单据提交审批", `单据 ${document.number} 提交三方审批`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}`, field: "单据状态", from: oldStatus, to: document.status });
     res.json({ document, approval: { progress: tripleApprovalProgress([]), complete: false } });
   }));
 

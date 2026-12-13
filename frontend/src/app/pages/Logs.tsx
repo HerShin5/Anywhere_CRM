@@ -26,6 +26,11 @@ const ACTION_LABEL: Record<string, string> = {
   backup_create: "创建备份", backup_cancel: "取消备份", backup_download: "下载备份", backup_delete: "删除备份",
   member_create: "创建成员", member_approve: "通过成员申请", member_reject: "驳回成员申请",
   member_disable: "停用成员", member_delete: "删除成员", member_permission_change: "成员角色/状态变更",
+  iam_role_permissions_replace: "角色权限变更", iam_role_update: "角色资料变更", iam_role_create: "新建角色",
+  iam_role_clone: "复制角色", iam_role_disable: "停用角色", iam_member_roles_replace: "成员角色变更",
+  iam_member_grants_create: "成员临时授权", iam_member_grants_revoke: "撤销临时授权",
+  iam_member_create: "新建成员", iam_member_update: "成员资料变更", iam_member_delete: "删除成员",
+  iam_organization_create: "新建组织节点", iam_organization_update: "组织节点变更", iam_organization_assign: "成员组织归属变更",
 };
 function Highlight({ text, kw }: { text: string; kw: string }): ReactNode {
   const k = kw.trim(); if (!k) return text;
