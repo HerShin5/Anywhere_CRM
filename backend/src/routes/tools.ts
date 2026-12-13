@@ -1139,9 +1139,13 @@ export function registerToolsRoutes(app: Express) {
         (item.action || "").toLowerCase().includes(keyword)
       );
     }
-    // 日期按上海日界：from 当天 00:00、to 当天 23:59（+08:00）
-    if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) logs = logs.filter((i) => i.createdAt >= `${fromDate}T00:00:00+08:00`);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) logs = logs.filter((i) => i.createdAt <= `${toDate}T23:59:59+08:00`);
+    // 日期按上海日界：from 当天 00:00、to 当天 23:59:59.999（+08:00）。
+    // 必须转 epoch 比较：createdAt 是 UTC 的 Z 格式，与 +08:00 字符串直接比大小
+    // 会差 8 小时（凌晨日志被漏查/多查），2026-12-13 复查实测。
+    const fromTs = /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? Date.parse(`${fromDate}T00:00:00+08:00`) : NaN;
+    const toTs = /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? Date.parse(`${toDate}T23:59:59.999+08:00`) : NaN;
+    if (Number.isFinite(fromTs)) logs = logs.filter((i) => Date.parse(i.createdAt) >= fromTs);
+    if (Number.isFinite(toTs)) logs = logs.filter((i) => Date.parse(i.createdAt) <= toTs);
     let enriched = logs.map(enrichLog);
     if (businessCategory) enriched = enriched.filter((i) => i.businessCategory === businessCategory);
     if (sensitiveOnly) enriched = enriched.filter((i) => i.sensitive);

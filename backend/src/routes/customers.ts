@@ -621,7 +621,7 @@ export function registerCustomersRoutes(app: Express) {
     };
     store.customers.unshift(customer);
     await store.persist();
-    auditOp(store, req.user!, "新建客户", `新建客户「${customer.company}」`, { objectLabel: customer.company, objectHref: "#/customers", after: { 公司: customer.company, 国家: customer.country || "—" } });
+    auditOp(store, req.user!, "新建客户", `新建客户「${customer.company}」`, { objectLabel: customer.company, objectHref: `#/customers?id=${customer.id}`, after: { 公司: customer.company, 国家: customer.country || "—" } });
     // 飞书推送（fire-and-forget，推失败不影响新建客户）。
     void notifyFeishuEvent(req.user!.teamId, "new_customer", {
       company: customer.company,

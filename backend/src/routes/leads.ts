@@ -376,7 +376,7 @@ export function registerLeadsRoutes(app: Express) {
     }
     const { lead, sourceEvent, duplicate: sourceDuplicate } = createLeadFromSource(req.user!, body);
     await store.persist();
-    auditOp(store, req.user!, "新建线索", `新建线索「${lead.company}」`);
+    auditOp(store, req.user!, "新建线索", `新建线索「${lead.company}」`, { objectLabel: lead.company, objectHref: `#/leads?id=${lead.id}`, after: { 公司: lead.company, 国家: lead.country || "—" } });
     // 飞书推送（fire-and-forget，推失败不影响新建线索）。
     void notifyFeishuEvent(req.user!.teamId, "new_lead", {
       company: lead.company,

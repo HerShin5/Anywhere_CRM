@@ -18,6 +18,7 @@ import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
+import { useRoute } from "../router";
 import { DocumentDeep } from "./deep/DocumentDeep";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
 import { formatMoney } from "../currency";
@@ -116,7 +117,8 @@ const EMPTY_FORM: FormState = {
 
 export function Documents() {
   const toast = useToast();
-  const [keyword, setKeyword] = useState("");
+  const route = useRoute();
+  const [keyword, setKeyword] = useState(() => route.query.get("q") || "");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<TradeDocument | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
