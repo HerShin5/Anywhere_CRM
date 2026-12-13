@@ -412,7 +412,7 @@ export function registerDealsRoutes(app: Express) {
       }
     }
     await store.persist();
-    auditOp(store, req.user!, "商机阶段变更", `商机「${deal.title}」${fromStage} → ${body.stage}`);
+    auditOp(store, req.user!, "商机阶段变更", `商机「${deal.title}」${fromStage} → ${body.stage}`, { objectLabel: deal.title, objectHref: "#/deals", field: "商机阶段", from: fromStage, to: body.stage });
     const customer = store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId);
     res.json({ deal, customer: customer ? customerWithPipeline(customer, req.user!) : null });
   }));
