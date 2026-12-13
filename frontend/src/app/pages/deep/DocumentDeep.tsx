@@ -7,7 +7,7 @@
  * OCR 未配置、预览服务不可用时后端明确报错，界面原样显示，不假装成功。
  * 注意「发送」后端只记录发送（渠道/收件人/留言），不真正发邮件/WhatsApp，界面明说。
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
@@ -26,7 +26,7 @@ const DOC_TYPES: Array<[string, string]> = [
   ["CONTRACT", "合同"], ["QUOTATION", "报价单"], ["CUSTOMS", "报关资料"], ["COO", "原产地证"], ["SHIPPING", "船运单据"],
 ];
 
-export function DocumentDeep() {
+export function DocumentDeep({ locateNumber = "" }: { locateNumber?: string }) {
   const [tab, setTab] = useState<Tab>("ops");
   return (
     <Card title="做单据" sub="PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走">
@@ -41,7 +41,7 @@ export function DocumentDeep() {
           value={tab}
           onChange={setTab}
         />
-        {tab === "ops" && <OpsTab />}
+        {tab === "ops" && <OpsTab locateNumber={locateNumber} />}
         {tab === "import" && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
         {tab === "assets" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
         {tab === "history" && <><p className="deep-notice">以前做过的单据和报过的价都在这里，只看不改，方便回查当时报了多少。</p><HistoryTab /></>}
@@ -54,7 +54,7 @@ function useDocs() {
   return useLoader(() => apiClient<AnyObj>("/api/trade-documents"), []);
 }
 
-function OpsTab() {
+function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
   const { user } = useAuth();
   const docsQ = useDocs();
   const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), []);
@@ -67,6 +67,19 @@ function OpsTab() {
   const templates = asArr(templatesQ.data?.templates);
   const [docId, setDocId] = useState("");
   const doc = docs.find((d) => s(d.id) === docId) || docs[0];
+  // ?q=单据号 深链定位（系统日志点进来）：列表加载后把「选择单据」下拉与下方详情同步到该单，
+  // 不能只高亮上方表格行、详情还停在另一张。每个 q 值只同步一次，用户之后手动换单不被抢回。
+  const appliedLocateRef = useRef("");
+  useEffect(() => {
+    const target = locateNumber.trim().toLowerCase();
+    if (!target || appliedLocateRef.current === target || docs.length === 0) return;
+    const hit = docs.find((d) => s(d.number).toLowerCase() === target)
+      || docs.find((d) => s(d.number).toLowerCase().includes(target));
+    if (hit) {
+      appliedLocateRef.current = target;
+      setDocId(s(hit.id));
+    }
+  }, [locateNumber, docs]);
   const [templateId, setTemplateId] = useState("");
   const [targetType, setTargetType] = useState("CI");
   const [note, setNote] = useState("");
