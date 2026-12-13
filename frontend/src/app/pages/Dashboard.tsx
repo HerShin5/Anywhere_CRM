@@ -204,32 +204,6 @@ export function Dashboard() {
   // 点“完成”或按 Esc 退出。只在桌面显示入口（hook.enabled：pointer:fine
   // 且宽 > 1024px），手机 / 触屏不渲染。
   const [editing, setEditing] = useState(false);
-  const [viewMode, setViewMode] = useState<"custom" | "ops">(() => {
-    try { return window.localStorage.getItem("anywhere-dashboard-view") === "ops" ? "ops" : "custom"; } catch { return "custom"; }
-  });
-  const [gridHeight, setGridHeight] = useState<number | null>(null);
-  const [gridSwitching, setGridSwitching] = useState(false);
-  const switchView = (mode: "custom" | "ops") => {
-    if (mode === viewMode) return;
-    // 操作台/我的布局卡高不同：先钉住旧高度，换布局后过渡到新高度，
-    // 卡片不再整页跳高。减动效时直达。
-    const grid = document.querySelector<HTMLElement>(".dash-grid");
-    if (grid && !prefersReducedMotion()) {
-      setGridHeight(grid.getBoundingClientRect().height);
-      setGridSwitching(true);
-    }
-    setViewMode(mode); setEditing(false); setLibraryOpen(false);
-    try { window.localStorage.setItem("anywhere-dashboard-view", mode); } catch { /* ignore */ }
-  };
-  useEffect(() => {
-    if (!gridSwitching) return;
-    const raf = window.requestAnimationFrame(() => {
-      const grid = document.querySelector<HTMLElement>(".dash-grid");
-      if (grid) setGridHeight(grid.scrollHeight);
-    });
-    const timer = window.setTimeout(() => { setGridHeight(null); setGridSwitching(false); }, 360);
-    return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
-  }, [viewMode, gridSwitching]);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
   /** 写回整个 layout 对象（不许只写部分字段），配置页订阅同一事件自动同步。 */
@@ -542,20 +516,7 @@ export function Dashboard() {
   );
   // 普通模式与编辑布局同一张网格：已开启模块按 rect 穿插直接可见
   // （世界时间在趋势/漏斗之间等），不再把次级卡抽成全宽手风琴藏起来。
-  const OPS_MODULES: DashboardModuleEntry[] = [
-    { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
-    { id: "today-followups", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
-    { id: "todos", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
-    { id: "approval-tasks", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
-    { id: "my-deals", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
-    { id: "pending-shipments", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
-    { id: "today-leads", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
-    { id: "clock", enabled: true, rect: { x: 0, y: 5, w: 4, h: 2 } },
-    { id: "feed", enabled: true, rect: { x: 4, y: 5, w: 8, h: 2 } },
-  ];
-  const canvasModules = viewMode === "ops"
-    ? OPS_MODULES.filter((e) => isModuleVisibleToRole(e.id, user?.role))
-    : enabledModules;
+  const canvasModules = enabledModules;
 
   /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
   if (loading)
@@ -615,11 +576,7 @@ export function Dashboard() {
         {/* F2 编辑入口：只在桌面渲染（pointer:fine 且宽 > 1024px）。
             “添加模块”放在“编辑布局”旁边，只在编辑模式下出现。 */}
         <div className="dash-head-actions">
-            <div className="ua-seg" role="group" aria-label="仪表盘视图">
-              <button type="button" className={viewMode === "ops" ? "is-on" : ""} aria-pressed={viewMode === "ops"} onClick={() => switchView("ops")}>今日操作台</button>
-              <button type="button" className={viewMode === "custom" ? "is-on" : ""} aria-pressed={viewMode === "custom"} onClick={() => switchView("custom")}>我的布局</button>
-            </div>
-        {gridDrag.enabled && viewMode === "custom" && (
+        {gridDrag.enabled && (
           <>
             {editing && (
               <Button variant="subtle" onClick={() => setLibraryOpen(true)}>
@@ -647,9 +604,8 @@ export function Dashboard() {
           半透明跟随指针（transform），目标位置显示琥珀占位框；改大小时
           显示目标尺寸的虚影框 + 尺寸标签。 */}
       <div
-        className={`dash-grid${editing ? " dash-editing" : ""}${gridSwitching ? " dash-switching" : ""}`}
+        className={`dash-grid${editing ? " dash-editing" : ""}`}
         ref={gridDrag.gridRef}
-        style={gridHeight !== null ? { height: gridHeight, overflow: "hidden" } : undefined}
       >
         {canvasModules.map((m) => {
           const node = renderModule(m.id);
