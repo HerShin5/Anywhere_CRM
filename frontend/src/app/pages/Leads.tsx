@@ -50,7 +50,9 @@ const EMPTY_FORM: FormState = {
 export function Leads() {
   const toast = useToast();
   const route = useRoute();
-  const [keyword, setKeyword] = useState("");
+  const routeQ = route.query.get("q") || "";
+  const [keyword, setKeyword] = useState(routeQ);
+  useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
   const [status, setStatus] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Lead | null>(null);
@@ -256,7 +258,7 @@ export function Leads() {
             rows={rows}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
-            selectedRowId={route.query.get("id") || undefined}
+            selectedRowId={route.query.get("id") || rows.find((r) => routeQ && r.company === routeQ)?.id}
           />
         )}
       </Card>

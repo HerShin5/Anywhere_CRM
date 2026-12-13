@@ -144,7 +144,9 @@ export function Deals() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [stageChangingId, setStageChangingId] = useState<string | null>(null);
-  const [keyword, setKeyword] = useState("");
+  const routeQ = route.query.get("q") || "";
+  const [keyword, setKeyword] = useState(routeQ);
+  useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);

@@ -9,7 +9,7 @@
  * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内「删除」按钮会明说这一点，
  * 等后端补了删除接口再接线，不要静默失败。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
@@ -118,7 +118,9 @@ const EMPTY_FORM: FormState = {
 export function Documents() {
   const toast = useToast();
   const route = useRoute();
-  const [keyword, setKeyword] = useState(() => route.query.get("q") || "");
+  const routeQ = route.query.get("q") || "";
+  const [keyword, setKeyword] = useState(routeQ);
+  useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<TradeDocument | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -270,7 +272,7 @@ export function Documents() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title="暂无单据" hint="从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以点右上角「新建单据」手工填。" />
+          <EmptyState compact title={keyword.trim() ? `没找到「${keyword.trim()}」` : "暂无单据"} hint={keyword.trim() ? "清掉搜索词可看全部单据。" : "从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以点右上角「新建单据」手工填。"} />
         ) : (
           <Table<TradeDocument>
             columns={[
@@ -315,6 +317,7 @@ export function Documents() {
               },
             ]}
             rows={rows}
+            selectedRowId={rows.find((r) => routeQ && r.number.toLowerCase() === routeQ.toLowerCase())?.id}
           />
         )}
       </Card>
