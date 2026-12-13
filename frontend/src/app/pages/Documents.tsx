@@ -399,7 +399,7 @@ export function Documents() {
           </div>
         </Modal>
       )}
-      <DocumentDeep />
+      <DocumentDeep locateNumber={routeQ} />
     </div>
   );
 }
