@@ -78,8 +78,11 @@ export function Customers() {
   const toast = useToast();
   const { user } = useAuth();
   const canDeleteCustomer = ["manager", "admin", "super_admin"].includes(user?.role || "");
-  const [scope, setScope] = useState<"mine" | "team" | "public">("mine");
-  const [keyword, setKeyword] = useState("");
+  // 日志深链 ?q=客户名：预填筛选并切团队范围（存量日志无 id，靠名字定位高亮）。
+  const routeQ = route.query.get("q") || "";
+  const [scope, setScope] = useState<"mine" | "team" | "public">(routeQ ? "team" : "mine");
+  const [keyword, setKeyword] = useState(routeQ);
+  useEffect(() => { if (routeQ) { setKeyword(routeQ); setScope("team"); } }, [routeQ]);
   const [tab, setTab] = useState<CustomerTab>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -421,7 +424,7 @@ export function Customers() {
             rows={filtered}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
             stagger
-            selectedRowId={selectedId || undefined}
+            selectedRowId={selectedId || rows.find((r) => routeQ && r.company === routeQ)?.id}
             tintedHead
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}
           />

@@ -144,8 +144,23 @@ export function enrichLog(e: LogEntry) {
     iam_member_create: "新建成员", iam_member_update: "成员资料", iam_member_delete: "删除成员",
     iam_organization_create: "组织节点", iam_organization_update: "组织节点", iam_organization_assign: "成员组织归属",
   };
-  const objLabel = String(meta.objectLabel || quoted || IAM_ACTION_LABEL[e.action] || e.action || "—");
-  const objHref = typeof meta.objectHref === "string" && meta.objectHref.startsWith("#/") ? meta.objectHref : OBJECT_ROUTE[bc];
+  // 存量日志没带 objectHref/objectLabel：从内容解析对象标识生成 ?q= 定位链接，
+  // 目标页接参预填筛选+高亮（客户名「…」/单据号 PI-/CI-/PL-…），不再只跳列表页。
+  const docNumber = bc === "document"
+    ? /\b((?:PI|CI|PL)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b/iu.exec(e.message || "")?.[1]?.toUpperCase() || ""
+    : "";
+  const stockQuery = docNumber || quoted;
+  const stockRoute = /线索/u.test(`${e.action} ${e.message}`) ? "#/leads"
+    : /竞争公司/u.test(`${e.action} ${e.message}`) ? "#/competitors"
+    : /商机/u.test(`${e.action} ${e.message}`) ? "#/deals"
+    : /对接/u.test(`${e.action} ${e.message}`) ? "#/exchange"
+    : OBJECT_ROUTE[bc];
+  const objLabel = String(meta.objectLabel || docNumber || quoted || IAM_ACTION_LABEL[e.action] || e.action || "—");
+  const objHref = typeof meta.objectHref === "string" && meta.objectHref.startsWith("#/")
+    ? meta.objectHref
+    : stockQuery && ["customer", "deal", "document", "integration"].includes(bc)
+      ? `${stockRoute}?q=${encodeURIComponent(stockQuery)}`
+      : OBJECT_ROUTE[bc];
   const changes: Array<{ field: string; before: string; after: string }> = [];
   const before = meta.before, after = meta.after;
   if ((before && typeof before === "object") || (after && typeof after === "object")) {
