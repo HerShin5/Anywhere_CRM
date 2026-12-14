@@ -53,7 +53,7 @@ export function invalidateQueries(prefix?: string) {
       entry.generation = (entry.generation || 0) + 1;
     }
   }
-  notifyCacheInvalidated();
+  notifyCacheInvalidated(prefix);
 }
 
 /**
@@ -70,18 +70,18 @@ export function clearQueryCache(notifyListeners = true) {
 }
 
 // 缓存失效订阅：正在显示的页面收到通知后，没有数据就重新取。
-const cacheListeners = new Set<() => void>();
-function notifyCacheInvalidated() {
+const cacheListeners = new Set<(prefix?: string) => void>();
+function notifyCacheInvalidated(prefix?: string) {
   cacheListeners.forEach((fn) => {
     try {
-      fn();
+      fn(prefix);
     } catch {
       // 忽略单个监听的错误，不影响其他页面
     }
   });
 }
 
-export function subscribeCacheInvalidated(fn: () => void): () => void {
+export function subscribeCacheInvalidated(fn: (prefix?: string) => void): () => void {
   cacheListeners.add(fn);
   return () => {
     cacheListeners.delete(fn);

@@ -230,7 +230,7 @@ export function Files() {
           <div className="stats-row" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
             <StatCard label="文件总数" value={String(totalFiles)} sub="全团队" />
             <StatCard label="占用空间" value={`${totalSizeMB} MB`} sub="全部文件合计" />
-            <StatCard label="分类数" value={String(byCategory.length)} sub="合同 / 报价单 / 产品资料…" />
+            <StatCard label="分类数" value={String(typeof stats.categoryCount === "number" ? stats.categoryCount : byCategory.length)} sub="含刚新增的空分类" />
           </div>
 
           <AccordionSection title="按分类统计" summary={byCategory.length ? byCategory.map((c) => `${c.category} ${c.count}`).join(" · ") : "暂无文件"} hideCardHead><Card title="按分类统计">

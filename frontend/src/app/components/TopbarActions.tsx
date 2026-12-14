@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { navigate } from "../router";
+import { invalidateQueries } from "../store";
 import { COLOR_MODES } from "../modules/themes";
 import type { ColorMode } from "../modules/themes";
 import { ICONS } from "./icons";
@@ -172,6 +173,7 @@ function NotificationBell() {
       setUnread((n) => Math.max(0, n - 1));
       setItems((prev) => prev?.map((x) => (x.id === m.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? prev);
       void apiClient(`/api/internal-messages/${encodeURIComponent(m.id)}/read`, { method: "POST", body: "{}" })
+        .then(() => invalidateQueries("notifications"))
         .catch(() => void refreshUnread());
     }
     navigate(`/notifications?id=${encodeURIComponent(m.id)}`);
@@ -184,6 +186,7 @@ function NotificationBell() {
     try {
       await apiClient("/api/internal-messages/read-all", { method: "POST", body: "{}" });
       setUnread(0);
+      invalidateQueries("notifications");
       setItems((prev) => prev?.map((x) => ({ ...x, readAt: x.readAt || new Date().toISOString() })) ?? prev);
     } catch {
       setError("全部已读没成功，检查一下网络再试。");

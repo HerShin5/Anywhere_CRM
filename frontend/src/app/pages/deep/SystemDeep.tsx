@@ -426,6 +426,15 @@ function parseCustomerCsv(text: string): CustomerCsvParseResult {
         const normalized = value.replace(/[\s\-()]/g, "");
         if (!/^\+[1-9]\d{6,14}$/.test(normalized)) rowError = `WhatsApp「${value}」须带国家码（如 +49…）`;
         else row.whatsapp = normalized;
+      } else if (k === "stage") {
+        // 人话阶段映射到库内 canonical：「待联系」展示名 →「询盘」，
+        // 否则原样落库后列表归一化会误显「跟进中」。后端同口径再映射一层。
+        const stageAliases: Record<string, string> = {
+          "待联系": "询盘", "未联系": "询盘", "新客户": "询盘", "询盘中": "询盘",
+          "跟进中": "已联系", "联系中": "已联系", "报价中": "已报价",
+          "样品中": "样品", "谈判中": "谈判", "已成交": "成交", "已丢单": "丢单",
+        };
+        row.stage = stageAliases[value] ?? value;
       } else if (k === "tags") {
         const tags = value.split(/[;；|、]/).map((t) => t.trim()).filter(Boolean);
         if (tags.length) row.tags = tags;

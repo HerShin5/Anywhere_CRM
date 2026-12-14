@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { ROUTES, navigate, useRoute } from "../router";
 import type { RouteName } from "../router";
-import { useAuth } from "../store";
+import { subscribeCacheInvalidated, useAuth } from "../store";
 import { apiClient } from "../api";
 import { clearSensitiveLocalStorage } from "../../utils/session-cleanup";
 import { ICONS } from "./icons";
@@ -153,7 +153,15 @@ export function Layout({ children }: { children: ReactNode }) {
     };
     load();
     const id = window.setInterval(load, 60000);
-    return () => { cancelled = true; window.clearInterval(id); };
+    // 即时同步：待办/审批/通知在本页增删改后会 invalidate 对应缓存，
+    // 角标立刻重取，不再等 60 秒轮询（1214 复查残留）。防抖合并连发失效。
+    let debounce: number | undefined;
+    const unsubscribe = subscribeCacheInvalidated((prefix) => {
+      if (prefix && !/^(todos|approvals|approval-tasks|notifications|internal-messages)/.test(prefix)) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(load, 150);
+    });
+    return () => { cancelled = true; window.clearInterval(id); window.clearTimeout(debounce); unsubscribe(); };
   }, [user?.id]);
   useEffect(() => {
     if (!user || user.role !== "super_admin") { setIsPlatform(false); return; }
