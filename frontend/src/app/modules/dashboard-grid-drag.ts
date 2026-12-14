@@ -137,11 +137,23 @@ export function nearestFreeKpiY(
  * 跳到远处空洞、向上拖占位弹回原位、WhatsApp 卡拖走拖不回——大哥亲拖证伪。
  * 新模型：被拖卡就落在指针指向的目标格（占位 = 目标格，不跳空洞），
  * 被撞的卡确定性让位：
- * - 只撞一张同尺寸卡、且它能干净地进被拖卡的原位（与目标格及其余卡都
- *   不重叠）时直接交换——上下左右拖一格就是换位观感，也保证能拖回原位；
- * - 其余情况（撞多张、尺寸不同、KPI 整行）被撞卡向下推移：按 (y, x, 原序)
- *   确定性顺序逐张放置，撞到已放的卡就下移到撞它那张的底边，级联到底，
- *   纵向无上限所以总能放下，不重叠、不振荡；
+ * - 相邻换位（目标格与原位重叠或贴边）且被撞卡整块平移回原位方向后
+ *   不与目标格 / 其余卡重叠时整块交换——单卡同尺寸是其特例，trend 宽卡
+ *   与下方两张窄卡也一样（KPI 高 1、下一行高 2，平移必撞目标格，
+ *   几何上只能推移，拖回时靠压实恢复）；上下拖一格就是换位观感，
+ *   拖回时整块换回，不在原位留洞。远距离拖到别的卡上不交换（被撞卡
+ *   不许瞬移到遥远的原位），走下面的推移 + 压实；
+ * - 其余情况被撞卡向下推移：按 (y, x, 原序) 确定性顺序逐张放置，
+ *   撞到已放的卡就下移到撞它那张的底边，级联到底，纵向无上限所以
+ *   总能放下，不重叠、不振荡；
+ * - 垂直压实回填（2026-12-14 复查补）：推移 / 拖走会在原位挤出空洞，
+ *   下面的卡不填回、拖回也恢复不整齐。推移后做一轮限高上浮：只动
+ *   与原位 / 目标格 / 被推移卡横向相交、且原本在原位下方（或刚被
+ *   推移下去）的卡，每张最多上浮被拖卡的高度（= 本次腾出的洞高），
+ *   被拖卡与整块交换的卡固定不动。权衡故意空位：加载、改大小、
+ *   删 / 加模块都不压实，存量布局原样；拖拽时受影响列外的空位不动，
+ *   列内故意留的空位最多被同列卡上浮洞高、空位高度本身保留
+ *   （整列一起上移），不会被压没；只有本次腾出的洞被填回。
  * - 每次预览都从拖拽开始的原始布局重算（调用方传原始 items），指针来回
  *   扫过同一格结果恒定，不累积漂移。
  * 已下架（enabled=false）的卡不占格、rect 原样保留；布局存储格式不变。
@@ -176,35 +188,58 @@ export function previewMoveModule(
           h: origin.h,
         };
 
+  // 目标格 = 原位：拖回出发点，一张卡都不动（也不压实存量空位）。
+  if (dest.x === origin.x && dest.y === origin.y) {
+    return { items: [...items], target: dest, movedIds: [] };
+  }
+
   const others = items
     .map((m, index) => ({ m, index }))
     .filter(({ m }) => m.enabled && m.id !== id)
     .sort((a, b) => a.m.rect.y - b.m.rect.y || a.m.rect.x - b.m.rect.x || a.index - b.index)
     .map(({ m }) => m);
+  const originalIndex = new Map(items.map((m, index) => [m.id, index]));
 
   const placed: GridRect[] = [dest];
   const nextRect = new Map<DashboardModuleId, GridRect>();
   nextRect.set(id, dest);
 
-  // 单卡同尺寸交换：被撞那张进被拖卡原位，且不与目标格 / 其余已开启卡重叠。
+  // 相邻整块交换：目标格与原位重叠或贴边时，被撞卡整块按
+  // (原位 - 目标格) 平移；平移后都在画布内、不撞目标格、不撞未被撞的卡
+  // 才交换（单卡同尺寸平移后正好落原位）。远距离不交换，防被撞卡瞬移。
   const collided = others.filter((m) => overlaps(m.rect, dest));
-  let swappedId: DashboardModuleId | null = null;
-  if (collided.length === 1) {
-    const c = collided[0];
-    const sameSize = c.rect.w === origin.w && c.rect.h === origin.h;
-    const originFree =
-      !overlaps(origin, dest) &&
-      others.every((m) => m.id === c.id || !overlaps(m.rect, origin));
-    if (sameSize && originFree) {
-      swappedId = c.id;
-      nextRect.set(c.id, { ...origin });
-      placed.push({ ...origin });
+  const adjacent =
+    dest.x <= origin.x + origin.w &&
+    origin.x <= dest.x + dest.w &&
+    dest.y <= origin.y + origin.h &&
+    origin.y <= dest.y + dest.h;
+  const swappedIds = new Set<DashboardModuleId>();
+  if (adjacent && collided.length > 0) {
+    const dx = origin.x - dest.x;
+    const dy = origin.y - dest.y;
+    const shifted = collided.map((m) => ({ id: m.id, rect: { ...m.rect, x: m.rect.x + dx, y: m.rect.y + dy } }));
+    const collidedIds = new Set(collided.map((m) => m.id));
+    const clean = shifted.every(
+      ({ rect }) =>
+        rect.x >= 0 &&
+        rect.x + rect.w <= GRID_COLUMNS &&
+        rect.y >= 0 &&
+        !overlaps(rect, dest) &&
+        others.every((m) => collidedIds.has(m.id) || !overlaps(m.rect, rect)),
+    );
+    if (clean) {
+      for (const { id: swappedId, rect } of shifted) {
+        swappedIds.add(swappedId);
+        nextRect.set(swappedId, rect);
+        placed.push(rect);
+      }
     }
   }
 
   // 其余卡按确定性顺序放置：撞到已放的就向下推移到撞它那张的底边，级联。
+  const pushedIds = new Set<DashboardModuleId>();
   for (const m of others) {
-    if (m.id === swappedId) continue;
+    if (swappedIds.has(m.id)) continue;
     const rect: GridRect = { ...m.rect };
     let steps = 0;
     for (;;) {
@@ -214,8 +249,40 @@ export function previewMoveModule(
       steps += 1;
       if (steps > MAX_PUSH_STEPS) return null;
     }
+    if (rect.y !== m.rect.y) pushedIds.add(m.id);
     nextRect.set(m.id, rect);
     placed.push(rect);
+  }
+
+  // 垂直压实回填：原位腾出的洞由下方同列卡上浮填回，限高 = 被拖卡高度。
+  // 只动与原位 / 目标格 / 被推移卡原位置横向相交的卡；原本在原位上方
+  // （含同行邻卡）且没被推移的卡不动，列外与故意空位保留（见文件头权衡）。
+  const affected: GridRect[] = [origin, dest, ...others.filter((m) => pushedIds.has(m.id)).map((m) => m.rect)];
+  const xIntersects = (a: GridRect, b: GridRect) => a.x < b.x + b.w && b.x < a.x + a.w;
+  const compactable = others
+    .filter(
+      (m) =>
+        !swappedIds.has(m.id) &&
+        (m.rect.y > origin.y || pushedIds.has(m.id)) &&
+        affected.some((r) => xIntersects(m.rect, r)),
+    )
+    .sort(
+      (a, b) =>
+        (nextRect.get(a.id)?.y ?? a.rect.y) - (nextRect.get(b.id)?.y ?? b.rect.y) ||
+        a.rect.x - b.rect.x ||
+        (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0),
+    );
+  for (const m of compactable) {
+    const rect = nextRect.get(m.id);
+    if (!rect) continue;
+    for (let up = 0; up < origin.h && rect.y > 0; up++) {
+      const candidate: GridRect = { ...rect, y: rect.y - 1 };
+      const blocked = [...nextRect.entries()].some(
+        ([otherId, otherRect]) => otherId !== m.id && overlaps(otherRect, candidate),
+      );
+      if (blocked) break;
+      rect.y -= 1;
+    }
   }
 
   const movedIds: DashboardModuleId[] = [];

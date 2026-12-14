@@ -89,13 +89,17 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(back, "上下往返");
 }
 
-// 5) 落空地：拖到下方空行，其他卡一张不动。
+// 5) 落空地 + 垂直压实：拖到下方空行，原位洞由下方同列卡上浮填回
+//    （my-deals 3→1 填原位，clock 5→3 跟上，限高 = 被拖卡高 2），
+//    列外卡（trend 0,5）不动。
 {
   const p = previewMoveModule(base(), "whatsapp-pending", { x: 0, y: 12, w: 4, h: 2 });
   assert.ok(p, "落空地应有预览");
   check(rectEq(rectOf(p.items, "whatsapp-pending"), 0, 12, 4, 2), "落到空地目标格");
-  check(p.movedIds.length === 1 && p.movedIds[0] === "whatsapp-pending", "落空地只动被拖卡");
-  assertNoOverlap(p.items, "落空地");
+  check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 上浮填回 WhatsApp 原位");
+  check(rectEq(rectOf(p.items, "clock"), 8, 3, 4, 3), "clock 跟着上浮限高 2 格");
+  check(rectEq(rectOf(p.items, "trend"), 0, 5, 8, 2), "列外 trend 不动");
+  assertNoOverlap(p.items, "落空地压实");
 }
 
 // 6) 级联推移：trend（8×2）上拖到 y=3 撞 approval-tasks + pending-shipments 两张，
@@ -118,7 +122,10 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(p.items, "部分重叠推移");
 }
 
-// 8) KPI 整行推移：KPI 拖到 y=1，整行占位 x=0 w=12 h=1，原 y=1 三张卡被推移下去。
+// 8) KPI 整行推移 + 拖回压实：KPI 拖到 y=1，整行占位 x=0 w=12 h=1；
+//    下一行卡高 2、整块换到顶行必撞 KPI 目标格，几何上只能向下推移
+//    （顶部空行是把 KPI 放到 y=1 的放置结果）。KPI 再拖回 y=0 时
+//    压实上浮 1 格，精确恢复默认布局、不留洞。
 {
   const p = previewMoveModule(base(), "kpi", { x: 5, y: 1, w: 4, h: 2 });
   assert.ok(p, "KPI 应有预览");
@@ -126,10 +133,11 @@ assertNoOverlap(base(), "默认布局");
   check(rectOf(p.items, "today-followups").y >= 2, "today-followups 被 KPI 推移");
   check(rectOf(p.items, "whatsapp-pending").y >= 2, "WhatsApp 被 KPI 推移");
   assertNoOverlap(p.items, "KPI 推移");
-  // KPI 再拖回 y=0 能回去（从推移后的布局拖）。
   const back = previewMoveModule(p.items, "kpi", { x: 0, y: 0, w: 12, h: 1 });
   assert.ok(back, "KPI 拖回应有预览");
   check(rectEq(rectOf(back.items, "kpi"), 0, 0, 12, 1), "KPI 回到顶行");
+  assert.deepEqual(back.items, base(), "KPI 拖回精确恢复默认布局，不留洞");
+  checked += 1;
   assertNoOverlap(back.items, "KPI 拖回");
 }
 
@@ -186,6 +194,68 @@ assertNoOverlap(base(), "默认布局");
   const back = moveModuleTo(committed, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
   check(rectEq(rectOf(back, "whatsapp-pending"), 8, 1, 4, 2), "截图场景落位后仍能拖回原位");
   assertNoOverlap(back, "截图场景拖回");
+}
+
+// 13) 上下换位挤洞修复（2026-12-14 复查）：trend 宽卡上拖一格与下方
+//     两张窄卡整块交换，再拖回整块换回，精确恢复默认布局、原位不留洞。
+//     旧版拖回时两张窄卡被推移到 y=7，y=3 行左中留洞。
+{
+  const up = moveModuleTo(base(), "trend", { x: 0, y: 3, w: 8, h: 2 });
+  check(rectEq(rectOf(up, "trend"), 0, 3, 8, 2), "trend 上拖落位");
+  check(rectEq(rectOf(up, "approval-tasks"), 0, 5, 4, 2), "approval-tasks 整块换到 trend 原位");
+  check(rectEq(rectOf(up, "pending-shipments"), 4, 5, 4, 2), "pending-shipments 整块换到 trend 原位");
+  assertNoOverlap(up, "trend 上拖交换");
+  const back = moveModuleTo(up, "trend", { x: 0, y: 5, w: 8, h: 2 });
+  assert.deepEqual(back, base(), "trend 拖回精确恢复默认布局，不留洞");
+  checked += 1;
+  assertNoOverlap(back, "trend 拖回");
+}
+
+// 14) 拖走压实后拖回恢复整齐：WhatsApp 拖到同列下方空地，my-deals/clock
+//     上浮填洞；再拖回原位（远距离不交换、推移 + 压实）精确恢复默认布局。
+{
+  const away = moveModuleTo(base(), "whatsapp-pending", { x: 8, y: 12, w: 4, h: 2 });
+  check(rectEq(rectOf(away, "my-deals"), 8, 1, 4, 2), "拖走后 my-deals 填原位");
+  check(rectEq(rectOf(away, "clock"), 8, 3, 4, 3), "拖走后 clock 上浮跟上");
+  assertNoOverlap(away, "拖走压实");
+  const back = moveModuleTo(away, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
+  assert.deepEqual(back, base(), "拖回精确恢复默认布局，不留洞");
+  checked += 1;
+  assertNoOverlap(back, "拖回恢复");
+}
+
+// 15) 远距离拖到别的卡上不瞬移交换：WhatsApp 拖到 clock 位（隔一行），
+//     clock 向下推移、my-deals 上浮填原位；拖回后精确恢复。
+{
+  const p = previewMoveModule(base(), "whatsapp-pending", { x: 8, y: 5, w: 4, h: 2 });
+  assert.ok(p, "远距离拖应有预览");
+  check(rectEq(rectOf(p.items, "whatsapp-pending"), 8, 5, 4, 2), "WhatsApp 落 clock 位");
+  check(rectEq(rectOf(p.items, "clock"), 8, 7, 4, 3), "clock 向下推移不瞬移回原位");
+  check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 上浮填原位");
+  assertNoOverlap(p.items, "远距离推移压实");
+  const back = moveModuleTo(p.items, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
+  assert.deepEqual(back, base(), "远距离拖回精确恢复默认布局");
+  checked += 1;
+  assertNoOverlap(back, "远距离拖回");
+}
+
+// 16) 故意空位权衡：clock 故意下移留大空位，拖走 WhatsApp 时同列卡
+//     最多上浮洞高 2 格，空位高度保留不被压没；列外空位完全不动。
+{
+  const gapped = base().map((m) =>
+    m.id === "clock" ? { ...m, rect: { x: 8, y: 9, w: 4, h: 3 } } : m,
+  );
+  const p = previewMoveModule(gapped, "whatsapp-pending", { x: 0, y: 12, w: 4, h: 2 });
+  assert.ok(p, "故意空位场景应有预览");
+  check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 填原位");
+  check(rectEq(rectOf(p.items, "clock"), 8, 7, 4, 3), "clock 只上浮洞高 2 格，故意空位高度保留");
+  assertNoOverlap(p.items, "故意空位保留");
+  // 目标 = 原位时不压实：存量空位原样保留，一张卡不动。
+  const home = previewMoveModule(gapped, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
+  assert.ok(home, "拖回原位格应有预览");
+  check(home.movedIds.length === 0, "目标 = 原位不压实存量空位");
+  assert.deepEqual(home.items, gapped, "存量故意空位原样");
+  checked += 1;
 }
 
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
