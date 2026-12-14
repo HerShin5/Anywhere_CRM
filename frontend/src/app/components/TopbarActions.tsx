@@ -4,6 +4,8 @@
  * 2) 铃铛：紧挨头像，未读红底白字徽标（0 不显示，>99 显示 99+），下拉最近通知，
  *    点一条标已读并跳通知页对应条；全部已读 / 查看全部 / 空状态 / 失败人话提示；
  *    未读数 60 秒低频轮询 + 页面重新可见时刷新，不做实时推送；
+ *    本页内标已读/全部已读/发站内信后经缓存失效通知即时同步（与侧栏角标同口径），
+ *    不等下一轮轮询（2026-12-14 复查残留）；
  * 3) 头像菜单：约 256px，姓名+角色 / 个人主页 / 退出。
  * 三个下拉统一：外部点击关闭、Esc 关闭并把焦点还给按钮、键盘可达（原生 button）。
  * 尺寸口径（Primer/shadcn）：图标按钮 36px、图标 18-20px、间距 4-8px、
@@ -13,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { navigate } from "../router";
-import { invalidateQueries } from "../store";
+import { invalidateQueries, subscribeCacheInvalidated } from "../store";
 import { COLOR_MODES } from "../modules/themes";
 import type { ColorMode } from "../modules/themes";
 import { ICONS } from "./icons";
@@ -144,6 +146,20 @@ function NotificationBell() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
+  }, [refreshUnread]);
+
+  // 即时同步：通知页/维护中心标已读、全部已读、发站内信后会
+  // invalidateQueries("notifications")，铃铛立刻重取未读数（防抖合并连发），
+  // 与侧栏角标（Layout）同一套失效通知，不再等 60 秒轮询。
+  // 铃铛自己标已读也会发失效，多取一次未读数无害且能对齐服务端真值。
+  useEffect(() => {
+    let debounce: number | undefined;
+    const unsubscribe = subscribeCacheInvalidated((prefix) => {
+      if (prefix && !/^(notifications|internal-messages)/.test(prefix)) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => { void refreshUnread(); }, 150);
+    });
+    return () => { window.clearTimeout(debounce); unsubscribe(); };
   }, [refreshUnread]);
 
   const loadRecent = useCallback(async () => {

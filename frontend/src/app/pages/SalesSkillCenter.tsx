@@ -1,9 +1,12 @@
 /**
- * 销售技能中心：内置技能目录 + 销售训练批次。
- * 技能来自 GET /api/agent/skills（routes/agent.ts）；
+ * 销售技能中心：内置技能 + 自建 Skill 目录 + 销售训练批次。
+ * 内置技能来自 GET /api/agent/skills，自建 Skill（团队上架）来自
+ * GET /api/agent/skill-resources（routes/agent.ts）；两者合并成一张目录表，
+ * 来源徽标区分「内置 / 自建」。非维护人只看得到已发布的自建 Skill，
+ * 维护人还能看到草稿/已归档（后端按 canManage 过滤）。
  * 训练批次来自 GET /api/agent/sales-training，新建走 POST /api/agent/sales-training（来源成员 + 归拢天数），
  * 批次操作走 POST /:id/:action（pause / resume / cancel / retrain / publish）。
- * 内置技能由系统维护，本页不可新建 / 编辑技能。
+ * 技能上架/编辑在「智能体技能」页，本页只看目录、不可新建 / 编辑技能。
  */
 import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
@@ -23,6 +26,31 @@ interface AgentSkill {
   status?: string;
   triggers?: string[];
   toolRefs?: string[];
+}
+
+/** 自建 Skill（团队上架的 Skill 资源，与智能体技能页同一接口） */
+interface SkillResource {
+  id: string;
+  name: string;
+  summary?: string;
+  version?: string;
+  category?: string;
+  status?: string;
+  tags?: string[];
+  author?: string;
+}
+
+/** 目录统一行：内置与自建合并展示 */
+interface SkillRow {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  version: string;
+  status: string;
+  source: "builtin" | "custom";
+  toolCount: number | null;
+  searchText: string;
 }
 
 interface TrainingRun {
@@ -55,21 +83,49 @@ export function SalesSkillCenter() {
   const [sourceUserId, setSourceUserId] = useState("");
   const [periodDays, setPeriodDays] = useState("90");
   const [creating, setCreating] = useState(false);
-  const skillsQ = useQuery("sales-skills", () =>
+  // 缓存 key 与智能体技能页共用：那边上架/发布/下架后 invalidate，
+  // 本页目录即时刷新，自建 Skill 不用手动刷新才出现。
+  const skillsQ = useQuery("agent-skills", () =>
     apiClient<{ skills: AgentSkill[] }>("/api/agent/skills"),
+  );
+  const resourcesQ = useQuery("agent-skill-resources", () =>
+    apiClient<{ resources: SkillResource[]; canManage: boolean }>("/api/agent/skill-resources"),
   );
   const runsQ = useQuery("sales-training-runs", () =>
     apiClient<{ runs: TrainingRun[] }>("/api/agent/sales-training"),
   );
   const membersQ = useQuery("members", () => api.members.list());
-  const skills = useMemo(() => {
-    const list = skillsQ.data?.skills ?? [];
+  const skills = useMemo<SkillRow[]>(() => {
+    const custom: SkillRow[] = (resourcesQ.data?.resources ?? []).map((r) => ({
+      id: `custom-${r.id}`,
+      name: r.name,
+      description: r.summary || "",
+      category: r.category || "",
+      version: r.version || "",
+      status: r.status || "",
+      source: "custom",
+      toolCount: null,
+      searchText: [r.name, r.summary, r.category, r.author, ...(r.tags ?? [])].join(" ").toLowerCase(),
+    }));
+    const builtin: SkillRow[] = (skillsQ.data?.skills ?? []).map((s) => ({
+      id: `builtin-${s.id}`,
+      name: s.name,
+      description: s.description || "",
+      category: s.category || "",
+      version: s.version || "",
+      status: s.status || "",
+      source: "builtin",
+      toolCount: (s.toolRefs || []).length,
+      searchText: [s.name, s.description, s.category].join(" ").toLowerCase(),
+    }));
+    // 自建在前：团队自己沉淀的 Skill 先被看到，内置目录随后
+    const list = [...custom, ...builtin];
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
-    return list.filter((s) =>
-      [s.name, s.description, s.category].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [skillsQ.data, keyword]);
+    return list.filter((s) => s.searchText.includes(kw));
+  }, [skillsQ.data, resourcesQ.data, keyword]);
+  const customCount = resourcesQ.data?.resources?.length ?? 0;
+  const builtinCount = skillsQ.data?.skills?.length ?? 0;
   const runs = runsQ.data?.runs ?? [];
   const members = membersQ.data?.accounts ?? [];
 
@@ -132,10 +188,10 @@ export function SalesSkillCenter() {
       <div className="page-head">
         <div>
           <h1>销售技能中心</h1>
-          <p>内置销售技能目录与超级销售归拢训练</p>
+          <p>内置技能与自建 Skill 目录（自建 {customCount} 个 · 内置 {builtinCount} 个），加超级销售归拢训练</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <RefreshButton onRefresh={async () => { return (await Promise.all([skillsQ.refetch(), runsQ.refetch()])).every((v) => v !== false); }} />
+          <RefreshButton onRefresh={async () => { return (await Promise.all([skillsQ.refetch(), resourcesQ.refetch(), runsQ.refetch()])).every((v) => v !== false); }} />
           <Button magnetic onClick={() => { setFormError(""); setFormMsg(""); setShowCreate(true); }}>新建训练</Button>
         </div>
       </div>
@@ -148,7 +204,7 @@ export function SalesSkillCenter() {
       )}
 
       <PageRelationNotice links={[{ label: "智能体技能", path: "/agent-skills" }, { label: "销售训练", path: "/sales-distillation" }]}>
-        本页给销售看内置技能和训练批次；技能上架维护（管理员）去「智能体技能」，蒸馏打法去「销售训练」。
+        本页给销售看内置技能、自建 Skill（已发布的）和训练批次；自建 Skill 上架维护（管理员）去「智能体技能」，发布后会出现在这里，蒸馏打法去「销售训练」。
       </PageRelationNotice>
       <div className="toolbar" style={{ display: "flex", gap: 8 }}>
         <Button variant={tab === "skills" ? "primary" : "subtle"} onClick={() => setTab("skills")}>
@@ -165,39 +221,70 @@ export function SalesSkillCenter() {
             <Input placeholder="搜索技能名称、描述、分类…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
           </div>
           <Card>
-            {skillsQ.loading ? (
+            {(skillsQ.loading || resourcesQ.loading) && skills.length === 0 ? (
               <Spinner />
-            ) : skillsQ.error ? (
-              <ErrorState error={skillsQ.error} onRetry={() => skillsQ.refetch()} />
-            ) : skills.length === 0 ? (
-              <EmptyState title="技能目录为空" hint="暂无可用技能，请稍后再试。" />
-            ) : (
-              <Table<AgentSkill>
-                columns={[
-                  { key: "name", label: "技能", render: (s) => <span className="cell-primary">{s.name}</span> },
-                  {
-                    key: "description",
-                    label: "说明",
-                    render: (s) => {
-                      const t = (s.description || "").trim();
-                      return t.length > 60 ? `${t.slice(0, 60)}…` : t || "—";
-                    },
-                  },
-                  { key: "category", label: "分类", render: (s) => s.category || "—" },
-                  { key: "version", label: "版本", render: (s) => (s.version ? `V${s.version}` : "—") },
-                  {
-                    key: "status",
-                    label: "状态",
-                    render: (s) => (
-                      <Badge tone={s.status === "active" ? "green" : "muted"} dot>
-                        {statusLabel(s.status, "—")}
-                      </Badge>
-                    ),
-                  },
-                  { key: "toolRefs", label: "依赖工具", render: (s) => String((s.toolRefs || []).length) },
-                ]}
-                rows={skills}
+            ) : skills.length === 0 && (skillsQ.error || resourcesQ.error) ? (
+              <ErrorState
+                error={(resourcesQ.error || skillsQ.error) as Error}
+                onRetry={() => { void skillsQ.refetch(); void resourcesQ.refetch(); }}
               />
+            ) : skills.length === 0 ? (
+              <EmptyState
+                title={keyword.trim() ? "没有匹配的技能" : "技能目录为空"}
+                hint={keyword.trim()
+                  ? "换个关键词试试，内置技能和自建 Skill 都在搜索范围内。"
+                  : "暂无可用技能；自建 Skill 在「智能体技能」上架并发布后会出现在这里。"}
+              />
+            ) : (
+              <>
+                {(skillsQ.error || resourcesQ.error) && (
+                  <p role="alert" style={{ margin: "0 0 10px", fontSize: 13, color: "var(--rose)" }}>
+                    {resourcesQ.error && !skillsQ.error
+                      ? "自建 Skill 没加载出来，下面只显示内置技能；点右上角刷新再试。"
+                      : "内置技能没加载出来，下面只显示自建 Skill；点右上角刷新再试。"}
+                  </p>
+                )}
+                <Table<SkillRow>
+                  columns={[
+                    {
+                      key: "name",
+                      label: "技能",
+                      render: (s) => (
+                        <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <span className="cell-primary">{s.name}</span>
+                          <Badge tone={s.source === "custom" ? "info" : "muted"}>
+                            {s.source === "custom" ? "自建" : "内置"}
+                          </Badge>
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "description",
+                      label: "说明",
+                      render: (s) => {
+                        const t = (s.description || "").trim();
+                        return t.length > 60 ? `${t.slice(0, 60)}…` : t || "—";
+                      },
+                    },
+                    { key: "category", label: "分类", render: (s) => s.category || "—" },
+                    { key: "version", label: "版本", render: (s) => (s.version ? `V${s.version}` : "—") },
+                    {
+                      key: "status",
+                      label: "状态",
+                      render: (s) => (
+                        <Badge
+                          tone={s.status === "active" || s.status === "published" ? "green" : s.status === "draft" ? "amber" : "muted"}
+                          dot
+                        >
+                          {statusLabel(s.status, "—")}
+                        </Badge>
+                      ),
+                    },
+                    { key: "toolCount", label: "依赖工具", render: (s) => (s.toolCount === null ? "—" : String(s.toolCount)) },
+                  ]}
+                  rows={skills}
+                />
+              </>
             )}
           </Card>
         </>

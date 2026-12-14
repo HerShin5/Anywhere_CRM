@@ -13,6 +13,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { canSeeOwner, hasIamPermission, publicUser, requireAuth, signToken } from "../auth.js";
 import { callAiModel } from "../ai-model-runtime.js";
+import { cleanTranslatedText } from "../translation-plugin.js";
 import { followupPreviewPayloadSchema, followupSyncPayloadSchema, previewWhatsappFollowupSync, runWhatsappFollowupSync } from "../whatsapp-followup-sync.js";
 import { createAgentPlan } from "../ai-agent.js";
 import { type Customer, type SessionUser, type WecomCommandEndpoint, type WecomMemberBinding } from "../types.js";
@@ -265,7 +266,8 @@ async function translateToChinese(user: SessionUser, text: string): Promise<stri
   const prompt = `你是专业外贸翻译。请把下面这段客户消息翻译成简体中文，只返回译文本身，不要解释、不要引号：\n\n${trimmed}`;
   try {
     const result = await callAiModel(config, prompt, 4000);
-    return result.trim().replace(/^["']|["']$/g, "");
+    // 剥提示前缀/「译文：」标签，别把开场白存进消息译文里
+    return cleanTranslatedText(result);
   } catch {
     return "";
   }

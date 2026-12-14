@@ -501,10 +501,13 @@ export function registerAgentRoutes(app: Express) {
     const matched = query
       ? new Set(selectAgentSkills(query, { activeView, limit: 4 }).map((skill) => skill.id))
       : new Set<string>();
+    // 销售技能中心只读放行后，非维护人不下发下载链接/提取码/安装命令
+    const canManage = canManageSkillResources(req.user);
     res.json({
       directory: process.env.AGENT_SKILLS_DIR || "agent-skills",
       skills: all.map((skill) => ({
         ...publicAgentSkill(skill),
+        ...(canManage ? {} : { downloadUrl: "", extractionCode: "", installCommand: "" }),
         matched: matched.has(skill.id)
       }))
     });
@@ -517,7 +520,14 @@ export function registerAgentRoutes(app: Express) {
       res.status(404).json({ message: "Skill 不存在" });
       return;
     }
-    res.json({ skill: publicAgentSkill(skill, true) });
+    // 技能提示词全文（instructions）只给维护人；销售只看目录信息
+    const canManage = canManageSkillResources(req.user);
+    res.json({
+      skill: {
+        ...publicAgentSkill(skill, canManage),
+        ...(canManage ? {} : { downloadUrl: "", extractionCode: "", installCommand: "" })
+      }
+    });
   });
 
   app.get("/api/agent/skill-resources", requireAuth, (req, res) => {

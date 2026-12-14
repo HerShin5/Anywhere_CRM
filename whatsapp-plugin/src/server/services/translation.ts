@@ -28,6 +28,48 @@ export const TRANSLATOR_SYSTEM_PROMPT = [
   "Keep names, numbers, currencies, dates, model numbers, URLs and line breaks exactly as they are, and keep the original tone."
 ].join("\n");
 
+/**
+ * 剥掉模型带进译文的提示前缀（与 backend/src/translation-plugin.ts
+ * cleanTranslatedText 同口径，插件独立打包只能各留一份）：
+ * 系统提示回显、「Translate from …:」复述、「译文：/ Translation: /
+ * Here is the translation:」开场白、整段代码块包裹。只剥开头，正文不动。
+ */
+const TRANSLATION_PREFIX_PATTERNS: RegExp[] = [
+  /^You are a professional B2B trade translator[^\n]*\n?/iu,
+  /^Output the translation only[^\n]*\n?/iu,
+  /^Do not think step by step[^\n]*\n?/iu,
+  /^Keep names, numbers, currencies[^\n]*\n?/iu,
+  /^Translate from [A-Za-z-]{2,20} to [A-Za-z-]{2,20}\s*[:：]\s*/iu,
+  /^Translate the following(?: text)?(?: into [A-Za-z ]+)?\s*[:：]\s*/iu,
+  /^(?:Sure[,!]?\s*)?(?:Here(?:'s| is) (?:the )?translation)\s*[:：]\s*/iu,
+  /^The translation (?:is|of the (?:above|following)(?: text)? is)\s*[:：]?\s*/iu,
+  /^(?:Translated text|Translation|Translated)\s*[:：]\s*/iu,
+  /^(?:以下是|下面是)?(?:中文|英文|英语)?(?:译文|翻译结果|翻译)(?:如下\s*[:：]?|\s*[:：])\s*/u,
+  /^(?:译文|翻译结果|Translation|Translated text)\s*\n/iu
+];
+
+export function cleanTranslatedText(raw: string): string {
+  let text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  const fenced = text.match(/^```[A-Za-z-]*\n([\s\S]*?)\n?```$/u);
+  if (fenced) text = fenced[1].trim();
+  for (let round = 0; round < 8; round += 1) {
+    const before = text;
+    for (const pattern of TRANSLATION_PREFIX_PATTERNS) {
+      text = text.replace(pattern, "").trimStart();
+    }
+    if (text === before) break;
+  }
+  if (text.length >= 2) {
+    const first = text[0];
+    const last = text[text.length - 1];
+    if ((first === "\"" && last === "\"") || (first === "'" && last === "'")
+      || (first === "“" && last === "”") || (first === "「" && last === "」")) {
+      text = text.slice(1, -1).trim();
+    }
+  }
+  return text;
+}
+
 const mockTranslations = new Map<string, string>([
   ["Hola, nos interesan 500 unidades. ¿Podrían compartir el precio FOB?", "您好，我们对 500 件产品感兴趣。可以提供 FOB 报价吗？"],
   ["Necesitamos muestras antes de confirmar el pedido.", "我们需要先收到样品，再确认订单。"],
@@ -221,7 +263,7 @@ export class TranslationService {
         content: `Translate from ${sourceLanguage} to ${targetLanguage}:\n\n${text}`
       }
     ]);
-    return { text: result.content, tokenUsage: result.tokenUsage };
+    return { text: cleanTranslatedText(result.content), tokenUsage: result.tokenUsage };
   }
 
   private async openAiChat(

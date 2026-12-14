@@ -91,8 +91,13 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
   { prefix: "/api/agent/knowledge", roles: SUPER, note: "AI 智能体知识管理" },
   { prefix: "/api/agent/triggers", roles: SUPER, note: "AI 智能体触发器" },
   { prefix: "/api/agent/governance", roles: SUPER, note: "AI 智能体治理" },
-  { prefix: "/api/agent/skills", roles: SUPER, note: "智能体技能" },
-  { prefix: "/api/agent/skill-resources", roles: SUPER, note: "智能体技能资源" },
+  // 销售技能中心（路由对销售团队开放）要看内置目录 + 已发布自建 Skill：
+  // 只读放行销售团队（自建未发布对非维护人由路由层过滤，下载链接/提取码
+  // 非维护人不下发）；上架/编辑/发布/下架等写操作仍仅 super_admin。
+  { prefix: "/api/agent/skills", roles: SALES_TEAM, methods: READ, note: "销售技能中心只读目录" },
+  { prefix: "/api/agent/skills", roles: SUPER, exceptMethods: READ, note: "智能体技能" },
+  { prefix: "/api/agent/skill-resources", roles: SALES_TEAM, methods: READ, note: "自建 Skill 只读（已发布）" },
+  { prefix: "/api/agent/skill-resources", roles: SUPER, exceptMethods: READ, note: "智能体技能资源" },
   { prefix: "/api/agent/evaluations", roles: SUPER, note: "AI 智能体评估" },
   { prefix: "/api/agent/missions", roles: SUPER, note: "AI 智能体任务" },
   { prefix: "/api/agent/outreach-sequences", roles: SUPER, note: "获客触达序列" },
