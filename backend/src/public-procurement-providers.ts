@@ -309,7 +309,7 @@ export const UK_FIND_A_TENDER_PROVIDER = defineProvider({
         return {
           company: textLimit(buyerName, 200),
           officialWebsite: buyer?.details?.url || "",
-          country: buyer?.address?.countryName || "United Kingdom",
+          country: buyer?.address?.countryName || "",
           business: textLimit(release.tender?.title || "英国公开采购需求", 500),
           contact: textLimit(buyer?.contactPoint?.name || "采购部门", 160),
           contactInfo: textLimit(contactInfo, 255),
@@ -319,7 +319,7 @@ export const UK_FIND_A_TENDER_PROVIDER = defineProvider({
           sourceUrl: `https://www.find-tender.service.gov.uk/Notice/${encodeURIComponent(release.id)}`,
           recordType: "business_signal",
           evidenceSummary: textLimit(`英国 Find a Tender 官方公告：${description}`, 1000),
-          matchedFields: ["company", "country", "business", "description", ...(buyer?.details?.url ? ["officialWebsite"] : []), ...(contactInfo ? ["contactInfo"] : [])]
+          matchedFields: ["company", ...(buyer?.address?.countryName ? ["country"] : []), "business", "description", ...(buyer?.details?.url ? ["officialWebsite"] : []), ...(contactInfo ? ["contactInfo"] : [])]
         };
       });
     let nextCursor: string | null = null;
@@ -811,7 +811,7 @@ export const FMCSA_QCMOBILE_PROVIDER = defineProvider({
         return {
           company: textLimit(carrier.legalName, 200),
           officialWebsite: "",
-          country: textLimit(carrier.phyCountry || "United States", 100),
+          country: textLimit(carrier.phyCountry || "", 100),
           business: "货运、物流及商业承运",
           contact: "",
           contactInfo: textLimit(contactInfo, 255),
@@ -821,7 +821,7 @@ export const FMCSA_QCMOBILE_PROVIDER = defineProvider({
           sourceUrl: `https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${encodeURIComponent(dotNumber)}`,
           recordType: "identity_evidence",
           evidenceSummary: textLimit(`FMCSA 官方承运商记录：${carrier.legalName}；USDOT ${dotNumber}；${description}`, 1000),
-          matchedFields: ["company", "country", "business", ...(contactInfo ? ["contactInfo"] : [])]
+          matchedFields: ["company", ...(carrier.phyCountry ? ["country"] : []), "business", ...(contactInfo ? ["contactInfo"] : [])]
         };
       });
     return {

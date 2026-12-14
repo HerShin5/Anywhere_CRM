@@ -4,6 +4,7 @@
  */
 import cors from "cors";
 import { randomIdSuffix } from "./ids.js";
+import { filterCountryMismatched, filterIrrelevant, normalizeCountryCode } from "./prospect-search-accuracy.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -3107,26 +3108,22 @@ async function syncAcquisitionCandidates(
   // 用户口径：CLI 获客只要「决策人或采购人邮箱」。没有这种联系人的公司一律不入池，
   // 但要如实回报被挡掉多少家——否则用户只看到「返回 12 家、新增 3 条」会以为程序漏数据。
   const qualified = companies.filter((record) => record.qualified);
-  // 落库前国家过滤：目标市场明确、候选国家明确且不符 → 不入池并计入 rejected；
-  // 国家未知不剔除（没证据说它无关）。
-  const targetParts = [query.countries, query.markets, query.country, query.market]
-    .flatMap((value) => Array.isArray(value) ? value : [value])
-    .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
-    .map((value) => value.trim())
+  // 落库前国家过滤 + 相关性过滤（共享口径）：目标市场明确、候选国家明确
+  // 且不符 → 不入池；国家未知不剔除。产品/行业词与候选文本无交集或命中
+  // 排除词 → 不入池。两类都单独计数，raw = accepted + 各类 rejected 可对账。
+  const countryTargets = [query.countries, query.markets, query.country, query.market]
+    .flatMap((value) => Array.isArray(value) ? value as string[] : [String(value || "")])
     .filter(Boolean);
-  const countryTargets = new Set(
-    targetParts.map((value) => normalizeProviderCountry(value)).filter(Boolean)
-  );
-  const countryUnrestricted = !targetParts.length
-    || targetParts.some((value) => /^(global|worldwide|全球|不限)$/iu.test(value))
-    || !countryTargets.size;
-  const accepted = countryUnrestricted
-    ? qualified
-    : qualified.filter((record) => {
-      const country = normalizeProviderCountry(record.country || "");
-      return !country || countryTargets.has(country);
-    });
-  const countrySkipped = qualified.length - accepted.length;
+  const countryFilter = filterCountryMismatched(qualified, countryTargets);
+  const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
+    productKeywords: (query.productKeywords || query.products || "") as string | string[],
+    industry: (query.industry || query.industries || "") as string | string[],
+    excludeKeywords: (query.excludeKeywords || query.exclusions || "") as string | string[]
+  });
+  const accepted = relevanceFilter.opportunities;
+  const countrySkipped = countryFilter.skipped.length;
+  const relevanceSkipped = relevanceFilter.skipped.length;
+  const unqualifiedSkipped = companies.length - qualified.length;
   const rejected = companies.length - accepted.length;
   const opportunities: WebsiteOpportunity[] = accepted.map((record) => {
     const primary = acquisitionPrimaryContact(record);
@@ -3154,8 +3151,11 @@ async function syncAcquisitionCandidates(
     };
   });
   const { opportunities: touched, incrementalStats } = persistProviderOpportunities(opportunities, {
-    rawCount: accepted.length,
-    deduplicatedCount: 0
+    rawCount: companies.length,
+    deduplicatedCount: 0,
+    existingFilteredCount: unqualifiedSkipped,
+    countryFilteredCount: countrySkipped,
+    relevanceFilteredCount: relevanceSkipped
   });
   // 候选清单接口每次读取都会 reloadProspectCandidates() 把内存打回 MySQL 状态，
   // 全量 persist 又要几分钟才轮到——内存态新插入会被 reload 抹掉（2026-10-06 实锤）。
@@ -3165,7 +3165,9 @@ async function syncAcquisitionCandidates(
     rawCount: companies.length,
     qualifiedCount: accepted.length,
     rejected,
+    unqualifiedSkipped,
     countrySkipped,
+    relevanceSkipped,
     created: incrementalStats.newCount,
     evidenceUpdated: incrementalStats.evidenceUpdatedCount,
     unchanged: incrementalStats.unchangedCount,
@@ -5936,103 +5938,11 @@ function providerEvidenceRecordKeys(evidence: ProviderEvidenceSnapshot[] = []) {
     .map((item) => `${item.providerId}:${item.providerRecordId}`));
 }
 
-const providerCountryAliases: Record<string, string> = {
-  at: "AT",
-  austria: "AT",
-  奥地利: "AT",
-  au: "AU",
-  australia: "AU",
-  澳大利亚: "AU",
-  be: "BE",
-  belgium: "BE",
-  比利时: "BE",
-  br: "BR",
-  brazil: "BR",
-  巴西: "BR",
-  ca: "CA",
-  canada: "CA",
-  加拿大: "CA",
-  ch: "CH",
-  switzerland: "CH",
-  瑞士: "CH",
-  cn: "CN",
-  china: "CN",
-  中国: "CN",
-  de: "DE",
-  germany: "DE",
-  deutschland: "DE",
-  德国: "DE",
-  es: "ES",
-  spain: "ES",
-  西班牙: "ES",
-  fr: "FR",
-  france: "FR",
-  法国: "FR",
-  gb: "GB",
-  uk: "GB",
-  unitedkingdom: "GB",
-  greatbritain: "GB",
-  英国: "GB",
-  id: "ID",
-  indonesia: "ID",
-  印度尼西亚: "ID",
-  in: "IN",
-  india: "IN",
-  印度: "IN",
-  it: "IT",
-  italy: "IT",
-  意大利: "IT",
-  jp: "JP",
-  japan: "JP",
-  日本: "JP",
-  kr: "KR",
-  southkorea: "KR",
-  korea: "KR",
-  韩国: "KR",
-  mx: "MX",
-  mexico: "MX",
-  墨西哥: "MX",
-  my: "MY",
-  malaysia: "MY",
-  马来西亚: "MY",
-  nl: "NL",
-  netherlands: "NL",
-  holland: "NL",
-  荷兰: "NL",
-  pl: "PL",
-  poland: "PL",
-  波兰: "PL",
-  ru: "RU",
-  russia: "RU",
-  俄罗斯: "RU",
-  sg: "SG",
-  singapore: "SG",
-  新加坡: "SG",
-  tr: "TR",
-  turkey: "TR",
-  türkiye: "TR",
-  土耳其: "TR",
-  tw: "TW",
-  taiwan: "TW",
-  中国台湾: "TW",
-  us: "US",
-  usa: "US",
-  unitedstates: "US",
-  unitedstatesofamerica: "US",
-  美国: "US",
-  vn: "VN",
-  vietnam: "VN",
-  越南: "VN"
-};
-
+// 国家归一化统一走 prospect-search-accuracy（别名表覆盖泰国/阿联酋等
+// 常见市场与辖区代码 us_de；旧表只有约 30 国，目标市场与 ISO 代码对不上
+// 会把明确在目标市场的候选误杀）。
 export function normalizeProviderCountry(country: string) {
-  const normalized = country
-    .normalize("NFKC")
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[.\s_()-]+/g, "");
-  if (!normalized || ["unknown", "未知", "待维护", "待核实", "待人工核实", "n/a", "na"].includes(normalized)) return "";
-  return providerCountryAliases[normalized] || normalized;
+  return normalizeCountryCode(country);
 }
 
 export function normalizeCrmCompanyName(value: string) {
@@ -6107,6 +6017,14 @@ interface LeadFinderIncrementalStats {
   rawCount: number;
   returnedCount: number;
   deduplicatedCount: number;
+  /** 相关性/排除词过滤掉的条数（2026-12-14 起单独计，不再混进 existing） */
+  relevanceFilteredCount: number;
+  /** 国家不符过滤掉的条数 */
+  countryFilteredCount: number;
+  /** 超过数量上限被截断、未入池的条数 */
+  truncatedCount: number;
+  /** 入池时与池中已有候选合并、返回列表去重掉的条数 */
+  poolMergedCount: number;
   existingFilteredCount: number;
   newCount: number;
   evidenceUpdatedCount: number;
@@ -6184,11 +6102,18 @@ export function persistProviderOpportunities(
   opportunities: WebsiteOpportunity[],
   inputStats: Pick<LeadFinderIncrementalStats, "rawCount" | "deduplicatedCount"> & {
     existingFilteredCount?: number;
+    relevanceFilteredCount?: number;
+    countryFilteredCount?: number;
+    truncatedCount?: number;
   }
 ) {
   const store = getStore();
   const incrementalStats: LeadFinderIncrementalStats = {
     existingFilteredCount: 0,
+    relevanceFilteredCount: 0,
+    countryFilteredCount: 0,
+    truncatedCount: 0,
+    poolMergedCount: 0,
     ...inputStats,
     returnedCount: opportunities.length,
     newCount: 0,
@@ -6286,7 +6211,14 @@ export function persistProviderOpportunities(
     if (reportNeedsRefresh) withProspectVerificationReport(existing);
     return existing;
   });
-  return { opportunities: persistedOpportunities, incrementalStats };
+  // 两条入参可能合并进池中同一条已有候选，返回列表必须按 id 去重，
+  // 否则前端行数/计数会把同一家公司算两遍。
+  const uniquePersisted = [...new Map(
+    persistedOpportunities.map((item) => [item.id, item])
+  ).values()];
+  incrementalStats.poolMergedCount = persistedOpportunities.length - uniquePersisted.length;
+  incrementalStats.returnedCount = uniquePersisted.length;
+  return { opportunities: uniquePersisted, incrementalStats };
 }
 
 export function readProviderConnectionConfiguration(connection?: ProviderConnection) {

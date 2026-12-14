@@ -17,6 +17,7 @@ import { PUBLIC_COMPANY_PROVIDERS } from "./public-company-providers.js";
 import { PUBLIC_PROCUREMENT_PROVIDERS } from "./public-procurement-providers.js";
 import { ASSISTED_SOURCE_PROVIDERS } from "./assisted-source-providers.js";
 import { validLei } from "./prospect-identity-authority-profiles.js";
+import { normalizeCountryCode } from "./prospect-search-accuracy.js";
 
 /**
  * 自动获客数据源适配层。
@@ -148,7 +149,7 @@ function webResultToLead(
     company: company.slice(0, 120),
     officialWebsite: probableOfficialWebsite(link),
     country: "未知",
-    business: (snippet || query.productKeywords.join(", ") || query.industries.join(", ") || "").slice(0, 160) || "待核实业务",
+    business: (snippet || "").slice(0, 160) || "待核实业务",
     contact: "待维护",
     contactInfo: "",
     description: (snippet || "").slice(0, 240),
@@ -566,10 +567,16 @@ const googlePlaces = defineProvider({
         types.length ? `类型：${types.join("、")}` : "",
         place.businessStatus ? `营业状态：${place.businessStatus}` : ""
       ].filter(Boolean).join("；");
+      // 国家只取格式化地址的末段且能归一到国家代码时才填，
+      // 不能拿查询的目标地区冒充（地址在别国时会被国家过滤正确剔除）。
+      const addressCountry = (place.formattedAddress || "").split(",").at(-1)?.trim() || "";
+      const placesCountry = /^[A-Z]{2}$/u.test(normalizeCountryCode(addressCountry))
+        ? addressCountry
+        : "待核实";
       return [{
         company: company.slice(0, 120),
         officialWebsite: place.websiteUri || "",
-        country: "待核实",
+        country: placesCountry,
         business: types.join("、").slice(0, 160) || query.industries.join("、").slice(0, 160) || "地图企业候选",
         contact: place.internationalPhoneNumber ? "企业电话" : "待维护",
         contactInfo: place.internationalPhoneNumber || "",
@@ -582,6 +589,7 @@ const googlePlaces = defineProvider({
         matchedFields: [
           "company",
           ...(place.websiteUri ? ["officialWebsite"] : []),
+          ...(placesCountry !== "待核实" ? ["country"] : []),
           ...(place.internationalPhoneNumber ? ["contactInfo"] : []),
           "description"
         ]
@@ -671,7 +679,7 @@ const gleif = defineProvider({
         company: entity?.legalName?.name || "GLEIF Entity",
         officialWebsite: "",
         country: entity?.legalAddress?.country || "未知",
-        business: query.productKeywords.join(", ") || query.industries.join(", ") || "法人实体 / 待核实业务",
+        business: "法人实体 / 待核实业务",
         contact: "待维护",
         contactInfo: "",
         description: `GLEIF 公开法人实体。${city ? `城市：${city}。` : ""}需继续核实官网、采购角色与产品匹配。`,
@@ -720,21 +728,46 @@ const wikidata = defineProvider({
     const searchItems = (data.search || []).filter((item) => item.id && item.label);
     const entityIds = searchItems.map((item) => item.id!).slice(0, 15);
     const websiteByEntity = new Map<string, string>();
+    const countryByEntity = new Map<string, string>();
     if (entityIds.length) {
       const entityResponse = await tools.http.fetch(
         `${base}?action=wbgetentities&format=json&props=claims&ids=${encodeURIComponent(entityIds.join("|"))}`,
         { headers: { accept: "application/json" } }
       );
       if (entityResponse.ok) {
-        type WebsiteClaim = { mainsnak?: { datavalue?: { value?: unknown } } };
+        type Claim = { mainsnak?: { datavalue?: { value?: unknown } } };
         const entityData = (await entityResponse.json()) as {
-          entities?: Record<string, { claims?: { P856?: WebsiteClaim[] } }>;
+          entities?: Record<string, { claims?: { P856?: Claim[]; P17?: Claim[] } }>;
         };
+        const countryIdByEntity = new Map<string, string>();
         for (const [id, entity] of Object.entries(entityData.entities || {})) {
           const website = entity.claims?.P856
             ?.map((claim) => claim.mainsnak?.datavalue?.value)
             .find((value): value is string => typeof value === "string" && /^https?:\/\//iu.test(value));
           if (website) websiteByEntity.set(id, website);
+          // P17 = 所在国家。国家必须来自实体声明，不能一律标未知，
+          // 更不能拿查询目标国家冒充。
+          const countryValue = entity.claims?.P17
+            ?.map((claim) => claim.mainsnak?.datavalue?.value)
+            .find((value): value is { id?: string } =>
+              Boolean(value) && typeof value === "object" && typeof (value as { id?: unknown }).id === "string");
+          if (countryValue?.id) countryIdByEntity.set(id, countryValue.id);
+        }
+        const countryIds = [...new Set(countryIdByEntity.values())].slice(0, 15);
+        if (countryIds.length) {
+          const labelResponse = await tools.http.fetch(
+            `${base}?action=wbgetentities&format=json&props=labels&languages=en&ids=${encodeURIComponent(countryIds.join("|"))}`,
+            { headers: { accept: "application/json" } }
+          );
+          if (labelResponse.ok) {
+            const labelData = (await labelResponse.json()) as {
+              entities?: Record<string, { labels?: { en?: { value?: string } } }>;
+            };
+            for (const [entityId, countryId] of countryIdByEntity) {
+              const label = labelData.entities?.[countryId]?.labels?.en?.value;
+              if (label) countryByEntity.set(entityId, label);
+            }
+          }
         }
       }
     }
@@ -742,11 +775,12 @@ const wikidata = defineProvider({
       .filter((item) => item.label)
       .map((item): RawLead => {
         const officialWebsite = websiteByEntity.get(item.id || "") || "";
+        const entityCountry = countryByEntity.get(item.id || "") || "";
         return {
           company: item.label || "Wikidata Entity",
           officialWebsite,
-          country: "未知",
-          business: query.productKeywords.join(", ") || query.industries.join(", ") || item.description || "公开实体 / 待核实业务",
+          country: entityCountry || "未知",
+          business: item.description || "公开实体 / 待核实业务",
           contact: "待维护",
           contactInfo: "",
           description: `Wikidata 公开实体：${item.description || "描述待补充"}。需继续核实官网与真实采购意向。`,
@@ -755,7 +789,7 @@ const wikidata = defineProvider({
           sourceUrl: item.concepturi || (item.id ? `https://www.wikidata.org/wiki/${item.id}` : ""),
           recordType: "identity_evidence",
           evidenceSummary: `Wikidata 实体描述：${item.description || "待补充"}${officialWebsite ? `；官方网站 ${officialWebsite}` : ""}`,
-          matchedFields: ["company", "description", ...(officialWebsite ? ["officialWebsite"] : [])]
+          matchedFields: ["company", "description", ...(entityCountry ? ["country"] : []), ...(officialWebsite ? ["officialWebsite"] : [])]
         };
       });
     return providerPage(leads, { rawCount: data.search?.length || 0 });
@@ -793,8 +827,8 @@ const opencorporates = defineProvider({
       return {
         company: c.name || "Company",
         officialWebsite: "",
-        country: (c.jurisdiction_code || "未知").toUpperCase(),
-        business: query.productKeywords.join(", ") || query.industries.join(", ") || "工商注册实体 / 待核实业务",
+        country: normalizeCountryCode(c.jurisdiction_code || "") || "未知",
+        business: "工商注册实体 / 待核实业务",
         contact: "待维护",
         contactInfo: "",
         description: `OpenCorporates 注册记录：${c.registered_address_in_full || "地址待补充"}。注册号 ${c.company_number || "-"}。`,
@@ -888,8 +922,8 @@ const companiesHouse = defineProvider({
       return {
       company: item.company_name || item.title || "UK Company",
       officialWebsite: "",
-      country: "United Kingdom",
-      business: query.productKeywords.join(", ") || query.industries.join(", ") || "英国注册公司 / 待核实业务",
+      country: item.registered_office_address?.country || "United Kingdom",
+      business: "英国注册公司 / 待核实业务",
       contact: "待维护",
       contactInfo: "",
       description: `Companies House：${address}。状态 ${item.company_status || "-"}，注册号 ${item.company_number || "-"}。`,
@@ -956,7 +990,7 @@ const apollo = defineProvider({
       company: org.name || "Company",
       officialWebsite: org.website_url || (org.primary_domain ? `https://${org.primary_domain}` : ""),
       country: org.country || "未知",
-      business: org.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
+      business: org.industry || "待核实业务",
       contact: "待维护",
       contactInfo: org.primary_phone?.number || "",
       description: (org.short_description || "").slice(0, 240) || `${org.name || "该公司"} Apollo 组织资料。`,
@@ -1106,7 +1140,7 @@ function apolloPersonLeads(people: ApolloPerson[], query: NormalizedProviderQuer
       company: org?.name || person.organization_name || name || "Unknown",
       officialWebsite: org?.website_url || (domain ? `https://${domain}` : ""),
       country: person.country || org?.country || "未知",
-      business: org?.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
+      business: org?.industry || "待核实业务",
       contact: name || "待维护",
       contactInfo: email,
       description: `${name || "该人员"}${person.title ? `（${person.title}）` : ""} · Apollo 决策人资料。`.slice(0, 240),
@@ -1182,7 +1216,7 @@ const peopledatalabs = defineProvider({
       company: item.display_name || item.name || "Company",
       officialWebsite: item.website ? `https://${item.website.replace(/^https?:\/\//, "")}` : "",
       country: item.location?.country || "未知",
-      business: item.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
+      business: item.industry || "待核实业务",
       contact: "待维护",
       contactInfo: "",
       description: (item.summary || "").slice(0, 240) || `${item.display_name || item.name || "该公司"} PDL 公司资料。`,
@@ -1333,7 +1367,7 @@ function pdlPersonLeads(people: PdlPerson[], query: NormalizedProviderQuery): Ra
       company: person.job_company_name || name || "Unknown",
       officialWebsite: domain ? `https://${domain}` : "",
       country: person.location_country || "未知",
-      business: person.job_company_industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
+      business: person.job_company_industry || "待核实业务",
       contact: name || "待维护",
       contactInfo: email,
       description: `${name || "该人员"}${person.job_title ? `（${person.job_title}）` : ""} · PDL 决策人资料。`.slice(0, 240),
@@ -1407,7 +1441,7 @@ const hunter = defineProvider({
         company: d.organization || companyFromDomain(d.domain),
         officialWebsite: `https://${d.domain}`,
         country: d.country || "未知",
-        business: query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
+        business: "待核实业务",
         contact: contactName(email?.first_name, email?.last_name) || "待维护",
         contactInfo: email?.value || "",
         description: `Hunter 域名邮箱发现：${d.domain}，找到 ${d.emails?.length || 0} 个公开邮箱。`,

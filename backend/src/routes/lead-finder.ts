@@ -24,6 +24,7 @@ import { ProviderContractError, type ProviderErrorCode, providerErrorFromUnknown
 import { assertProviderBaseUrlAllowed } from "../provider-http-client.js";
 import { providerRequestFingerprint } from "../provider-request-logging.js";
 import { launchLeadFinder, launchLeadFinderSchema } from "../lead-finder-launch.js";
+import { filterCountryMismatched, filterIrrelevant, normalizeCountryCode } from "../prospect-search-accuracy.js";
 import { createProviderExecutionContext, executeProviderHealth, executeProviderPreflight, executeProviderSearch, providerRequiresKey } from "../provider-runtime.js";
 import { contactChannelsFromText } from "../prospect-contact-enrichment.js";
 import { prospectRunIdempotencyKeySchema } from "../prospect-runs.js";
@@ -56,6 +57,7 @@ const leadFinderSearchSchema = z.object({
   countries: z.string().default(""),
   industry: z.string().default(""),
   customerType: z.string().default(""),
+  excludeKeywords: z.string().default(""),
   goal: z.string().default(""),
   limit: z.number().min(1).max(30).default(10)
 });
@@ -192,43 +194,6 @@ function filterExistingCrmOpportunities(
     filtered.push(opportunity);
   }
   return { opportunities: filtered, skipped };
-}
-
-/**
- * 落库前国家过滤：目标国家明确、候选国家也明确且不在目标内 → 剔除并计 skipped。
- * 候选国家未知（空/未知/待核实）不剔除——没证据说它无关，留给人工核实；
- * 目标为空或含 Global/全球 时不限制。
- */
-function filterCountryMismatched<T extends { company: string; country?: string }>(
-  items: T[],
-  targetsRaw: string | string[]
-) {
-  const targetParts = (Array.isArray(targetsRaw) ? targetsRaw : [targetsRaw])
-    .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
-    .map((value) => value.trim())
-    .filter(Boolean);
-  const unrestricted = !targetParts.length
-    || targetParts.some((value) => /^(global|worldwide|全球|不限)$/iu.test(value));
-  const targets = new Set(
-    targetParts.map((value) => normalizeProviderCountry(value)).filter(Boolean)
-  );
-  if (unrestricted || !targets.size) {
-    return { opportunities: items, skipped: [] as Array<{ company: string; reason: string }> };
-  }
-  const opportunities: T[] = [];
-  const skipped: Array<{ company: string; reason: string }> = [];
-  for (const item of items) {
-    const country = normalizeProviderCountry(item.country || "");
-    if (country && !targets.has(country)) {
-      skipped.push({
-        company: item.company || "未命名候选",
-        reason: `国家不符：候选在「${item.country}」，目标市场是「${targetParts.join("、")}」`
-      });
-      continue;
-    }
-    opportunities.push(item);
-  }
-  return { opportunities, skipped };
 }
 
 function recordProviderPreflightFailure(
@@ -420,7 +385,7 @@ function lfindPrompt(input: z.infer<typeof leadSearchSchema>, user: SessionUser)
     .slice(0, 300)
     .map((item) => ({
       company: item.company,
-      country: item.billingAddress || item.defaultPortDischarge || "",
+      country: item.country || "",
       website: item.website || "",
       email: item.email || ""
     }));
@@ -766,15 +731,26 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     }
   };
   const rawOpportunities = lfindOpportunitiesFromResult(normalizedLfind, detail.task.id, user, sourceLabel);
+  const noSourceDropped = contactReadyOpportunities.length - rawOpportunities.length;
   const store = getStore();
   const countryFilter = filterCountryMismatched(rawOpportunities, parsed.summary.markets);
-  const existingFilter = filterExistingCrmOpportunities(countryFilter.opportunities, store, user.teamId);
-  await store.reloadProspectCandidates?.();
-  const persistence = persistProviderOpportunities(existingFilter.opportunities, {
-    rawCount: parsed.summary.rawFound || parsed.opportunities.length,
-    deduplicatedCount: Math.max(0, parsed.summary.rawFound - parsed.opportunities.length),
-    existingFilteredCount: existingFilter.skipped.length + countryFilter.skipped.length
+  const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
+    productKeywords: parsed.summary.products
   });
+  const existingFilter = filterExistingCrmOpportunities(relevanceFilter.opportunities, store, user.teamId);
+  await store.reloadProspectCandidates?.();
+  // 计数以实际收到的候选为准，不用 CLI 自报的 rawFound（无法核验、常对不上）；
+  // raw = 入池 + 无联系方式 + 无来源 + 国家 + 相关性 + 已有客户 + 池内合并。
+  const persistence = persistProviderOpportunities(existingFilter.opportunities, {
+    rawCount: parsed.opportunities.length,
+    deduplicatedCount: 0,
+    existingFilteredCount: existingFilter.skipped.length + contactSkipped.length + noSourceDropped,
+    countryFilteredCount: countryFilter.skipped.length,
+    relevanceFilteredCount: relevanceFilter.skipped.length
+  });
+  normalizedLfind.summary.accepted = persistence.incrementalStats.returnedCount;
+  normalizedLfind.summary.skipped = parsed.opportunities.length
+    - persistence.incrementalStats.returnedCount;
   await persistCandidateChanges(store, persistence.opportunities, true);
   const runId = `lfind_${taskId}`;
   for (const candidateId of persistence.opportunities.slice(0, 8).map((item) => item.id)) {
@@ -788,6 +764,7 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     incrementalStats: persistence.incrementalStats,
     skipped: [
       ...countryFilter.skipped,
+      ...relevanceFilter.skipped,
       ...existingFilter.skipped,
       ...parsed.skipped.map((item) => ({
         company: item.company || "未命名候选",
@@ -811,7 +788,6 @@ export function registerLeadFinderRoutes(app: Express) {
     const runId = `prun_free_${randomUUID()}`;
     const query: LeadQuery = {
       ...body,
-      excludeKeywords: "",
       limit: Math.ceil(limit / 2)
     };
     const providerIds = [
@@ -825,6 +801,7 @@ export function registerLeadFinderRoutes(app: Express) {
       id: string;
       name: string;
       count: number;
+      retainedCount?: number;
       status: string;
       error?: string;
       errorCode?: string;
@@ -910,6 +887,10 @@ export function registerLeadFinderRoutes(app: Express) {
           }
           if (!existing.contactInfo && record.contactInfo) existing.contactInfo = record.contactInfo;
           if ((!existing.contact || existing.contact === "待维护") && record.contact) existing.contact = record.contact;
+          // 国家/业务只补空：先到源没给国家时，用后到源的真实国家补，
+          // 不能让「未知」盖住已有证据，也不能拿目标国家冒充。
+          if ((!existing.country || existing.country === "未知" || existing.country === "待核实") && record.country) existing.country = record.country;
+          if ((!existing.business || existing.business === "待维护") && record.business) existing.business = record.business;
           existing.confidence = Math.max(existing.confidence || 0, record.confidence || 0);
           if (strongKey) mergedByKey.set(strongKey, existing);
           if (domainKey) mergedByKey.set(domainKey, existing);
@@ -926,7 +907,13 @@ export function registerLeadFinderRoutes(app: Express) {
       }
     }
     const countryFilter = filterCountryMismatched(mergedRecords, body.countries);
-    const merged: WebsiteOpportunity[] = countryFilter.opportunities.slice(0, limit).map((record) =>
+    const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
+      productKeywords: body.productKeywords,
+      industry: body.industry,
+      excludeKeywords: body.excludeKeywords
+    });
+    const truncatedCount = Math.max(0, relevanceFilter.opportunities.length - limit);
+    const merged: WebsiteOpportunity[] = relevanceFilter.opportunities.slice(0, limit).map((record) =>
       withProspectVerificationReport({
         id: `lf_${record.source}_${randomUUID()}`,
         company: record.company,
@@ -948,11 +935,22 @@ export function registerLeadFinderRoutes(app: Express) {
       })
     );
     await store.reloadProspectCandidates?.();
+    const rawCount = pages.reduce((sum, page) => sum + page.records.length, 0);
     const persistence = persistProviderOpportunities(merged, {
-      rawCount: pages.reduce((sum, page) => sum + page.records.length, 0),
-      deduplicatedCount: Math.max(0, pages.reduce((sum, page) => sum + page.records.length, 0) - mergedRecords.length),
-      existingFilteredCount: countryFilter.skipped.length
+      rawCount,
+      deduplicatedCount: Math.max(0, rawCount - mergedRecords.length),
+      existingFilteredCount: 0,
+      countryFilteredCount: countryFilter.skipped.length,
+      relevanceFilteredCount: relevanceFilter.skipped.length,
+      truncatedCount
     });
+    // sourceStats.count 是各源原始返回数；retainedCount 是最终入池候选里
+    // 带该源证据的条数，两者差额即被去重/过滤/截断的部分，不再混为一谈。
+    for (const stat of sourceStats) {
+      stat.retainedCount = persistence.opportunities.filter((item) =>
+        (item.sourceEvidence || []).some((evidence) => evidence.providerId === stat.id)
+      ).length;
+    }
     await persistCandidateChanges(
       store,
       persistence.opportunities,
@@ -960,7 +958,7 @@ export function registerLeadFinderRoutes(app: Express) {
     );
     res.json({
       opportunities: persistence.opportunities,
-      skipped: countryFilter.skipped,
+      skipped: [...countryFilter.skipped, ...relevanceFilter.skipped],
       sources: Object.fromEntries(sourceStats.map((item) => [item.id, item.count])),
       sourceStats,
       incrementalStats: persistence.incrementalStats,
@@ -1368,6 +1366,7 @@ export function registerLeadFinderRoutes(app: Express) {
       id: string;
       name: string;
       count: number;
+      retainedCount?: number;
       status?: string;
       error?: string;
       errorCode?: string;
@@ -1396,6 +1395,7 @@ export function registerLeadFinderRoutes(app: Express) {
       sourceEvidence: ProviderEvidenceSnapshot[];
     };
     const collected: CollectedLead[] = [];
+    let invalidRecordCount = 0;
 
     await Promise.all(contactOnlyProviders.map(async (provider) => {
       const catalog = providerCatalogByCode(provider.id);
@@ -1467,7 +1467,7 @@ export function registerLeadFinderRoutes(app: Express) {
           onLogs: (logs) => store.providerRequestLogs.unshift(...logs)
         });
         for (const lead of result.records) {
-          if (!lead.company) continue;
+          if (!lead.company) { invalidRecordCount += 1; continue; }
           collected.push({
             ...lead,
             source: provider.id,
@@ -1536,7 +1536,7 @@ export function registerLeadFinderRoutes(app: Express) {
             onLogs: (logs) => store.providerRequestLogs.unshift(...logs)
           });
           for (const lead of result.records) {
-            if (!lead.company) continue;
+            if (!lead.company) { invalidRecordCount += 1; continue; }
             const evidence = providerEvidenceSnapshot("ai_search", lead);
             const authoritativeContact = ["official", "corroborated"].includes(
               evidence.fieldAuthority?.contactInfo || ""
@@ -1599,7 +1599,7 @@ export function registerLeadFinderRoutes(app: Express) {
     const deduped: CollectedLead[] = [];
     for (const lead of collected) {
       const domain = websiteDomainKey(lead.officialWebsite || lead.website || "");
-      const country = (lead.country || "").trim().toLocaleLowerCase();
+      const country = normalizeCountryCode(lead.country || "");
       const existing = deduped.find((row) => {
         const sameProviderRecord = Boolean(
           lead.providerRecordId
@@ -1614,10 +1614,13 @@ export function registerLeadFinderRoutes(app: Express) {
           && lead.payloadHash === row.payloadHash
         );
         const rowDomain = websiteDomainKey(row.officialWebsite || row.website || "");
+        const rowCountry = normalizeCountryCode(row.country || "");
+        // 同域名且国家一致（Germany=DE）或一方未知 → 同一家；两边国家
+        // 都明确且不同才是不同法人，不合并。
         const sameDomainCountry = Boolean(
           domain
           && rowDomain === domain
-          && (row.country || "").trim().toLocaleLowerCase() === country
+          && (!country || !rowCountry || rowCountry === country)
         );
         return sameProviderRecord || samePayload || sameDomainCountry;
       });
@@ -1629,21 +1632,35 @@ export function registerLeadFinderRoutes(app: Express) {
         }
         if (!existing.contactInfo && lead.contactInfo) existing.contactInfo = lead.contactInfo;
         if ((!existing.contact || existing.contact === "待维护") && lead.contact) existing.contact = lead.contact;
+        if ((!existing.country || existing.country === "未知" || existing.country === "待核实") && lead.country) existing.country = lead.country;
+        if ((!existing.business || existing.business === "待维护") && lead.business) existing.business = lead.business;
         existing.confidence = Math.max(existing.confidence || 0, lead.confidence || 0);
         continue;
       }
       deduped.push(lead);
     }
 
-    // 落库前先按目标国家过滤：明确不在目标市场的候选不入池，计入 skipped 说明。
+    // 落库前先按目标国家过滤，再按相关性过滤（产品/行业词无交集或命中
+    // 排除词不入池），都计入 skipped 说明与分项计数。
     const countryFilter = filterCountryMismatched(deduped, body.countries);
     if (countryFilter.skipped.length) {
       skipped.push(...countryFilter.skipped.slice(0, 12).map((item) =>
         `${item.company}（${item.reason}）`
       ));
     }
-    // 落库为 WebsiteOpportunity
-    const opportunities: WebsiteOpportunity[] = countryFilter.opportunities.slice(0, query.limit * 2).map((lead) =>
+    const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
+      productKeywords: body.productKeywords,
+      industry: body.industry,
+      excludeKeywords: body.excludeKeywords
+    });
+    if (relevanceFilter.skipped.length) {
+      skipped.push(...relevanceFilter.skipped.slice(0, 12).map((item) =>
+        `${item.company}（${item.reason}）`
+      ));
+    }
+    // 落库为 WebsiteOpportunity（先全量映射+已有客户过滤，再截断，
+    // 避免截断后又被已有客户过滤导致返回数无故少于上限）
+    const mappedOpportunities: WebsiteOpportunity[] = relevanceFilter.opportunities.map((lead) =>
       withProspectVerificationReport({
         id: `lf_${lead.source}_${randomUUID()}`,
         company: lead.company,
@@ -1665,10 +1682,12 @@ export function registerLeadFinderRoutes(app: Express) {
       })
     );
     const existingFilter = filterExistingCrmOpportunities(
-      opportunities,
+      mappedOpportunities,
       store,
       user.teamId
     );
+    const truncatedCount = Math.max(0, existingFilter.opportunities.length - query.limit * 2);
+    const opportunities = existingFilter.opportunities.slice(0, query.limit * 2);
     if (existingFilter.skipped.length) {
       skipped.push(...existingFilter.skipped.slice(0, 12).map((item) =>
         `${item.company}（${item.reason}）`
@@ -1676,11 +1695,21 @@ export function registerLeadFinderRoutes(app: Express) {
     }
 
     await store.reloadProspectCandidates?.();
-    const persistence = persistProviderOpportunities(existingFilter.opportunities, {
-      rawCount: collected.length,
-      deduplicatedCount: Math.max(0, collected.length - deduped.length),
-      existingFilteredCount: existingFilter.skipped.length + countryFilter.skipped.length
+    // 计数对账：raw（各源原始返回合计，含无公司名的无效记录）
+    // = 入池 + 无效 + 去重 + 国家 + 相关性 + 已有客户 + 截断 + 池内合并。
+    const persistence = persistProviderOpportunities(opportunities, {
+      rawCount: collected.length + invalidRecordCount,
+      deduplicatedCount: Math.max(0, collected.length - deduped.length) + invalidRecordCount,
+      existingFilteredCount: existingFilter.skipped.length,
+      countryFilteredCount: countryFilter.skipped.length,
+      relevanceFilteredCount: relevanceFilter.skipped.length,
+      truncatedCount
     });
+    for (const stat of sourceStats) {
+      stat.retainedCount = persistence.opportunities.filter((item) =>
+        (item.sourceEvidence || []).some((evidence) => evidence.providerId === stat.id)
+      ).length;
+    }
     await persistCandidateChanges(
       store,
       persistence.opportunities,
@@ -1706,7 +1735,7 @@ export function registerLeadFinderRoutes(app: Express) {
       sourceStats,
       incrementalStats: persistence.incrementalStats,
       skipped,
-      providersUsed: activeProviders.map((provider) => provider.id),
+      providersUsed: [...new Set(sourceStats.filter((item) => item.status !== "failed").map((item) => item.id))],
       autoProbePlannedCount: contactEnrichmentPlannedCount,
       contactEnrichmentPlannedCount,
       runId

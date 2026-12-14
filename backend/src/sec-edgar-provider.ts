@@ -37,7 +37,14 @@ const submissionSchema = z.object({
   tickers: z.array(z.string().max(30)).default([]),
   exchanges: z.array(z.string().max(80)).default([]),
   sicDescription: z.string().max(500).optional().default(""),
-  stateOfIncorporation: z.string().max(80).optional().default("")
+  stateOfIncorporation: z.string().max(80).optional().default(""),
+  addresses: z.object({
+    business: z.object({
+      stateOrCountry: z.string().max(80).optional().default(""),
+      stateOrCountryDescription: z.string().max(120).optional().default(""),
+      isForeignLocation: z.union([z.number(), z.boolean()]).optional()
+    }).passthrough().optional()
+  }).passthrough().optional()
 }).passthrough();
 
 const QUERY_STOP_WORDS = new Set([
@@ -219,10 +226,18 @@ function submissionToLead(
     .map((item) => item.trim().toLocaleUpperCase("en-US"))
     .filter(Boolean);
   const sourceUrl = `${SEC_BROWSE_URL}?CIK=${encodeURIComponent(cik)}&owner=exclude`;
+  // 国家取申报地址：外国发行人（isForeignLocation）用地址国家，
+  // 美国本土才是 United States，不能一律硬编码美国。
+  const businessAddress = submission.addresses?.business;
+  const isForeign = businessAddress?.isForeignLocation === 1
+    || businessAddress?.isForeignLocation === true;
+  const country = isForeign
+    ? (businessAddress?.stateOrCountryDescription || businessAddress?.stateOrCountry || "")
+    : "United States";
   return {
     company: title,
     officialWebsite: "",
-    country: "United States",
+    country,
     business: submission.sicDescription || "SEC 申报企业，具体业务待核实",
     contact: "待维护",
     contactInfo: "",
@@ -238,7 +253,7 @@ function submissionToLead(
     sourceUrl,
     recordType: "identity_evidence",
     evidenceSummary: `${title} 已通过 SEC 官方 submissions 档案按 CIK ${cik} 精确核验。`,
-    matchedFields: ["company", "country", "description"]
+    matchedFields: ["company", ...(country ? ["country"] : []), "description"]
   };
 }
 

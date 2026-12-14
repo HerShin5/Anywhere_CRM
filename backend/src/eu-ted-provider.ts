@@ -140,7 +140,7 @@ function toLead(
     sourceUrl: sourceUrl(notice),
     recordType: "business_signal",
     evidenceSummary: textLimit(`TED 官方采购公告：${description}`, 1000),
-    matchedFields: ["company", "country", "business", "description"]
+    matchedFields: ["company", ...(countryCode ? ["country"] : []), "business", "description"]
   };
 }
 

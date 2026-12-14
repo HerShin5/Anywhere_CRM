@@ -25,6 +25,7 @@ import type { SessionUser } from "./types.js";
 import { getStore } from "./store.js";
 import { createLeadFromSource, findDuplicateLead, leadWritableSchema } from "./server-core.js";
 import { searchGoogleMaps, toAutoSearchCandidate } from "./google-maps-provider.js";
+import { filterCountryMismatched, judgeRelevance } from "./prospect-search-accuracy.js";
 import {
   addAutoSearchCandidate,
   finishAutoSearchRun,
@@ -91,7 +92,22 @@ export async function executeAutoSearchRun(
 
           for (const business of result.businesses) {
             const mapped = toAutoSearchCandidate(business);
-            if (!mapped.companyName) continue;
+            // 计数对账：totalFound = newAdded + duplicatesSkipped，
+            // 无公司名/国家不符/不相关都计入 skipped，不再凭空消失。
+            if (!mapped.companyName) { duplicatesSkipped += 1; continue; }
+            if (filterCountryMismatched(
+              [{ company: mapped.companyName, country: mapped.country || "" }],
+              config.regions
+            ).skipped.length) { duplicatesSkipped += 1; continue; }
+            if (!judgeRelevance({
+              company: mapped.companyName,
+              business: mapped.industry || "",
+              description: business.descriptions || "",
+              website: mapped.website || ""
+            }, {
+              productKeywords: keyword,
+              industry: config.industry
+            }).relevant) { duplicatesSkipped += 1; continue; }
             const runKey = `${normalizeKey(mapped.companyName)}|${normalizeKey(mapped.website || mapped.sourceUrl)}`;
             const candidate = addAutoSearchCandidate({
               runId: run.id,
@@ -124,13 +140,10 @@ export async function executeAutoSearchRun(
               continue;
             }
 
-            newAdded += 1;
-            sourceStats.google_maps.added += 1;
-
             // 自动同步到 CRM（externalId 稳定，跨运行防重复建线索）。
             // 用 leadWritableSchema.parse 补全默认值，与独立站询盘转线索同一口径。
             if (config.autoSyncToCrm) {
-              const { lead } = createLeadFromSource(user, leadWritableSchema.parse({
+              const { lead, duplicate } = createLeadFromSource(user, leadWritableSchema.parse({
                 company: mapped.companyName,
                 contact: "",
                 country: mapped.country ?? "",
@@ -145,8 +158,16 @@ export async function executeAutoSearchRun(
                 externalId: gmapsExternalId(mapped.companyName, mapped.sourceUrl),
                 sourceUrl: mapped.sourceUrl ?? "",
               }));
+              if (duplicate) {
+                // 线索已存在：候选标重复、不计新增，避免 found/added 对不上。
+                markCandidateDuplicate(candidate.id);
+                duplicatesSkipped += 1;
+                continue;
+              }
               markCandidateSynced(candidate.id, lead.id);
             }
+            newAdded += 1;
+            sourceStats.google_maps.added += 1;
           }
         } catch (err) {
           // 单组搜索失败不中断整次运行，记错继续下一组。
