@@ -253,8 +253,12 @@ export function Dashboard() {
     saveDashboardLayout(next);
   };
 
+  const visibleModuleIds = layout.items
+    .filter((entry) => entry.enabled && isModuleVisibleToRole(entry.id, user?.role))
+    .map((entry) => entry.id);
   const gridDrag = useDashboardGridDrag(layout, {
     editing,
+    visibleIds: visibleModuleIds,
     onCommit: commitLayout,
     onRequestExitEdit: () => {
       setEditing(false);
@@ -336,7 +340,7 @@ export function Dashboard() {
                 title={tooSmall ? `${p.label} ${p.w}×${p.h}太小放不下` : `改成${p.label} ${p.w}×${p.h}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  const res = applySizePreset(layout.items, id, p);
+                  const res = applySizePreset(layout.items, id, p, undefined, visibleModuleIds);
                   if (!res) {
                     toast.error("空间不够，先挪开旁边的卡");
                     return;
