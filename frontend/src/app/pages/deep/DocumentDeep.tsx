@@ -112,7 +112,7 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
-    try { setNotice(await fn()); await docsQ.reload(); invalidateQueries("trade-documents"); invalidateQueries("approvals"); }
+    try { setNotice(await fn()); await docsQ.reload(); invalidateQueries("trade-documents"); invalidateQueries("approvals"); invalidateQueries("approval-tasks"); }
     catch (e) { setError(errMsg(e)); }
     finally { setBusy(""); }
   }
