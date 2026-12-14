@@ -96,10 +96,14 @@ export function AgentSkills() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
-  const skills = useQuery("agent-skills", () =>
+  // 缓存 key 与销售技能中心同前缀、不同后缀（维护口径含草稿，销售口径
+  // 只已发布）：共用同一 key 会在 60 秒内切页时串口径。写操作后
+  // invalidateQueries("agent-skill-resources") 前缀同时失效两边，
+  // 销售中心订阅失效即时重取，启用出现、下架消失不用手动刷新。
+  const skills = useQuery("agent-skills-manage", () =>
     apiClient<{ directory: string; skills: AgentSkill[] }>("/api/agent/skills"),
   );
-  const resources = useQuery("agent-skill-resources", () =>
+  const resources = useQuery("agent-skill-resources-manage", () =>
     apiClient<{ resources: SkillResource[]; canManage: boolean }>("/api/agent/skill-resources"),
   );
 

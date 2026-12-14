@@ -1,18 +1,23 @@
 /**
  * 销售技能中心：内置技能 + 自建 Skill 目录 + 销售训练批次。
- * 内置技能来自 GET /api/agent/skills，自建 Skill（团队上架）来自
- * GET /api/agent/skill-resources（routes/agent.ts）；两者合并成一张目录表，
- * 来源徽标区分「内置 / 自建」。非维护人只看得到已发布的自建 Skill，
- * 维护人还能看到草稿/已归档（后端按 canManage 过滤）。
+ * 内置技能来自 GET /api/agent/skills?view=sales，自建 Skill（团队上架）来自
+ * GET /api/agent/skill-resources?view=sales（routes/agent.ts）；两者合并成一张目录表，
+ * 来源徽标区分「内置 / 自建」。view=sales 是正式目录口径：所有角色一致，
+ * 只显示已发布自建 / 启用中内置，草稿/已归档/停用不进目录也不进计数，
+ * 维护人预览草稿去「智能体技能」页。
+ * 自动刷新与待办角标/铃铛同口径：订阅缓存失效（智能体技能页上架/启用/发布/
+ * 下架/停用后 invalidate "agent-skill-resources" 前缀，本页与维护页缓存 key
+ * 同前缀不同后缀、互不串口径）、60 秒轮询（跨账号/跨标签发布也能对齐）、
+ * 切回标签页可见时立刻重取；不用手动刷新。
  * 训练批次来自 GET /api/agent/sales-training，新建走 POST /api/agent/sales-training（来源成员 + 归拢天数），
  * 批次操作走 POST /:id/:action（pause / resume / cancel / retrain / publish）。
  * 技能上架/编辑在「智能体技能」页，本页只看目录、不可新建 / 编辑技能。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { statusLabel } from "../labels";
 import { api } from "../api";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, subscribeCacheInvalidated, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -83,20 +88,36 @@ export function SalesSkillCenter() {
   const [sourceUserId, setSourceUserId] = useState("");
   const [periodDays, setPeriodDays] = useState("90");
   const [creating, setCreating] = useState(false);
-  // 缓存 key 与智能体技能页共用：那边上架/发布/下架后 invalidate，
-  // 本页目录即时刷新，自建 Skill 不用手动刷新才出现。
-  const skillsQ = useQuery("agent-skills", () =>
-    apiClient<{ skills: AgentSkill[] }>("/api/agent/skills"),
+  // 缓存 key 与智能体技能页同前缀、不同后缀：维护页是
+  // "agent-skill-resources-manage"（含草稿），本页是
+  // "agent-skill-resources-sales"（只已发布）。两页共用同一 key 时，
+  // 60 秒内切页会直接吃对方口径的缓存：草稿混进销售目录计数，
+  // 或维护人看不到刚建的草稿没法发布。分后缀后数据不串，
+  // 维护页 invalidateQueries("agent-skill-resources") 前缀仍同时失效两边，
+  // 本页收到失效通知立刻重取（见下方订阅），启用/下架不用手动刷新。
+  const skillsQ = useQuery("agent-skills-sales", () =>
+    apiClient<{ skills: AgentSkill[]; total: number }>("/api/agent/skills?view=sales"),
   );
-  const resourcesQ = useQuery("agent-skill-resources", () =>
-    apiClient<{ resources: SkillResource[]; canManage: boolean }>("/api/agent/skill-resources"),
+  const resourcesQ = useQuery("agent-skill-resources-sales", () =>
+    apiClient<{ resources: SkillResource[]; canManage: boolean; total: number }>("/api/agent/skill-resources?view=sales"),
   );
   const runsQ = useQuery("sales-training-runs", () =>
     apiClient<{ runs: TrainingRun[] }>("/api/agent/sales-training"),
   );
   const membersQ = useQuery("members", () => api.members.list());
+  // 正式目录只收已发布自建 / 启用中内置。后端 view=sales 已过滤，
+  // 前端再挡一层：哪怕吃到旧缓存或后端回归，草稿/已归档/停用
+  // 也不会混进目录和计数（维护人预览草稿去智能体技能页）。
+  const publishedResources = useMemo(
+    () => (resourcesQ.data?.resources ?? []).filter((r) => r.status === "published"),
+    [resourcesQ.data],
+  );
+  const activeSkills = useMemo(
+    () => (skillsQ.data?.skills ?? []).filter((s) => !s.status || s.status === "active" || s.status === "published"),
+    [skillsQ.data],
+  );
   const skills = useMemo<SkillRow[]>(() => {
-    const custom: SkillRow[] = (resourcesQ.data?.resources ?? []).map((r) => ({
+    const custom: SkillRow[] = publishedResources.map((r) => ({
       id: `custom-${r.id}`,
       name: r.name,
       description: r.summary || "",
@@ -107,7 +128,7 @@ export function SalesSkillCenter() {
       toolCount: null,
       searchText: [r.name, r.summary, r.category, r.author, ...(r.tags ?? [])].join(" ").toLowerCase(),
     }));
-    const builtin: SkillRow[] = (skillsQ.data?.skills ?? []).map((s) => ({
+    const builtin: SkillRow[] = activeSkills.map((s) => ({
       id: `builtin-${s.id}`,
       name: s.name,
       description: s.description || "",
@@ -123,11 +144,46 @@ export function SalesSkillCenter() {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
     return list.filter((s) => s.searchText.includes(kw));
-  }, [skillsQ.data, resourcesQ.data, keyword]);
-  const customCount = resourcesQ.data?.resources?.length ?? 0;
-  const builtinCount = skillsQ.data?.skills?.length ?? 0;
+  }, [activeSkills, publishedResources, keyword]);
+  // 计数与目录列表同源（同一份过滤后数组），草稿不进计数、数字和行数一致
+  const customCount = publishedResources.length;
+  const builtinCount = activeSkills.length;
   const runs = runsQ.data?.runs ?? [];
   const members = membersQ.data?.accounts ?? [];
+
+  // 自动刷新（与待办角标/铃铛同口径）：
+  // ① 同标签页：智能体技能页上架/启用/发布/下架/停用后
+  //    invalidateQueries("agent-skill-resources")，本页订阅失效前缀
+  //    防抖重取，启用后立刻出现、下架后立刻消失；
+  // ② 跨账号/跨标签页（维护人在别处发布）：60 秒轮询对齐；
+  // ③ 切回标签页可见时立刻重取，不等轮询。
+  const refetchCatalogRef = useRef<() => void>(() => {});
+  refetchCatalogRef.current = () => {
+    void skillsQ.refetch();
+    void resourcesQ.refetch();
+  };
+  useEffect(() => {
+    let debounce: number | undefined;
+    const unsubscribe = subscribeCacheInvalidated((prefix) => {
+      if (prefix && prefix !== "agent-skill-resources" && prefix !== "agent-skills"
+        && !prefix.startsWith("agent-skill-resources") && !prefix.startsWith("agent-skills")) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => refetchCatalogRef.current(), 150);
+    });
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refetchCatalogRef.current();
+    }, 60_000);
+    function onVisible() {
+      if (document.visibilityState === "visible") refetchCatalogRef.current();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(debounce);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      unsubscribe();
+    };
+  }, []);
 
   async function createTraining() {
     const days = Number(periodDays);
