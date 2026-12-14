@@ -146,14 +146,21 @@ export function nearestFreeKpiY(
  * - 其余情况被撞卡向下推移：按 (y, x, 原序) 确定性顺序逐张放置，
  *   撞到已放的卡就下移到撞它那张的底边，级联到底，纵向无上限所以
  *   总能放下，不重叠、不振荡；
- * - 垂直压实回填（2026-12-14 复查补）：推移 / 拖走会在原位挤出空洞，
- *   下面的卡不填回、拖回也恢复不整齐。推移后做一轮限高上浮：只动
- *   与原位 / 目标格 / 被推移卡横向相交、且原本在原位下方（或刚被
- *   推移下去）的卡，每张最多上浮被拖卡的高度（= 本次腾出的洞高），
- *   被拖卡与整块交换的卡固定不动。权衡故意空位：加载、改大小、
- *   删 / 加模块都不压实，存量布局原样；拖拽时受影响列外的空位不动，
- *   列内故意留的空位最多被同列卡上浮洞高、空位高度本身保留
- *   （整列一起上移），不会被压没；只有本次腾出的洞被填回。
+ * - 垂直压实回填（2026-12-14 复查补、按大哥真实布局再修）：推移 / 拖走
+ *   会在原位挤出空洞，下面的卡不填回、拖回也恢复不整齐。上一版限高
+ *   上浮（最多上浮被拖卡高、一步步挪撞卡就停）在大哥真实尺寸下没生效：
+ *   本月新线索 / 今日待办各宽 6、下排三张各宽 4，WhatsApp 上拖今日待办
+ *   再拖回，今日新增线索被推移到下方后与原位 / 目标格只贴边不相交，
+ *   不在压实范围、留在原地留洞；今日待办下拖，WhatsApp 被推移到下方，
+ *   逐步上浮第一步就撞今日待办停住，跳不过去填原位洞。
+ *   现改为受影响列从顶扫描压实：被推移的卡、以及原本在原位下方且与
+ *   原位 / 目标格 / 被推移卡 / 整块交换卡（原位置与新位置）横向相交的
+ *   卡，按原 (y, x) 顺序逐张放到其列内从顶往下第一个放得下的位置
+ *   （x 不变），被拖卡、整块交换卡与范围外卡固定作障碍。扫描能跳过
+ *   中间挡路的卡落进上方空洞，往返拖回精确恢复。权衡故意空位：加载、
+ *   改大小、删 / 加模块都不压实，存量布局原样；目标 = 原位不压实；
+ *   受影响列外的故意空位不动，受影响列内的空位会被同列卡上浮填掉
+ *   ——这正是大哥要的“下方上浮”，列内故意留白拖一次就没了。
  * - 每次预览都从拖拽开始的原始布局重算（调用方传原始 items），指针来回
  *   扫过同一格结果恒定，不累积漂移。
  * 已下架（enabled=false）的卡不占格、rect 原样保留；布局存储格式不变。
@@ -254,34 +261,54 @@ export function previewMoveModule(
     placed.push(rect);
   }
 
-  // 垂直压实回填：原位腾出的洞由下方同列卡上浮填回，限高 = 被拖卡高度。
-  // 只动与原位 / 目标格 / 被推移卡原位置横向相交的卡；原本在原位上方
-  // （含同行邻卡）且没被推移的卡不动，列外与故意空位保留（见文件头权衡）。
-  const affected: GridRect[] = [origin, dest, ...others.filter((m) => pushedIds.has(m.id)).map((m) => m.rect)];
+  // 垂直压实回填（受影响列从顶扫描，见文件头）：被推移卡、以及原位下方
+  // 与原位 / 目标格 / 被推移卡 / 交换卡横向相交的卡，按原 (y, x) 顺序
+  // 放到列内从顶第一个放得下的位置；被拖卡、交换卡、范围外卡固定。
+  // 交换卡的原 / 新位置都算受影响范围：WhatsApp 拖回与今日待办交换后，
+  // 今日新增线索只与今日待办原位置相交、与原位 / 目标格只贴边，
+  // 靠这一条才进压实范围上浮填洞。
+  const affected: GridRect[] = [
+    origin,
+    dest,
+    ...others.filter((m) => pushedIds.has(m.id)).map((m) => m.rect),
+    ...others.filter((m) => swappedIds.has(m.id)).map((m) => m.rect),
+    ...[...swappedIds].map((swappedId) => nextRect.get(swappedId)).filter((r): r is GridRect => !!r),
+  ];
   const xIntersects = (a: GridRect, b: GridRect) => a.x < b.x + b.w && b.x < a.x + a.w;
   const compactable = others
     .filter(
       (m) =>
         !swappedIds.has(m.id) &&
-        (m.rect.y > origin.y || pushedIds.has(m.id)) &&
-        affected.some((r) => xIntersects(m.rect, r)),
+        (pushedIds.has(m.id) ||
+          (m.rect.y > origin.y && affected.some((r) => xIntersects(m.rect, r)))),
     )
     .sort(
       (a, b) =>
-        (nextRect.get(a.id)?.y ?? a.rect.y) - (nextRect.get(b.id)?.y ?? b.rect.y) ||
+        a.rect.y - b.rect.y ||
         a.rect.x - b.rect.x ||
         (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0),
     );
-  for (const m of compactable) {
-    const rect = nextRect.get(m.id);
-    if (!rect) continue;
-    for (let up = 0; up < origin.h && rect.y > 0; up++) {
-      const candidate: GridRect = { ...rect, y: rect.y - 1 };
-      const blocked = [...nextRect.entries()].some(
-        ([otherId, otherRect]) => otherId !== m.id && overlaps(otherRect, candidate),
-      );
-      if (blocked) break;
-      rect.y -= 1;
+  if (compactable.length > 0) {
+    const compactableIds = new Set(compactable.map((m) => m.id));
+    const fixed: GridRect[] = [dest];
+    for (const m of others) {
+      if (compactableIds.has(m.id)) continue;
+      const rect = nextRect.get(m.id);
+      if (rect) fixed.push(rect);
+    }
+    for (const m of compactable) {
+      // 从顶往下找第一个放得下的 y（x 不变）；纵向无上限，总能找到。
+      let y = 0;
+      for (;;) {
+        const candidate: GridRect = { x: m.rect.x, y, w: m.rect.w, h: m.rect.h };
+        const hit = fixed.filter((p) => overlaps(p, candidate));
+        if (hit.length === 0) {
+          nextRect.set(m.id, candidate);
+          fixed.push(candidate);
+          break;
+        }
+        y = Math.min(...hit.map((p) => p.y + p.h));
+      }
     }
   }
 

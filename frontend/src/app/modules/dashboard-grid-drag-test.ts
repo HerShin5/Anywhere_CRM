@@ -239,8 +239,9 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(back, "远距离拖回");
 }
 
-// 16) 故意空位权衡：clock 故意下移留大空位，拖走 WhatsApp 时同列卡
-//     最多上浮洞高 2 格，空位高度保留不被压没；列外空位完全不动。
+// 16) 故意空位权衡（2026-12-14 按大哥真实布局改口径）：受影响列内
+//     从顶扫描压实，列内故意空位会被同列卡上浮填掉（大哥要的下方
+//     上浮）；受影响列外的故意空位完全不动。
 {
   const gapped = base().map((m) =>
     m.id === "clock" ? { ...m, rect: { x: 8, y: 9, w: 4, h: 3 } } : m,
@@ -248,14 +249,64 @@ assertNoOverlap(base(), "默认布局");
   const p = previewMoveModule(gapped, "whatsapp-pending", { x: 0, y: 12, w: 4, h: 2 });
   assert.ok(p, "故意空位场景应有预览");
   check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 填原位");
-  check(rectEq(rectOf(p.items, "clock"), 8, 7, 4, 3), "clock 只上浮洞高 2 格，故意空位高度保留");
-  assertNoOverlap(p.items, "故意空位保留");
+  check(rectEq(rectOf(p.items, "clock"), 8, 3, 4, 3), "clock 上浮填掉列内故意空位");
+  assertNoOverlap(p.items, "列内空位压实");
+  // 列外故意空位：trend 故意下移，拖 WhatsApp 到同列下方不碰 trend 列。
+  const gappedOutside = base().map((m) =>
+    m.id === "trend" ? { ...m, rect: { x: 0, y: 9, w: 8, h: 2 } } : m,
+  );
+  const q = previewMoveModule(gappedOutside, "whatsapp-pending", { x: 8, y: 12, w: 4, h: 2 });
+  assert.ok(q, "列外空位场景应有预览");
+  check(rectEq(rectOf(q.items, "trend"), 0, 9, 8, 2), "列外故意空位不动");
+  assertNoOverlap(q.items, "列外空位保留");
   // 目标 = 原位时不压实：存量空位原样保留，一张卡不动。
   const home = previewMoveModule(gapped, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
   assert.ok(home, "拖回原位格应有预览");
   check(home.movedIds.length === 0, "目标 = 原位不压实存量空位");
   assert.deepEqual(home.items, gapped, "存量故意空位原样");
   checked += 1;
+}
+
+// 17) 大哥真实布局（2026-12-14 线上压实没生效）：本月新线索 / 今日待办
+//     各宽 6，下排今日待跟进 / 今日新增线索 / WhatsApp 各宽 4。
+//     旧版限高逐步上浮：WhatsApp 上拖今日待办再拖回，今日新增线索留在
+//     下方留两洞；今日待办下拖，WhatsApp 被挡住不上浮、原位整块空着。
+{
+  const real = (): DashboardModuleEntry[] => [
+    { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
+    { id: "clock", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
+    { id: "funnel", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "memos", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
+    { id: "feed", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
+    { id: "followups", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
+    { id: "leads", enabled: true, rect: { x: 0, y: 5, w: 6, h: 2 } },
+    { id: "todos", enabled: true, rect: { x: 6, y: 5, w: 6, h: 2 } },
+    { id: "today-followups", enabled: true, rect: { x: 0, y: 7, w: 4, h: 2 } },
+    { id: "today-leads", enabled: true, rect: { x: 4, y: 7, w: 4, h: 2 } },
+    { id: "whatsapp-pending", enabled: true, rect: { x: 8, y: 7, w: 4, h: 2 } },
+  ];
+  assertNoOverlap(real(), "真实布局");
+
+  // A：WhatsApp 上拖到今日待办位再拖回，精确恢复、不留洞。
+  const a1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 5, w: 4, h: 2 });
+  check(rectEq(rectOf(a1, "whatsapp-pending"), 8, 5, 4, 2), "A WhatsApp 落今日待办位");
+  check(rectEq(rectOf(a1, "todos"), 6, 7, 6, 2), "A 今日待办让位到下排");
+  assertNoOverlap(a1, "A 上拖");
+  const a2 = moveModuleTo(a1, "whatsapp-pending", { x: 8, y: 7, w: 4, h: 2 });
+  assert.deepEqual(a2, real(), "A 拖回精确恢复真实布局，不留两洞");
+  checked += 1;
+  assertNoOverlap(a2, "A 拖回");
+
+  // B：今日待办下拖，WhatsApp 上浮填原位右半；再拖回精确恢复。
+  const b1 = moveModuleTo(real(), "todos", { x: 6, y: 7, w: 6, h: 2 });
+  check(rectEq(rectOf(b1, "todos"), 6, 7, 6, 2), "B 今日待办落下排");
+  check(rectEq(rectOf(b1, "whatsapp-pending"), 8, 5, 4, 2), "B WhatsApp 上浮填原位");
+  assertNoOverlap(b1, "B 下拖");
+  const b2 = moveModuleTo(b1, "todos", { x: 6, y: 5, w: 6, h: 2 });
+  assert.deepEqual(b2, real(), "B 拖回精确恢复真实布局");
+  checked += 1;
+  assertNoOverlap(b2, "B 拖回");
 }
 
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
