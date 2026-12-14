@@ -1116,7 +1116,9 @@ export function registerCustomersRoutes(app: Express) {
       ? all.filter((s) => [s.company, s.country, s.category].some((v) => (v || "").toLowerCase().includes(keyword)))
       : all;
     const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
-    res.json({ suppliers: result.items, ...pageMeta(result) });
+    // allTotal = 筛选前的团队供应商总数：前端计数标注要分清「当前筛选 X 家 / 库里共 Y 家」，
+    // 只给筛选后 total 时，用户搜完会误以为库里只剩筛选到的那几家。
+    res.json({ suppliers: result.items, ...pageMeta(result), allTotal: all.length });
   }));
 
   app.post("/api/suppliers", requireAuth, asyncRoute(async (req, res) => {

@@ -1120,6 +1120,11 @@ export function registerFilesRoutes(app: Express) {
       entityType: String(req.query.entityType || "").trim() || undefined,
       entityId: String(req.query.entityId || "").trim() || undefined,
       q: String(req.query.q || "").trim() || undefined,
+      // 同名检查传的是本地原名，落库名经过 sanitizeOriginalName 清洗（如 : 变 _），
+      // 这里同样清洗一遍再精确比对，否则带特殊字符的文件永远查不到同名。
+      exactName: String(req.query.exactName || "").trim()
+        ? sanitizeOriginalName(String(req.query.exactName))
+        : undefined,
       onlyOrphans: String(req.query.orphans || "") === "1",
       deriveFailed: String(req.query.deriveFailed || "") === "1",
       limit: usePage ? parsedPage.pageSize : Number(req.query.limit) || 50,

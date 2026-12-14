@@ -205,4 +205,22 @@ check(errorStateText("操作被拒绝", true, "操作失败") === "操作失败�
 const approvalWorkflowsPage = read("./app/pages/ApprovalWorkflows.tsx");
 check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过'), "审批校验未通过必须走错误横幅，不能混进成功提示");
 
+// 2026-12-14 三处小修：供应商筛选计数标注 / 同名上传提示 / 成员密码框打码。
+{
+  const suppliers = read("./app/pages/Suppliers.tsx");
+  check(suppliers.includes("当前筛选") && suppliers.includes("供应商库共"), "供应商计数应分清当前筛选与库内总数");
+  check(!suppliers.includes("${rows.length} 家供应商"), "供应商计数不得拿本页行数当总数");
+  check(suppliers.includes("当前筛选下没有供应商"), "供应商筛选无结果空态应说明是筛选口径");
+  const deepShared = read("./app/pages/deep/DeepShared.tsx");
+  check(deepShared.includes("confirmSameNameFileUpload") && deepShared.includes("exactName="), "同名上传应先按 exactName 精确查再提示");
+  check(deepShared.includes("已有同名文件") && deepShared.includes("不会覆盖已有文件"), "同名提示应说清已有同名且不覆盖");
+  check(read("./app/pages/Files.tsx").includes("confirmSameNameFileUpload(file.name)"), "文件中心直传应走同名提示");
+  check(read("./app/pages/deep/FilesDeep.tsx").includes("confirmSameNameFileUpload(file.name)"), "分片上传应走同名提示");
+  for (const page of ["Members", "OrgStructure"]) {
+    check(
+      read(`./app/pages/${page}.tsx`).includes('<Input type="password" value={form.password}'),
+      `${page} 成员密码框必须是 type=password 打码输入`,
+    );
+  }
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
