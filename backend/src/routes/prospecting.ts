@@ -1089,7 +1089,7 @@ export function registerProspectingRoutes(app: Express) {
       if (!detail.diagnostics.cleaningReport.summary.pendingCount) {
         res.setHeader("Cache-Control", "no-store");
         res.json({
-          result: { attempted: 0, processed: 0, created: 0, updated: 0, suppressed: 0, skipped: 0, failures: [] },
+          result: { attempted: 0, processed: 0, created: 0, updated: 0, suppressed: 0, skipped: 0, failures: [], sourceBreakdown: [] },
           detail
         });
         return;

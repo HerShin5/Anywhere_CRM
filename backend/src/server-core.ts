@@ -4,7 +4,13 @@
  */
 import cors from "cors";
 import { randomIdSuffix } from "./ids.js";
-import { filterCountryMismatched, filterIrrelevant, normalizeCountryCode } from "./prospect-search-accuracy.js";
+import {
+  emptySourceFilterStats,
+  filterCountryMismatched,
+  filterIrrelevant,
+  normalizeCountryCode,
+  recordSourceSkip
+} from "./prospect-search-accuracy.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -3118,6 +3124,8 @@ async function syncAcquisitionCandidates(
   const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
     productKeywords: (query.productKeywords || query.products || "") as string | string[],
     industry: (query.industry || query.industries || "") as string | string[],
+    goal: String(query.goal || query.target || ""),
+    customerTypes: (query.customerType || query.customerTypes || "") as string | string[],
     excludeKeywords: (query.excludeKeywords || query.exclusions || "") as string | string[]
   });
   const accepted = relevanceFilter.opportunities;
@@ -3150,7 +3158,7 @@ async function syncAcquisitionCandidates(
       extractedContacts: acquisitionExtractedContacts(record, observedAt)
     };
   });
-  const { opportunities: touched, incrementalStats } = persistProviderOpportunities(opportunities, {
+  const { opportunities: touched, incrementalStats, inputOutcomes } = persistProviderOpportunities(opportunities, {
     rawCount: companies.length,
     deduplicatedCount: 0,
     existingFilteredCount: unqualifiedSkipped,
@@ -3161,7 +3169,32 @@ async function syncAcquisitionCandidates(
   // 全量 persist 又要几分钟才轮到——内存态新插入会被 reload 抹掉（2026-10-06 实锤）。
   // 所以这里必须走 persistProspectCandidates 定向立即写库，保证增量结果「搜到即落库」。
   await persistCandidateChanges(store, touched, false);
+  // 分源账（CLI 单源）：原始 = 入池 + 无合格联系人 + 国家 + 相关性 + 池内合并。
+  const cliStat = emptySourceFilterStats("cli_acquisition", "本机 CLI 获客", companies.length);
+  const cliStatsById = new Map([["cli_acquisition", cliStat]]);
+  for (const item of countryFilter.skipped) {
+    recordSourceSkip(cliStatsById, "cli_acquisition", "country", item.company, item.reason);
+  }
+  for (const item of relevanceFilter.skipped) {
+    recordSourceSkip(cliStatsById, "cli_acquisition", item.category || "relevance", item.company, item.reason);
+  }
+  for (const record of companies.filter((item) => !item.qualified)) {
+    recordSourceSkip(cliStatsById, "cli_acquisition", "no_contact",
+      record.company, "没有决策人/采购人邮箱，不入池");
+  }
+  const seenReturned = new Set<string>();
+  for (const outcome of inputOutcomes) {
+    if (outcome.returnedId && seenReturned.has(outcome.returnedId)) {
+      recordSourceSkip(cliStatsById, "cli_acquisition", "deduplicated",
+        outcome.company, "与池内已有候选合并（同一家公司）");
+    } else {
+      if (outcome.returnedId) seenReturned.add(outcome.returnedId);
+      cliStat.retainedCount += 1;
+    }
+  }
   return {
+    sourceStats: [cliStat],
+    skipped: cliStat.skippedReasons,
     rawCount: companies.length,
     qualifiedCount: accepted.length,
     rejected,
@@ -6218,7 +6251,14 @@ export function persistProviderOpportunities(
   ).values()];
   incrementalStats.poolMergedCount = persistedOpportunities.length - uniquePersisted.length;
   incrementalStats.returnedCount = uniquePersisted.length;
-  return { opportunities: uniquePersisted, incrementalStats };
+  // 分源账归属：每条入参最终落到哪条池内候选，调用方据此算各源入池/
+  // 池内合并数（两条入参合并进同一条时，后一条记去重）。
+  const inputOutcomes = opportunities.map((item, index) => ({
+    source: item.source || "",
+    company: item.company,
+    returnedId: persistedOpportunities[index]?.id || ""
+  }));
+  return { opportunities: uniquePersisted, incrementalStats, inputOutcomes };
 }
 
 export function readProviderConnectionConfiguration(connection?: ProviderConnection) {

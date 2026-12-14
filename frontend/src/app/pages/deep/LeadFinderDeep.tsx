@@ -9,6 +9,7 @@ import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
 import { AccordionGroup, AccordionSection } from "../../components/Accordion";
+import { SourceFilterStatsList, type SourceFilterStat } from "../../components/SourceFilterStats";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge,
@@ -261,13 +262,7 @@ function LaunchTab({ providers, goal, onParsed }: {
       {freeResult ? (
         <>
           {asArr(freeResult.sourceStats).length ? (
-            <div className="deep-actions">
-              {asArr(freeResult.sourceStats).map((st) => (
-                <Badge key={s(st.id)} tone={s(st.error) ? "rose" : Number(st.count) > 0 ? "green" : "muted"} dot>
-                  {s(st.name)}：原始 {s(st.count)} 条{st.retainedCount !== undefined ? ` · 入池 ${s(st.retainedCount)} 条` : ""}{s(st.error) ? `（${s(st.error)}）` : ""}
-                </Badge>
-              ))}
-            </div>
+            <SourceFilterStatsList stats={asArr(freeResult.sourceStats) as SourceFilterStat[]} />
           ) : null}
           {asArr(freeResult.opportunities).length ? (
             <div className="deep-list">
@@ -293,6 +288,7 @@ function PendingCandidates({ kind, id }: { kind: "super" | "run"; id: string }) 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [importResult, setImportResult] = useState<AnyObj | null>(null);
   const base = kind === "super" ? `/api/prospect-super-search/${encodeURIComponent(id)}` : `/api/prospect-runs/${encodeURIComponent(id)}`;
 
   async function load() {
@@ -313,10 +309,11 @@ function PendingCandidates({ kind, id }: { kind: "super" | "run"; id: string }) 
       const r = await apiClient<AnyObj>(`${base}/import-pending`, {
         method: "POST", body: JSON.stringify({ hitIds: [...selected] }),
       });
-      setNotice("已导入搜客清单，可去清单深挖/建外联批次。");
+      setImportResult(r);
+      const result = asObj(r.result || r);
+      setNotice(`导入完成：处理 ${s(result.attempted)} 条，新增 ${s(result.created)} 条、更新 ${s(result.updated)} 条、跳过 ${s(result.skipped)} 条（各源剔除原因见下方分源账）。`);
       setSelected(new Set());
       await load();
-      void r;
     } catch (e) { setError(errMsg(e, "导入失败")); } finally { setBusy(false); }
   }
   const hitId = (c: AnyObj) => s(c.hitId || c.id || c.sourceHitId);
@@ -327,6 +324,20 @@ function PendingCandidates({ kind, id }: { kind: "super" | "run"; id: string }) 
         {list?.length ? <SmallButton onClick={importSelected} disabled={busy || !selected.size}>导入勾选的 {selected.size} 条</SmallButton> : null}
       </RowActions>
       <Notice text={notice} error={error} />
+      {importResult && asArr(asObj(importResult.result || importResult).sourceBreakdown).length ? (
+        <SourceFilterStatsList
+          stats={asArr(asObj(importResult.result || importResult).sourceBreakdown).map((item) => ({
+            id: s(item.providerCode),
+            name: s(item.providerCode),
+            count: Number(item.attempted) || 0,
+            retainedCount: (Number(item.created) || 0) + (Number(item.updated) || 0),
+            countryFilteredCount: Number(item.countryFilteredCount) || 0,
+            relevanceFilteredCount: (Number(item.relevanceFilteredCount) || 0) + (Number(item.excludedFilteredCount) || 0),
+            invalidCount: Number(item.invalidCount) || 0,
+            skippedReasons: asArr(item.skippedReasons) as SourceFilterStat["skippedReasons"],
+          }))}
+        />
+      ) : null}
       {list?.length ? (
         <div className="deep-list" style={{ maxHeight: 260, overflow: "auto" }}>
           {list.map((c, i) => (
@@ -651,6 +662,9 @@ function LfindTab({ goal }: { goal: string }) {
         <SmallButton onClick={sync} disabled={busy}>同步任务结果</SmallButton>
       </RowActions>
       <Notice text={notice} error={error} />
+      {result && asArr(result.sourceStats).length ? (
+        <SourceFilterStatsList stats={asArr(result.sourceStats) as SourceFilterStat[]} />
+      ) : null}
       {result ? <JsonView title="Lfind 任务/结果原文" data={result} /> : null}
     </div>
   );

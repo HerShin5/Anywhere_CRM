@@ -25,7 +25,9 @@ const COMPANY_SUFFIXES = new Set([
   "company", "co", "gmbh", "ag", "sa", "sas", "srl", "bv", "plc",
   "group", "holding", "holdings"
 ]);
-const BLOCKED_HOSTS = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|youtube\.com|wikipedia\.org|amazon\.[a-z.]+|alibaba\.com|indeed\.[a-z.]+|glassdoor\.[a-z.]+)$/iu;
+// 与 prospect-search-accuracy 平台拦截同口径：平台/文档/目录/贸促站
+// 不能被当成企业官网确认（此前缺 scribd/tiktok/贸促站等）。
+const BLOCKED_HOSTS = /(?:^|\.)(?:linkedin\.com|facebook\.com|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|twitter\.com|x\.com|pinterest\.[a-z.]+|reddit\.com|quora\.com|scribd\.com|slideshare\.net|issuu\.com|everand\.com|wikipedia\.org|wikidata\.org|zhihu\.com|weibo\.com|amazon\.[a-z.]+|alibaba\.com|aliexpress\.com|ebay\.[a-z.]+|indeed\.[a-z.]+|glassdoor\.[a-z.]+|crunchbase\.com|zoominfo\.com|thomasnet\.com|europages\.[a-z.]+|kompass\.com|taitra\.org\.tw|taiwantrade\.com|jetro\.go\.jp|kotra\.or\.kr|ccpit\.org)$/iu;
 
 function nowIso() {
   return new Date().toISOString();
