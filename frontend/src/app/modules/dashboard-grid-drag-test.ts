@@ -271,65 +271,66 @@ assertNoOverlap(base(), "默认布局");
 }
 
 // 17) 大哥真实布局（2026-12-14 线上压实没生效）：本月新线索 / 今日待办
-//     各宽 6，下排今日待跟进 / 今日新增线索 / WhatsApp 各宽 4。
-//     旧版限高逐步上浮：WhatsApp 上拖今日待办再拖回，今日新增线索留在
-//     下方留两洞；今日待办下拖，WhatsApp 被挡住不上浮、原位整块空着。
+//     各宽 6 高 4，下排今日待跟进 / 今日新增线索 / WhatsApp 各宽 4 高 4。
+//     此前专项误按高 2 测（行距 2），与大哥真实卡高 4 不符；现按 h=4、
+//     行距 4 复现：今日待办下拖（整行 / 部分拖动整步）WhatsApp 必须上浮
+//     填原位右半，拖回精确恢复、不留洞。
 {
   const real = (): DashboardModuleEntry[] => [
     { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
-    { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
-    { id: "clock", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
-    { id: "funnel", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
-    { id: "memos", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
-    { id: "feed", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
-    { id: "followups", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
-    { id: "leads", enabled: true, rect: { x: 0, y: 5, w: 6, h: 2 } },
-    { id: "todos", enabled: true, rect: { x: 6, y: 5, w: 6, h: 2 } },
-    { id: "today-followups", enabled: true, rect: { x: 0, y: 7, w: 4, h: 2 } },
-    { id: "today-leads", enabled: true, rect: { x: 4, y: 7, w: 4, h: 2 } },
-    { id: "whatsapp-pending", enabled: true, rect: { x: 8, y: 7, w: 4, h: 2 } },
+    { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 4, h: 4 } },
+    { id: "clock", enabled: true, rect: { x: 4, y: 1, w: 4, h: 4 } },
+    { id: "funnel", enabled: true, rect: { x: 8, y: 1, w: 4, h: 4 } },
+    { id: "memos", enabled: true, rect: { x: 0, y: 5, w: 4, h: 4 } },
+    { id: "feed", enabled: true, rect: { x: 4, y: 5, w: 4, h: 4 } },
+    { id: "followups", enabled: true, rect: { x: 8, y: 5, w: 4, h: 4 } },
+    { id: "leads", enabled: true, rect: { x: 0, y: 9, w: 6, h: 4 } },
+    { id: "todos", enabled: true, rect: { x: 6, y: 9, w: 6, h: 4 } },
+    { id: "today-followups", enabled: true, rect: { x: 0, y: 13, w: 4, h: 4 } },
+    { id: "today-leads", enabled: true, rect: { x: 4, y: 13, w: 4, h: 4 } },
+    { id: "whatsapp-pending", enabled: true, rect: { x: 8, y: 13, w: 4, h: 4 } },
   ];
-  assertNoOverlap(real(), "真实布局");
+  assertNoOverlap(real(), "真实布局 h=4");
 
   // A：WhatsApp 上拖到今日待办位再拖回，精确恢复、不留洞。
-  const a1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 5, w: 4, h: 2 });
-  check(rectEq(rectOf(a1, "whatsapp-pending"), 8, 5, 4, 2), "A WhatsApp 落今日待办位");
-  check(rectEq(rectOf(a1, "todos"), 6, 7, 6, 2), "A 今日待办让位到下排");
+  const a1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 9, w: 4, h: 4 });
+  check(rectEq(rectOf(a1, "whatsapp-pending"), 8, 9, 4, 4), "A WhatsApp 落今日待办位");
+  check(rectEq(rectOf(a1, "todos"), 6, 13, 6, 4), "A 今日待办让位到下排");
   assertNoOverlap(a1, "A 上拖");
-  const a2 = moveModuleTo(a1, "whatsapp-pending", { x: 8, y: 7, w: 4, h: 2 });
+  const a2 = moveModuleTo(a1, "whatsapp-pending", { x: 8, y: 13, w: 4, h: 4 });
   assert.deepEqual(a2, real(), "A 拖回精确恢复真实布局，不留两洞");
   checked += 1;
   assertNoOverlap(a2, "A 拖回");
 
-  // B：今日待办下拖，WhatsApp 上浮填原位右半；再拖回精确恢复。
-  const b1 = moveModuleTo(real(), "todos", { x: 6, y: 7, w: 6, h: 2 });
-  check(rectEq(rectOf(b1, "todos"), 6, 7, 6, 2), "B 今日待办落下排");
-  check(rectEq(rectOf(b1, "whatsapp-pending"), 8, 5, 4, 2), "B WhatsApp 上浮填原位");
+  // B：今日待办整行下拖，WhatsApp 上浮填原位右半；再拖回精确恢复。
+  const b1 = moveModuleTo(real(), "todos", { x: 6, y: 13, w: 6, h: 4 });
+  check(rectEq(rectOf(b1, "todos"), 6, 13, 6, 4), "B 今日待办落下排");
+  check(rectEq(rectOf(b1, "whatsapp-pending"), 8, 9, 4, 4), "B WhatsApp 上浮填原位");
   assertNoOverlap(b1, "B 下拖");
-  const b2 = moveModuleTo(b1, "todos", { x: 6, y: 5, w: 6, h: 2 });
+  const b2 = moveModuleTo(b1, "todos", { x: 6, y: 9, w: 6, h: 4 });
   assert.deepEqual(b2, real(), "B 拖回精确恢复真实布局");
   checked += 1;
   assertNoOverlap(b2, "B 拖回");
 
-  // B2（2026-12-14 复查再修）：今日待办只下拖 1 格（目标 6,6 与原位纵向
-  // 部分重叠）时旧版 WhatsApp 被挤到 8,8、原位留洞；现整步到 6,7，
-  // WhatsApp 上浮填原位 8,5，拖回精确恢复。
-  const c1 = moveModuleTo(real(), "todos", { x: 6, y: 6, w: 6, h: 2 });
-  check(rectEq(rectOf(c1, "todos"), 6, 7, 6, 2), "B2 今日待办整步落下排");
-  check(rectEq(rectOf(c1, "whatsapp-pending"), 8, 5, 4, 2), "B2 WhatsApp 上浮填原位不被挤下");
-  assertNoOverlap(c1, "B2 下拖一格");
-  const c2 = moveModuleTo(c1, "todos", { x: 6, y: 5, w: 6, h: 2 });
-  assert.deepEqual(c2, real(), "B2 拖回精确恢复真实布局");
-  checked += 1;
-  assertNoOverlap(c2, "B2 拖回");
+  // B2（h=4 部分下拖）：今日待办只下拖 1~3 格（目标与原位纵向部分重叠）
+  // 时整步到下排，WhatsApp 上浮填原位、不被挤下；拖回精确恢复。
+  for (const targetY of [10, 11, 12]) {
+    const c1 = moveModuleTo(real(), "todos", { x: 6, y: targetY, w: 6, h: 4 });
+    check(rectEq(rectOf(c1, "todos"), 6, 13, 6, 4), `B2 今日待办下拖到 ${targetY} 整步落下排`);
+    check(rectEq(rectOf(c1, "whatsapp-pending"), 8, 9, 4, 4), `B2 下拖到 ${targetY} WhatsApp 上浮填原位`);
+    assertNoOverlap(c1, `B2 下拖到 ${targetY}`);
+    const c2 = moveModuleTo(c1, "todos", { x: 6, y: 9, w: 6, h: 4 });
+    assert.deepEqual(c2, real(), `B2 下拖到 ${targetY} 拖回精确恢复真实布局`);
+    checked += 1;
+  }
 
-  // B3：WhatsApp 只上拖 1 格（目标 8,6）同样整步到 8,5，今日待办让到下排，
-  // 拖回精确恢复。
-  const d1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 6, w: 4, h: 2 });
-  check(rectEq(rectOf(d1, "whatsapp-pending"), 8, 5, 4, 2), "B3 WhatsApp 整步上拖落位");
-  check(rectEq(rectOf(d1, "todos"), 6, 7, 6, 2), "B3 今日待办让位到下排");
+  // B3：WhatsApp 只上拖 1 格（目标 8,12）同样整步到 8,9，今日待办让到
+  // 下排；再部分下拖整步拖回，精确恢复。
+  const d1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 12, w: 4, h: 4 });
+  check(rectEq(rectOf(d1, "whatsapp-pending"), 8, 9, 4, 4), "B3 WhatsApp 整步上拖落位");
+  check(rectEq(rectOf(d1, "todos"), 6, 13, 6, 4), "B3 今日待办让位到下排");
   assertNoOverlap(d1, "B3 上拖一格");
-  const d2 = moveModuleTo(d1, "whatsapp-pending", { x: 8, y: 7, w: 4, h: 2 });
+  const d2 = moveModuleTo(d1, "whatsapp-pending", { x: 8, y: 10, w: 4, h: 4 });
   assert.deepEqual(d2, real(), "B3 拖回精确恢复真实布局");
   checked += 1;
   assertNoOverlap(d2, "B3 拖回");
