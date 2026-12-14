@@ -176,8 +176,8 @@ export function nearestFreeKpiY(
  *   （x 不变），被拖卡、整块交换卡与范围外卡固定作障碍。扫描能跳过
  *   中间挡路的卡落进上方空洞，往返拖回精确恢复。权衡故意空位：加载、
  *   改大小、删 / 加模块都不压实，存量布局原样；目标 = 原位不压实；
- *   受影响列外的故意空位不动，受影响列内的空位会被同列卡上浮填掉
- *   ——这正是大哥要的“下方上浮”，列内故意留白拖一次就没了。
+ *   全画布空位都会被同列卡上浮填掉——这正是大哥要的“下方上浮”，
+ *   故意留白拖一次就没了（2026-12-14 子集压实线上仍留洞后改全量）。
  * - 每次预览都从拖拽开始的原始布局重算（调用方传原始 items），指针来回
  *   扫过同一格结果恒定，不累积漂移。
  * 已下架（enabled=false）的卡不占格、rect 原样保留；布局存储格式不变。
@@ -295,27 +295,18 @@ export function previewMoveModule(
     placed.push(rect);
   }
 
-  // 垂直压实回填（受影响列从顶扫描，见文件头）：被推移卡、以及原位下方
-  // 与原位 / 目标格 / 被推移卡 / 交换卡横向相交的卡，按原 (y, x) 顺序
-  // 放到列内从顶第一个放得下的位置；被拖卡、交换卡、范围外卡固定。
-  // 交换卡的原 / 新位置都算受影响范围：WhatsApp 拖回与今日待办交换后，
-  // 今日新增线索只与今日待办原位置相交、与原位 / 目标格只贴边，
-  // 靠这一条才进压实范围上浮填洞。
-  const affected: GridRect[] = [
-    origin,
-    dest,
-    ...others.filter((m) => pushedIds.has(m.id)).map((m) => m.rect),
-    ...others.filter((m) => swappedIds.has(m.id)).map((m) => m.rect),
-    ...[...swappedIds].map((swappedId) => nextRect.get(swappedId)).filter((r): r is GridRect => !!r),
-  ];
-  const xIntersects = (a: GridRect, b: GridRect) => a.x < b.x + b.w && b.x < a.x + a.w;
+  // 垂直压实回填（全画布，学 react-grid-layout verticalCompactor）：
+  // 此前只压实“受影响列”子集，线上今日待办拖走后 WhatsApp 仍不上浮——
+  // 真实布局只存浏览器 localStorage、服务端读不到，子集口径只要漏掉
+  // 一张堵洞/填洞的卡（重叠的存量卡、列外卡）洞就留着。RGL 的口径是
+  // 全部卡按 (y, x) 顺序逐张上浮到第一个放得下的位置；这里照做：
+  // 被拖卡固定在目标格（占位 = 落点不许被压实挪走）、整块交换卡固定
+  // （换位结果不许被压实拆掉），其余可见已开启卡全部参与上浮。
+  // 代价：画布上任何故意留的空位，拖一次就会被同列卡上浮填掉——
+  // 仪表盘是排满的网格，这正是大哥要的“拖走下方上浮、不留洞”。
+  // 加载 / 改大小 / 删加模块仍不压实，存量布局原样。
   const compactable = others
-    .filter(
-      (m) =>
-        !swappedIds.has(m.id) &&
-        (pushedIds.has(m.id) ||
-          (m.rect.y > origin.y && affected.some((r) => xIntersects(m.rect, r)))),
-    )
+    .filter((m) => !swappedIds.has(m.id))
     .sort(
       (a, b) =>
         a.rect.y - b.rect.y ||
@@ -323,15 +314,16 @@ export function previewMoveModule(
         (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0),
     );
   if (compactable.length > 0) {
-    const compactableIds = new Set(compactable.map((m) => m.id));
     const fixed: GridRect[] = [dest];
-    for (const m of others) {
-      if (compactableIds.has(m.id)) continue;
-      const rect = nextRect.get(m.id);
+    for (const swappedId of swappedIds) {
+      const rect = nextRect.get(swappedId);
       if (rect) fixed.push(rect);
     }
     for (const m of compactable) {
       // 从顶往下找第一个放得下的 y（x 不变）；纵向无上限，总能找到。
+      // 一张卡最多上浮到它原来位置为止：压实只填洞、不许把卡往下推
+      // （推移阶段已经把撞目标格的卡推下去了，这里只往上收）。
+      const pushedRect = nextRect.get(m.id) ?? m.rect;
       let y = 0;
       for (;;) {
         const candidate: GridRect = { x: m.rect.x, y, w: m.rect.w, h: m.rect.h };
@@ -342,6 +334,12 @@ export function previewMoveModule(
           break;
         }
         y = Math.min(...hit.map((p) => p.y + p.h));
+        if (y > pushedRect.y) {
+          // 上浮路径全被挡住（理论上推移后原位必放得下，兜底不往下推）。
+          nextRect.set(m.id, pushedRect);
+          fixed.push(pushedRect);
+          break;
+        }
       }
     }
   }
