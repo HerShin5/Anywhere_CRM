@@ -14,6 +14,7 @@ import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
+import { SourceFilterStatsList, type SourceFilterStat } from "../components/SourceFilterStats";
 
 interface ProviderStatus {
   id: string;
@@ -41,14 +42,7 @@ interface Opportunity {
   createdAt: string;
 }
 
-interface SourceStat {
-  id: string;
-  name: string;
-  count: number;
-  retainedCount?: number;
-  status?: string;
-  error?: string;
-}
+type SourceStat = SourceFilterStat & { id: string; name: string; count: number };
 
 interface IncrementalStats {
   rawCount: number;
@@ -417,13 +411,7 @@ export function LeadFinder() {
 
       {results && results.sourceStats && results.sourceStats.length > 0 && (
         <Card title="各搜索源结果">
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {results.sourceStats.map((s) => (
-              <Badge key={s.id} tone={s.error ? "rose" : (s.retainedCount ?? s.count) > 0 ? "green" : "muted"} dot>
-                {s.name}：原始 {s.count} 条{typeof s.retainedCount === "number" ? ` · 入池 ${s.retainedCount} 条` : ""}{s.error ? `（${s.error}）` : ""}
-              </Badge>
-            ))}
-          </div>
+          <SourceFilterStatsList stats={results.sourceStats} />
           {results.incrementalStats && (
             <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 13 }}>
               本次原始返回 {results.incrementalStats.rawCount} 条，入池 {results.incrementalStats.returnedCount} 条

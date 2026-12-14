@@ -111,29 +111,72 @@ export function auditOp(
   }).catch(() => undefined);
 }
 
+/**
+ * 可等待版审计写入（审批流程 / Skill 等配置类动作，2026-12-14）。
+ * 口径：主操作已经落库成功后才记审计；审计落库失败不回滚主操作、
+ * 不把成功响应改成报错（否则调用方重试会重复执行），但绝不假成功——
+ * 返回是否落库，接口把 auditLogged 带回响应，失败同时记服务端日志
+ * （appendAuditLog 内 console.error），管理员可据此发现审计缺口。
+ */
+export async function auditOpLogged(
+  store: AuditLogStore,
+  user: { id: string; name: string; teamId: string },
+  action: string,
+  message: string,
+  meta?: Record<string, unknown>,
+  level?: LogLevel,
+): Promise<boolean> {
+  return appendAuditLog(store, {
+    level, category: "system", action, message, meta,
+    actorId: user.id, actorName: user.name, teamId: user.teamId,
+  });
+}
+
 /** 系统日志详情推导：业务分类/敏感动作/对象链接/变更前后/原因建议。
  *  存量日志只有 action+message+meta，读时推导，不改历史数据。 */
-export type BusinessCategory = "auth" | "permission" | "customer" | "deal" | "document" | "approval" | "shipment" | "backup" | "integration" | "file" | "export" | "prospect" | "system";
+export type BusinessCategory = "auth" | "permission" | "customer" | "deal" | "document" | "approval" | "shipment" | "backup" | "integration" | "file" | "export" | "prospect" | "skill" | "system";
 export const BUSINESS_CATEGORY_LABEL: Record<BusinessCategory, string> = {
   auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单",
   document: "单据与审批", approval: "审批流程", shipment: "发货物流", backup: "数据备份", integration: "对接集成",
-  file: "文件与分享", export: "数据导出", prospect: "搜客获客", system: "系统其他",
+  file: "文件与分享", export: "数据导出", prospect: "搜客获客", skill: "智能体技能", system: "系统其他",
 };
-const SENSITIVE_RE = /delete|删除|disable|停用|backup_download|下载备份|login_failed|登录失败|permission|权限|iam_|member_reject|驳回|export|导出|restore|恢复|reset|重置|分享|share|公池|领取|释放|claim|release|下载|download|转移归属|合规保留|数据源配置|存储设置/iu;
+const SENSITIVE_RE = /delete|删除|disable|停用|backup_download|下载备份|login_failed|登录失败|permission|权限|iam_|member_reject|驳回|export|导出|restore|恢复|reset|重置|分享|share|公池|领取|释放|claim|release|下载|download|转移归属|合规保留|数据源配置|存储设置|发布|上架|下架|归档|校验失败|冻结放行/iu;
+/**
+ * 业务分类推导（2026-12-14 死分类核对）：每个分类都必须有真实写入方，
+ * 顺序即优先级，改顺序前先想清串类。核对结论：
+ * - shipment 此前零写入方（发货单新建/删除/同步从不记日志）= 死分类，
+ *   已在 routes/tools.ts 发货单动作补审计救活，不删筛选入口。
+ * - prospect_outreach_batch_approved 的文案「发信批次已冻结放行」不含
+ *   搜客字样，此前落进 system；prospect 判定补 发信批次/外联。
+ * - 线索转化带商机时文案含「商机」，此前串到 deal；转化先于商机判定。
+ * - 创建导入任务此前落 system、客户导入落 customer，同类动作两个去处；
+ *   导入统一归 customer（搜客导入含「搜客」仍先归 prospect）。
+ * - 新建租户此前落 system，归 permission；AI 背调归 customer。
+ * - 单据判定旧写法 /PI|CI/ 无词界，含 api 的文案会被误判成单据；
+ *   改为单据号形态 \b(PI|CI|PL)-。
+ * - skill 为新增分类：智能体技能此前完全没审计，补写入后单列一类，
+ *   不塞进 system 让筛选查不到。
+ * 新增审计动作时：文案里带上所属分类关键词，或在这里补判定，
+ * 并在 log-deadcat-audit-20261214-test.ts 的分类表里加一行。
+ */
 export function businessCategoryOf(e: LogEntry): BusinessCategory {
   const a = `${e.action} ${e.message}`;
   if (/backup|备份/iu.test(a)) return "backup";
-  if (/member_|iam_|权限|成员|角色/iu.test(a)) return "permission";
+  // Skill 先于导出/文件：领取 Skill 下载链接不该被下载/文件类抢走。
+  if (/skill|技能/iu.test(a)) return "skill";
+  if (/member_|iam_|权限|成员|角色|租户/iu.test(a)) return "permission";
   if (/login|登录|mfa|二次验证/iu.test(a) || e.category === "auth") return "auth";
   // 导出先于客户/订单/单据判定：导出了什么比导的是哪类数据更关键。
   if (/导出|export/iu.test(a)) return "export";
-  if (/搜客|获客|超级搜索|数据源|自动搜客|候选转|资质审核|外联批次/iu.test(a)) return "prospect";
+  if (/搜客|获客|超级搜索|数据源|自动搜客|候选转|资质审核|外联|发信批次|prospect_outreach/iu.test(a)) return "prospect";
   if (/文件|分享|存储|回收站/iu.test(a)) return "file";
-  if (/审批流程|审批申请|审批任务|集成审批|工具审批/iu.test(a)) return "approval";
-  if (/单据|审批|PI|CI/iu.test(a)) return "document";
+  if (/审批流程|审批申请|审批任务|集成审批|工具审批|审批加签/iu.test(a)) return "approval";
+  if (/单据|审批|\b(?:PI|CI|PL)-/iu.test(a)) return "document";
   if (/发货|物流|运单/iu.test(a) || e.category === "shipment") return "shipment";
+  // 线索转化即使顺带建了商机，本质仍是客户与线索流转。
+  if (/线索转化|转化为客户/iu.test(a)) return "customer";
   if (/商机|订单|成交/iu.test(a)) return "deal";
-  if (/客户|线索|竞争公司/iu.test(a)) return "customer";
+  if (/客户|线索|竞争公司|导入|背调|ai_background_research/iu.test(a)) return "customer";
   if (/对接|集成|exchange|api|密钥/iu.test(a)) return "integration";
   if (e.category === "product") return "deal";
   return "system";
@@ -141,7 +184,7 @@ export function businessCategoryOf(e: LogEntry): BusinessCategory {
 const OBJECT_ROUTE: Record<BusinessCategory, string> = {
   auth: "#/members", permission: "#/ui-access", customer: "#/customers", deal: "#/deals",
   document: "#/documents", approval: "#/approvals", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange",
-  file: "#/files", export: "#/logs", prospect: "#/lead-finder", system: "#/logs",
+  file: "#/files", export: "#/logs", prospect: "#/lead-finder", skill: "#/agent-skills", system: "#/logs",
 };
 export function enrichLog(e: LogEntry) {
   const meta = (e.meta || {}) as Record<string, unknown>;
@@ -162,7 +205,8 @@ export function enrichLog(e: LogEntry) {
     ? /\b((?:PI|CI|PL)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b/iu.exec(e.message || "")?.[1]?.toUpperCase() || ""
     : "";
   const stockQuery = docNumber || quoted;
-  const stockRoute = /线索/u.test(`${e.action} ${e.message}`) ? "#/leads"
+  const stockRoute = /审批流程/u.test(`${e.action} ${e.message}`) ? "#/approval-workflows"
+    : /线索/u.test(`${e.action} ${e.message}`) ? "#/leads"
     : /竞争公司/u.test(`${e.action} ${e.message}`) ? "#/competitors"
     : /商机/u.test(`${e.action} ${e.message}`) ? "#/deals"
     : /对接/u.test(`${e.action} ${e.message}`) ? "#/exchange"
@@ -172,6 +216,8 @@ export function enrichLog(e: LogEntry) {
     ? meta.objectHref
     : stockQuery && ["customer", "deal", "document", "integration"].includes(bc)
       ? `${stockRoute}?q=${encodeURIComponent(stockQuery)}`
+      // 审批流程的配置在审批设置页，不在审批待办页；存量日志也要定位对。
+      : /审批流程/u.test(`${e.action} ${e.message}`) ? "#/approval-workflows"
       : OBJECT_ROUTE[bc];
   const changes: Array<{ field: string; before: string; after: string }> = [];
   const before = meta.before, after = meta.after;
@@ -196,9 +242,12 @@ export function enrichLog(e: LogEntry) {
       : bc === "export" ? "确认导出范围与去向，导出文件含客户/订单数据，不要外传。"
       : bc === "file" ? "确认文件去向；分享链接可在文件中心撤销，误删可在回收站/备份中恢复。"
       : bc === "customer" ? "确认公池流转符合预期；领取后客户归领取人跟进。"
+      : bc === "skill" ? "确认 Skill 上架/下架符合预期；下架后团队成员将看不到该技能，下载链接与提取码不要外传。"
+      : bc === "approval" ? "确认审批流程发布/停用符合预期；发布后新申请将按新流程走，校验失败请到审批设置修正节点。"
+      : bc === "shipment" ? "确认发货单变更符合预期；删除发货单会回退关联订单的发货进度。"
       : "确认是本人有意操作；误删可在回收站/备份中恢复。")
     : "无需处理，留痕备查。";
   return { ...e, businessCategory: bc, businessCategoryLabel: BUSINESS_CATEGORY_LABEL[bc], sensitive,
-    sensitiveReason: sensitive ? "涉及删除/权限/备份/导出/分享/公池/登录失败等敏感动作" : "",
+    sensitiveReason: sensitive ? "涉及删除/权限/备份/导出/分享/公池/发布/下架/登录失败等敏感动作" : "",
     object: { label: objLabel, href: objHref }, changes, reason, suggestion };
 }

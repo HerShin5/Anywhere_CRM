@@ -16,6 +16,8 @@ export function aiWebsiteCitationsToProviderRecords(
       return [];
     }
     if (url.protocol !== "https:" || url.username || url.password) return [];
+    // 平台/文档/贸促站引用不能当官网候选（Instagram/Scribd/贸协等）。
+    if (/(?:^|\.)(?:instagram\.com|facebook\.com|linkedin\.com|youtube\.com|tiktok\.com|twitter\.com|x\.com|scribd\.com|slideshare\.net|issuu\.com|wikipedia\.org|reddit\.com|quora\.com|taitra\.org\.tw|taiwantrade\.com|jetro\.go\.jp|kotra\.or\.kr|ccpit\.org)$/iu.test(url.hostname)) return [];
     const sourceUrl = url.toString();
     const title = citation.title.trim() || url.hostname;
     const payloadHash = createHash("sha256")

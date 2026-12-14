@@ -24,7 +24,15 @@ import { ProviderContractError, type ProviderErrorCode, providerErrorFromUnknown
 import { assertProviderBaseUrlAllowed } from "../provider-http-client.js";
 import { providerRequestFingerprint } from "../provider-request-logging.js";
 import { launchLeadFinder, launchLeadFinderSchema } from "../lead-finder-launch.js";
-import { filterCountryMismatched, filterIrrelevant, normalizeCountryCode } from "../prospect-search-accuracy.js";
+import {
+  emptySourceFilterStats,
+  filterCountryMismatched,
+  filterIrrelevant,
+  normalizeCountryCode,
+  recordSourceSkip,
+  type SkippedCandidate,
+  type SourceFilterStats
+} from "../prospect-search-accuracy.js";
 import { createProviderExecutionContext, executeProviderHealth, executeProviderPreflight, executeProviderSearch, providerRequiresKey } from "../provider-runtime.js";
 import { contactChannelsFromText } from "../prospect-contact-enrichment.js";
 import { prospectRunIdempotencyKeySchema } from "../prospect-runs.js";
@@ -52,6 +60,37 @@ import {
   websiteDomainKey
 } from "../server-core.js";
 import { auditOp } from "../audit-log.js";
+
+
+/** 分源账：把入池结果按主来源归属，池内合并的后一条记去重。 */
+function applyRetainedToSourceStats(
+  statsById: Map<string, SourceFilterStats>,
+  inputOutcomes: Array<{ source: string; company: string; returnedId: string }>
+) {
+  const seenReturned = new Set<string>();
+  for (const outcome of inputOutcomes) {
+    const stat = statsById.get(outcome.source);
+    if (!stat) continue;
+    if (outcome.returnedId && seenReturned.has(outcome.returnedId)) {
+      recordSourceSkip(statsById, outcome.source, "deduplicated",
+        outcome.company, "与池内已有候选合并（同一家公司）");
+      continue;
+    }
+    if (outcome.returnedId) seenReturned.add(outcome.returnedId);
+    stat.retainedCount += 1;
+  }
+}
+
+function recordSkippedToSourceStats(
+  statsById: Map<string, SourceFilterStats>,
+  skipped: SkippedCandidate[]
+) {
+  for (const item of skipped) {
+    if (item.category) {
+      recordSourceSkip(statsById, item.source, item.category, item.company, item.reason);
+    }
+  }
+}
 
 const leadFinderSearchSchema = z.object({
   productKeywords: z.string().default(""),
@@ -174,7 +213,7 @@ function filterExistingCrmOpportunities(
   teamId: string
 ) {
   const filtered: WebsiteOpportunity[] = [];
-  const skipped: Array<{ company: string; reason: string }> = [];
+  const skipped: SkippedCandidate[] = [];
   const customers = store.customers.filter((item) => item.teamId === teamId);
   const leads = store.leads.filter((item) => item.teamId === teamId);
   for (const opportunity of opportunities) {
@@ -182,14 +221,14 @@ function filterExistingCrmOpportunities(
       .map((customer) => existingCrmCustomerMatch(opportunity, customer))
       .find(Boolean);
     if (customerReason) {
-      skipped.push({ company: opportunity.company, reason: customerReason });
+      skipped.push({ company: opportunity.company, reason: customerReason, source: opportunity.source, category: "existing" });
       continue;
     }
     const leadReason = leads
       .map((lead) => existingCrmLeadMatch(opportunity, lead))
       .find(Boolean);
     if (leadReason) {
-      skipped.push({ company: opportunity.company, reason: leadReason });
+      skipped.push({ company: opportunity.company, reason: leadReason, source: opportunity.source, category: "existing" });
       continue;
     }
     filtered.push(opportunity);
@@ -701,7 +740,8 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
       synced: false,
       opportunities: [] as WebsiteOpportunity[],
       incrementalStats: null,
-      skipped: [] as Array<{ company: string; reason: string }>,
+      skipped: [] as SkippedCandidate[],
+      sourceStats: [] as SourceFilterStats[],
       lfind: null as LfindResult | null
     };
   }
@@ -736,7 +776,9 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
   const store = getStore();
   const countryFilter = filterCountryMismatched(rawOpportunities, parsed.summary.markets);
   const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
-    productKeywords: parsed.summary.products
+    productKeywords: parsed.summary.products,
+    goal: parsed.summary.target,
+    customerTypes: parsed.summary.customerType
   });
   const existingFilter = filterExistingCrmOpportunities(relevanceFilter.opportunities, store, user.teamId);
   await store.reloadProspectCandidates?.();
@@ -749,6 +791,28 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     countryFilteredCount: countryFilter.skipped.length,
     relevanceFilteredCount: relevanceFilter.skipped.length
   });
+  // 分源账（Lfind 单源）：原始 = 入池 + 国家 + 相关性 + 已有 + 无联系方式/无来源 + 池内合并。
+  const lfindStat = emptySourceFilterStats("lfind", "Lfind 深入查询", parsed.opportunities.length);
+  const lfindStatsById = new Map([["lfind", lfindStat]]);
+  recordSkippedToSourceStats(lfindStatsById, [
+    ...countryFilter.skipped,
+    ...relevanceFilter.skipped,
+    ...existingFilter.skipped
+  ]);
+  for (const item of contactSkipped) {
+    recordSourceSkip(lfindStatsById, "lfind", "no_contact", item.company, item.detail);
+  }
+  if (noSourceDropped > 0) {
+    lfindStat.invalidCount += noSourceDropped;
+    if (lfindStat.skippedReasons.length < 8) {
+      lfindStat.skippedReasons.push({
+        company: `${noSourceDropped} 条候选`,
+        reason: "没有来源链接，无法核验，不入池",
+        category: "invalid"
+      });
+    }
+  }
+  applyRetainedToSourceStats(lfindStatsById, persistence.inputOutcomes);
   normalizedLfind.summary.accepted = persistence.incrementalStats.returnedCount;
   normalizedLfind.summary.skipped = parsed.opportunities.length
     - persistence.incrementalStats.returnedCount;
@@ -763,17 +827,22 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     synced: true,
     opportunities: persistence.opportunities,
     incrementalStats: persistence.incrementalStats,
+    sourceStats: [lfindStat],
     skipped: [
       ...countryFilter.skipped,
       ...relevanceFilter.skipped,
       ...existingFilter.skipped,
       ...parsed.skipped.map((item) => ({
         company: item.company || "未命名候选",
-        reason: item.detail || item.reason
+        reason: item.detail || item.reason,
+        source: "lfind",
+        category: "invalid" as const
       })),
       ...contactSkipped.map((item) => ({
         company: item.company,
-        reason: item.detail || item.reason
+        reason: item.detail || item.reason,
+        source: "lfind",
+        category: "no_contact" as const
       }))
     ],
     lfind: normalizedLfind
@@ -798,26 +867,14 @@ export function registerLeadFinderRoutes(app: Express) {
       "world_bank_procurement",
       "uk_contracts_finder"
     ];
-    const sourceStats: Array<{
-      id: string;
-      name: string;
-      count: number;
-      retainedCount?: number;
-      status: string;
-      error?: string;
-      errorCode?: string;
-      retryable?: boolean;
-      retryAfterAt?: string | null;
-    }> = [];
+    const sourceStats: SourceFilterStats[] = [];
     const pages = await Promise.all(providerIds.map(async (providerId) => {
       const provider = getProvider(providerId);
       const catalog = providerCatalogByCode(providerId);
       if (!provider || !catalog) {
         recordProviderPreflightFailure(user, runId, providerId, "PROVIDER_CATALOG_MISSING", "free_search");
         sourceStats.push({
-          id: providerId,
-          name: provider?.name || providerId,
-          count: 0,
+          ...emptySourceFilterStats(providerId, provider?.name || providerId),
           status: "failed",
           error: "数据源目录缺失",
           errorCode: "PROVIDER_CATALOG_MISSING",
@@ -843,18 +900,14 @@ export function registerLeadFinderRoutes(app: Express) {
           onLogs: (logs) => store.providerRequestLogs.unshift(...logs)
         });
         sourceStats.push({
-          id: providerId,
-          name: catalog.name || provider.name,
-          count: page.records.length,
+          ...emptySourceFilterStats(providerId, catalog.name || provider.name, page.records.length),
           status: page.status
         });
         return { providerId, records: page.records };
       } catch (error) {
         const failure = providerErrorFromUnknown(error, "search");
         sourceStats.push({
-          id: providerId,
-          name: catalog.name || provider.name,
-          count: 0,
+          ...emptySourceFilterStats(providerId, catalog.name || provider.name),
           status: "failed",
           error: failure.publicMessage,
           errorCode: failure.code,
@@ -864,6 +917,7 @@ export function registerLeadFinderRoutes(app: Express) {
         return { providerId, records: [] as ProviderRecord[] };
       }
     }));
+    const sourceStatsById = new Map(sourceStats.map((stat) => [stat.id, stat]));
     const mergedRecords: Array<ProviderRecord & { source: string; sourceEvidence: ProviderEvidenceSnapshot[] }> = [];
     const mergedByKey = new Map<string, (typeof mergedRecords)[number]>();
     for (const page of pages) {
@@ -892,7 +946,11 @@ export function registerLeadFinderRoutes(app: Express) {
           // 不能让「未知」盖住已有证据，也不能拿目标国家冒充。
           if ((!existing.country || existing.country === "未知" || existing.country === "待核实") && record.country) existing.country = record.country;
           if ((!existing.business || existing.business === "待维护") && record.business) existing.business = record.business;
+          if ((!existing.description || existing.description.length < 20) && record.description) existing.description = record.description;
+          if (!existing.evidenceSummary && record.evidenceSummary) existing.evidenceSummary = record.evidenceSummary;
           existing.confidence = Math.max(existing.confidence || 0, record.confidence || 0);
+          recordSourceSkip(sourceStatsById, page.providerId, "deduplicated",
+            record.company, `与 ${existing.source} 返回的同一家公司合并去重`);
           if (strongKey) mergedByKey.set(strongKey, existing);
           if (domainKey) mergedByKey.set(domainKey, existing);
           continue;
@@ -911,9 +969,19 @@ export function registerLeadFinderRoutes(app: Express) {
     const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
       productKeywords: body.productKeywords,
       industry: body.industry,
+      goal: body.goal,
+      customerTypes: body.customerType,
       excludeKeywords: body.excludeKeywords
     });
     const truncatedCount = Math.max(0, relevanceFilter.opportunities.length - limit);
+    recordSkippedToSourceStats(sourceStatsById, [
+      ...countryFilter.skipped,
+      ...relevanceFilter.skipped
+    ]);
+    for (const record of relevanceFilter.opportunities.slice(limit)) {
+      recordSourceSkip(sourceStatsById, record.source, "truncated",
+        record.company, `超过本次返回上限 ${limit} 条被截断`);
+    }
     const merged: WebsiteOpportunity[] = relevanceFilter.opportunities.slice(0, limit).map((record) =>
       withProspectVerificationReport({
         id: `lf_${record.source}_${randomUUID()}`,
@@ -945,13 +1013,8 @@ export function registerLeadFinderRoutes(app: Express) {
       relevanceFilteredCount: relevanceFilter.skipped.length,
       truncatedCount
     });
-    // sourceStats.count 是各源原始返回数；retainedCount 是最终入池候选里
-    // 带该源证据的条数，两者差额即被去重/过滤/截断的部分，不再混为一谈。
-    for (const stat of sourceStats) {
-      stat.retainedCount = persistence.opportunities.filter((item) =>
-        (item.sourceEvidence || []).some((evidence) => evidence.providerId === stat.id)
-      ).length;
-    }
+    // 分源账对账：每源 count = retained + 去重 + 国家 + 相关性 + 截断。
+    applyRetainedToSourceStats(sourceStatsById, persistence.inputOutcomes);
     await persistCandidateChanges(
       store,
       persistence.opportunities,
@@ -1370,25 +1433,11 @@ export function registerLeadFinderRoutes(app: Express) {
     const searchProviders = activeProviders.filter((provider) => provider.category !== "email");
     const contactOnlyProviders = activeProviders.filter((provider) => provider.category === "email");
 
-    const sourceStats: Array<{
-      id: string;
-      name: string;
-      count: number;
-      retainedCount?: number;
-      status?: string;
-      error?: string;
-      errorCode?: string;
-      retryable?: boolean;
-      retryAfterAt?: string | null;
-      nextCursor?: string | null;
-      usage?: string;
-    }> = [];
+    const sourceStats: SourceFilterStats[] = [];
     for (const providerId of unknownSourceIds) {
       recordProviderPreflightFailure(user, runId, providerId, "PROVIDER_NOT_REGISTERED", "search_preflight");
       sourceStats.push({
-        id: providerId,
-        name: providerId,
-        count: 0,
+        ...emptySourceFilterStats(providerId, providerId, 0),
         status: "failed",
         error: "未知数据源",
         errorCode: "PROVIDER_NOT_REGISTERED",
@@ -1404,6 +1453,7 @@ export function registerLeadFinderRoutes(app: Express) {
     };
     const collected: CollectedLead[] = [];
     let invalidRecordCount = 0;
+    const invalidBySource = new Map<string, number>();
 
     await Promise.all(contactOnlyProviders.map(async (provider) => {
       const catalog = providerCatalogByCode(provider.id);
@@ -1428,9 +1478,7 @@ export function registerLeadFinderRoutes(app: Express) {
       } catch (error) {
         const failure = providerErrorFromUnknown(error, "enrich");
         sourceStats.push({
-          id: provider.id,
-          name: provider.name,
-          count: 0,
+          ...emptySourceFilterStats(provider.id, provider.name, 0),
           status: "failed",
           error: failure.publicMessage,
           errorCode: failure.code,
@@ -1446,9 +1494,7 @@ export function registerLeadFinderRoutes(app: Express) {
       if (!catalog) {
         recordProviderPreflightFailure(user, runId, provider.id, "PROVIDER_CATALOG_MISSING", "search_preflight");
         sourceStats.push({
-          id: provider.id,
-          name: provider.name,
-          count: 0,
+          ...emptySourceFilterStats(provider.id, provider.name, 0),
           status: "failed",
           error: "数据源目录缺失",
           errorCode: "PROVIDER_CATALOG_MISSING",
@@ -1475,7 +1521,11 @@ export function registerLeadFinderRoutes(app: Express) {
           onLogs: (logs) => store.providerRequestLogs.unshift(...logs)
         });
         for (const lead of result.records) {
-          if (!lead.company) { invalidRecordCount += 1; continue; }
+          if (!lead.company) {
+            invalidRecordCount += 1;
+            invalidBySource.set(provider.id, (invalidBySource.get(provider.id) || 0) + 1);
+            continue;
+          }
           collected.push({
             ...lead,
             source: provider.id,
@@ -1484,9 +1534,7 @@ export function registerLeadFinderRoutes(app: Express) {
           });
         }
         sourceStats.push({
-          id: provider.id,
-          name: provider.name,
-          count: result.records.length,
+          ...emptySourceFilterStats(provider.id, provider.name, result.records.length),
           status: result.status,
           nextCursor: result.nextCursor,
           usage: result.usage.display
@@ -1494,9 +1542,7 @@ export function registerLeadFinderRoutes(app: Express) {
       } catch (error) {
         const failure = providerErrorFromUnknown(error, "search");
         sourceStats.push({
-          id: provider.id,
-          name: provider.name,
-          count: 0,
+          ...emptySourceFilterStats(provider.id, provider.name, 0),
           status: "failed",
           error: failure.publicMessage,
           errorCode: failure.code,
@@ -1513,9 +1559,7 @@ export function registerLeadFinderRoutes(app: Express) {
       if (!catalog) {
         recordProviderPreflightFailure(user, runId, "ai_search", "PROVIDER_CATALOG_MISSING", "search_preflight");
         sourceStats.push({
-          id: "ai_search",
-          name: "AI 搜索",
-          count: 0,
+          ...emptySourceFilterStats("ai_search", "AI 搜索", 0),
           status: "failed",
           error: "AI 搜索目录缺失",
           errorCode: "PROVIDER_CATALOG_MISSING",
@@ -1544,7 +1588,11 @@ export function registerLeadFinderRoutes(app: Express) {
             onLogs: (logs) => store.providerRequestLogs.unshift(...logs)
           });
           for (const lead of result.records) {
-            if (!lead.company) { invalidRecordCount += 1; continue; }
+            if (!lead.company) {
+              invalidRecordCount += 1;
+              invalidBySource.set("ai_search", (invalidBySource.get("ai_search") || 0) + 1);
+              continue;
+            }
             const evidence = providerEvidenceSnapshot("ai_search", lead);
             const authoritativeContact = ["official", "corroborated"].includes(
               evidence.fieldAuthority?.contactInfo || ""
@@ -1559,9 +1607,7 @@ export function registerLeadFinderRoutes(app: Express) {
             });
           }
           sourceStats.push({
-            id: "ai_search",
-            name: "AI 搜索",
-            count: result.records.length,
+            ...emptySourceFilterStats("ai_search", "AI 搜索", result.records.length),
             status: result.status,
             nextCursor: result.nextCursor,
             usage: result.usage.display
@@ -1569,9 +1615,7 @@ export function registerLeadFinderRoutes(app: Express) {
         } catch (error) {
           const failure = providerErrorFromUnknown(error, "search");
           sourceStats.push({
-            id: "ai_search",
-            name: "AI 搜索",
-            count: 0,
+            ...emptySourceFilterStats("ai_search", "AI 搜索", 0),
             status: "failed",
             error: failure.publicMessage,
             errorCode: failure.code,
@@ -1590,9 +1634,7 @@ export function registerLeadFinderRoutes(app: Express) {
           : providerStatus.lastTestMessage || `${policy?.message || "官网联网能力尚未验证"} ${policy ? webSearchFailureSuggestion(policy) : ""}`.trim();
         recordProviderPreflightFailure(user, runId, "ai_search", errorCode, "search_preflight");
         sourceStats.push({
-          id: "ai_search",
-          name: catalog.name || "AI 搜索",
-          count: 0,
+          ...emptySourceFilterStats("ai_search", catalog.name || "AI 搜索", 0),
           status: "failed",
           error: errorMessage,
           errorCode,
@@ -1603,6 +1645,21 @@ export function registerLeadFinderRoutes(app: Express) {
       }
     }
 
+    // 分源账：每源原始 = 入池 + 无效 + 去重 + 国家 + 相关性 + 已有 + 截断 + 池内合并。
+    const sourceStatsById = new Map(sourceStats.map((stat) => [stat.id, stat]));
+    for (const [source, count] of invalidBySource) {
+      const stat = sourceStatsById.get(source);
+      if (stat) {
+        stat.invalidCount += count;
+        if (stat.skippedReasons.length < 8) {
+          stat.skippedReasons.push({
+            company: `${count} 条记录`,
+            reason: "数据源返回的记录没有公司名，无效不入池",
+            category: "invalid"
+          });
+        }
+      }
+    }
     // 同批次只按强标识或“官网域名 + 国家”合并；同名公司不再直接视为同一主体。
     const deduped: CollectedLead[] = [];
     for (const lead of collected) {
@@ -1643,6 +1700,16 @@ export function registerLeadFinderRoutes(app: Express) {
         if ((!existing.country || existing.country === "未知" || existing.country === "待核实") && lead.country) existing.country = lead.country;
         if ((!existing.business || existing.business === "待维护") && lead.business) existing.business = lead.business;
         existing.confidence = Math.max(existing.confidence || 0, lead.confidence || 0);
+        // 合并时也补描述/证据：先到源文本单薄、后到源有真实业务描述时，
+        // 不能因为合并把相关性证据丢掉误杀（或反过来只剩回声）。
+        if ((!existing.description || existing.description.length < 20) && lead.description) {
+          existing.description = lead.description;
+        }
+        if (!existing.evidenceSummary && lead.evidenceSummary) {
+          existing.evidenceSummary = lead.evidenceSummary;
+        }
+        recordSourceSkip(sourceStatsById, lead.source, "deduplicated",
+          lead.company, `与 ${existing.source} 返回的同一家公司合并去重`);
         continue;
       }
       deduped.push(lead);
@@ -1659,6 +1726,8 @@ export function registerLeadFinderRoutes(app: Express) {
     const relevanceFilter = filterIrrelevant(countryFilter.opportunities, {
       productKeywords: body.productKeywords,
       industry: body.industry,
+      goal: body.goal,
+      customerTypes: body.customerType,
       excludeKeywords: body.excludeKeywords
     });
     if (relevanceFilter.skipped.length) {
@@ -1666,6 +1735,10 @@ export function registerLeadFinderRoutes(app: Express) {
         `${item.company}（${item.reason}）`
       ));
     }
+    recordSkippedToSourceStats(sourceStatsById, [
+      ...countryFilter.skipped,
+      ...relevanceFilter.skipped
+    ]);
     // 落库为 WebsiteOpportunity（先全量映射+已有客户过滤，再截断，
     // 避免截断后又被已有客户过滤导致返回数无故少于上限）
     const mappedOpportunities: WebsiteOpportunity[] = relevanceFilter.opportunities.map((lead) =>
@@ -1701,6 +1774,11 @@ export function registerLeadFinderRoutes(app: Express) {
         `${item.company}（${item.reason}）`
       ));
     }
+    recordSkippedToSourceStats(sourceStatsById, existingFilter.skipped);
+    for (const item of existingFilter.opportunities.slice(query.limit * 2)) {
+      recordSourceSkip(sourceStatsById, item.source, "truncated",
+        item.company, `超过本次返回上限 ${query.limit * 2} 条被截断`);
+    }
 
     await store.reloadProspectCandidates?.();
     // 计数对账：raw（各源原始返回合计，含无公司名的无效记录）
@@ -1713,11 +1791,7 @@ export function registerLeadFinderRoutes(app: Express) {
       relevanceFilteredCount: relevanceFilter.skipped.length,
       truncatedCount
     });
-    for (const stat of sourceStats) {
-      stat.retainedCount = persistence.opportunities.filter((item) =>
-        (item.sourceEvidence || []).some((evidence) => evidence.providerId === stat.id)
-      ).length;
-    }
+    applyRetainedToSourceStats(sourceStatsById, persistence.inputOutcomes);
     await persistCandidateChanges(
       store,
       persistence.opportunities,

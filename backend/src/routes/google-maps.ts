@@ -33,8 +33,10 @@ import {
   toAutoSearchCandidate,
   type GoogleMapsSearchInput
 } from "../google-maps-provider.js";
+import { filterCountryMismatched, judgeRelevance } from "../prospect-search-accuracy.js";
 import {
   addAutoSearchCandidate,
+  emptyAutoSearchSourceStats,
   createAutoSearchRun,
   finishAutoSearchRun,
   getAutoSearchConfig,
@@ -183,6 +185,21 @@ export function registerGoogleMapsRoutes(app: Express): void {
       let syncedCount = 0;
       let skippedCount = 0;
       let crmSyncedCount = 0;
+      // 分源账：此前这条路径完全不做国家/相关性过滤，地图返回什么就
+      // 同步什么进线索（绕过自动搜客执行器的过滤）。现与执行器同口径：
+      // 按配置关键词/行业/地区 + 本次查询词判断，剔除带原因。
+      const gmapsStats = emptyAutoSearchSourceStats();
+      gmapsStats.found = result.businesses.length;
+      const recordSkip = (category: string, company: string, reason: string) => {
+        if (category === "country") gmapsStats.countryFilteredCount = (gmapsStats.countryFilteredCount || 0) + 1;
+        else if (category === "relevance") gmapsStats.relevanceFilteredCount = (gmapsStats.relevanceFilteredCount || 0) + 1;
+        else if (category === "invalid") gmapsStats.invalidCount = (gmapsStats.invalidCount || 0) + 1;
+        else gmapsStats.deduplicatedCount = (gmapsStats.deduplicatedCount || 0) + 1;
+        gmapsStats.skippedReasons ||= [];
+        if (gmapsStats.skippedReasons.length < 8) {
+          gmapsStats.skippedReasons.push({ company: company || "未命名候选", reason, category });
+        }
+      };
 
       for (const business of result.businesses) {
         const candidateData = toAutoSearchCandidate(business);
@@ -190,6 +207,32 @@ export function registerGoogleMapsRoutes(app: Express): void {
         const country = candidateData.country || "";
         if (!companyName) {
           skippedCount++;
+          recordSkip("invalid", "", "Google Maps 返回的商家没有名称，无效不入池");
+          continue;
+        }
+        const countrySkipped = filterCountryMismatched(
+          [{ company: companyName, country, source: "google_maps" }],
+          [...config.regions, parsed.data.region]
+        ).skipped;
+        if (countrySkipped.length) {
+          skippedCount++;
+          recordSkip("country", companyName, countrySkipped[0].reason);
+          continue;
+        }
+        const relevanceVerdict = judgeRelevance({
+          company: companyName,
+          business: candidateData.industry || "",
+          description: business.descriptions || "",
+          website: candidateData.website || "",
+          source: "google_maps"
+        }, {
+          productKeywords: config.keywords,
+          industry: config.industry,
+          goal: parsed.data.query
+        });
+        if (!relevanceVerdict.relevant) {
+          skippedCount++;
+          recordSkip("relevance", companyName, relevanceVerdict.reason);
           continue;
         }
         const key = entityDuplicateKey(companyName, country);
@@ -218,6 +261,9 @@ export function registerGoogleMapsRoutes(app: Express): void {
           });
           markCandidateDuplicate(dupCandidate.id);
           skippedCount++;
+          recordSkip("deduplicated", companyName, duplicateInCrm
+            ? "CRM 里已有同公司同国家线索/客户，去重"
+            : "本配置已有该候选，去重");
           continue;
         }
         seenKeys.add(key);
@@ -261,6 +307,7 @@ export function registerGoogleMapsRoutes(app: Express): void {
             markCandidateDuplicate(candidate.id);
             skippedCount++;
             syncedCount--;
+            recordSkip("deduplicated", companyName, "线索已存在，去重");
           } else {
             markCandidateSynced(candidate.id, lead.id);
             crmSyncedCount++;
@@ -269,15 +316,16 @@ export function registerGoogleMapsRoutes(app: Express): void {
       }
 
       await store.persist().catch((err) => console.error("google-maps sync persist failed:", err));
+      gmapsStats.added = syncedCount;
       finishAutoSearchRun(run.id, {
-        totalFound: result.total,
+        totalFound: result.businesses.length,
         newAdded: syncedCount,
         duplicatesSkipped: skippedCount,
         sourceStats: {
-          google_maps: { found: result.total, added: syncedCount },
-          linkedin: { found: 0, added: 0 },
-          industry_sites: { found: 0, added: 0 },
-          ai_web_search: { found: 0, added: 0 }
+          google_maps: gmapsStats,
+          linkedin: emptyAutoSearchSourceStats(),
+          industry_sites: emptyAutoSearchSourceStats(),
+          ai_web_search: emptyAutoSearchSourceStats()
         }
       });
 
@@ -291,7 +339,9 @@ export function registerGoogleMapsRoutes(app: Express): void {
         crmSyncedCount,
         query: result.query,
         durationMs: result.durationMs,
-        message: `搜索到 ${result.total} 个商家，新增 ${syncedCount} 个候选，跳过重复 ${skippedCount} 个，同步进 CRM ${crmSyncedCount} 个`
+        sourceStats: { google_maps: gmapsStats },
+        skippedReasons: gmapsStats.skippedReasons || [],
+        message: `搜索到 ${result.businesses.length} 个商家，新增 ${syncedCount} 个候选，剔除 ${skippedCount} 个（国家不符 ${gmapsStats.countryFilteredCount || 0}、不相关 ${gmapsStats.relevanceFilteredCount || 0}、去重 ${gmapsStats.deduplicatedCount || 0}、无效 ${gmapsStats.invalidCount || 0}），同步进 CRM ${crmSyncedCount} 个`
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "搜索失败";
@@ -300,10 +350,10 @@ export function registerGoogleMapsRoutes(app: Express): void {
         newAdded: 0,
         duplicatesSkipped: 0,
         sourceStats: {
-          google_maps: { found: 0, added: 0 },
-          linkedin: { found: 0, added: 0 },
-          industry_sites: { found: 0, added: 0 },
-          ai_web_search: { found: 0, added: 0 }
+          google_maps: emptyAutoSearchSourceStats(),
+          linkedin: emptyAutoSearchSourceStats(),
+          industry_sites: emptyAutoSearchSourceStats(),
+          ai_web_search: emptyAutoSearchSourceStats()
         },
         errorMessage: message
       });

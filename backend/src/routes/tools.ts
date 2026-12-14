@@ -21,7 +21,7 @@ import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Produc
 import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { providerErrorFromUnknown } from "../provider-contract.js";
 import { syncOrderFulfillment } from "../order-service.js";
-import { enrichLog } from "../audit-log.js";
+import { auditOp, enrichLog } from "../audit-log.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { recognizeTrackingCode } from "../shipment-ocr.js";
 import {
@@ -37,6 +37,21 @@ import {
 
 function userCurrentOcrId(user: SessionUser) {
   return `ocr_${user.id}`;
+}
+
+/**
+ * 发货单审计（2026-12-14）：系统日志「发货物流」分类此前零写入方，
+ * 筛选里永远没数据（死分类）。发货单新建/编辑/删除/同步物流补留痕；
+ * 批量同步是视图打开自动触发的高频动作，不记，避免刷屏。
+ */
+const SHIPMENT_STATUS_LABEL: Record<string, string> = {
+  draft: "草稿", shipped: "已发货", in_transit: "在途", delivered: "已签收", exception: "异常"
+};
+function auditShipment(user: SessionUser, action: string, shipment: Shipment, extra = "") {
+  const label = shipment.shipmentNo || shipment.trackingCode || shipment.customerName || shipment.id;
+  auditOp(getStore(), user, action,
+    `${action}「${label}」（${SHIPMENT_STATUS_LABEL[shipment.status] || shipment.status}${shipment.customerName ? `，客户 ${shipment.customerName}` : ""}）${extra}`,
+    { objectLabel: label, objectHref: "#/shipments" });
 }
 
 function defaultOcrFields() {
@@ -977,6 +992,7 @@ export function registerToolsRoutes(app: Express) {
       ? store.shipments.find((item) => item.id === body.id && item.ownerId === req.user!.id)
       : undefined;
     const previousOrderId = existing?.orderId || "";
+    const previousShipmentStatus = existing?.status || "";
     // orderId 出现即以它为准（空字符串 = 取消关联）；没出现才保留原关联。
     const nextOrderId = body.orderId !== undefined ? body.orderId : previousOrderId;
     const linkedOrder = nextOrderId
@@ -1110,6 +1126,9 @@ export function registerToolsRoutes(app: Express) {
       }
       await store.persist();
     }
+    auditShipment(req.user!, existing ? "编辑发货单" : "新建发货单", shipment,
+      existing && previousShipmentStatus !== shipment.status
+        ? `：${SHIPMENT_STATUS_LABEL[previousShipmentStatus] || previousShipmentStatus} → ${SHIPMENT_STATUS_LABEL[shipment.status] || shipment.status}` : "");
     res.json({ shipment, shipments: store.shipments.filter((item) => item.ownerId === req.user!.id) });
   }));
 
@@ -1128,6 +1147,7 @@ export function registerToolsRoutes(app: Express) {
       syncOrderFulfillment({ store, orderId: removed.orderId, operatorId: req.user!.id });
       await store.persist();
     }
+    auditShipment(req.user!, "删除发货单", removed);
     res.json({ shipment: removed, shipments: store.shipments.filter((item) => item.ownerId === req.user!.id) });
   }));
 
@@ -1182,10 +1202,14 @@ export function registerToolsRoutes(app: Express) {
       });
       return;
     }
+    const statusBeforeSync = shipment.status;
     const update = buildTrackingUpdate(shipment, snapshot);
     Object.assign(shipment, update);
     shipment.updatedAt = new Date().toISOString();
     await store.persistShipments();
+    auditShipment(req.user!, "同步发货物流", shipment,
+      statusBeforeSync !== shipment.status
+        ? `：${SHIPMENT_STATUS_LABEL[statusBeforeSync] || statusBeforeSync} → ${SHIPMENT_STATUS_LABEL[shipment.status] || shipment.status}` : "");
     res.json({
       shipment,
       shipments: store.shipments.filter((item) => item.ownerId === req.user!.id),

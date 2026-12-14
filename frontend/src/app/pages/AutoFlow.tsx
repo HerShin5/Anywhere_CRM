@@ -16,6 +16,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spin
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
+import { SourceFilterStatsList, type SourceFilterStat } from "../components/SourceFilterStats";
 
 interface AutoSearchConfig {
   id: string;
@@ -33,6 +34,7 @@ interface AutoSearchConfig {
   lastRunAt?: string;
   lastRunStatus?: string;
   lastFound?: number;
+  lastRunSourceStats?: Record<string, SourceFilterStat & { found?: number; added?: number }>;
   totalFound?: number;
   candidateCount?: number;
 }
@@ -335,7 +337,25 @@ export function AutoFlow() {
                 key: "lastRun",
                 label: "上次运行 / 找到",
                 render: (c) => c.lastRunAt
-                  ? <span>{fmt(c.lastRunAt)}<span style={{ display: "block", color: "var(--muted)" }}>找到 {c.lastFound ?? 0} 条 · 累计 {c.totalFound ?? 0} 条</span></span>
+                  ? (
+                    <span>
+                      {fmt(c.lastRunAt)}
+                      <span style={{ display: "block", color: "var(--muted)" }}>找到 {c.lastFound ?? 0} 条 · 累计 {c.totalFound ?? 0} 条</span>
+                      {c.lastRunSourceStats ? (
+                        <SourceFilterStatsList
+                          stats={Object.entries(c.lastRunSourceStats)
+                            .filter(([, stat]) => (stat.found ?? stat.count ?? 0) > 0)
+                            .map(([id, stat]) => ({
+                              ...stat,
+                              id,
+                              name: SOURCE_LABEL[id] || id,
+                              count: stat.found ?? stat.count ?? 0,
+                              retainedCount: stat.added ?? stat.retainedCount ?? 0,
+                            }))}
+                        />
+                      ) : null}
+                    </span>
+                  )
                   : "还没跑过",
               },
               {

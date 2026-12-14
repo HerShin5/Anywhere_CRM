@@ -68,6 +68,21 @@ export interface ProspectCandidatePipelineFailure {
   code: string;
 }
 
+export interface ProspectCandidateSourceBreakdown {
+  providerCode: string;
+  attempted: number;
+  created: number;
+  updated: number;
+  suppressed: number;
+  skipped: number;
+  countryFilteredCount: number;
+  relevanceFilteredCount: number;
+  excludedFilteredCount: number;
+  invalidCount: number;
+  failureCount: number;
+  skippedReasons: Array<{ company: string; reason: string; category: string }>;
+}
+
 export interface ProspectCandidatePipelineResult {
   attempted: number;
   processed: number;
@@ -78,6 +93,8 @@ export interface ProspectCandidatePipelineResult {
   coverageRecorded: number;
   skipped: number;
   failures: ProspectCandidatePipelineFailure[];
+  /** 分源原因：每个数据源原始/入池/国家剔除/相关性剔除/无效/失败 */
+  sourceBreakdown: ProspectCandidateSourceBreakdown[];
 }
 
 interface ProspectCandidateMergeResult {
@@ -638,19 +655,62 @@ export class ProspectCandidatePipeline {
       trustedIdentityResolved: 0,
       coverageRecorded: 0,
       skipped: 0,
-      failures: []
+      failures: [],
+      sourceBreakdown: []
+    };
+    const breakdownByProvider = new Map<string, ProspectCandidateSourceBreakdown>();
+    const breakdownFor = (providerCode: string) => {
+      const code = providerCode || "unknown";
+      let item = breakdownByProvider.get(code);
+      if (!item) {
+        item = {
+          providerCode: code,
+          attempted: 0,
+          created: 0,
+          updated: 0,
+          suppressed: 0,
+          skipped: 0,
+          countryFilteredCount: 0,
+          relevanceFilteredCount: 0,
+          excludedFilteredCount: 0,
+          invalidCount: 0,
+          failureCount: 0,
+          skippedReasons: []
+        };
+        breakdownByProvider.set(code, item);
+        result.sourceBreakdown.push(item);
+      }
+      return item;
     };
     for (const hit of hits) {
       try {
         const outcome = await this.processHit(hit);
+        const breakdown = breakdownFor(outcome.providerCode);
+        breakdown.attempted += 1;
         if (outcome.alreadyProcessed || outcome.skipped) {
           result.skipped += 1;
+          breakdown.skipped += 1;
+          if (outcome.rejectCode === "COUNTRY_MISMATCH") breakdown.countryFilteredCount += 1;
+          else if (outcome.rejectCode === "EXCLUDED_MATCH") breakdown.excludedFilteredCount += 1;
+          else if (outcome.rejectCode === "RELEVANCE_MISMATCH") breakdown.relevanceFilteredCount += 1;
+          if (outcome.rejectCode && breakdown.skippedReasons.length < 8) {
+            breakdown.skippedReasons.push({
+              company: outcome.company || "未命名候选",
+              reason: outcome.rejectReason || outcome.rejectCode,
+              category: outcome.rejectCode === "COUNTRY_MISMATCH"
+                ? "country"
+                : outcome.rejectCode === "EXCLUDED_MATCH" ? "excluded" : "relevance"
+            });
+          }
           continue;
         }
         result.processed += 1;
         result.created += outcome.created ? 1 : 0;
         result.updated += outcome.updated ? 1 : 0;
         result.suppressed += outcome.suppressed ? 1 : 0;
+        breakdown.created += outcome.created ? 1 : 0;
+        breakdown.updated += outcome.updated ? 1 : 0;
+        breakdown.suppressed += outcome.suppressed ? 1 : 0;
         result.trustedIdentityResolved += outcome.trustedIdentityResolved
           ? 1
           : 0;
@@ -672,10 +732,24 @@ export class ProspectCandidatePipeline {
               this.safeCandidateProcessingPreview(hit)
             );
             result.skipped += 1;
+            const invalidBreakdown = breakdownFor("unknown");
+            invalidBreakdown.attempted += 1;
+            invalidBreakdown.skipped += 1;
+            invalidBreakdown.invalidCount += 1;
+            if (invalidBreakdown.skippedReasons.length < 8) {
+              invalidBreakdown.skippedReasons.push({
+                company: "原始记录",
+                reason: `原始记录无效（${code}），不入池`,
+                category: "invalid"
+              });
+            }
             // 已写终态 rejected 并计 skipped，不能再计 failures，
             // 否则 attempted != processed + skipped + failures 对不上账。
             continue;
           } catch (persistError) {
+            const failureBreakdown = breakdownFor("unknown");
+            failureBreakdown.attempted += 1;
+            failureBreakdown.failureCount += 1;
             result.failures.push({
               hitId: hit.id,
               runId: hit.runId,
@@ -685,6 +759,9 @@ export class ProspectCandidatePipeline {
             continue;
           }
         }
+        const failureBreakdown = breakdownFor("unknown");
+        failureBreakdown.attempted += 1;
+        failureBreakdown.failureCount += 1;
         result.failures.push({
           hitId: hit.id,
           runId: hit.runId,
@@ -788,22 +865,24 @@ export class ProspectCandidatePipeline {
     const resolvedQuery = run?.executionSnapshot?.resolvedQuery;
     const targetCountries = resolvedQuery?.countries || [];
     const countryFilter = filterCountryMismatched([incoming], targetCountries);
-    const relevanceVerdict = resolvedQuery
-      ? judgeRelevance({
-          company: incoming.company,
-          business: incoming.business,
-          description: incoming.description,
-          evidenceSummary: record.evidenceSummary || "",
-          officialWebsite: incoming.website,
-          providerRecordId: record.providerRecordId || ""
-        }, {
-          productKeywords: resolvedQuery.positiveKeywords || [],
-          industry: resolvedQuery.industryTerms || [],
-          synonyms: resolvedQuery.synonyms || [],
-          excludeKeywords: resolvedQuery.exclusionKeywords || [],
-          exclusionDomains: resolvedQuery.exclusionDomains || []
-        })
-      : { relevant: true as const };
+    // run/resolvedQuery 缺失（老数据）时也不能整片放行：至少平台/贸促
+    // 拦截照常生效；有 resolvedQuery 时按产品/行业/同义词/排除词判断。
+    const relevanceVerdict = judgeRelevance({
+      company: incoming.company,
+      business: incoming.business,
+      description: incoming.description,
+      evidenceSummary: record.evidenceSummary || "",
+      officialWebsite: incoming.website,
+      providerRecordId: record.providerRecordId || "",
+      source: providerCode
+    }, resolvedQuery ? {
+      productKeywords: resolvedQuery.positiveKeywords || [],
+      industry: resolvedQuery.industryTerms || [],
+      synonyms: resolvedQuery.synonyms || [],
+      customerTypes: resolvedQuery.customerTypes || [],
+      excludeKeywords: resolvedQuery.exclusionKeywords || [],
+      exclusionDomains: resolvedQuery.exclusionDomains || []
+    } : {});
     const rejectCode = countryFilter.skipped.length
       ? "COUNTRY_MISMATCH"
       : !relevanceVerdict.relevant
@@ -829,7 +908,13 @@ export class ProspectCandidatePipeline {
         trustedIdentityResolved: false,
         coverageRecorded: false,
         skipped: true,
-        alreadyProcessed: Boolean(terminal.alreadyProcessed)
+        alreadyProcessed: Boolean(terminal.alreadyProcessed),
+        providerCode,
+        company: incoming.company,
+        rejectCode,
+        rejectReason: rejectCode === "COUNTRY_MISMATCH"
+          ? countryFilter.skipped[0]?.reason || "国家不符"
+          : !relevanceVerdict.relevant ? relevanceVerdict.reason : rejectCode
       };
     }
     let trustedIdentityResolved = false;
@@ -883,7 +968,11 @@ export class ProspectCandidatePipeline {
           ...merged,
           trustedIdentityResolved: false,
           coverageRecorded: false,
-          skipped: false
+          skipped: false,
+          providerCode,
+          company: incoming.company,
+          rejectCode: "",
+          rejectReason: ""
         };
       }
       created = merged.created;
@@ -908,7 +997,11 @@ export class ProspectCandidatePipeline {
           ...merged,
           trustedIdentityResolved: false,
           coverageRecorded: false,
-          skipped: false
+          skipped: false,
+          providerCode,
+          company: incoming.company,
+          rejectCode: "",
+          rejectReason: ""
         };
       }
       created = merged.created;
@@ -922,7 +1015,11 @@ export class ProspectCandidatePipeline {
       trustedIdentityResolved,
       coverageRecorded,
       skipped: false,
-      alreadyProcessed: false
+      alreadyProcessed: false,
+      providerCode,
+      company: incoming.company,
+      rejectCode: "",
+      rejectReason: ""
     };
   }
 
