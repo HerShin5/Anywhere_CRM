@@ -177,6 +177,8 @@ export function useDashboardGridDrag(
     onCommit: (items: DashboardModuleEntry[]) => void;
     onRequestExitEdit: () => void;
     /** 拖拽改大小时 fitResize 在 minW 下原位放不下、布局原样不动（G1，2026-12-08）：调用方 toast“空间不够，先挪开旁边的卡”。 */
+    /** 当前角色看得见的模块 id：看不见的已开启卡不渲染、不作拖拽/压实障碍。 */
+    visibleIds?: readonly DashboardModuleId[];
     onResizeBlocked?: () => void;
     /** 拖拽被取消（Esc / pointercancel）或推移失败松手：调用方 toast 明说回原位，不假装成功。 */
     onDragBlocked?: (reason: "cancelled" | "blocked") => void;
@@ -282,12 +284,12 @@ export function useDashboardGridDrag(
       const colPitch = (s.geom.width + s.geom.gap) / GRID_COLUMNS;
       const gx = Math.round((clientX - s.grabOffsetX - s.geom.left) / colPitch);
       const gy = nearestRow(s.geom, clientY - s.grabOffsetY - s.geom.top);
-      return previewMoveModule(s.originItems, s.id, {
-        x: gx,
-        y: gy,
-        w: s.origin.w,
-        h: s.origin.h,
-      });
+      return previewMoveModule(
+        s.originItems,
+        s.id,
+        { x: gx, y: gy, w: s.origin.w, h: s.origin.h },
+        optsRef.current.visibleIds,
+      );
     },
     [nearestRow],
   );
@@ -480,7 +482,7 @@ export function useDashboardGridDrag(
           }
           return;
         }
-        const next = resizeModule(layoutRef.current.items, sid, target.w, target.h);
+        const next = resizeModule(layoutRef.current.items, sid, target.w, target.h, optsRef.current.visibleIds);
         const changed = next.find((m) => m.id === sid);
         const rectChanged =
           changed &&

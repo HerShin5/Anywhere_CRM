@@ -28,8 +28,24 @@ export const DEFAULT_SEARCH_DISTANCE = 48;
 /** 尺寸预设找空位的搜索半径：只在附近找，太远就算“空间不够”。 */
 export const PRESET_SEARCH_DISTANCE = 8;
 
-function enabledItems(items: readonly DashboardModuleEntry[]): DashboardModuleEntry[] {
-  return items.filter((m) => m.enabled);
+/** 当前角色看得见的模块 id 集合；不传 = 全部已开启都算（旧调用方/纯逻辑测试）。 */
+export type VisibleModuleIds = ReadonlySet<DashboardModuleId> | readonly DashboardModuleId[];
+
+function visibleSet(visibleIds?: VisibleModuleIds): ReadonlySet<DashboardModuleId> | null {
+  if (!visibleIds) return null;
+  return visibleIds instanceof Set ? visibleIds : new Set(visibleIds);
+}
+
+function enabledItems(
+  items: readonly DashboardModuleEntry[],
+  visibleIds?: VisibleModuleIds,
+): DashboardModuleEntry[] {
+  const visible = visibleSet(visibleIds);
+  // 当前角色看不见的已开启模块不渲染、不占格：不能当拖拽/压实障碍，
+  // 否则它 rect 与可见卡重叠时会堵住空洞（今日待办拖走 WhatsApp 不上浮）。
+  // 它的 rect/enabled 原样保留，角色变了能回来；届时若与可见卡重叠，
+  // 下一次拖拽会把它纳入推移/压实解开。
+  return items.filter((m) => m.enabled && (!visible || visible.has(m.id)));
 }
 
 function clampInt(value: number, min: number, max: number): number {
@@ -82,12 +98,13 @@ export function nearestFreeRect(
   desired: GridRect,
   ignoreId?: DashboardModuleId,
   maxDistance: number = DEFAULT_SEARCH_DISTANCE,
+  visibleIds?: VisibleModuleIds,
 ): GridRect | null {
   const w = clampInt(desired.w, 1, GRID_COLUMNS);
   const h = clampInt(desired.h, 1, GRID_COLUMNS);
   const tx = clampInt(desired.x, 0, GRID_COLUMNS - w);
   const ty = Math.max(0, Math.floor(desired.y) || 0);
-  const placed = enabledItems(items);
+  const placed = enabledItems(items, visibleIds);
   for (let d = 0; d <= maxDistance; d++) {
     const candidates: GridRect[] = [];
     for (let y = Math.max(0, ty - d); y <= ty + d; y++) {
@@ -181,6 +198,7 @@ export function previewMoveModule(
   items: readonly DashboardModuleEntry[],
   id: DashboardModuleId,
   target: GridRect,
+  visibleIds?: VisibleModuleIds,
 ): DragPreview | null {
   const entry = items.find((m) => m.id === id);
   if (!entry || !entry.enabled) return null;
@@ -215,9 +233,10 @@ export function previewMoveModule(
     return { items: [...items], target: dest, movedIds: [] };
   }
 
+  const visible = visibleSet(visibleIds);
   const others = items
     .map((m, index) => ({ m, index }))
-    .filter(({ m }) => m.enabled && m.id !== id)
+    .filter(({ m }) => m.enabled && m.id !== id && (!visible || visible.has(m.id)))
     .sort((a, b) => a.m.rect.y - b.m.rect.y || a.m.rect.x - b.m.rect.x || a.index - b.index)
     .map(({ m }) => m);
   const originalIndex = new Map(items.map((m, index) => [m.id, index]));
@@ -349,8 +368,9 @@ export function moveModuleTo(
   items: readonly DashboardModuleEntry[],
   id: DashboardModuleId,
   target: GridRect,
+  visibleIds?: VisibleModuleIds,
 ): DashboardModuleEntry[] {
-  const preview = previewMoveModule(items, id, target);
+  const preview = previewMoveModule(items, id, target, visibleIds);
   return preview ? preview.items : [...items];
 }
 
@@ -376,12 +396,13 @@ export function fitResize(
   id: DashboardModuleId,
   desiredW: number,
   desiredH: number,
+  visibleIds?: VisibleModuleIds,
 ): GridRect {
   const entry = items.find((m) => m.id === id);
   if (!entry) return { x: 0, y: 0, w: 4, h: 2 };
   const minW = getModuleMinW(id);
   const { w: w0, h: h0 } = clampResizeSize(id, desiredW, desiredH);
-  const placed = enabledItems(items);
+  const placed = enabledItems(items, visibleIds);
   for (let h = h0; h >= 1; h--) {
     for (let w = w0; w >= minW; w--) {
       const x = Math.min(entry.rect.x, GRID_COLUMNS - w);
@@ -401,11 +422,12 @@ export function resizeModule(
   id: DashboardModuleId,
   desiredW: number,
   desiredH: number,
+  visibleIds?: VisibleModuleIds,
 ): DashboardModuleEntry[] {
   if (id === "kpi") return [...items];
   const entry = items.find((m) => m.id === id);
   if (!entry || !entry.enabled) return [...items];
-  const fitted = fitResize(items, id, desiredW, desiredH);
+  const fitted = fitResize(items, id, desiredW, desiredH, visibleIds);
   if (
     fitted.x === entry.rect.x &&
     fitted.y === entry.rect.y &&
@@ -432,6 +454,7 @@ export function applySizePreset(
   id: DashboardModuleId,
   preset: { w: number; h: number },
   maxDistance: number = PRESET_SEARCH_DISTANCE,
+  visibleIds?: VisibleModuleIds,
 ): { items: DashboardModuleEntry[]; rect: GridRect } | null {
   if (id === "kpi") return null;
   const entry = items.find((m) => m.id === id);
@@ -441,11 +464,11 @@ export function applySizePreset(
   const w = clampInt(preset.w, minW, GRID_COLUMNS);
   const h = clampInt(preset.h, 1, MAX_RESIZE_HEIGHT);
   const desired: GridRect = { x: entry.rect.x, y: entry.rect.y, w, h };
-  const placed = enabledItems(items);
+  const placed = enabledItems(items, visibleIds);
   if (isFree(placed, desired, id)) {
     return { items: items.map((m) => (m.id === id ? { ...m, rect: desired } : m)), rect: desired };
   }
-  const spot = nearestFreeRect(items, desired, id, maxDistance);
+  const spot = nearestFreeRect(items, desired, id, maxDistance, visibleIds);
   if (!spot) return null;
   return { items: items.map((m) => (m.id === id ? { ...m, rect: spot } : m)), rect: spot };
 }
@@ -540,7 +563,15 @@ export function addModuleToLayout(
     return { items: [...items], rect: { ...entry.rect } };
   }
   if (entry.enabled) return { items: [...items], rect: { ...entry.rect } };
-  const placed = enabledItems(items);
+  // 找空位只看当前角色看得见的卡：看不见的已开启卡不渲染、不占格，
+  // 不能把加回的卡挤到远处（与拖拽/压实同一口径）。
+  const placed =
+    role !== undefined && role !== null
+      ? enabledItems(
+          items,
+          items.filter((m) => isModuleVisibleToRole(m.id, role)).map((m) => m.id),
+        )
+      : enabledItems(items);
   // KPI：固定 12×1，已是现状，原样走老路径。
   if (id === "kpi") {
     if (isFree(placed, entry.rect)) {

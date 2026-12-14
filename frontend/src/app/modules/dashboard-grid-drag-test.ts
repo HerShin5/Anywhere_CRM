@@ -336,4 +336,40 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(d2, "B3 拖回");
 }
 
+// 18) 当前角色看不见的已开启卡堵洞（2026-12-14 线上拖走不上浮）：
+//     渲染只画可见卡，但旧拖拽把全部 enabled 当障碍；一张看不见的卡
+//     rect 与今日待办原位重叠时，今日待办下拖后 WhatsApp 被它堵住
+//     不上浮、反而被挤下（纯逻辑按可见布局测全过、线上不过）。
+//     传 visibleIds 后看不见的卡不作障碍、rect 原样保留。
+{
+  const visibleLayout = (): DashboardModuleEntry[] => [
+    { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
+    { id: "clock", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
+    { id: "funnel", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "memos", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
+    { id: "feed", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
+    { id: "followups", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
+    { id: "leads", enabled: true, rect: { x: 0, y: 5, w: 6, h: 2 } },
+    { id: "todos", enabled: true, rect: { x: 6, y: 5, w: 6, h: 2 } },
+    { id: "today-followups", enabled: true, rect: { x: 0, y: 7, w: 4, h: 2 } },
+    { id: "today-leads", enabled: true, rect: { x: 4, y: 7, w: 4, h: 2 } },
+    { id: "whatsapp-pending", enabled: true, rect: { x: 8, y: 7, w: 4, h: 2 } },
+    // 当前角色看不见（不渲染），但 enabled 且 rect 压住今日待办原位右半。
+    { id: "finder-leads", enabled: true, rect: { x: 8, y: 5, w: 4, h: 2 } },
+  ];
+  const visibleIds = visibleLayout().filter((m) => m.id !== "finder-leads").map((m) => m.id);
+  // 旧口径复现线上：不传 visibleIds，WhatsApp 不上浮、被挤到 y=9。
+  const blocked = moveModuleTo(visibleLayout(), "todos", { x: 6, y: 7, w: 6, h: 2 });
+  check(rectEq(rectOf(blocked, "whatsapp-pending"), 8, 9, 4, 2), "旧口径看不见的卡堵洞不上浮（复现线上）");
+  // 新口径：WhatsApp 上浮填原位右半，看不见的卡 rect 原样不动。
+  const floated = moveModuleTo(visibleLayout(), "todos", { x: 6, y: 7, w: 6, h: 2 }, visibleIds);
+  check(rectEq(rectOf(floated, "todos"), 6, 7, 6, 2), "今日待办落下排");
+  check(rectEq(rectOf(floated, "whatsapp-pending"), 8, 5, 4, 2), "WhatsApp 上浮填原位");
+  check(rectEq(rectOf(floated, "finder-leads"), 8, 5, 4, 2), "看不见的卡 rect 原样保留");
+  const back = moveModuleTo(floated, "todos", { x: 6, y: 5, w: 6, h: 2 }, visibleIds);
+  assert.deepEqual(back, visibleLayout(), "拖回精确恢复原布局");
+  checked += 1;
+}
+
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
