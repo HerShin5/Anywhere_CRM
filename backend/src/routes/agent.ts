@@ -497,19 +497,27 @@ export function registerAgentRoutes(app: Express) {
   app.get("/api/agent/skills", requireAuth, (req, res) => {
     const query = z.string().trim().max(500).catch("").parse(req.query.query);
     const activeView = z.string().trim().max(80).catch("").parse(req.query.activeView);
-    const all = listAgentSkills({ includeInactive: true });
+    // view=sales 是销售技能中心正式目录口径：所有角色一致，只下发启用中（active）
+    // 的内置技能，草稿/已归档不进目录、也不进计数；维护人预览草稿去智能体技能页
+    // （默认口径）。销售口径下下载链接/提取码/安装命令对所有角色都不下发。
+    const salesView = z.string().trim().max(20).catch("").parse(req.query.view) === "sales";
+    const all = listAgentSkills({ includeInactive: !salesView });
     const matched = query
       ? new Set(selectAgentSkills(query, { activeView, limit: 4 }).map((skill) => skill.id))
       : new Set<string>();
     // 销售技能中心只读放行后，非维护人不下发下载链接/提取码/安装命令
     const canManage = canManageSkillResources(req.user);
+    const skills = all.map((skill) => ({
+      ...publicAgentSkill(skill),
+      ...(canManage && !salesView ? {} : { downloadUrl: "", extractionCode: "", installCommand: "" }),
+      matched: matched.has(skill.id)
+    }));
     res.json({
       directory: process.env.AGENT_SKILLS_DIR || "agent-skills",
-      skills: all.map((skill) => ({
-        ...publicAgentSkill(skill),
-        ...(canManage ? {} : { downloadUrl: "", extractionCode: "", installCommand: "" }),
-        matched: matched.has(skill.id)
-      }))
+      skills,
+      // 计数与下发列表同源，页头数字不会和目录行数对不上
+      total: skills.length,
+      view: salesView ? "sales" : "manage"
     });
   });
 
@@ -532,15 +540,22 @@ export function registerAgentRoutes(app: Express) {
 
   app.get("/api/agent/skill-resources", requireAuth, (req, res) => {
     const canManage = canManageSkillResources(req.user);
+    // view=sales 是销售技能中心正式目录口径：所有角色一致（含维护人/超管），
+    // 只下发已发布（published）的自建 Skill；草稿/已归档/停用不进目录、
+    // 不进计数，维护人预览草稿去智能体技能页（默认口径，canManage 可见全部）。
+    // 销售口径下下载链接/提取码对所有角色都不下发（取用走 access 接口）。
+    const salesView = z.string().trim().max(20).catch("").parse(req.query.view) === "sales";
     const resources = getStore().skillResources.filter((item) =>
-      item.teamId === req.user!.teamId && (canManage || item.status === "published")
-    ).map((item) => canManage ? item : {
+      item.teamId === req.user!.teamId
+      && (salesView ? item.status === "published" : canManage || item.status === "published")
+    ).map((item) => canManage && !salesView ? item : {
       ...item,
       downloadUrl: "",
       extractionCode: "",
       downloadAvailable: Boolean(item.downloadUrl)
     });
-    res.json({ resources, canManage });
+    // total 与下发列表同源，页头计数不会和目录行数对不上
+    res.json({ resources, canManage, total: resources.length, view: salesView ? "sales" : "manage" });
   });
 
   app.post("/api/agent/skill-resources", requireAuth, asyncRoute(async (req, res) => {
