@@ -20,7 +20,7 @@ interface LogEntry {
 }
 const LEVEL_LABEL: Record<LogLevel, string> = { info: "信息", success: "成功", warning: "警告", error: "错误" };
 const LEVEL_TONE: Record<LogLevel, "muted" | "green" | "amber" | "rose"> = { info: "muted", success: "green", warning: "amber", error: "rose" };
-const BIZ: Record<string, string> = { auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单", document: "单据与审批", approval: "审批流程", shipment: "发货物流", backup: "数据备份", integration: "对接集成", file: "文件与分享", export: "数据导出", prospect: "搜客获客", system: "系统其他" };
+const BIZ: Record<string, string> = { auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单", document: "单据与审批", approval: "审批流程", shipment: "发货物流", backup: "数据备份", integration: "对接集成", file: "文件与分享", export: "数据导出", prospect: "搜客获客", skill: "智能体技能", system: "系统其他" };
 const ACTION_LABEL: Record<string, string> = {
   login: "登录成功", login_failed: "登录失败", login_mfa: "二次验证登录",
   backup_create: "创建备份", backup_cancel: "取消备份", backup_download: "下载备份", backup_delete: "删除备份",
@@ -31,6 +31,7 @@ const ACTION_LABEL: Record<string, string> = {
   iam_member_grants_create: "成员临时授权", iam_member_grants_revoke: "撤销临时授权",
   iam_member_create: "新建成员", iam_member_update: "成员资料变更", iam_member_delete: "删除成员",
   iam_organization_create: "新建组织节点", iam_organization_update: "组织节点变更", iam_organization_assign: "成员组织归属变更",
+  prospect_outreach_batch_approved: "外联批次放行", ai_background_research: "AI 背调",
 };
 function Highlight({ text, kw }: { text: string; kw: string }): ReactNode {
   const k = kw.trim(); if (!k) return text;
@@ -110,7 +111,7 @@ export function Logs() {
 
       <Card>
         {q.loading && rows.length === 0 ? <Spinner /> : q.error && rows.length === 0 ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        : rows.length === 0 ? <EmptyState title="没有符合条件的日志" hint="登录、备份、权限、文件、导出、公池、审批、搜客等关键动作会自动记录；可重置筛选再看。" action={dirty ? <Button variant="subtle" onClick={reset}>重置筛选</Button> : undefined} />
+        : rows.length === 0 ? <EmptyState title="没有符合条件的日志" hint="登录、备份、权限、文件、导出、公池、审批流程、智能体技能、发货、搜客等关键动作会自动记录；可重置筛选再看。" action={dirty ? <Button variant="subtle" onClick={reset}>重置筛选</Button> : undefined} />
         : (
           <div>
             {rows.map((l) => {
