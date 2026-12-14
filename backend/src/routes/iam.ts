@@ -14,7 +14,7 @@ import { AccessControlOverviewError, buildAccessControlOverview } from "../acces
 import { type CrmStore, getStore } from "../store.js";
 import { activeProspectRunsForOwner } from "../prospect-run-guards.js";
 import { accountUser, asyncRoute, requestCorrelationId } from "../server-core.js";
-import { appendAuditLog, auditOp } from "../audit-log.js";
+import { appendAuditLog, auditOp, auditOpLogged } from "../audit-log.js";
 
 
 /**
@@ -129,6 +129,34 @@ async function sendPlatformAction(res: Response, action: () => Promise<Record<st
  *  系统日志查不到谁批的。只记成功动作，表单内容不进日志。 */
 function auditApproval(req: Request, action: string, message: string, meta?: Record<string, unknown>) {
   auditOp(getStore(), req.user!, action, message, { objectHref: "#/approvals", ...meta });
+}
+
+/**
+ * 审批流程配置审计（2026-12-14 补齐）：新建/编辑/发布/停用触发/校验失败
+ * 全部进系统日志，含操作人、流程名、变更前后，定位到审批设置页。
+ * 后端没有独立的「停用流程」接口：停用 = 编辑时把 triggerConfig.enabled
+ * 改为 false，审计里单列「停用审批流程触发」并标敏感（文案含停用）。
+ * 口径：主操作落库后记审计，审计失败不回滚、不改报错，响应带
+ * auditLogged 明说是否落库（见 auditOpLogged）。
+ */
+function workflowAuditSnapshot(workflow: Record<string, unknown>): Record<string, string> {
+  const trigger = workflow.triggerConfig && typeof workflow.triggerConfig === "object"
+    ? workflow.triggerConfig as Record<string, unknown> : {};
+  const nodes = Array.isArray(workflow.nodes) ? workflow.nodes : [];
+  return {
+    流程名: String(workflow.name || "—"),
+    业务类型: String(workflow.businessType || "—"),
+    状态: String(workflow.status || "—"),
+    触发: trigger.enabled === false ? "未启用（停用）" : "已启用",
+    优先级: String(workflow.priority ?? "—"),
+    默认流程: workflow.isDefault ? "是" : "否",
+    节点数: String(nodes.length)
+  };
+}
+async function auditWorkflow(req: Request, action: string, message: string,
+  meta: Record<string, unknown>, level?: "info" | "success" | "warning" | "error"): Promise<boolean> {
+  return auditOpLogged(getStore(), req.user!, action, message,
+    { objectHref: "#/approval-workflows", ...meta }, level);
 }
 function approvalResultPart(result: Record<string, unknown>, key: string): Record<string, unknown> {
   const value = result[key];
@@ -472,16 +500,30 @@ export function registerIamRoutes(app: Express) {
     const service = approvalServiceOrFail(res); if (!service) return;
     const body = approvalWorkflowInputSchema.parse(req.body);
     const result = await service.createWorkflow(req.user!, body);
-    auditApproval(req, "新建审批流程", `新建审批流程「${body.name}」`, { objectLabel: body.name });
-    res.status(201).json(result);
+    const workflow = approvalResultPart(result, "workflow");
+    const auditLogged = await auditWorkflow(req, "新建审批流程", `新建审批流程「${body.name}」`,
+      { objectLabel: body.name, after: workflowAuditSnapshot({ ...workflow, name: body.name, businessType: body.businessType, triggerConfig: body.triggerConfig, priority: body.priority, isDefault: body.isDefault, nodes: body.nodes }) });
+    res.status(201).json({ ...result, auditLogged });
   }));
 
   app.put("/api/v1/approval-workflows/:id", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
     const body = approvalWorkflowInputSchema.parse(req.body);
+    // 编辑前先取旧值算变更前后；取不到不挡编辑（流程不存在时 update 会报错）。
+    // 快照必须在 update 前算：内存服务返回同一对象引用，编辑后旧值已被改掉。
+    const before = await service.getWorkflow(req.user!, req.params.id)
+      .then((r) => workflowAuditSnapshot(approvalResultPart(r, "workflow")))
+      .catch(() => workflowAuditSnapshot({}));
     const result = await service.updateWorkflow(req.user!, req.params.id, body);
-    auditApproval(req, "更新审批流程", `更新审批流程「${body.name}」`, { objectLabel: body.name });
-    res.json(result);
+    const workflow = approvalResultPart(result, "workflow");
+    const after = workflowAuditSnapshot({ ...workflow, name: body.name, businessType: body.businessType, triggerConfig: body.triggerConfig, priority: body.priority, isDefault: body.isDefault, nodes: body.nodes });
+    const triggerDisabled = before["触发"] !== "未启用（停用）" && after["触发"] === "未启用（停用）";
+    const triggerEnabled = before["触发"] === "未启用（停用）" && after["触发"] !== "未启用（停用）";
+    const action = triggerDisabled ? "停用审批流程触发" : triggerEnabled ? "启用审批流程触发" : "更新审批流程";
+    const auditLogged = await auditWorkflow(req, action,
+      `${action}「${body.name}」${triggerDisabled ? "：新申请不再按此流程触发" : ""}`,
+      { objectLabel: body.name, before, after }, triggerDisabled ? "warning" : undefined);
+    res.json({ ...result, auditLogged });
   }));
 
   app.post("/api/v1/approval-workflows/resolve", requireAuth, asyncRoute(async (req, res) => {
@@ -497,15 +539,46 @@ export function registerIamRoutes(app: Express) {
 
   app.post("/api/v1/approval-workflows/:id/validate", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.validateWorkflow(req.user!, req.params.id));
+    const result = await service.validateWorkflow(req.user!, req.params.id);
+    // 校验通过是只读检查不记（防刷屏）；校验失败必须留痕，管理员能查到
+    // 谁的流程卡在哪。issues 只记条数与首条，不把整份流程定义进日志。
+    if (!result.valid) {
+      const workflow = approvalResultPart(result as Record<string, unknown>, "workflow");
+      const name = String(workflow.name || req.params.id);
+      const issues = Array.isArray(result.issues) ? result.issues.map(String) : [];
+      const auditLogged = await auditWorkflow(req, "审批流程校验失败",
+        `审批流程「${name}」校验失败（${issues.length} 处问题${issues[0] ? `：${issues[0]}` : ""}）`,
+        { objectLabel: name, reason: issues[0] || "", count: issues.length }, "warning");
+      res.json({ ...result, auditLogged });
+      return;
+    }
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-workflows/:id/publish", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    const result = await service.publishWorkflow(req.user!, req.params.id);
+    // 同编辑：发布前先算快照，内存服务同引用、发布后旧状态就没了。
+    const beforeWorkflow = await service.getWorkflow(req.user!, req.params.id)
+      .then((r) => approvalResultPart(r, "workflow")).catch(() => ({} as Record<string, unknown>));
+    const beforeSnapshot = workflowAuditSnapshot(beforeWorkflow);
+    let result: Record<string, unknown>;
+    try {
+      result = await service.publishWorkflow(req.user!, req.params.id);
+    } catch (error) {
+      // 发布失败（多为校验未通过/无草稿版本）留痕后再原样抛错：
+      // 审计失败只记服务端日志，不能把原始业务错误吞掉或改口径。
+      const name = String(beforeWorkflow.name || req.params.id);
+      const reason = error instanceof Error ? error.message : "发布失败";
+      await auditWorkflow(req, "审批流程发布校验失败",
+        `审批流程「${name}」发布失败：${reason}`,
+        { objectLabel: name, reason }, "warning").catch(() => false);
+      throw error;
+    }
     const workflow = approvalResultPart(result, "workflow");
-    auditApproval(req, "发布审批流程", `发布审批流程「${String(workflow.name || req.params.id)}」`, { objectLabel: String(workflow.name || req.params.id) });
-    res.json(result);
+    const name = String(workflow.name || req.params.id);
+    const auditLogged = await auditWorkflow(req, "发布审批流程", `发布审批流程「${name}」`,
+      { objectLabel: name, before: beforeSnapshot, after: workflowAuditSnapshot(workflow) }, "success");
+    res.json({ ...result, auditLogged });
   }));
 
   app.get("/api/v1/approval-instances", requireAuth, asyncRoute(async (req, res) => {

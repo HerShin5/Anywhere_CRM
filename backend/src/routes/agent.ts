@@ -25,6 +25,7 @@ import { controlOutreachSequence, listOutreachSequences } from "../outreach-sequ
 import { type SessionUser } from "../types.js";
 import { controlCustomerMaintenanceWatch, createCustomerMaintenanceWatchDirect, customerMaintenanceWatchFor, listCustomerMaintenanceFindings, listCustomerMaintenanceWatches, previewCustomerMaintenance, runCustomerMaintenanceWatch } from "../customer-maintenance.js";
 import { getStore } from "../store.js";
+import { auditOpLogged } from "../audit-log.js";
 import {
   activeAgentBackgroundRunner,
   activeAgentTriggerRunner,
@@ -42,6 +43,28 @@ import {
 
 function canManageSkillResources(user?: SessionUser) {
   return hasIamPermission(user, "agent.manage");
+}
+
+/**
+ * Skill（智能体技能）审计（2026-12-14）：新建/编辑/发布上架/下架停用/
+ * 删除/领取下载链接全部进系统日志，含操作人、技能名、变更前后，
+ * 定位到智能体技能页。铁律：下载链接与提取码绝不进日志，编辑时
+ * 只记「已变更」不记新旧值。口径同审批流程：主操作落库后记审计，
+ * 审计失败不回滚、不改报错，响应带 auditLogged 明说（见 auditOpLogged）。
+ */
+const SKILL_STATUS_LABEL: Record<string, string> = { draft: "草稿", published: "已发布（上架）", archived: "已归档（下架）" };
+function skillAuditSnapshot(resource: { name: string; category: string; version: string; status: string }): Record<string, string> {
+  return {
+    技能名: resource.name,
+    分类: resource.category,
+    版本: resource.version,
+    状态: SKILL_STATUS_LABEL[resource.status] || resource.status
+  };
+}
+async function auditSkill(req: Request, action: string, message: string,
+  meta: Record<string, unknown>, level?: "info" | "success" | "warning" | "error"): Promise<boolean> {
+  return auditOpLogged(getStore(), req.user!, action, message,
+    { objectHref: "#/agent-skills", ...meta }, level);
 }
 
 const skillResourceInputSchema = z.object({
@@ -571,7 +594,9 @@ export function registerAgentRoutes(app: Express) {
     };
     getStore().skillResources.unshift(resource);
     await getStore().persist();
-    res.status(201).json({ resource });
+    const auditLogged = await auditSkill(req, "新建 Skill", `新建 Skill「${resource.name}」（草稿，待发布上架）`,
+      { objectLabel: resource.name, after: skillAuditSnapshot(resource) });
+    res.status(201).json({ resource, auditLogged });
   }));
 
   app.patch("/api/agent/skill-resources/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -594,13 +619,19 @@ export function registerAgentRoutes(app: Express) {
         return;
       }
     }
+    const beforeSnapshot = skillAuditSnapshot(resource);
+    const secretChanged = downloadUrl !== resource.downloadUrl
+      || (body.extractionCode !== undefined && body.extractionCode !== resource.extractionCode);
     Object.assign(resource, body, {
       downloadUrl,
       ...(body.tags ? { tags: [...new Set(body.tags)] } : {}),
       updatedAt: new Date().toISOString()
     });
     await getStore().persist();
-    res.json({ resource });
+    const auditLogged = await auditSkill(req, "编辑 Skill",
+      `编辑 Skill「${resource.name}」${secretChanged ? "（含下载链接/提取码变更，值不进日志）" : ""}`,
+      { objectLabel: resource.name, before: beforeSnapshot, after: skillAuditSnapshot(resource) });
+    res.json({ resource, auditLogged });
   }));
 
   app.patch("/api/agent/skill-resources/:id/status", requireAuth, asyncRoute(async (req, res) => {
@@ -614,10 +645,19 @@ export function registerAgentRoutes(app: Express) {
       res.status(404).json({ message: "Skill 资源不存在" });
       return;
     }
+    const beforeSnapshot = skillAuditSnapshot(resource);
+    const fromStatus = resource.status;
     resource.status = status;
     resource.updatedAt = new Date().toISOString();
     await getStore().persist();
-    res.json({ resource });
+    // 状态动作人话化：发布=上架启用，归档=下架停用，退回草稿单独说。
+    const action = status === "published" ? (fromStatus === "archived" ? "启用 Skill（重新上架）" : "发布 Skill（上架）")
+      : status === "archived" ? "下架 Skill（停用）" : "Skill 退回草稿";
+    const auditLogged = await auditSkill(req, action,
+      `${action}「${resource.name}」：${SKILL_STATUS_LABEL[fromStatus] || fromStatus} → ${SKILL_STATUS_LABEL[status] || status}`,
+      { objectLabel: resource.name, before: beforeSnapshot, after: skillAuditSnapshot(resource) },
+      status === "published" ? "success" : "warning");
+    res.json({ resource, auditLogged });
   }));
 
   app.post("/api/agent/skill-resources/:id/access", requireAuth, asyncRoute(async (req, res) => {
@@ -638,7 +678,11 @@ export function registerAgentRoutes(app: Express) {
     resource.accessCount += 1;
     resource.lastAccessedAt = new Date().toISOString();
     await getStore().persist();
-    res.json({ resource, access: { url: resource.downloadUrl, extractionCode: resource.extractionCode } });
+    // 领取下载链接/提取码是敏感动作，记谁领了哪个技能，值本身不进日志。
+    const auditLogged = await auditSkill(req, "领取 Skill 下载链接",
+      `领取 Skill「${resource.name}」下载链接（第 ${resource.accessCount} 次领取）`,
+      { objectLabel: resource.name, count: resource.accessCount }, "warning");
+    res.json({ resource, access: { url: resource.downloadUrl, extractionCode: resource.extractionCode }, auditLogged });
   }));
 
   app.delete("/api/agent/skill-resources/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -653,7 +697,9 @@ export function registerAgentRoutes(app: Express) {
     }
     const [resource] = getStore().skillResources.splice(index, 1);
     await getStore().persist();
-    res.json({ resource, deleted: true });
+    const auditLogged = await auditSkill(req, "删除 Skill", `删除 Skill「${resource.name}」（${SKILL_STATUS_LABEL[resource.status] || resource.status}）`,
+      { objectLabel: resource.name, before: skillAuditSnapshot(resource) }, "warning");
+    res.json({ resource, deleted: true, auditLogged });
   }));
 
   app.post("/api/agent/tuning/inspect", requireAuth, (req, res) => {
