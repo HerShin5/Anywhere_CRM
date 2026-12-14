@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { useRoute } from "../router";
+import { invalidateQueries } from "../store";
 import { Button, Card, EmptyState, Spinner, RefreshButton } from "../components/ui";
 import {
   fmtNotificationTime, isUnread, maskPhoneNumbers, senderLabel, type InternalMessage,
@@ -52,6 +53,7 @@ export function Notifications() {
       await apiClient(`/api/internal-messages/${encodeURIComponent(m.id)}/read`, { method: "POST", body: "{}" });
       setItems((prev) => prev?.map((x) => (x.id === m.id ? { ...x, readAt: new Date().toISOString() } : x)) ?? prev);
       setUnread((n) => Math.max(0, n - 1));
+      invalidateQueries("notifications");
     } catch {
       setError("标已读没成功，检查一下网络再试。");
     } finally {
@@ -67,6 +69,7 @@ export function Notifications() {
       const r = await apiClient<{ updatedCount?: number }>("/api/internal-messages/read-all", { method: "POST", body: "{}" });
       setItems((prev) => prev?.map((x) => ({ ...x, readAt: x.readAt || new Date().toISOString() })) ?? prev);
       setUnread(0);
+      invalidateQueries("notifications");
       setNotice(`已全部标为已读（${Number(r.updatedCount) || 0} 条）。`);
     } catch {
       setError("全部已读没成功，检查一下网络再试。");

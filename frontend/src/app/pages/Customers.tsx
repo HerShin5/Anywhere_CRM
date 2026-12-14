@@ -18,6 +18,27 @@ import { AccordionSection } from "../components/Accordion";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
 
+/** 客户阶段：库内 canonical 值 + 界面人话标签。「待联系」是展示名，库内是「询盘」；
+ * 存量自由文本（CSV 曾原样落库的「待联系」等）读时归一，不再误显「跟进中」。 */
+const CUSTOMER_STAGE_OPTIONS = [
+  { value: "询盘", label: "待联系（询盘）" },
+  { value: "已联系", label: "跟进中（已联系）" },
+  { value: "已报价", label: "报价中（已报价）" },
+  { value: "样品", label: "样品" },
+  { value: "谈判", label: "谈判" },
+  { value: "成交", label: "成交" },
+  { value: "丢单", label: "丢单" },
+] as const;
+const CUSTOMER_STAGE_ALIASES: Record<string, string> = {
+  "待联系": "询盘", "未联系": "询盘", "新客户": "询盘", "询盘中": "询盘",
+  "跟进中": "已联系", "联系中": "已联系", "报价中": "已报价",
+  "样品中": "样品", "谈判中": "谈判", "已成交": "成交", "已丢单": "丢单",
+};
+function normalizeCustomerStage(stage: string | undefined): string {
+  const trimmed = (stage || "").trim();
+  return CUSTOMER_STAGE_ALIASES[trimmed] ?? trimmed;
+}
+
 /** 签页过滤口径（只按真实值，不硬编 stage 值）。
  * 后端 Customer.stage 是自由字符串（z.string，创建/导入默认 "询盘"，见 backend/src/routes/customers.ts；
  * 种子数据里出现的真实值还有 "已报价" / "样品" / "谈判" / "成交"）；lifecycleStatus 只有 "open" | "won"。
@@ -39,16 +60,18 @@ function tabMatches(tab: CustomerTab, c: Customer): boolean {
   if (tab === "all") return true;
   if (tab === "won") return c.lifecycleStatus === "won";
   if (c.lifecycleStatus === "won") return false;
-  if (tab === "pending") return c.stage === "询盘";
-  return c.stage !== "询盘" && c.stage !== "丢单";
+  const stage = normalizeCustomerStage(c.stage);
+  if (tab === "pending") return stage === "询盘";
+  return stage !== "询盘" && stage !== "丢单";
 }
 
 /** 阶段列归一化成 4 种状态（方向 3 的淡底徽章 + 圆点）：已成交 / 报价中 / 待联系 / 跟进中。
  * 原始 stage 文本仍在抽屉里原样显示，这里只归一化表格列。 */
 function stageBadge(c: Customer): { tone: "green" | "amber" | "muted" | "info"; label: string } {
   if (c.lifecycleStatus === "won") return { tone: "green", label: "已成交" };
-  if (c.stage === "已报价") return { tone: "amber", label: "报价中" };
-  if (c.stage === "询盘") return { tone: "muted", label: "待联系" };
+  const stage = normalizeCustomerStage(c.stage);
+  if (stage === "已报价") return { tone: "amber", label: "报价中" };
+  if (stage === "询盘") return { tone: "muted", label: "待联系" };
   return { tone: "info", label: "跟进中" };
 }
 
@@ -100,6 +123,7 @@ export function Customers() {
     source: "",
     sourceCustom: "",
     customerNumber: "",
+    stage: "询盘",
     grade: "C" as "S" | "A" | "B" | "C" | "D",
     tags: [] as string[],
     tagInput: "",
@@ -163,7 +187,7 @@ export function Customers() {
     setKeyword(typeof filters.keyword === "string" ? filters.keyword : "");
   };
 
-  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", grade: "C", tags: [], tagInput: "" });
+  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", stage: "询盘", grade: "C", tags: [], tagInput: "" });
 
   const openCreate = () => {
     resetForm();
@@ -196,6 +220,7 @@ export function Customers() {
       source: customNote ? "其他" : rawSource,
       sourceCustom: customNote,
       customerNumber: c.customerNumber || "",
+      stage: normalizeCustomerStage(c.stage) || "询盘",
       grade: (c.grade || "C") as "S" | "A" | "B" | "C" | "D",
       tags: [...(c.tags || [])],
       tagInput: "",
@@ -231,6 +256,7 @@ export function Customers() {
         contactMethod: form.contactMethod,
         source,
         customerNumber: form.customerNumber.trim(),
+        stage: form.stage,
         grade: form.grade,
         tags: form.tags,
         ...contactFields,
@@ -485,6 +511,17 @@ export function Customers() {
           <div className="field">
             <label>客户号码（可留空）</label>
             <Input value={form.customerNumber} onChange={(e) => setForm({ ...form, customerNumber: e.target.value })} placeholder="客户编号" />
+          </div>
+          <div className="field">
+            <label>阶段</label>
+            <Select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })}>
+              {CUSTOMER_STAGE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+              {!CUSTOMER_STAGE_OPTIONS.some((o) => o.value === form.stage) && (
+                <option value={form.stage}>{form.stage}（原有阶段）</option>
+              )}
+            </Select>
           </div>
           <div className="field">
             <label>分级</label>

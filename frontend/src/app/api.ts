@@ -311,6 +311,8 @@ export interface MailTemplate {
 
 export interface FileCenterStats {
   totalFiles?: number;
+  /** 已定义分类与文件占用分类的并集数（空分类也算）。 */
+  categoryCount?: number;
   totalSize?: number;
   byCategory?: { category: string; count: number }[];
   recentUploads?: number;

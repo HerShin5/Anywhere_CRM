@@ -41,6 +41,32 @@ import { shanghaiDateKeyPlusDays, shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { auditOp } from "../audit-log.js";
 
+/** 客户阶段别名归一：界面/CSV 的人话叫法映射到库内 canonical stage。
+ * 「待联系」是列表/详情的展示名，库内值是「询盘」；不映射会落成自由文本，
+ * 再被归一化显示成「跟进中」（1214 复查残留）。未知值原样保留，不吞数据。 */
+const CUSTOMER_STAGE_ALIASES: Record<string, string> = {
+  "待联系": "询盘", "未联系": "询盘", "新客户": "询盘", "询盘中": "询盘",
+  "跟进中": "已联系", "联系中": "已联系",
+  "报价中": "已报价", "样品中": "样品", "谈判中": "谈判",
+  "已成交": "成交", "已丢单": "丢单",
+  pending: "询盘", new: "询盘", inquiry: "询盘",
+  following: "已联系", contacted: "已联系",
+  quoted: "已报价", sample: "样品", negotiation: "谈判",
+  won: "成交", lost: "丢单",
+};
+export function normalizeCustomerStage(stage: string | undefined): string | undefined {
+  if (stage === undefined) return undefined;
+  const trimmed = stage.trim();
+  if (!trimmed) return trimmed;
+  return CUSTOMER_STAGE_ALIASES[trimmed] ?? CUSTOMER_STAGE_ALIASES[trimmed.toLowerCase()] ?? trimmed;
+}
+function isPendingCustomerStage(stage: string | undefined): boolean {
+  return normalizeCustomerStage(stage) === "询盘";
+}
+function isLostCustomerStage(stage: string | undefined): boolean {
+  return normalizeCustomerStage(stage) === "丢单";
+}
+
 function publicPoolCustomersFor(user: SessionUser) {
   if (isPlatformIdentity(user) && !user.teamId) return [];
   return getStore().customers.filter((customer) =>
@@ -53,8 +79,8 @@ function customerPoolCounts(user: SessionUser) {
   const team = ownedCustomersFor(user, "team");
   const tabCount = (list: typeof team, tab: string) => list.filter((c) => {
     if (tab === "won") return c.lifecycleStatus === "won";
-    if (tab === "pending") return c.lifecycleStatus !== "won" && c.stage === "询盘";
-    if (tab === "following") return c.lifecycleStatus !== "won" && c.stage !== "询盘" && c.stage !== "丢单";
+    if (tab === "pending") return c.lifecycleStatus !== "won" && isPendingCustomerStage(c.stage);
+    if (tab === "following") return c.lifecycleStatus !== "won" && !isPendingCustomerStage(c.stage) && !isLostCustomerStage(c.stage);
     return true;
   }).length;
   // 计数口径统一：范围数与页签数都按全量（不受当前页签/关键词影响），
@@ -510,8 +536,8 @@ export function registerCustomersRoutes(app: Express) {
         .some((v) => (v || "").toLowerCase().includes(keyword)))
       .filter((c) => {
         if (tab === "won") return c.lifecycleStatus === "won";
-        if (tab === "pending") return c.lifecycleStatus !== "won" && c.stage === "询盘";
-        if (tab === "following") return c.lifecycleStatus !== "won" && c.stage !== "询盘" && c.stage !== "丢单";
+        if (tab === "pending") return c.lifecycleStatus !== "won" && isPendingCustomerStage(c.stage);
+        if (tab === "following") return c.lifecycleStatus !== "won" && !isPendingCustomerStage(c.stage) && !isLostCustomerStage(c.stage);
         return true;
       });
     const parsed = parsePagination(req.query as Record<string, unknown>);
@@ -592,6 +618,7 @@ export function registerCustomersRoutes(app: Express) {
       defaultPaymentTerm: z.string().optional().default("")
     });
     const body = schema.parse(req.body);
+    body.stage = normalizeCustomerStage(body.stage) || "询盘";
     const store = getStore();
     if (body.company.trim()) {
       const duplicate = findDuplicateCustomer(store, req.user!.teamId, body.company, body.country);
@@ -924,6 +951,7 @@ export function registerCustomersRoutes(app: Express) {
     const customer = findWritableCustomer(req.user!, req.params.id, res);
     if (!customer) return;
     const normalizedBody = { ...body } as Record<string, unknown>;
+    if (body.stage !== undefined) normalizedBody.stage = normalizeCustomerStage(body.stage);
     if (body.companyFullName !== undefined) normalizedBody.billingName = body.companyFullName || customer.billingName || customer.company;
     else if (body.billingName !== undefined) normalizedBody.companyFullName = body.billingName || customer.companyFullName || customer.company;
     // 成交痕迹与状态保持一致：手动标记成交补 wonAt；改回未成交就清掉成交痕迹（wonByDealId 是商机锚点，跟着清）。
@@ -1488,7 +1516,7 @@ export function registerCustomersRoutes(app: Express) {
         ] as const;
         for (const key of mergeKeys) {
           if (row[key] !== undefined) {
-            (importedFields as Record<string, unknown>)[key] = row[key];
+            (importedFields as Record<string, unknown>)[key] = key === "stage" ? normalizeCustomerStage(row.stage) : row[key];
           }
         }
         if (row.tags !== undefined) importedFields.tags = [...row.tags];
@@ -1526,7 +1554,7 @@ export function registerCustomersRoutes(app: Express) {
           contactMethod: row.contactMethod || inferContactMethod(row),
           ownerId: req.user!.id,
           teamId: req.user!.teamId,
-          stage: row.stage || "询盘",
+          stage: normalizeCustomerStage(row.stage) || "询盘",
           amount: row.amount ?? 0,
           health,
           source: row.source || "批量导入",

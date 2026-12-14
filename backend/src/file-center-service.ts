@@ -90,6 +90,9 @@ export interface FileLink {
 
 export interface FileCenterStats {
   totalFiles: number;
+  /** 分类数：已定义分类（自定义分类表）与文件实际占用分类的并集。
+   * 只数 byCategory 时，新加的空分类不进顶部计数（1214 复查残留：新增后仍显 0）。 */
+  categoryCount: number;
   totalSize: number;
   byCategory: Array<{ category: FileCategory; label: string; count: number; size: number }>;
   byVisibility: Array<{ visibility: string; count: number }>;
@@ -307,7 +310,6 @@ export function computeFileCenterStats(
   files: Array<{ category?: string; visibility?: string; size?: number; createdAt?: string }>,
   teamId: string
 ): FileCenterStats {
-  void teamId;
   const now = Date.now();
   const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
 
@@ -332,8 +334,17 @@ export function computeFileCenterStats(
     }
   }
 
+  const definedCategories = listFileCategories(teamId);
+  const categoryKeys = new Set<string>([
+    ...definedCategories.map((c) => `defined:${c.id}`),
+    // 文件占用的分类类型若已有同类型自定义分类，不重复计数；没有才补一位。
+    ...[...byCategoryMap.keys()]
+      .filter((cat) => !definedCategories.some((c) => c.category === cat))
+      .map((cat) => `file:${cat}`),
+  ]);
   return {
     totalFiles: files.length,
+    categoryCount: categoryKeys.size,
     totalSize,
     byCategory: [...byCategoryMap.entries()].map(([category, v]) => ({
       category,

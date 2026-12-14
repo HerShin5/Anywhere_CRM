@@ -55,8 +55,11 @@ function fmtTime(iso: string): string {
  * 已成交 / 报价中（已报价）/ 待联系（询盘）/ 跟进中（其余），详情不再原样显示自由文本。 */
 function stageLabel(c: { stage?: string; lifecycleStatus?: string }): string {
   if (c.lifecycleStatus === "won") return "已成交";
-  if (c.stage === "已报价") return "报价中";
-  if (c.stage === "询盘") return "待联系";
+  // 存量自由文本归一：「待联系」是展示名（库内 canonical 是「询盘」），
+  // CSV 曾原样落库时详情不能误显「跟进中」。
+  const stage = { "待联系": "询盘", "未联系": "询盘", "报价中": "已报价" }[c.stage || ""] ?? c.stage;
+  if (stage === "已报价") return "报价中";
+  if (stage === "询盘") return "待联系";
   return "跟进中";
 }
 
@@ -329,10 +332,9 @@ export function CustomerDetailView({
           <Button variant="ghost" onClick={() => navigate("/customers")}>← 返回客户列表</Button>
           <h1 style={{ marginTop: 6, overflowWrap: "anywhere" }}>{c.company}</h1>
           <p style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-            <Badge tone={c.lifecycleStatus === "won" ? "green" : "muted"} dot>
-              {c.lifecycleStatus === "won" ? "已成交" : "跟进中"}
+            <Badge tone={c.lifecycleStatus === "won" ? "green" : stageLabel(c) === "报价中" ? "amber" : stageLabel(c) === "跟进中" ? "info" : "muted"} dot>
+              {stageLabel(c)}
             </Badge>
-            <span>{stageLabel(c)}</span>
             <span>负责人：{c.ownerName || (!c.ownerId ? "公池" : c.ownerId === currentUserId ? "我" : "同事")}</span>
             {financeView && <Badge tone="amber">财务视图</Badge>}
           </p>
