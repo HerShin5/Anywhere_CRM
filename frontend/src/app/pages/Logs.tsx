@@ -20,7 +20,7 @@ interface LogEntry {
 }
 const LEVEL_LABEL: Record<LogLevel, string> = { info: "信息", success: "成功", warning: "警告", error: "错误" };
 const LEVEL_TONE: Record<LogLevel, "muted" | "green" | "amber" | "rose"> = { info: "muted", success: "green", warning: "amber", error: "rose" };
-const BIZ: Record<string, string> = { auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单", document: "单据与审批", shipment: "发货物流", backup: "数据备份", integration: "对接集成", system: "系统其他" };
+const BIZ: Record<string, string> = { auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单", document: "单据与审批", approval: "审批流程", shipment: "发货物流", backup: "数据备份", integration: "对接集成", file: "文件与分享", export: "数据导出", prospect: "搜客获客", system: "系统其他" };
 const ACTION_LABEL: Record<string, string> = {
   login: "登录成功", login_failed: "登录失败", login_mfa: "二次验证登录",
   backup_create: "创建备份", backup_cancel: "取消备份", backup_download: "下载备份", backup_delete: "删除备份",
@@ -110,7 +110,7 @@ export function Logs() {
 
       <Card>
         {q.loading && rows.length === 0 ? <Spinner /> : q.error && rows.length === 0 ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        : rows.length === 0 ? <EmptyState title="没有符合条件的日志" hint="登录、备份、成员与权限变更会自动记录；可重置筛选再看。" action={dirty ? <Button variant="subtle" onClick={reset}>重置筛选</Button> : undefined} />
+        : rows.length === 0 ? <EmptyState title="没有符合条件的日志" hint="登录、备份、权限、文件、导出、公池、审批、搜客等关键动作会自动记录；可重置筛选再看。" action={dirty ? <Button variant="subtle" onClick={reset}>重置筛选</Button> : undefined} />
         : (
           <div>
             {rows.map((l) => {

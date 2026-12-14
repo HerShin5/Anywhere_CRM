@@ -22,6 +22,7 @@ import {
   roundMoneyValue
 } from "../server-core.js";
 import { addDaysToDateKey, monthEndDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
+import { auditOp } from "../audit-log.js";
 
 function isHistoricalTodo(todo: Todo) {
   return Boolean(todo.historyAt);
@@ -526,6 +527,7 @@ export function registerReportsRoutes(app: Express) {
   // 与 GET /api/reports/executive 同一份计算结果，不另写取数逻辑。
   app.get("/api/reports/executive/export", requireAuth, asyncRoute(async (req, res) => {
     const report = buildExecutiveReport(req.user!);
+    auditOp(getStore(), req.user!, "导出经营报表", `导出经营报表（${report.period.start} 至 ${report.period.end}，风险商机 ${report.riskRows.length} 条）`, { count: report.riskRows.length });
     await sendMultiSheetXlsxDownload(res, `经营报表-${report.period.start.slice(0, 7)}.xlsx`, [
       {
         name: "漏斗",

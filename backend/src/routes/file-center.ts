@@ -28,6 +28,7 @@ import { requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
 import { getStore } from "../store.js";
 import { getFileRepository } from "../file-storage.js";
+import { auditOp } from "../audit-log.js";
 import {
   fileCategorySchema,
   fileLinkSchema,
@@ -59,6 +60,7 @@ export function registerFileCenterRoutes(app: Express): void {
       return;
     }
     const cat = createFileCategory(parsed.data, req.user!);
+    auditOp(getStore(), req.user!, "新建文件分类", `新建文件分类「${cat.name}」`, { objectLabel: cat.name, objectHref: "#/files" });
     res.status(201).json({ ok: true, category: cat });
   }));
 
@@ -69,6 +71,7 @@ export function registerFileCenterRoutes(app: Express): void {
       res.status(404).json({ ok: false, message: "分类不存在" });
       return;
     }
+    auditOp(getStore(), req.user!, "删除文件分类", "删除一个文件分类", { objectHref: "#/files" });
     res.json({ ok: true });
   }));
 
@@ -91,6 +94,8 @@ export function registerFileCenterRoutes(app: Express): void {
       return;
     }
     const version = addFileVersion(req.params["id"]!, parsed.data, req.user!);
+    // storageKey 是内部存储路径，不进系统日志。
+    auditOp(getStore(), req.user!, "文件添加版本记录", `为文件添加第 ${version.version} 版记录`, { objectHref: "#/files", fileId: req.params["id"]! });
     res.status(201).json({ ok: true, version });
   }));
 
@@ -108,6 +113,7 @@ export function registerFileCenterRoutes(app: Express): void {
       return;
     }
     const link = linkFileToEntity(parsed.data, req.user!);
+    auditOp(getStore(), req.user!, "文件关联", `把文件关联到${link.linkName ? `「${link.linkName}」` : link.linkType}`, { objectLabel: link.linkName || link.linkType, objectHref: "#/files", fileId: link.fileId });
     res.status(201).json({ ok: true, link });
   }));
 
@@ -118,6 +124,7 @@ export function registerFileCenterRoutes(app: Express): void {
       res.status(404).json({ ok: false, message: "关联不存在" });
       return;
     }
+    auditOp(getStore(), req.user!, "取消文件关联", "取消一条文件关联", { objectHref: "#/files", fileId: req.params["id"]! });
     res.json({ ok: true });
   }));
 

@@ -17,6 +17,7 @@ import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../se
 import { excelNumber, sendXlsxDownload } from "../excel-export.js";
 import { shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
+import { auditOp } from "../audit-log.js";
 
 /* ==========================================================================
  * 订单（履约主档）
@@ -259,6 +260,7 @@ export function registerOrdersRoutes(app: Express) {
         return text.includes(keyword);
       })
       .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+    auditOp(store, req.user!, "导出订单", `导出订单 ${rows.length} 条${status !== "all" ? `（状态筛选 ${status}）` : ""}${overdueOnly ? "（仅逾期）" : ""}`, { count: rows.length });
     await sendXlsxDownload(res, `订单-${shanghaiToday()}.xlsx`, "订单", [
       { header: "系统单号", key: "orderNo" },
       { header: "公司单号", key: "companyOrderNo" },

@@ -50,6 +50,7 @@ import {
   synchronizeProspectQueue,
   websiteDomainKey
 } from "../server-core.js";
+import { auditOp } from "../audit-log.js";
 
 const leadFinderSearchSchema = z.object({
   productKeywords: z.string().default(""),
@@ -958,6 +959,7 @@ export function registerLeadFinderRoutes(app: Express) {
       persistence.opportunities,
       true
     );
+    auditOp(store, user, "搜客免费搜索", `搜客免费搜索：产品「${body.productKeywords || body.goal || "未填"}」国家「${body.countries || "未填"}」，返回候选 ${persistence.opportunities.length} 家`, { objectHref: "#/lead-finder", count: persistence.opportunities.length });
     res.json({
       opportunities: persistence.opportunities,
       skipped: countryFilter.skipped,
@@ -1026,6 +1028,7 @@ export function registerLeadFinderRoutes(app: Express) {
       res.status(422).json({ message: "AI 未能从描述中识别出产品或市场，请补充更具体的目标（如产品、国家）" });
       return;
     }
+    auditOp(getStore(), req.user!, "搜客目标解析", `用 AI 解析搜客目标${name ? `「${name}」` : ""}（市场 ${markets.join("、")}）`, { objectLabel: name || "搜客目标", objectHref: "#/lead-finder" });
     res.json({ name, markets, products, industries, customerType, exclusions });
   }));
 
@@ -1064,6 +1067,7 @@ export function registerLeadFinderRoutes(app: Express) {
         ].join(", ")
       );
       res.setHeader("Idempotency-Replayed", result.launchReplayed ? "true" : "false");
+      if (!result.launchReplayed) auditOp(getStore(), req.user!, "启动搜客", `启动搜客项目「${body.campaign.name}」（${body.mode === "super" ? "超级搜索" : "标准搜客"}）`, { objectLabel: body.campaign.name, objectHref: "#/lead-finder" });
       res.location(`/api/prospect-runs/${result.run.id}`);
       res.status(result.launchReplayed ? 200 : 201).json(result);
     } catch (error) {
@@ -1166,6 +1170,7 @@ export function registerLeadFinderRoutes(app: Express) {
     if (existing) Object.assign(existing, connection);
     else store.providerConnections.unshift(connection);
     await store.persist();
+    auditOp(store, req.user!, "保存搜客数据源配置", `${existing ? "更新" : "新建"}搜客数据源「${provider.name}」配置（${body.enabled ? "启用" : "停用"}）`, { objectLabel: provider.name, objectHref: "#/lead-finder" });
     res.json({ config: publicLeadSourceConfig(connection), providers: allProviderStatuses(req.user!) });
   }));
 
@@ -1256,6 +1261,7 @@ export function registerLeadFinderRoutes(app: Express) {
       connection.updatedAt = new Date().toISOString();
     }
     await store.persist();
+    auditOp(store, req.user!, "测试搜客数据源", `测试搜客数据源「${provider.name}」连接：${result.ok ? "通过" : "失败"}`, { objectLabel: provider.name, objectHref: "#/lead-finder" });
     res.json({
       ok: result.ok,
       message: result.message,
@@ -1280,6 +1286,7 @@ export function registerLeadFinderRoutes(app: Express) {
     }
     store.providerConnections.splice(index, 1);
     await store.persist();
+    auditOp(store, req.user!, "删除搜客数据源配置", `删除搜客数据源「${req.params.provider}」配置`, { objectLabel: String(req.params.provider), objectHref: "#/lead-finder" });
     res.json({ providers: allProviderStatuses(req.user!) });
   }));
 
@@ -1308,6 +1315,7 @@ export function registerLeadFinderRoutes(app: Express) {
       executionMode: "read_only",
       timeoutSeconds: 1800
     });
+    auditOp(getStore(), req.user!, "搜客深入查询", `创建 Lfind 搜客深入查询：产品「${body.productKeywords || body.goal || "未填"}」国家「${body.countries || "未填"}」`, { objectHref: "#/lead-finder" });
     res.status(201).json({
       task,
       message: "Lfind 深入查询已进入本地 Runner 队列",
@@ -1701,6 +1709,7 @@ export function registerLeadFinderRoutes(app: Express) {
     }
     const contactEnrichmentPlannedCount = contactEnrichmentTargetIds.length;
 
+    auditOp(store, user, "搜客搜索", `搜客搜索：产品「${body.productKeywords || body.goal || "未填"}」国家「${body.countries || "未填"}」，返回候选 ${persistence.opportunities.length} 家`, { objectHref: "#/lead-finder", count: persistence.opportunities.length });
     res.json({
       opportunities: persistence.opportunities,
       sourceStats,

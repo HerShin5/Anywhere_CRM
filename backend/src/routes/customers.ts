@@ -1021,6 +1021,7 @@ export function registerCustomersRoutes(app: Express) {
           canClaim: hasIamPermission(req.user, "customer.pool.claim")
         }
       });
+      auditOp(store, req.user!, "客户释放到公池", `客户「${result.customer.company}」释放到公池：${body.reason}`, { objectLabel: result.customer.company, objectHref: `#/customers?id=${result.customer.id}`, reason: body.reason });
       res.json({
         customer: customerWithPipeline(result.customer, req.user!),
         event: result.event,
@@ -1058,6 +1059,7 @@ export function registerCustomersRoutes(app: Express) {
       // 第三批功能 - 站内信 (Batch 3, 2026-12-06)：认领成功后通知本团队
       // 管理者。通知是同步内存写入，不抛错，不影响认领结果。
       notifyCustomerClaimed(result.customer, req.user!);
+      auditOp(store, req.user!, "领取公池客户", `从公池领取客户「${result.customer.company}」`, { objectLabel: result.customer.company, objectHref: `#/customers?id=${result.customer.id}` });
       res.json({
         customer: customerWithPipeline(result.customer, req.user!),
         event: result.event,
@@ -1442,6 +1444,7 @@ export function registerCustomersRoutes(app: Express) {
     const job = { id: `io_${Date.now()}_${randomIdSuffix()}`, status: body.type === "export" ? "review" as const : "done" as const, operatorId: req.user!.id, createdAt: "刚刚", ...body };
     store.importExportJobs.unshift(job);
     await store.persist();
+    auditOp(store, req.user!, body.type === "export" ? "创建导出任务" : "创建导入任务", `${body.type === "export" ? "导出" : "导入"}任务「${body.name}」（${body.rows} 行）`, { objectLabel: body.name, count: body.rows });
     res.json({ job });
   }));
 
@@ -1595,6 +1598,7 @@ export function registerCustomersRoutes(app: Express) {
     const customers = store.customers
       .filter((customer) => canSeeOwner(req.user!, customer.ownerId, customer.teamId))
       .map((customer) => customerWithPipeline(customer, req.user!));
+    auditOp(store, req.user!, "客户导入", `导入客户 ${body.rows.length} 行（新建 ${created}、更新 ${updated}，文件「${body.fileName}」）`, { objectLabel: body.fileName, count: body.rows.length });
     res.json({
       result: { created, updated, skipped: 0, total: body.rows.length },
       job,
@@ -1621,6 +1625,7 @@ export function registerCustomersRoutes(app: Express) {
     };
     store.importExportJobs.unshift(job);
     await store.persist();
+    auditOp(store, _req.user!, "导出客户", `导出客户清单 ${customers.length} 条（含联系方式）`, { count: customers.length });
     res.json({ customers, job });
   }));
 }

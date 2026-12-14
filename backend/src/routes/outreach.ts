@@ -14,6 +14,7 @@ import { type OutboundEmailLog, type ProspectOutreachBatch, type SessionUser } f
 import { getStore } from "../store.js";
 import { recordCrmEmailTouchpoint } from "../email-touchpoints.js";
 import { asyncRoute, createOutreachWritingRuntime, dispatchOutboundEmail, sendProspectBatchEmail } from "../server-core.js";
+import { auditOp } from "../audit-log.js";
 
 /**
  * 邮件已经真发出之后，触点/活动/负责人字段的落库失败绝不能吞掉报成功：
@@ -303,6 +304,7 @@ export function registerOutreachRoutes(app: Express) {
   app.post("/api/prospect-outreach-batches/:id/approve", requireAuth, asyncRoute(async (req, res) => {
     try {
       const batch = await approveProspectOutreachBatch(getStore(), req.user!, req.params.id);
+      auditOp(getStore(), req.user!, "外联批次审批通过", `批准外联发信批次（${batch.counts.total} 个目标）`, { objectHref: "#/prospect-list", count: batch.counts.total });
       res.json({ batch: prospectBatchSummary(batch) });
     } catch (error) {
       if (typeof (error as { statusCode?: number }).statusCode === "number") {

@@ -46,6 +46,7 @@ import {
   startAgentProspectSearch,
   websiteContactAiExtractor
 } from "../server-core.js";
+import { auditOp } from "../audit-log.js";
 
 function sendProspectIdentityBootstrapError(
   res: Response,
@@ -1184,6 +1185,7 @@ export function registerProspectListRoutes(app: Express) {
         req.params.assessmentId,
         body
       );
+      auditOp(store, req.user!, "搜客资质审核通过", `批准搜客候选「${candidate.company}」ICP 资质`, { objectLabel: candidate.company, objectHref: "#/prospect-list" });
       res.json(await finishProspectQualificationRequest(
         store,
         candidate,
@@ -1257,6 +1259,7 @@ export function registerProspectListRoutes(app: Express) {
         req.params.decisionId,
         body
       );
+      auditOp(store, req.user!, "搜客资质审核通过", `批准搜客候选「${candidate.company}」可联系资质`, { objectLabel: candidate.company, objectHref: "#/prospect-list" });
       res.json(await finishProspectQualificationRequest(
         store,
         candidate,
@@ -1281,6 +1284,7 @@ export function registerProspectListRoutes(app: Express) {
         req.user!.id,
         body
       );
+      auditOp(store, req.user!, "搜客候选抑制", `设置搜客候选「${candidate.company}」抑制（不再触达）`, { objectLabel: candidate.company, objectHref: "#/prospect-list" });
       res.json(await finishProspectQualificationRequest(
         store,
         candidate,

@@ -37,6 +37,13 @@ import {
   setProspectRunEtag,
   synchronizeProspectQueue
 } from "../server-core.js";
+import { auditOp } from "../audit-log.js";
+
+/** 搜客动作进系统日志（2026-12-14）：项目/策略/运行/超级搜索此前只有
+ *  各自事件表，系统日志查不到。只记成功动作，幂等重放不重复记。 */
+function auditProspect(req: { user?: { id: string; name: string; teamId: string } }, action: string, message: string, meta?: Record<string, unknown>) {
+  if (req.user) auditOp(getStore(), req.user, action, message, { objectHref: "#/lead-finder", ...meta });
+}
 
 function sendProspectCustomerConversionError(
   res: Response,
@@ -149,6 +156,7 @@ export function registerProspectingRoutes(app: Express) {
     if (job.jobType === MARKET_ANALYSIS_JOB_TYPE) {
       try {
         const result = await retryMarketAnalysisJob(store, req.user!, job);
+        auditProspect(req, "重试搜客任务", `重试市场分析任务（${job.jobType}）`);
         res.location(`/api/prospect-agent-jobs/${job.id}`);
         res.json(result);
       } catch (error) {
@@ -183,6 +191,7 @@ export function registerProspectingRoutes(app: Express) {
       return;
     }
     await store.persist();
+    auditProspect(req, "重试搜客任务", `重试搜客任务（${job.jobType}）`);
     res.json({ job: publicAgentJob(job) });
   }));
 
@@ -213,6 +222,7 @@ export function registerProspectingRoutes(app: Express) {
       return;
     }
     await store.persist();
+    auditProspect(req, "取消搜客任务", `取消搜客任务（${job.jobType}）`);
     res.json({ job: publicAgentJob(job) });
   }));
 
@@ -261,6 +271,7 @@ export function registerProspectingRoutes(app: Express) {
       if (result.created && !result.replayed) {
         notifyNewLead(result.lead);
         await store.persist();
+        auditProspect(req, "搜客候选转线索", `搜客候选「${result.lead.company}」转化为线索`, { objectLabel: result.lead.company, objectHref: `#/leads?id=${result.lead.id}` });
       }
       res.setHeader("Cache-Control", "no-store");
       res.setHeader(
@@ -337,6 +348,9 @@ export function registerProspectingRoutes(app: Express) {
       }, result.customer.id);
       if (linkedCandidates.length) {
         await persistCandidateChanges(store, linkedCandidates, true);
+      }
+      if (result.created && !result.replayed) {
+        auditProspect(req, "搜客候选转客户", `搜客候选「${result.customer.company}」转化为客户`, { objectLabel: result.customer.company, objectHref: `#/customers?id=${result.customer.id}` });
       }
       res.setHeader("Cache-Control", "no-store");
       res.setHeader(
@@ -417,6 +431,7 @@ export function registerProspectingRoutes(app: Express) {
       note: body.note
     });
     await store.persist();
+    auditProspect(req, "采纳搜客策略建议", "采纳一条搜客策略建议");
     res.json({ suggestion });
   }));
 
@@ -446,6 +461,7 @@ export function registerProspectingRoutes(app: Express) {
       note: body.note
     });
     await store.persist();
+    auditProspect(req, "拒绝搜客策略建议", `拒绝一条搜客策略建议${body.note ? `：${body.note}` : ""}`, { reason: body.note });
     res.json({ suggestion });
   }));
 
@@ -474,6 +490,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectCampaignEtag(res, result);
+      auditProspect(req, "新建搜客项目", `新建搜客项目「${result.campaign.name}」`, { objectLabel: result.campaign.name });
       res.location(`/api/prospect-campaigns/${result.campaign.id}`);
       res.status(201).json(result);
     } catch (error) {
@@ -509,6 +526,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectCampaignEtag(res, result);
+      auditProspect(req, "更新搜客项目", `更新搜客项目「${result.campaign.name}」`, { objectLabel: result.campaign.name });
       res.json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -529,6 +547,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectCampaignEtag(res, result);
+      if (result.created) auditProspect(req, "搜客项目新版本", `搜客项目「${result.campaign.name}」创建新版本`, { objectLabel: result.campaign.name });
       res.status(result.created ? 201 : 200).json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -574,6 +593,7 @@ export function registerProspectingRoutes(app: Express) {
         "X-Campaign-ETag",
         `"${result.campaign.id}:${result.campaign.revision}"`
       );
+      auditProspect(req, "新建搜客策略", `新建搜客策略「${result.strategy.name}」`, { objectLabel: result.strategy.name });
       res.location(`/api/prospect-strategies/${result.strategy.id}`);
       res.status(201).json(result);
     } catch (error) {
@@ -594,6 +614,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectCampaignEtag(res, result);
+      auditProspect(req, "激活搜客项目", `激活搜客项目「${result.campaign.name}」`, { objectLabel: result.campaign.name });
       res.json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -620,6 +641,9 @@ export function registerProspectingRoutes(app: Express) {
           requestId: requestCorrelationId(req)
         });
         setProspectCampaignEtag(res, result);
+        auditProspect(req, action[0] === "pause" ? "暂停搜客项目" : action[0] === "complete" ? "完成搜客项目" : "归档搜客项目",
+          `${action[0] === "pause" ? "暂停" : action[0] === "complete" ? "完成" : "归档"}搜客项目「${result.campaign.name}」${body.reason ? `：${body.reason}` : ""}`,
+          { objectLabel: result.campaign.name, reason: body.reason });
         res.json(result);
       } catch (error) {
         if (sendProspectCampaignError(res, error)) return;
@@ -655,6 +679,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectStrategyEtag(res, result);
+      auditProspect(req, "更新搜客策略", `更新搜客策略「${result.strategy.name}」`, { objectLabel: result.strategy.name });
       res.json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -694,6 +719,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectStrategyEtag(res, result);
+      auditProspect(req, "搜客策略审批通过", `批准搜客策略「${result.strategy.name}」${body.reason ? `：${body.reason}` : ""}`, { objectLabel: result.strategy.name, reason: body.reason });
       res.json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -714,6 +740,7 @@ export function registerProspectingRoutes(app: Express) {
         requestId: requestCorrelationId(req)
       });
       setProspectStrategyEtag(res, result);
+      auditProspect(req, "停用搜客策略", `停用搜客策略「${result.strategy.name}」${body.reason ? `：${body.reason}` : ""}`, { objectLabel: result.strategy.name, reason: body.reason });
       res.json(result);
     } catch (error) {
       if (sendProspectCampaignError(res, error)) return;
@@ -751,6 +778,7 @@ export function registerProspectingRoutes(app: Express) {
         "Idempotency-Replayed",
         result.idempotencyReplayed ? "true" : "false"
       );
+      if (!result.idempotencyReplayed) auditProspect(req, "启动搜客运行", "启动一次搜客运行");
       res.location(`/api/prospect-runs/${result.run.id}`);
       res.status(result.idempotencyReplayed ? 200 : 201).json(result);
     } catch (error) {
@@ -771,6 +799,7 @@ export function registerProspectingRoutes(app: Express) {
         body
       });
       setProspectScheduleEtag(res, result);
+      auditProspect(req, "新建搜客定期计划", "新建搜客定期计划");
       res.location(`/api/prospect-schedules/${result.schedule.id}`);
       res.status(201).json(result);
     } catch (error) {
@@ -804,6 +833,7 @@ export function registerProspectingRoutes(app: Express) {
           action
         });
         setProspectScheduleEtag(res, result);
+        auditProspect(req, action === "pause" ? "暂停搜客定期计划" : "恢复搜客定期计划", `${action === "pause" ? "暂停" : "恢复"}搜客定期计划`);
         res.json(result);
       } catch (error) {
         if (sendProspectCampaignError(res, error)) return;
@@ -821,6 +851,7 @@ export function registerProspectingRoutes(app: Express) {
         scheduleId,
         ifMatch: req.header("If-Match")
       });
+      auditProspect(req, "删除搜客定期计划", "删除搜客定期计划");
       res.setHeader("Cache-Control", "no-store");
       res.json(result);
     } catch (error) {
@@ -858,6 +889,7 @@ export function registerProspectingRoutes(app: Express) {
         onRunCreated: synchronizeProspectQueue
       });
       res.setHeader("ETag", prospectSuperSearchEtag(result.mission));
+      auditProspect(req, "启动超级搜索", `启动超级搜索（目标候选 ${result.mission.targetCandidateCount} 家）`, { count: result.mission.targetCandidateCount });
       res.location(`/api/prospect-super-search/${result.mission.id}`);
       res.status(201).json(result);
     } catch (error) {
@@ -990,6 +1022,8 @@ export function registerProspectingRoutes(app: Express) {
           onRunChanged: synchronizeProspectQueue
         });
         res.setHeader("ETag", prospectSuperSearchEtag(result.mission));
+        auditProspect(req, action === "pause" ? "暂停超级搜索" : action === "resume" ? "恢复超级搜索" : "取消超级搜索",
+          `${action === "pause" ? "暂停" : action === "resume" ? "恢复" : "取消"}超级搜索${body.reason ? `：${body.reason}` : ""}`, { reason: body.reason });
         res.json(result);
       } catch (error) {
         if (sendProspectCampaignError(res, error)) return;
@@ -1094,6 +1128,7 @@ export function registerProspectingRoutes(app: Express) {
         return;
       }
       await store.readBarrier();
+      auditProspect(req, "搜客导入待清洗结果", `手动导入搜客待清洗结果：处理 ${result.processed} 条、新建 ${result.created} 条`, { count: result.processed });
       const updated = getProspectRun(store, req.user!, runId);
       setProspectRunEtag(res, updated);
       res.setHeader("Cache-Control", "no-store");
@@ -1193,6 +1228,7 @@ export function registerProspectingRoutes(app: Express) {
       }
       refreshProspectSuperSearchMissionResults(store, detail.mission.id);
       await store.persist();
+      auditProspect(req, "搜客导入待清洗结果", `手动导入超级搜索待清洗结果：处理 ${totals.processed} 条、新建 ${totals.created} 条`, { count: totals.processed });
       await store.readBarrier();
       res.setHeader("Cache-Control", "no-store");
       res.json({ result: totals, detail: superSearchDetail(store, req.user!, String(req.params.id)) });
@@ -1218,6 +1254,8 @@ export function registerProspectingRoutes(app: Express) {
         });
         await synchronizeProspectQueue();
         setProspectRunEtag(res, result);
+        auditProspect(req, action === "pause" ? "暂停搜客运行" : action === "resume" ? "恢复搜客运行" : "取消搜客运行",
+          `${action === "pause" ? "暂停" : action === "resume" ? "恢复" : "取消"}搜客运行`);
         res.json(result);
       } catch (error) {
         if (sendProspectCampaignError(res, error)) return;
@@ -1281,6 +1319,7 @@ export function registerProspectingRoutes(app: Express) {
         idempotencyKey,
         query: body
       });
+      if (!result.duplicate) auditProspect(req, "启动搜客市场分析", `启动市场分析（数据源 ${body.providerId}）`);
       res.location(`/api/prospect-agent-jobs/${result.job.id}`);
       res.status(result.duplicate ? 200 : 201).json(result);
     } catch (error) {

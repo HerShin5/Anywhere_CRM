@@ -33,6 +33,7 @@ import {
   orderVisible,
   recordResourceHubEvents
 } from "../server-core.js";
+import { auditOp } from "../audit-log.js";
 
 function canEditKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getStore>["knowledgeAssets"][number]) {
   const teamId = knowledgeAssetTeamId(getStore(), asset);
@@ -867,7 +868,9 @@ export function registerKnowledgeExamsRoutes(app: Express) {
 
   app.get("/api/exam-questions/export", requireAuth, (_req, res) => {
     if (!requireTrainingManager(_req, res)) return;
-    res.json({ questions: bankQuestions(_req.user!) });
+    const questions = bankQuestions(_req.user!);
+    auditOp(getStore(), _req.user!, "导出题库", `导出考试题库 ${questions.length} 题（含答案）`, { count: questions.length });
+    res.json({ questions });
   });
 
   app.post("/api/exam-questions", requireAuth, asyncRoute(async (req, res) => {

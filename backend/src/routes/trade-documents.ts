@@ -2300,6 +2300,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     store.importExportJobs.unshift(job);
     await store.persist();
+    auditOp(store, req.user!, "导出单据", `导出单据 ${document.number} 正式 PDF`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document, job, fileName: `${document.number}-${document.type}.pdf` });
   }));
 
@@ -2346,6 +2347,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       };
       store.importExportJobs.unshift(job);
       await store.persist();
+      auditOp(store, req.user!, "导出单据", `导出单据 ${document.number} Excel（模板「${template.name}」）`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
       const fileName = `${document.number}-${result.template.fileName}`.replace(/[\\/:*?"<>|]/g, "-");
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
@@ -2439,6 +2441,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       };
       store.importExportJobs.unshift(job);
       await store.persist();
+      auditOp(store, req.user!, "导出报关资料", `导出报关资料「${customer.billingName || customer.companyFullName || customer.company}」（${customsDocument.items.length} 行）`, { objectLabel: customer.company, objectHref: `#/customers?id=${customer.id}`, count: customsDocument.items.length });
 
       // 设置响应头
       const downloadName = `${customer.billingName || customer.companyFullName || customer.company}-报关资料-${customsDocument.issueDate}.xlsx`;

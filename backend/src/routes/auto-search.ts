@@ -37,6 +37,8 @@ import {
   deleteAutoSearchConfig
 } from "../auto-search-service.js";
 import { executeAutoSearchRun, hasRunningSearch } from "../auto-search-executor.js";
+import { auditOp } from "../audit-log.js";
+import { getStore } from "../store.js";
 
 export function registerAutoSearchRoutes(app: Express): void {
   // 创建搜索配置
@@ -47,6 +49,7 @@ export function registerAutoSearchRoutes(app: Express): void {
       return;
     }
     const config = createAutoSearchConfig(parsed.data, req.user!);
+    auditOp(getStore(), req.user!, "新建自动搜客配置", `新建自动搜客配置「${config.name}」`, { objectLabel: config.name, objectHref: "#/lead-finder" });
     res.status(201).json({ ok: true, config });
   }));
 
@@ -78,16 +81,19 @@ export function registerAutoSearchRoutes(app: Express): void {
       res.status(404).json({ ok: false, message: "搜索配置不存在" });
       return;
     }
+    auditOp(getStore(), req.user!, "更新自动搜客配置", `更新自动搜客配置「${config.name}」`, { objectLabel: config.name, objectHref: "#/lead-finder" });
     res.json({ ok: true, config });
   }));
 
   // 删除配置
   app.delete("/api/auto-search/configs/:id", requireAuth, asyncRoute(async (req, res) => {
+    const existing = getAutoSearchConfig(req.params.id, req.user!.teamId);
     const ok = deleteAutoSearchConfig(req.params.id, req.user!.teamId);
     if (!ok) {
       res.status(404).json({ ok: false, message: "搜索配置不存在" });
       return;
     }
+    auditOp(getStore(), req.user!, "删除自动搜客配置", `删除自动搜客配置「${existing?.name || req.params.id}」`, { objectLabel: existing?.name || req.params.id, objectHref: "#/lead-finder" });
     res.json({ ok: true });
   }));
 
@@ -113,6 +119,7 @@ export function registerAutoSearchRoutes(app: Express): void {
       return;
     }
     const run = createAutoSearchRun(config.id, req.user!.teamId);
+    auditOp(getStore(), req.user!, "运行自动搜客", `手动运行自动搜客「${config.name}」`, { objectLabel: config.name, objectHref: "#/lead-finder" });
     // 后台执行（不阻塞响应）；执行器在 finally 中必定 finish run。
     void executeAutoSearchRun(config, run, req.user!).catch(() => {
       // 执行器内部已 finish run，此处仅防未处理 rejection。

@@ -5,6 +5,11 @@
  * AI 背调、获客批次和 POST /api/tools/logs 三个写入方，登录、备份、
  * 权限变更这些关键操作从来没写过。以后关键操作一律走这里：
  * 登录成功/失败、备份创建/下载/删除、成员与权限变更。
+ * 2026-12-14 补齐覆盖：文件（上传/下载/删除/分享/版本/归属）、导出
+ * （客户/订单/报表/单据/报关/题库）、客户公池（释放/领取）、审批
+ * （通用审批流/集成审批/外联批次/资质审核，单据三方审批原已覆盖）、
+ * 搜客（项目/策略/运行/超级搜索/数据源配置/自动搜客）。只记成功动作，
+ * 不记预览/列表等高频只读，避免刷屏把关键动作淹没。
  *
  * 铁律：日志不记密钥/密码/令牌。message 与 meta 入库前统一脱敏，
  * 调用方也不要把凭证传进来。
@@ -108,17 +113,23 @@ export function auditOp(
 
 /** 系统日志详情推导：业务分类/敏感动作/对象链接/变更前后/原因建议。
  *  存量日志只有 action+message+meta，读时推导，不改历史数据。 */
-export type BusinessCategory = "auth" | "permission" | "customer" | "deal" | "document" | "shipment" | "backup" | "integration" | "system";
+export type BusinessCategory = "auth" | "permission" | "customer" | "deal" | "document" | "approval" | "shipment" | "backup" | "integration" | "file" | "export" | "prospect" | "system";
 export const BUSINESS_CATEGORY_LABEL: Record<BusinessCategory, string> = {
   auth: "账号与登录", permission: "权限与成员", customer: "客户与线索", deal: "商机与订单",
-  document: "单据与审批", shipment: "发货物流", backup: "数据备份", integration: "对接集成", system: "系统其他",
+  document: "单据与审批", approval: "审批流程", shipment: "发货物流", backup: "数据备份", integration: "对接集成",
+  file: "文件与分享", export: "数据导出", prospect: "搜客获客", system: "系统其他",
 };
-const SENSITIVE_RE = /delete|删除|disable|停用|backup_download|下载备份|login_failed|登录失败|permission|权限|iam_|member_reject|驳回|export|导出|restore|恢复|reset|重置/iu;
+const SENSITIVE_RE = /delete|删除|disable|停用|backup_download|下载备份|login_failed|登录失败|permission|权限|iam_|member_reject|驳回|export|导出|restore|恢复|reset|重置|分享|share|公池|领取|释放|claim|release|下载|download|转移归属|合规保留|数据源配置|存储设置/iu;
 export function businessCategoryOf(e: LogEntry): BusinessCategory {
   const a = `${e.action} ${e.message}`;
   if (/backup|备份/iu.test(a)) return "backup";
   if (/member_|iam_|权限|成员|角色/iu.test(a)) return "permission";
   if (/login|登录|mfa|二次验证/iu.test(a) || e.category === "auth") return "auth";
+  // 导出先于客户/订单/单据判定：导出了什么比导的是哪类数据更关键。
+  if (/导出|export/iu.test(a)) return "export";
+  if (/搜客|获客|超级搜索|数据源|自动搜客|候选转|资质审核|外联批次/iu.test(a)) return "prospect";
+  if (/文件|分享|存储|回收站/iu.test(a)) return "file";
+  if (/审批流程|审批申请|审批任务|集成审批|工具审批/iu.test(a)) return "approval";
   if (/单据|审批|PI|CI/iu.test(a)) return "document";
   if (/发货|物流|运单/iu.test(a) || e.category === "shipment") return "shipment";
   if (/商机|订单|成交/iu.test(a)) return "deal";
@@ -129,7 +140,8 @@ export function businessCategoryOf(e: LogEntry): BusinessCategory {
 }
 const OBJECT_ROUTE: Record<BusinessCategory, string> = {
   auth: "#/members", permission: "#/ui-access", customer: "#/customers", deal: "#/deals",
-  document: "#/documents", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange", system: "#/logs",
+  document: "#/documents", approval: "#/approvals", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange",
+  file: "#/files", export: "#/logs", prospect: "#/lead-finder", system: "#/logs",
 };
 export function enrichLog(e: LogEntry) {
   const meta = (e.meta || {}) as Record<string, unknown>;
@@ -181,9 +193,12 @@ export function enrichLog(e: LogEntry) {
     ? (bc === "auth" ? "核对是否本人操作；不是本人请立即改密码并检查成员列表。"
       : bc === "backup" ? "确认备份文件去向，下载后妥善保管，不要外传。"
       : bc === "permission" ? "确认变更符合预期，必要时在成员授权里复核生效范围。"
+      : bc === "export" ? "确认导出范围与去向，导出文件含客户/订单数据，不要外传。"
+      : bc === "file" ? "确认文件去向；分享链接可在文件中心撤销，误删可在回收站/备份中恢复。"
+      : bc === "customer" ? "确认公池流转符合预期；领取后客户归领取人跟进。"
       : "确认是本人有意操作；误删可在回收站/备份中恢复。")
     : "无需处理，留痕备查。";
   return { ...e, businessCategory: bc, businessCategoryLabel: BUSINESS_CATEGORY_LABEL[bc], sensitive,
-    sensitiveReason: sensitive ? "涉及删除/权限/备份/登录失败等敏感动作" : "",
+    sensitiveReason: sensitive ? "涉及删除/权限/备份/导出/分享/公池/登录失败等敏感动作" : "",
     object: { label: objLabel, href: objHref }, changes, reason, suggestion };
 }
