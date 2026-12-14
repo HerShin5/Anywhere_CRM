@@ -133,7 +133,10 @@ export function probableOfficialWebsite(rawUrl: string) {
 }
 
 /** 判断某网页是否值得作为候选（过滤明显的目录/招聘/维基类站点）。 */
-const NON_COMPANY_HOSTS = /wikipedia\.org|linkedin\.com|facebook\.com|youtube\.com|amazon\.|alibaba\.com|indeed\.|glassdoor\.|reddit\.com|quora\.com/i;
+// 与 prospect-search-accuracy 的平台/贸促拦截同口径：网页搜索结果里
+// Instagram/Scribd/贸协等页面不是买家公司，进候选前就挡掉（此前缺
+// instagram/scribd/tiktok/贸促站，正是无关结果漏放的一条路径）。
+const NON_COMPANY_HOSTS = /wikipedia\.org|wikidata\.org|linkedin\.com|facebook\.com|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|twitter\.com|(^|\.)x\.com|pinterest\.|snapchat\.com|threads\.net|reddit\.com|quora\.com|scribd\.com|slideshare\.net|issuu\.com|everand\.com|zhihu\.com|weibo\.com|xiaohongshu\.com|amazon\.|alibaba\.com|aliexpress\.com|ebay\.|etsy\.com|indeed\.|glassdoor\.|ziprecruiter\.com|crunchbase\.com|zoominfo\.com|thomasnet\.com|europages\.|kompass\.com|taitra\.org\.tw|taiwantrade\.com|jetro\.go\.jp|kotra\.or\.kr|ccpit\.org/i;
 
 function webResultToLead(
   title: string,
@@ -577,7 +580,8 @@ const googlePlaces = defineProvider({
         company: company.slice(0, 120),
         officialWebsite: place.websiteUri || "",
         country: placesCountry,
-        business: types.join("、").slice(0, 160) || query.industries.join("、").slice(0, 160) || "地图企业候选",
+        // 类型为空时不拿查询行业词回填 business 冒充真实业务（查询回声）。
+        business: types.join("、").slice(0, 160) || "地图企业候选",
         contact: place.internationalPhoneNumber ? "企业电话" : "待维护",
         contactInfo: place.internationalPhoneNumber || "",
         description: (place.formattedAddress || evidence).slice(0, 240),

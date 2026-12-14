@@ -60,6 +60,28 @@ export interface AutoSearchConfig {
   updatedAt: string;
 }
 
+export interface AutoSearchSourceStats {
+  found: number;
+  added: number;
+  deduplicatedCount?: number;
+  countryFilteredCount?: number;
+  relevanceFilteredCount?: number;
+  invalidCount?: number;
+  skippedReasons?: Array<{ company: string; reason: string; category: string }>;
+}
+
+export function emptyAutoSearchSourceStats(): AutoSearchSourceStats {
+  return {
+    found: 0,
+    added: 0,
+    deduplicatedCount: 0,
+    countryFilteredCount: 0,
+    relevanceFilteredCount: 0,
+    invalidCount: 0,
+    skippedReasons: []
+  };
+}
+
 export interface AutoSearchRun {
   id: string;
   configId: string;
@@ -71,8 +93,8 @@ export interface AutoSearchRun {
   newAdded: number;
   /** 重复跳过数量 */
   duplicatesSkipped: number;
-  /** 各来源统计 */
-  sourceStats: Record<AutoSearchSource, { found: number; added: number }>;
+  /** 各来源统计（含分源剔除原因计数：found = added + 各类剔除） */
+  sourceStats: Record<AutoSearchSource, AutoSearchSourceStats>;
   errorMessage?: string;
   startedAt: string;
   finishedAt?: string;
@@ -210,6 +232,8 @@ export interface AutoSearchConfigListItem extends AutoSearchConfig {
   lastRunAt?: string;
   lastRunStatus?: string;
   lastFound?: number;
+  /** 最近一次运行的分源账（原始/入池/各类剔除+原因） */
+  lastRunSourceStats?: AutoSearchRun["sourceStats"];
   totalFound: number;
   candidateCount: number;
 }
@@ -228,6 +252,7 @@ export function listAutoSearchConfigs(teamId: string): AutoSearchConfigListItem[
         lastRunAt: last?.finishedAt || last?.startedAt,
         lastRunStatus: last?.status,
         lastFound: last?.totalFound,
+        lastRunSourceStats: last?.sourceStats,
         totalFound: runs.reduce((sum, r) => sum + (r.totalFound || 0), 0),
         candidateCount: [...autoSearchCandidates.values()]
           .filter((x) => x.configId === c.id && x.teamId === teamId).length,
@@ -274,10 +299,10 @@ export function createAutoSearchRun(configId: string, teamId: string): AutoSearc
     newAdded: 0,
     duplicatesSkipped: 0,
     sourceStats: {
-      google_maps: { found: 0, added: 0 },
-      linkedin: { found: 0, added: 0 },
-      industry_sites: { found: 0, added: 0 },
-      ai_web_search: { found: 0, added: 0 }
+      google_maps: emptyAutoSearchSourceStats(),
+      linkedin: emptyAutoSearchSourceStats(),
+      industry_sites: emptyAutoSearchSourceStats(),
+      ai_web_search: emptyAutoSearchSourceStats()
     },
     startedAt: new Date().toISOString()
   };

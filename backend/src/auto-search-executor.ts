@@ -28,6 +28,7 @@ import { searchGoogleMaps, toAutoSearchCandidate } from "./google-maps-provider.
 import { filterCountryMismatched, judgeRelevance } from "./prospect-search-accuracy.js";
 import {
   addAutoSearchCandidate,
+  emptyAutoSearchSourceStats,
   finishAutoSearchRun,
   listAutoSearchRuns,
   markCandidateDuplicate,
@@ -60,10 +61,21 @@ export async function executeAutoSearchRun(
   let newAdded = 0;
   let duplicatesSkipped = 0;
   const sourceStats: AutoSearchRun["sourceStats"] = {
-    google_maps: { found: 0, added: 0 },
-    linkedin: { found: 0, added: 0 },
-    industry_sites: { found: 0, added: 0 },
-    ai_web_search: { found: 0, added: 0 },
+    google_maps: emptyAutoSearchSourceStats(),
+    linkedin: emptyAutoSearchSourceStats(),
+    industry_sites: emptyAutoSearchSourceStats(),
+    ai_web_search: emptyAutoSearchSourceStats(),
+  };
+  const gmapsStats = sourceStats.google_maps;
+  const recordSkip = (category: string, company: string, reason: string) => {
+    if (category === "country") gmapsStats.countryFilteredCount = (gmapsStats.countryFilteredCount || 0) + 1;
+    else if (category === "relevance") gmapsStats.relevanceFilteredCount = (gmapsStats.relevanceFilteredCount || 0) + 1;
+    else if (category === "invalid") gmapsStats.invalidCount = (gmapsStats.invalidCount || 0) + 1;
+    else gmapsStats.deduplicatedCount = (gmapsStats.deduplicatedCount || 0) + 1;
+    gmapsStats.skippedReasons ||= [];
+    if (gmapsStats.skippedReasons.length < 8) {
+      gmapsStats.skippedReasons.push({ company: company || "未命名候选", reason, category });
+    }
   };
   const errors: string[] = [];
 
@@ -94,20 +106,38 @@ export async function executeAutoSearchRun(
             const mapped = toAutoSearchCandidate(business);
             // 计数对账：totalFound = newAdded + duplicatesSkipped，
             // 无公司名/国家不符/不相关都计入 skipped，不再凭空消失。
-            if (!mapped.companyName) { duplicatesSkipped += 1; continue; }
-            if (filterCountryMismatched(
-              [{ company: mapped.companyName, country: mapped.country || "" }],
+            if (!mapped.companyName) {
+              duplicatesSkipped += 1;
+              recordSkip("invalid", "", "Google Maps 返回的商家没有名称，无效不入池");
+              continue;
+            }
+            const countrySkipped = filterCountryMismatched(
+              [{ company: mapped.companyName, country: mapped.country || "", source: "google_maps" }],
               config.regions
-            ).skipped.length) { duplicatesSkipped += 1; continue; }
-            if (!judgeRelevance({
+            ).skipped;
+            if (countrySkipped.length) {
+              duplicatesSkipped += 1;
+              recordSkip("country", mapped.companyName, countrySkipped[0].reason);
+              continue;
+            }
+            // 相关性按配置全部关键词判断，不只当前组合的单个 keyword
+            // （只用单个词会把其它关键词搜到的真实商家误杀/漏判）。
+            const relevanceVerdict = judgeRelevance({
               company: mapped.companyName,
               business: mapped.industry || "",
               description: business.descriptions || "",
-              website: mapped.website || ""
+              website: mapped.website || "",
+              source: "google_maps"
             }, {
-              productKeywords: keyword,
-              industry: config.industry
-            }).relevant) { duplicatesSkipped += 1; continue; }
+              productKeywords: config.keywords,
+              industry: config.industry,
+              goal: keyword
+            });
+            if (!relevanceVerdict.relevant) {
+              duplicatesSkipped += 1;
+              recordSkip("relevance", mapped.companyName, relevanceVerdict.reason);
+              continue;
+            }
             const runKey = `${normalizeKey(mapped.companyName)}|${normalizeKey(mapped.website || mapped.sourceUrl)}`;
             const candidate = addAutoSearchCandidate({
               runId: run.id,
@@ -128,6 +158,7 @@ export async function executeAutoSearchRun(
             if (seenInRun.has(runKey)) {
               markCandidateDuplicate(candidate.id);
               duplicatesSkipped += 1;
+              recordSkip("deduplicated", mapped.companyName, "本次运行内已出现同一家商家，去重");
               continue;
             }
             seenInRun.add(runKey);
@@ -137,6 +168,7 @@ export async function executeAutoSearchRun(
             if (dup) {
               markCandidateDuplicate(candidate.id);
               duplicatesSkipped += 1;
+              recordSkip("deduplicated", mapped.companyName, "CRM 里已有同公司同国家线索，去重");
               continue;
             }
 
@@ -162,6 +194,7 @@ export async function executeAutoSearchRun(
                 // 线索已存在：候选标重复、不计新增，避免 found/added 对不上。
                 markCandidateDuplicate(candidate.id);
                 duplicatesSkipped += 1;
+                recordSkip("deduplicated", mapped.companyName, "线索已存在，去重");
                 continue;
               }
               markCandidateSynced(candidate.id, lead.id);
