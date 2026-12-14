@@ -13,7 +13,7 @@
  *   已成交商机（老数据缺 closedAt 时退到“成交”阶段变更事件）。商机本身没有
  *   createdAt/updatedAt，所以不用“本月新建商机”以外的口径冒充当月数。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
@@ -206,8 +206,48 @@ export function Dashboard() {
   const [editing, setEditing] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
+  // FLIP 落位动画（2026-12-14 大哥反馈拖拽别扭）：写回前记下每张卡的
+  // 视觉位置（含被拖卡跟随指针的位移），布局生效后从旧位置平滑滑到新位置——
+  // 松手落位、其他卡让位、改大小都走同一套，不再瞬移。
+  const flipFromRef = useRef<Map<string, DOMRect> | null>(null);
+  const captureFlip = () => {
+    const grid = gridDragRef.current?.gridRef.current;
+    if (!grid || prefersReducedMotion()) return;
+    const map = new Map<string, DOMRect>();
+    grid.querySelectorAll<HTMLElement>("[data-dash-module]").forEach((el) => {
+      const id = el.dataset.dashModule;
+      if (id) map.set(id, el.getBoundingClientRect());
+    });
+    flipFromRef.current = map;
+  };
+  useLayoutEffect(() => {
+    const from = flipFromRef.current;
+    flipFromRef.current = null;
+    const grid = gridDragRef.current?.gridRef.current;
+    if (!from || !grid) return;
+    grid.querySelectorAll<HTMLElement>("[data-dash-module]").forEach((el) => {
+      const id = el.dataset.dashModule;
+      const prev = id ? from.get(id) : undefined;
+      if (!prev) return;
+      const now = el.getBoundingClientRect();
+      const dx = prev.left - now.left;
+      const dy = prev.top - now.top;
+      const sx = now.width > 0 ? prev.width / now.width : 1;
+      const sy = now.height > 0 ? prev.height / now.height : 1;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+      el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: "top left" },
+          { transform: "translate(0px, 0px) scale(1, 1)", transformOrigin: "top left" },
+        ],
+        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    });
+  }, [layout.items]);
+
   /** 写回整个 layout 对象（不许只写部分字段），配置页订阅同一事件自动同步。 */
   const commitLayout = (nextItems: DashboardModuleEntry[]) => {
+    captureFlip();
     const next: DashboardLayout = { version: 2, items: nextItems };
     applyDashboardLayout(next);
     saveDashboardLayout(next);
@@ -225,6 +265,9 @@ export function Dashboard() {
       toast.error("空间不够，先挪开旁边的卡");
     },
   });
+
+  const gridDragRef = useRef(gridDrag);
+  gridDragRef.current = gridDrag;
 
   // 窗口缩到手机宽度 / 换成触屏时正在编辑就退出编辑模式（手机单列、无编辑模式）。
   useEffect(() => {
@@ -651,28 +694,33 @@ export function Dashboard() {
             </div>
           );
         })}
-        {/* 拖动落点占位框：实色半透明琥珀底 + 琥珀粗边框，大小等于被拖卡片
-            在目标位置的格子尺寸；目标就是原位时不重复画。 */}
-        {gridDrag.drag &&
-          (gridDrag.drag.target.x !== gridDrag.drag.origin.x ||
-            gridDrag.drag.target.y !== gridDrag.drag.origin.y) && (
-            <div
-              className="dash-grid-placeholder"
-              aria-hidden="true"
-              style={{
-                gridColumn: `${gridDrag.drag.target.x + 1} / span ${gridDrag.drag.target.w}`,
-                gridRow: `${gridDrag.drag.target.y + 1} / span ${gridDrag.drag.target.h}`,
-              }}
-            />
-          )}
-        {/* 改大小虚影框：与占位框同风格，内附当前尺寸标签（如 8×2）。 */}
+        {/* 拖动落点占位框（2026-12-14 重做）：虚线框 + 极淡底，像素尺寸与
+            被拖卡片一模一样，绝对定位不进网格排布（空行不再撑出橙色大空白）；
+            位置按格吸附并平滑滑动，松手就落进这个框。原位也画，标明“家”在哪。 */}
+        {gridDrag.drag && (
+          <div
+            className="dash-grid-placeholder"
+            aria-hidden="true"
+            style={{
+              left: gridDrag.drag.targetPx.left,
+              top: gridDrag.drag.targetPx.top,
+              width: gridDrag.drag.targetPx.width,
+              height: gridDrag.drag.targetPx.height,
+            }}
+          >
+            <span className="dash-grid-ghost-label">松手放到这里</span>
+          </div>
+        )}
+        {/* 改大小虚影框：同虚线风格，内附当前尺寸标签（如 8×2）。 */}
         {gridDrag.resize && (
           <div
             className="dash-grid-placeholder"
             aria-hidden="true"
             style={{
-              gridColumn: `${gridDrag.resize.ghost.x + 1} / span ${gridDrag.resize.ghost.w}`,
-              gridRow: `${gridDrag.resize.ghost.y + 1} / span ${gridDrag.resize.ghost.h}`,
+              left: gridDrag.resize.ghostPx.left,
+              top: gridDrag.resize.ghostPx.top,
+              width: gridDrag.resize.ghostPx.width,
+              height: gridDrag.resize.ghostPx.height,
             }}
           >
             <span className="dash-grid-ghost-label">
