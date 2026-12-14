@@ -28,7 +28,6 @@ import {
   moveModuleTo,
   nearestFreeKpiY,
   nearestFreeRect,
-  pointerToGrid,
   resizeModule,
 } from "./dashboard-grid-drag";
 import { getModuleMinW } from "./dashboard-layout";
@@ -45,6 +44,9 @@ export interface GridDragState {
   /** 被拖卡片跟随指针的位移（相对起点，px）。 */
   deltaX: number;
   deltaY: number;
+  /** 占位框像素位置（相对网格左上角）：宽高等于被拖卡片实测像素，
+      不进网格排布，空行不会把占位框撑高（2026-12-14 大哥反馈橙色大空白）。 */
+  targetPx: { left: number; top: number; width: number; height: number };
 }
 
 export interface GridResizeState {
@@ -52,6 +54,8 @@ export interface GridResizeState {
   origin: GridRect;
   /** 目标尺寸虚影格（指针位置换算的格数，已夹取）。 */
   ghost: GridRect;
+  /** 虚影框像素位置（相对网格左上角），同占位框不进网格排布。 */
+  ghostPx: { left: number; top: number; width: number; height: number };
 }
 
 export interface DashboardGridDrag {
@@ -90,6 +94,13 @@ interface DragSession {
   geom: GridGeometry | null;
   /** 被改卡片的格子元素（滚动时重取它的位置）。 */
   cellEl: HTMLElement | null;
+  /** 指针在卡片内的抓取偏移（px）：落点按卡片左上角吸附，
+      不按指针所在格——抓手在右上角时落点不再跳格（2026-12-14）。 */
+  grabOffsetX: number;
+  grabOffsetY: number;
+  /** 卡片实测像素宽高（占位框同尺寸用）。 */
+  cellWidth: number;
+  cellHeight: number;
 }
 
 function isDesktopDragCapable(): boolean {
@@ -160,15 +171,40 @@ export function useDashboardGridDrag(
   const computeDragTarget = useCallback((s: DragSession, clientX: number, clientY: number): GridRect => {
     const items = layoutRef.current.items;
     if (!s.geom) return { ...s.origin };
-    const cell = pointerToGrid(clientX, clientY, s.geom);
+    // 网格吸附：按卡片左上角（指针减抓取偏移）四舍五入到最近格，
+    // 过半格才换格，落点跟手不跳。
+    const colPitch = (s.geom.width + s.geom.gap) / GRID_COLUMNS;
+    const rowPitch = s.geom.rowHeight + s.geom.gap;
+    const gx = Math.round((clientX - s.grabOffsetX - s.geom.left) / colPitch);
+    const gy = Math.round((clientY - s.grabOffsetY - s.geom.top) / rowPitch);
     if (s.id === "kpi") {
-      const y = nearestFreeKpiY(items, cell.y);
+      const y = nearestFreeKpiY(items, Math.max(0, gy));
       return { x: 0, y: y ?? s.origin.y, w: 12, h: 1 };
     }
-    const desired: GridRect = { x: cell.x, y: cell.y, w: s.origin.w, h: s.origin.h };
-    if (desired.x + desired.w > GRID_COLUMNS) desired.x = GRID_COLUMNS - desired.w;
+    const desired: GridRect = {
+      x: Math.min(Math.max(0, gx), GRID_COLUMNS - s.origin.w),
+      y: Math.max(0, gy),
+      w: s.origin.w,
+      h: s.origin.h,
+    };
     return nearestFreeRect(items, desired, s.id) ?? { ...s.origin };
   }, []);
+
+  /** 占位/虚影像素框：左上角按目标格吸附位置，宽高用实测像素（拖拽）或格数换算（改大小）。 */
+  const rectToPx = useCallback(
+    (s: DragSession, rect: GridRect, useCellSize: boolean) => {
+      if (!s.geom) return { left: 0, top: 0, width: s.cellWidth, height: s.cellHeight };
+      const colPitch = (s.geom.width + s.geom.gap) / GRID_COLUMNS;
+      const rowPitch = s.geom.rowHeight + s.geom.gap;
+      return {
+        left: rect.x * colPitch,
+        top: rect.y * rowPitch,
+        width: useCellSize ? s.cellWidth : rect.w * colPitch - s.geom.gap,
+        height: useCellSize ? s.cellHeight : rect.h * rowPitch - s.geom.gap,
+      };
+    },
+    [],
+  );
 
   /** 改大小目标：指针位置换算格数，w 夹 minW..12、h 夹 1..6，x + w ≤ 12。
       虚影绝不比 minW 窄（G1，2026-12-08）：卡片贴着右沿、minW 塞不下时往左挪 x。 */
@@ -196,6 +232,7 @@ export function useDashboardGridDrag(
       e.preventDefault();
       e.stopPropagation();
       const cellEl = e.currentTarget.closest<HTMLElement>("[data-dash-module]");
+      const cellRect = cellEl?.getBoundingClientRect();
       const origin: GridRect = { ...entry.rect };
       const session: DragSession = {
         kind,
@@ -210,6 +247,10 @@ export function useDashboardGridDrag(
         target: { ...origin },
         geom: snapshotGeometry(cellEl, origin.h),
         cellEl,
+        grabOffsetX: cellRect ? e.clientX - cellRect.left : 0,
+        grabOffsetY: cellRect ? e.clientY - cellRect.top : 0,
+        cellWidth: cellRect?.width ?? 0,
+        cellHeight: cellRect?.height ?? 0,
       };
       sessionRef.current = session;
 
@@ -227,10 +268,10 @@ export function useDashboardGridDrag(
         }
         if (s.kind === "drag") {
           s.target = computeDragTarget(s, ev.clientX, ev.clientY);
-          setDrag({ id: s.id, origin: s.origin, target: s.target, deltaX: dx, deltaY: dy });
+          setDrag({ id: s.id, origin: s.origin, target: s.target, deltaX: dx, deltaY: dy, targetPx: rectToPx(s, s.target, true) });
         } else {
           s.target = computeResizeGhost(s, ev.clientX, ev.clientY);
-          setResize({ id: s.id, origin: s.origin, ghost: s.target });
+          setResize({ id: s.id, origin: s.origin, ghost: s.target, ghostPx: rectToPx(s, s.target, false) });
         }
       };
 
@@ -298,10 +339,11 @@ export function useDashboardGridDrag(
             target: s.target,
             deltaX: s.lastX - s.startX,
             deltaY: s.lastY - s.startY,
+            targetPx: rectToPx(s, s.target, true),
           });
         } else {
           s.target = computeResizeGhost(s, s.lastX, s.lastY);
-          setResize({ id: s.id, origin: s.origin, ghost: s.target });
+          setResize({ id: s.id, origin: s.origin, ghost: s.target, ghostPx: rectToPx(s, s.target, false) });
         }
       };
 
@@ -318,7 +360,7 @@ export function useDashboardGridDrag(
         window.removeEventListener("scroll", onScroll, true);
       };
     },
-    [computeDragTarget, computeResizeGhost, endSession, snapshotGeometry],
+    [computeDragTarget, computeResizeGhost, endSession, rectToPx, snapshotGeometry],
   );
 
   // 不在拖拽 / 改大小时，Esc 退出编辑模式（Dashboard 传 onRequestExitEdit）。

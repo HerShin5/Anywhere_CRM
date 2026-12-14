@@ -1373,13 +1373,16 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 
 /* 落点占位框 / 改大小虚影框：实色半透明琥珀底 + 2px 琥珀粗边框，
    大小等于被拖卡片在目标位置的格子尺寸（由 Dashboard 行内写 gridColumn / gridRow）。 */
+.dash-grid { position: relative; }
 .dash-grid-placeholder {
-  border: 2px solid var(--brand);
+  position: absolute; z-index: 2;
+  border: 1.5px dashed var(--brand);
   border-radius: var(--card-radius);
-  background: rgb(180 83 9 / 0.16);
-  min-height: 72px;
+  background: rgb(180 83 9 / 0.05);
   display: flex; align-items: center; justify-content: center;
   pointer-events: none;
+  transition: left 180ms var(--ease-standard), top 180ms var(--ease-standard),
+    width 180ms var(--ease-standard), height 180ms var(--ease-standard);
 }
 /* 改大小虚影框里的当前尺寸标签（如 8×2） */
 .dash-grid-ghost-label {
@@ -1389,8 +1392,13 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 }
 
 /* 拖动 / 改大小中的卡片：半透明（跟随指针的是 transform 位移，见 Dashboard.tsx） */
-.dash-cell-dragging,
-.dash-cell-resizing { opacity: 0.55; z-index: 3; transition: opacity 150ms var(--ease-standard); }
+.dash-cell-dragging {
+  opacity: 1; z-index: 6; pointer-events: none; will-change: transform;
+}
+.dash-cell-dragging > .card, .dash-cell-dragging > .stats-row {
+  outline: 1.5px solid var(--brand); outline-offset: -1.5px;
+}
+.dash-cell-resizing { opacity: 1; z-index: 6; }
 /* 拖动时整页禁选字、光标 grabbing；改大小时光标 nwse-resize */
 body.dash-grid-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 body.dash-grid-dragging .dash-cell-dragging .dash-edit-grip { cursor: grabbing; }
@@ -1406,7 +1414,8 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 /* 减动效：拖动无动画、直接落位 */
 @media (prefers-reduced-motion: reduce) {
   .dash-cell-dragging,
-  .dash-cell-resizing { transition: none; }
+  .dash-cell-resizing,
+  .dash-grid-placeholder { transition: none; }
 }
 
 /* ============ 世界时间新样式：表盘 / 翻页 / 数字加强（2026-12-09，时钟渲染路） ============ */
