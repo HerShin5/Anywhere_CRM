@@ -66,6 +66,43 @@ assert.equal(judgeRelevance(
   zhOffroadQuery
 ).relevant, true, "日文候选无法判断时不误杀");
 
+// 无网址 + 标题无关拦截：文章标题蹭摘要查询词不能入池（复查漏放原样）。
+assert.equal(judgeRelevance(
+  {
+    company: "双路并行各显其能",
+    description: "本文介绍 auto accessories 行业的双路并行策略，off-road accessories 市场观察"
+  },
+  { productKeywords: "auto accessories" }
+).relevant, false, "无网址且标题无关、仅摘要蹭词必须拦截");
+assert.equal(judgeRelevance(
+  {
+    company: "双路并行各显其能",
+    business: "auto accessories",
+    description: "off-road accessories 市场观察与渠道分析报告全文"
+  },
+  enOffroadQuery
+).relevant, false, "business 是查询回声时同样拦截");
+// 不误杀：无网址但标题含产品词 / business 是真实业务描述含强词。
+assert.equal(judgeRelevance(
+  { company: "Offroad Accessories LLC", description: "Wholesale catalog" },
+  enOffroadQuery
+).relevant, true, "无网址但标题含产品词不误杀");
+assert.equal(judgeRelevance(
+  {
+    company: "ABC Trading LLC",
+    business: "Importer of off-road accessories and 4x4 parts since 2009"
+  },
+  enOffroadQuery
+).relevant, true, "无网址但 business 真实描述含强词不误杀");
+assert.equal(judgeRelevance(
+  {
+    company: "双路并行各显其能",
+    description: "off-road accessories 市场观察",
+    website: "https://example-auto.example/article"
+  },
+  enOffroadQuery
+).relevant, true, "有网址时不走无网址标题拦截（靠域名/平台规则另行判断）");
+
 // 只填目标描述也要过滤（此前 terms 为空全部放行）。
 assert.equal(judgeRelevance(
   { company: "Berlin Bakery GmbH", business: "Bread and pastry" },

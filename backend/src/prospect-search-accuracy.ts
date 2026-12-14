@@ -764,6 +764,39 @@ export function judgeRelevance(
   const strongMatched = matchedTerms.some((term) => !WEAK_TERMS.has(term));
   const allTermsWeak = terms.every((term) => WEAK_TERMS.has(term));
   if (strongMatched || matchedTerms.length >= 2 || (allTermsWeak && matchedTerms.length >= 1)) {
+    // 无网址 + 标题无关拦截：网页搜索的文章标题（如「双路并行各显其能」）
+    // 本身与产品词无交集、又没有官网域名佐证时，仅凭摘要/证据里蹭到
+    // 查询词不能入池——摘要提到产品词不等于这家「公司」卖这个。
+    // 例外：结构化 business 字段本身是非回声的真实业务描述且含强词
+    // （注册库候选常无官网、公司名也不带产品词，靠业务字段证明）。
+    if (!domain) {
+      const title = (candidate.company || "").normalize("NFKC").toLocaleLowerCase("en-US");
+      const titleTokens = textTokens(title);
+      const titleMatched = terms.some((term) =>
+        isCjkTerm(term)
+          ? title.includes(term)
+          : titleTokens.has(term) || titleTokens.has(stemToken(term))
+            || [...titleTokens].some((token) => token.length > term.length && token.includes(term))
+      );
+      const business = (candidate.business || "").trim();
+      const businessProves = Boolean(business)
+        && !isEchoField(business, baseTerms)
+        && terms.some((term) => !WEAK_TERMS.has(term) && (
+          isCjkTerm(term)
+            ? business.normalize("NFKC").toLocaleLowerCase("en-US").includes(term)
+            : textTokens(business).has(term) || textTokens(business).has(stemToken(term))
+        ));
+      const titleOtherScript = /[\u3040-\u30ff\uac00-\ud7af]/u.test(title)
+        || (/[\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/u.test(title)
+          && !/[a-z\u3400-\u9fff]/iu.test(title));
+      if (!titleMatched && !businessProves && !titleOtherScript) {
+        return {
+          relevant: false,
+          reason: `无网址且标题「${candidate.company || "未命名"}」与产品/行业词（${baseTerms.slice(0, 6).join("、")}）无交集，摘要蹭词不算相关`,
+          category: "relevance"
+        };
+      }
+    }
     return { relevant: true };
   }
 
