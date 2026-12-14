@@ -195,6 +195,21 @@ export function previewMoveModule(
           h: origin.h,
         };
 
+  // 纵向整步换位（2026-12-14 复查再修）：目标格与原位纵向部分重叠时
+  // （下拖 1 格、卡高 2 格），目标格同时压着原位和下排卡，下排卡被向下
+  // 推移、压实上浮又被目标格挡住，原位留洞、WhatsApp 反而被挤下——
+  // 大哥真实布局今日待办下拖就是这个。纵向拖动只要目标格还与原位
+  // 横向相交，就整步到原位下方 / 上方一整卡高：下排卡整块交换或压实
+  // 上浮填原位，占位 = 落点不变。横向挪开到与原位不相交后仍可自由
+  // 落在错行位置，不堵故意错行排版。
+  if (dest.x < origin.x + origin.w && origin.x < dest.x + dest.w) {
+    if (dest.y > origin.y && dest.y < origin.y + origin.h) {
+      dest.y = origin.y + origin.h;
+    } else if (dest.y < origin.y && dest.y + dest.h > origin.y) {
+      dest.y = Math.max(0, origin.y - origin.h);
+    }
+  }
+
   // 目标格 = 原位：拖回出发点，一张卡都不动（也不压实存量空位）。
   if (dest.x === origin.x && dest.y === origin.y) {
     return { items: [...items], target: dest, movedIds: [] };
