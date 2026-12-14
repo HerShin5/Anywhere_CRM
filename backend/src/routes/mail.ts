@@ -19,6 +19,7 @@ import { buildEmailCliPrompt } from "../ai-engine-prompts.js";
 import { getSenderMailboxRepository, senderMailboxOverrides, toSenderMailboxView } from "../sender-mailbox.js";
 import { buildContactIndex, buildMailAssistPrompt, buildMailPersonalizePrompt, FOLDER_LABELS, getMailCenterRepository, getMailCenterSyncService, isMailAssistAction, journeyCounterpartAddress, journeyCounterpartName, journeyStats, mailAccountOverview, mailAddressesIn, type MailPersonalizeResearch, mergeJourneyEvents, SYNC_FOLDER_KINDS, threadSubjectPrefix } from "../mail-center.js";
 import { runCliSummary } from "../cli-ai.js";
+import { cleanTranslatedText } from "../translation-plugin.js";
 import { type MailTemplate, type OutboundEmailLog } from "../types.js";
 import { getStore } from "../store.js";
 import { assertCrmOutreachEligible, assertProspectEmailOutreachEligible } from "../prospect-outreach-eligibility.js";
@@ -1536,7 +1537,8 @@ export function registerMailRoutes(app: Express) {
 
     try {
       const result = await runCliSummary(prompt, { timeoutMs: 120_000, teamId: req.user!.teamId });
-      res.json({ text: result.text, model: result.model, durationMs: result.durationMs });
+      // 翻译动作剥提示前缀/「译文：」标签；其他动作原样返回（续写要保留原文开头）
+      res.json({ text: action === "translate" ? cleanTranslatedText(result.text) : result.text, model: result.model, durationMs: result.durationMs });
     } catch (error) {
       res.status(502).json({ message: error instanceof Error && /ENOENT|codebuddy|spawn|未开通|不存在/.test(error.message) ? "邮件 AI 未开通：服务器上还没装好/没配好本地 AI 工具，配好后才能用 AI 生成；手写邮件不受影响。" : error instanceof Error ? error.message : "AI 生成失败" });
     }

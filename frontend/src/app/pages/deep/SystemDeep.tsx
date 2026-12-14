@@ -556,7 +556,12 @@ function InboxSection() {
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
-    try { setNotice(await fn()); await Promise.all([messagesQ.reload(), unreadQ.reload()]); }
+    try {
+      setNotice(await fn());
+      await Promise.all([messagesQ.reload(), unreadQ.reload()]);
+      // 顶栏铃铛 + 侧栏角标即时同步，不等 60 秒轮询
+      invalidateQueries("notifications");
+    }
     catch (e) { setError(errMsg(e)); }
     finally { setBusy(""); }
   }
@@ -613,7 +618,11 @@ function SendMessageSection() {
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
-    try { setNotice(await fn()); }
+    try {
+      setNotice(await fn());
+      // 发给自己/全团队时顶栏铃铛 + 侧栏角标即时同步
+      invalidateQueries("notifications");
+    }
     catch (e) { setError(errMsg(e)); }
     finally { setBusy(""); }
   }

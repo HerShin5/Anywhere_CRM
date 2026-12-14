@@ -135,6 +135,60 @@ export function splitTextIntoChunks(text: string, maxChars: number): string[] {
   return chunks;
 }
 
+/**
+ * 剥掉模型带进译文的提示前缀（2026-12-14 复查残留）。
+ *
+ * 提示词已写明「只输出译文」，但部分模型仍会回显系统提示、复述
+ * 「Translate from en to zh:」，或加「译文：/ Translation: /
+ * Here is the translation:」之类开场白，这些会原样显示在界面上、
+ * 还会被同步进客户跟进记录。这里只剥开头确属提示/标签的部分，
+ * 循环剥多层（如系统提示回显后又跟一个「译文：」），正文不动；
+ * 剥完为空时返回空，不把提示本身当译文。
+ */
+const TRANSLATION_PREFIX_PATTERNS: RegExp[] = [
+  // 系统提示整段或逐行回显
+  /^You are a professional B2B trade translator[^\n]*\n?/iu,
+  /^Output the translation only[^\n]*\n?/iu,
+  /^Do not think step by step[^\n]*\n?/iu,
+  /^Keep names, numbers, currencies[^\n]*\n?/iu,
+  // 中文翻译提示回显（WhatsApp 客户消息翻译那条链路的提示词）
+  /^你是专业外贸翻译[。．.]?\s*请把下面这段客户消息翻译成简体中文[^\n]*\n?/u,
+  // 指令复述：Translate from en to zh: / Translate the following …:
+  /^Translate from [A-Za-z-]{2,20} to [A-Za-z-]{2,20}\s*[:：]\s*/iu,
+  /^Translate the following(?: text)?(?: into [A-Za-z ]+)?\s*[:：]\s*/iu,
+  // 英文开场白
+  /^(?:Sure[,!]?\s*)?(?:Here(?:'s| is) (?:the )?translation)\s*[:：]\s*/iu,
+  /^The translation (?:is|of the (?:above|following)(?: text)? is)\s*[:：]?\s*/iu,
+  /^(?:Translated text|Translation|Translated)\s*[:：]\s*/iu,
+  // 中文标签
+  /^(?:以下是|下面是)?(?:中文|英文|英语)?(?:译文|翻译结果|翻译)(?:如下\s*[:：]?|\s*[:：])\s*/u,
+  /^(?:译文|翻译结果|Translation|Translated text)\s*\n/iu
+];
+
+export function cleanTranslatedText(raw: string): string {
+  let text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  // 整段被代码块包住时先拆壳，再剥标签
+  const fenced = text.match(/^```[A-Za-z-]*\n([\s\S]*?)\n?```$/u);
+  if (fenced) text = fenced[1].trim();
+  for (let round = 0; round < 8; round += 1) {
+    const before = text;
+    for (const pattern of TRANSLATION_PREFIX_PATTERNS) {
+      text = text.replace(pattern, "").trimStart();
+    }
+    if (text === before) break;
+  }
+  // 只剥成对包裹的引号；单边引号可能是正文本身，不动
+  if (text.length >= 2) {
+    const first = text[0];
+    const last = text[text.length - 1];
+    if ((first === "\"" && last === "\"") || (first === "'" && last === "'")
+      || (first === "“" && last === "”") || (first === "「" && last === "」")) {
+      text = text.slice(1, -1).trim();
+    }
+  }
+  return text;
+}
+
 /** 单块上限：提示词约 420 字符，块 1000 字符时整条 prompt 约 1420 字符，远低于 4000 上限。 */
 const TRANSLATE_CHUNK_CHARS = 1000;
 /** 单块输出上限：1000 字符中文译文约 1000-1500 token，4000 足够且留有余量。 */
@@ -183,7 +237,7 @@ export async function translateText(
   for (const chunk of chunks) {
     const prompt = `${TRANSLATOR_SYSTEM_PROMPT}\n\nTranslate from ${sourceLanguage} to ${targetLanguage}:\n\n${chunk}`;
     const result = await callAiModel(config, prompt, 4000, undefined, undefined, TRANSLATE_MAX_OUTPUT_TOKENS);
-    translatedParts.push(result.trim().replace(/^[\"']|[\"']$/g, ""));
+    translatedParts.push(cleanTranslatedText(result));
   }
   return { ...base, translatedText: translatedParts.join(""), translated: true };
 }
