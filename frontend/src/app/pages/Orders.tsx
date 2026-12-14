@@ -384,6 +384,16 @@ export function Orders() {
       setSaveError("至少填一项产品（产品名必填）。");
       return;
     }
+    const qty = Number(createForm.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setSaveError("数量必须是大于 0 的数字。");
+      return;
+    }
+    const unitPrice = Number(createForm.unitPrice);
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+      setSaveError("单价必须是大于 0 的数字。");
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -398,8 +408,8 @@ export function Orders() {
           items: [
             {
               product: createForm.product.trim(),
-              qty: Number(createForm.qty) || 0,
-              unitPrice: Number(createForm.unitPrice) || 0,
+              qty,
+              unitPrice,
             },
           ],
         }),
@@ -519,7 +529,7 @@ export function Orders() {
         </Select>
       </div>
 
-      <Card title={<>订单 <span className="count-pill">{total}</span></>}>
+      <Card title={<>订单 <span className="count-pill">{q.data ? total : "—"}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (
@@ -535,7 +545,7 @@ export function Orders() {
                 render: (r) => <span className="cell-primary">{r.companyOrderNo || r.orderNo}</span>,
               },
               { key: "customerName", label: "客户", render: (r) => r.customerName || "—" },
-              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => formatMoney(r.currency || "USD", Number(r.amount || 0)) },
+              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => formatMoney(r.currency || "USD", Number(r.amount || 0), 2) },
               {
                 key: "status",
                 label: "状态",

@@ -99,9 +99,9 @@ export function Dashboard() {
   const leads = useQuery("dashboard-leads-v2", () => api.leads.list());
   const deals = useQuery("dashboard-deals-v2", () => api.deals.list());
 
-  // 商机缓存已失效时不拿旧金额占首帧（跨币种分列会先闪旧合计），骨架等新数；
-  // 刷新失败则放行旧数 + 错误态，不无限骨架。
-  const loading = customers.loading || leads.loading || deals.loading || (deals.stale && !deals.error);
+  // 有缓存先显示（stale-while-revalidate）：失效/过期只在后台刷新，
+  // 不拿 deals.stale 挡整页骨架；loading 本身已是「无数据且无错误」。
+  const loading = customers.loading || leads.loading || deals.loading;
   const error = customers.error || leads.error || deals.error;
 
   const stats = useMemo(() => {

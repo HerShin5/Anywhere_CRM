@@ -158,7 +158,7 @@ function buyerInfoFromCustomer(customer: Customer): { buyer: string; buyerAddres
 
 function defaultTitle(type: PiCiDocumentType, customer: Customer, number: string): string {
   const label = type === "PI" ? "Proforma Invoice" : "Commercial Invoice";
-  return `${label} ${number} - ${customer.company}`;
+  return `${label} ${number} - ${customer.billingName || customer.companyFullName || customer.company}`;
 }
 
 /**

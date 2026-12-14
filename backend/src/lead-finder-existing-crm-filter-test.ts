@@ -16,7 +16,10 @@ const user: User = {
   name: "Existing Filter Owner",
   email: "existing-filter@example.test",
   password: "test-only",
-  role: "sales",
+  // 搜客仅 super_admin（2026-12-11 权限矩阵收紧：sales/manager/admin 均无
+  // prospect.*，/api/lead-finder 非 GET 需 prospect.execute）。本测试验的是
+  // 已有客户过滤，不是权限口径，故用超管账号跑，不放宽任何权限。
+  role: "super_admin",
   teamId,
   avatar: "EF",
   status: "active",

@@ -2,7 +2,7 @@
  * 产品维护：产品档案列表 + 新增 / 编辑 / 删除产品。
  * 后端：GET /api/tools/products、POST /api/tools/products（新建；传 id 即按 id 更新）、
  * DELETE /api/tools/products/:id（backend/src/routes/tools.ts）。
- * 注意：产品档案没有库存字段，「库存/状态」列暂无数据可填，显示为 —。
+ * MOQ / 库存与其它字段一样可编辑，列表直接显示真实值，没填显示 —。
  * 注意：后端没有单独的 PATCH /api/tools/products/:id，编辑走 POST 带 id 的 upsert。
  */
 import { useEffect, useState } from "react";
@@ -20,6 +20,8 @@ export interface Product {
   category: string;
   price: number;
   currency: string;
+  moq?: number;
+  stock?: number;
   hsCode?: string;
   updatedAt: string;
 }
@@ -31,6 +33,8 @@ interface FormState {
   category: string;
   price: string;
   currency: string;
+  moq: string;
+  stock: string;
   hsCode: string;
 }
 
@@ -41,6 +45,8 @@ const EMPTY_FORM: FormState = {
   category: "",
   price: "",
   currency: "USD",
+  moq: "",
+  stock: "",
   hsCode: "",
 };
 
@@ -78,6 +84,8 @@ export function Products() {
       category: p.category || "",
       price: String(p.price ?? ""),
       currency: p.currency || "USD",
+      moq: p.moq === undefined || p.moq === null ? "" : String(p.moq),
+      stock: p.stock === undefined || p.stock === null ? "" : String(p.stock),
       hsCode: p.hsCode || "",
     });
     setSaveError(null);
@@ -89,6 +97,23 @@ export function Products() {
       setSaveError("请填写产品名称");
       return;
     }
+    // 数字字段解析失败明确报错，不静默存成 0；MOQ/库存留空表示没填（编辑保存会清空原值）。
+    const parseOptionalNumber = (label: string, raw: string): number | undefined | null => {
+      const trimmed = raw.trim().replace(/[,，\s]/g, "");
+      if (!trimmed) return undefined;
+      const value = Number(trimmed);
+      if (!Number.isFinite(value) || value < 0) {
+        setSaveError(`${label}「${raw}」不是大于等于 0 的数字，请改好再保存。`);
+        return null;
+      }
+      return value;
+    };
+    const price = parseOptionalNumber("单价", form.price);
+    if (price === null) return;
+    const moq = parseOptionalNumber("MOQ（最小起订量）", form.moq);
+    if (moq === null) return;
+    const stock = parseOptionalNumber("库存", form.stock);
+    if (stock === null) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -100,8 +125,11 @@ export function Products() {
           nameEn: form.nameEn.trim(),
           model: form.model.trim(),
           category: form.category.trim(),
-          price: Number(form.price) || 0,
+          ...(price !== undefined ? { price } : {}),
           currency: form.currency.trim() || "USD",
+          // 编辑时留空传 null 清空原值；新建留空不传。
+          ...(moq !== undefined ? { moq } : editing ? { moq: null } : {}),
+          ...(stock !== undefined ? { stock } : editing ? { stock: null } : {}),
           hsCode: form.hsCode.trim(),
         }),
       });
@@ -168,7 +196,8 @@ export function Products() {
               { key: "model", label: "SKU / 型号", render: (r) => r.model || "—" },
               { key: "category", label: "类别", render: (r) => (r.category ? <Badge tone="muted">{r.category}</Badge> : "—") },
               { key: "price", label: "单价", render: (r) => `${r.currency || "USD"} ${Number(r.price || 0).toLocaleString()}` },
-              { key: "stock", label: "库存 / 状态", render: () => "—" },
+              { key: "moq", label: "MOQ", render: (r) => (r.moq === undefined || r.moq === null ? "—" : Number(r.moq).toLocaleString()) },
+              { key: "stock", label: "库存", render: (r) => (r.stock === undefined || r.stock === null ? "—" : Number(r.stock).toLocaleString()) },
               {
                 key: "actions",
                 label: "操作",
@@ -223,6 +252,16 @@ export function Products() {
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
                 币种
                 <CurrencyInput value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} />
+              </label>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                MOQ（最小起订量）
+                <Input value={form.moq} onChange={(e) => setForm({ ...form, moq: e.target.value })} inputMode="decimal" placeholder="例如：100" />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+                库存
+                <Input value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} inputMode="decimal" placeholder="例如：500" />
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

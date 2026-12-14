@@ -200,7 +200,7 @@ export function Leads() {
         onApply={applySavedView}
       />
 
-      <Card title={<>线索 <span className="count-pill">{total}</span></>}>
+      <Card title={<>线索 <span className="count-pill">{q.data ? total : "—"}</span></>}>
         {q.loading ? (
           <Spinner />
         ) : q.error ? (

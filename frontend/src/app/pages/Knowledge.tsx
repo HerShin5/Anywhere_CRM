@@ -2,11 +2,14 @@
  * 资料维护：知识库资料列表 + 新建/编辑 + 发布 + 删除。
  * 后端：GET/POST/PATCH/DELETE /api/knowledge/assets，PATCH /api/knowledge/assets/:id/publish
  * （backend/src/routes/knowledge-exams.ts）。
- * 注意：新建时类目必须已在受控词表内，否则后端 400 并给出近似建议；链接只接受 HTTPS。
+ * 类目是受控词表：下拉从 GET /api/knowledge/vocabulary?type=category 拉；
+ * 资料维护人（主管/管理员/超级管理员）可走「新建类目」录新类目，保存时后端自动扩词表；
+ * 普通成员只能选已有类目。链接只接受 HTTPS。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
+import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -46,15 +49,36 @@ function fmt(iso?: string): string {
 
 const emptyForm = { title: "", category: "产品知识", sourceUrl: "", shareCode: "", fileType: "link", description: "", tags: "" };
 
+interface VocabularyEntry {
+  id: string;
+  value: string;
+  enabled: boolean;
+}
+
 export function Knowledge() {
+  const toast = useToast();
+  const { user } = useAuth();
+  // 与后端 canManageTraining 同口径的近似：主管/管理员/超级管理员是资料维护人，可新建类目。
+  const isMaintainer = Boolean(user && ["manager", "admin", "super_admin"].includes(user.role));
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<KnowledgeAsset | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [newCategoryMode, setNewCategoryMode] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const q = useQuery("knowledge", () => apiClient<{ assets: KnowledgeAsset[] }>("/api/knowledge/assets"));
+  const vocabQ = useQuery("knowledge-vocabulary", () =>
+    apiClient<{ entries: VocabularyEntry[] }>("/api/knowledge/vocabulary?type=category").catch(() => ({ entries: [] as VocabularyEntry[] })),
+  );
+  const categories = useMemo(() => {
+    const fromVocab = (vocabQ.data?.entries ?? []).filter((e) => e.enabled).map((e) => e.value);
+    // 词表还没种子化（为空）时才用存量资料的类目兜底下拉；
+    // 词表非空时不混入存量类目——里面可能有已停用的，选了会被后端拒。
+    if (fromVocab.length) return [...new Set(fromVocab)];
+    return [...new Set((q.data?.assets ?? []).map((a) => a.category).filter(Boolean))];
+  }, [vocabQ.data, q.data]);
   const rows = useMemo(() => {
     const list = q.data?.assets ?? [];
     const kw = keyword.trim().toLowerCase();
@@ -66,24 +90,30 @@ export function Knowledge() {
 
   async function refresh() {
     invalidateQueries("knowledge");
+    invalidateQueries("knowledge-vocabulary");
     await q.refetch();
+    await vocabQ.refetch();
   }
 
   function closeModal() {
     setShowCreate(false);
     setEditing(null);
+    setNewCategoryMode(false);
     setFormError("");
   }
 
   function openCreate() {
     setEditing(null);
-    setForm(emptyForm);
+    // 默认类目优先选词表里已有的，避免默认「产品知识」不在词表时普通成员一保存就被拦
+    setForm({ ...emptyForm, category: categories.includes(emptyForm.category) ? emptyForm.category : categories[0] || emptyForm.category });
+    setNewCategoryMode(false);
     setFormError("");
     setShowCreate(true);
   }
 
   function openEdit(a: KnowledgeAsset) {
     setEditing(a);
+    setNewCategoryMode(false);
     setForm({
       title: a.title,
       category: a.category || "产品知识",
@@ -100,29 +130,33 @@ export function Knowledge() {
   async function save() {
     const title = form.title.trim();
     const sourceUrl = form.sourceUrl.trim();
+    const category = form.category.trim();
     if (!title) { setFormError("请填写「标题」。"); return; }
+    if (!category) { setFormError(newCategoryMode ? "请填写新类目名称，或切回选择已有类目。" : "请选择类目。"); return; }
+    if (newCategoryMode && !isMaintainer) { setFormError("只有资料维护人（主管/管理员）能新建类目，请选择已有类目。"); return; }
     if (!sourceUrl) { setFormError("请填写「资料链接（HTTPS）」：保存需要链接，没有链接的资料先存到网盘再贴链接。"); return; }
     if (!/^https:\/\//i.test(sourceUrl)) { setFormError("「资料链接」须以 https:// 开头。"); return; }
     setFormError("");
     setSaving(true);
-    const payload = {
+    const payload: Record<string, unknown> = {
       title,
-      category: form.category.trim() || "产品知识",
       sourceUrl,
       shareCode: form.shareCode.trim(),
       fileType: form.fileType,
       description: form.description.trim(),
       tags: form.tags.split(/[,，、\s]+/).map((t) => t.trim()).filter(Boolean),
     };
+    // 编辑且类目没改就不重发类目：存量类目可能已不在词表，
+    // 重发会让普通成员改个标题都被词表拦死。
+    if (!editing || category !== (editing.category || "")) payload.category = category;
     try {
-      if (editing) {
-        await apiClient(`/api/knowledge/assets/${encodeURIComponent(editing.id)}`, { method: "PATCH", body: JSON.stringify(payload) });
-      } else {
-        await apiClient("/api/knowledge/assets", { method: "POST", body: JSON.stringify(payload) });
-      }
+      const res = editing
+        ? await apiClient<{ warnings?: string[] }>(`/api/knowledge/assets/${encodeURIComponent(editing.id)}`, { method: "PATCH", body: JSON.stringify(payload) })
+        : await apiClient<{ warnings?: string[] }>("/api/knowledge/assets", { method: "POST", body: JSON.stringify(payload) });
       closeModal();
       setForm(emptyForm);
       await refresh();
+      for (const warning of res.warnings || []) toast.success(warning);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -236,10 +270,44 @@ export function Knowledge() {
               <Input placeholder="资料标题…" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </label>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                类目
-                <Input placeholder="如：产品知识" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 180 }} />
-              </label>
+              <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                <span>类目</span>
+                {newCategoryMode ? (
+                  <>
+                    <Input placeholder="新类目名称，如：售后政策" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 200 }} autoFocus />
+                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                      保存时新类目自动加入词表。
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNewCategoryMode(false); setForm({ ...form, category: categories[0] || "" }); }}>
+                        改选已有类目
+                      </button>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 180 }}>
+                        {!form.category && <option value="">请选择类目</option>}
+                        {form.category && !categories.includes(form.category) && (
+                          <option value={form.category}>{form.category}（当前，不在词表）</option>
+                        )}
+                        {categories.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </Select>
+                      {isMaintainer && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNewCategoryMode(true); setForm({ ...form, category: "" }); }}>
+                          新建类目
+                        </button>
+                      )}
+                    </span>
+                    {categories.length === 0 && (
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {isMaintainer ? "词表还是空的，点「新建类目」建第一个。" : "词表还是空的，请先让资料维护人（主管/管理员）新建类目。"}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 文件类型
                 <Select value={form.fileType} onChange={(e) => setForm({ ...form, fileType: e.target.value })} style={{ width: 140 }}>

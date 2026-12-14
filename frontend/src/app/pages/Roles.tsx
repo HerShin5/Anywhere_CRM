@@ -37,6 +37,8 @@ interface OverviewPermission {
   module: string;
   name: string;
   grants?: Record<string, string>;
+  /** 该权限允许的数据范围（后端总览 scopeModes）；配权限时只能从这里选，乱给 tenant 会被后端整单拒绝。 */
+  scopeModes?: string[];
 }
 
 interface FormState {
@@ -165,22 +167,30 @@ export function Roles() {
     }));
   };
 
+  // 后端 PUT permissions 逐条校验 scopeMode 必须是该权限 scopeModes 里的合法范围，
+  // 有一条不合法整单拒绝 —— 此前一律给 tenant，不支持全公司范围的权限会让整批配不上。
+  // 组装口径：优先 tenant（全公司）；不支持 tenant 的，编辑时保留原有合法范围
+  // （免得首个合法范围比原来小、保存一次反而降权），新建用首个合法范围。
+  const LEGAL_SCOPE_MODES = ["self", "org_unit", "org_subtree", "tenant", "public_pool"];
   async function applyPermissions(roleId: string, codes: string[]) {
+    const byCode = new Map(permissions.map((p) => [p.code, p]));
+    const bindings = codes.map((permissionCode) => {
+      const perm = byCode.get(permissionCode);
+      const legal = (perm?.scopeModes || []).filter((m) => LEGAL_SCOPE_MODES.includes(m));
+      if (!legal.length) {
+        throw new Error(`权限「${perm?.name || permissionCode}」没有可用的数据范围（总览未返回 scopeModes），未能配权限——请刷新后重试，或到「界面开通」页配置。`);
+      }
+      const existing = editing && editing.id === roleId ? perm?.grants?.[roleId] : undefined;
+      const scopeMode = legal.includes("tenant") ? "tenant" : existing && legal.includes(existing) ? existing : legal[0];
+      return { permissionCode, scopeMode };
+    });
     await apiClient(`/api/v1/roles/${encodeURIComponent(roleId)}/permissions`, {
       method: "PUT",
       body: JSON.stringify({
-        bindings: codes.map((permissionCode) => ({ permissionCode, scopeMode: "tenant" })),
+        bindings,
         reason: editing ? `编辑角色权限：${form.name}` : `新建角色权限：${form.name}`,
       }),
     });
-  }
-
-  // 新建角色接口的返回体不保证带 id：先从返回里找，找不到就刷新列表按名字找，
-  // 还找不到就如实提示用户去界面开通页配权限，而不是假装配好了。
-  async function findCreatedRoleId(name: string): Promise<string | null> {
-    await q.refetch();
-    const found = (q.data?.roles ?? []).find((r) => r.name === name && !isLegacyRole(r));
-    return found?.id || null;
   }
 
   const save = async () => {
@@ -192,23 +202,28 @@ export function Roles() {
     setSaveError(null);
     try {
       if (showCreate) {
-        const result = await apiClient<{ role?: { id?: string }; data?: { id?: string }; id?: string }>(
-          "/api/v1/roles",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              name: form.name.trim(),
-              code: form.code.trim() || undefined,
-              description: form.description.trim(),
-            }),
-          },
-        );
-        const createdId = result?.role?.id || result?.data?.id || result?.id || (await findCreatedRoleId(form.name.trim()));
+        // 后端建角色返回 data.id（新角色 id）；只认这个 id 配权限，
+        // 不再刷新列表按名字猜——同名角色会把权限配到别人头上。
+        const result = await apiClient<{ data?: { id?: string } }>("/api/v1/roles", {
+          method: "POST",
+          body: JSON.stringify({
+            name: form.name.trim(),
+            code: form.code.trim() || undefined,
+            description: form.description.trim(),
+          }),
+        });
+        const createdId = result?.data?.id || "";
         if (form.permissions.length > 0) {
-          if (createdId) {
+          if (!createdId) {
+            setSaveError("角色已创建，但后端没返回新角色的 id，未能自动配权限——请到「界面开通」页为该角色配置权限，不要重复新建。");
+            invalidateQueries("roles");
+            await q.refetch();
+            return;
+          }
+          try {
             await applyPermissions(createdId, form.permissions);
-          } else {
-            setSaveError("角色已创建，但没拿到新角色的 id，未能自动配权限——请到「界面开通」页为该角色配置权限。");
+          } catch (e) {
+            setSaveError(`角色已创建，但权限没配上：${e instanceof Error ? e.message : "配权限失败"}——请到「界面开通」页为该角色补配，不要重复新建。`);
             invalidateQueries("roles");
             await q.refetch();
             return;
@@ -371,7 +386,7 @@ export function Roles() {
               <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="这个角色是干什么的…" />
             </label>
             <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
-              <span style={{ fontWeight: 600 }}>权限（勾选后按全公司范围授权）</span>
+              <span style={{ fontWeight: 600 }}>权限（勾选后优先按全公司范围授权，不支持全公司的按其允许范围）</span>
               {groupedPermissions.length === 0 ? (
                 <span style={{ color: "var(--muted)" }}>权限目录尚未加载，角色可先建好，权限稍后到「界面开通」页配置。</span>
               ) : (

@@ -15,6 +15,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spin
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { formatMoney } from "../currency";
+import { shanghaiDateKey } from "../local-date";
 
 type ShipmentStatus = "draft" | "shipped" | "in_transit" | "delivered" | "exception";
 
@@ -99,10 +100,13 @@ export function Shipments() {
     apiClient<{ orders: Array<{ id: string; orderNo: string; companyOrderNo?: string; customerName: string; status: string; amount: number; currency: string }> }>("/api/orders?page=1&pageSize=100"),
   );
   const customersQ = useQuery("shipments-customers", () =>
-    apiClient<{ customers: Array<{ id: string; company: string; country?: string }> }>("/api/customers?scope=team&page=1&pageSize=100"),
+    apiClient<{ customers: Array<{ id: string; company: string; billingName?: string; companyFullName?: string; country?: string }> }>("/api/customers?scope=team&page=1&pageSize=100"),
   );
   const orderOptions = ordersQ.data?.orders ?? [];
   const customerOptions = customersQ.data?.customers ?? [];
+  // 客户名统一优先级：开票名 > 公司全称 > 简称，与单据/订单一致。
+  const customerDisplayName = (c: { company: string; billingName?: string; companyFullName?: string }) =>
+    c.billingName || c.companyFullName || c.company;
   const ORDER_STATUS_LABEL: Record<string, string> = {
     pending: "待确认（不能关联，先去订单页确认）", confirmed: "已确认", in_production: "生产中",
     ready_to_ship: "待发货", shipped: "已发货", delivered: "已签收", completed: "已完成（不能关联）", cancelled: "已取消（不能关联）",
@@ -140,8 +144,8 @@ export function Shipments() {
       customerName: s.customerName || "",
       courier: s.courier || "",
       status: s.status,
-      shippedAt: (s.shippedAt || "").slice(0, 10),
-      estimatedArrival: (s.estimatedArrival || "").slice(0, 10),
+      shippedAt: shanghaiDateKey(s.shippedAt || ""),
+      estimatedArrival: shanghaiDateKey(s.estimatedArrival || ""),
     });
     setSaveError(null);
     setEditing(s);
@@ -150,6 +154,10 @@ export function Shipments() {
   const save = async () => {
     if (!form.trackingCode.trim() && !form.shipmentNo.trim()) {
       setSaveError("运单号和发货单号至少填一个。");
+      return;
+    }
+    if (form.status !== "draft" && !form.shippedAt.trim()) {
+      setSaveError("物流状态不是草稿时，发货时间必填。");
       return;
     }
     setSaving(true);
@@ -242,7 +250,7 @@ export function Shipments() {
                 label: "物流状态",
                 render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
               },
-              { key: "shippedAt", label: "发货时间", render: (r) => (r.shippedAt || "").slice(0, 10) || "—" },
+              { key: "shippedAt", label: "发货时间", render: (r) => shanghaiDateKey(r.shippedAt || "") || "—" },
               {
                 key: "actions",
                 label: "操作",
@@ -277,7 +285,8 @@ export function Shipments() {
                 value={form.orderId}
                 onChange={(e) => {
                   const order = orderOptions.find((o) => o.id === e.target.value);
-                  setForm({ ...form, orderId: e.target.value, customerName: order?.customerName || form.customerName });
+                  // 已填客户名不被选订单无条件覆盖；只有客户名为空时才用订单客户带入。
+                  setForm({ ...form, orderId: e.target.value, customerName: form.customerName.trim() ? form.customerName : (order?.customerName || "") });
                 }}
               >
                 <option value="">{ordersQ.loading ? "订单加载中…" : "不关联订单（独立发货单）"}</option>
@@ -295,11 +304,11 @@ export function Shipments() {
               客户（下拉选择）
               <Select value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })}>
                 <option value="">{customersQ.loading ? "客户加载中…" : "请选择客户"}</option>
-                {form.customerName && !customerOptions.some((c) => c.company === form.customerName) && (
+                {form.customerName && !customerOptions.some((c) => customerDisplayName(c) === form.customerName) && (
                   <option value={form.customerName}>{form.customerName}（当前值）</option>
                 )}
                 {customerOptions.map((c) => (
-                  <option key={c.id} value={c.company}>{c.company}{c.country ? `（${c.country}）` : ""}</option>
+                  <option key={c.id} value={customerDisplayName(c)}>{customerDisplayName(c)}{c.country ? `（${c.country}）` : ""}</option>
                 ))}
               </Select>
             </label>
@@ -317,7 +326,7 @@ export function Shipments() {
             </label>
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
-                发货时间
+                发货时间{form.status !== "draft" ? " *" : "（草稿可空）"}
                 <DatePicker value={form.shippedAt} onChange={(v) => setForm({ ...form, shippedAt: v })} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>

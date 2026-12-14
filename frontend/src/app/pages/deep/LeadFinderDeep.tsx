@@ -86,7 +86,8 @@ function LaunchTab({ providers, goal, onParsed }: {
         customerType: s(r.customerType), excludeKeywords: join(r.exclusions),
       });
       setForm((f) => ({
-        ...f, name: s(r.name) || f.name, products: join(r.products) || f.products,
+        // 任务名用户已填就不覆盖：AI 解析的名字只在留空时补。
+        ...f, name: f.name.trim() ? f.name : s(r.name), products: join(r.products) || f.products,
         markets: join(r.markets) || f.markets, customerTypes: s(r.customerType) || f.customerTypes,
         industries: join(r.industries) || f.industries, exclusions: join(r.exclusions) || f.exclusions,
       }));

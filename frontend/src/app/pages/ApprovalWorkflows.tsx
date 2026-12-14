@@ -47,10 +47,12 @@ interface FormState {
   name: string;
   code: string;
   businessType: BusinessType;
-  priority: number;
+  // 优先级存字符串：输入中允许清空/改一半，保存时再校验 1–999 整数，
+  // 不用 Number(...)||100 把用户输入擅自弹回 100。
+  priority: string;
 }
 
-const EMPTY_FORM: FormState = { name: "", code: "", businessType: "quote", priority: 100 };
+const EMPTY_FORM: FormState = { name: "", code: "", businessType: "quote", priority: "100" };
 
 export function ApprovalWorkflows() {
   const [keyword, setKeyword] = useState("");
@@ -69,7 +71,12 @@ export function ApprovalWorkflows() {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
     return list.filter((w) =>
-      [w.name, w.code, w.businessType].some((v) => (v || "").toLowerCase().includes(kw)),
+      [w.name, w.code, w.businessType, BUSINESS_LABEL[w.businessType as BusinessType],
+        statusLabel(w.status, "草稿"), w.status,
+        String(w.priority ?? 100), `优先级 ${w.priority ?? 100}`,
+        w.triggerConfig?.enabled === false ? "未启用" : "已启用",
+        w.isDefault ? "默认" : ""]
+        .some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [q.data, keyword]);
 
@@ -99,7 +106,7 @@ export function ApprovalWorkflows() {
         name: String(full.name ?? w.name),
         code: String(full.code ?? w.code),
         businessType: (full.businessType as BusinessType) || (w.businessType as BusinessType) || "quote",
-        priority: Number(full.priority ?? w.priority ?? 100),
+        priority: String(full.priority ?? w.priority ?? 100),
       });
       setEditing({ ...w, ...(full as unknown as ApprovalWorkflow) });
     } catch (err) {
@@ -109,7 +116,7 @@ export function ApprovalWorkflows() {
     }
   }
 
-  function buildCreateBody() {
+  function buildCreateBody(priority: number) {
     const startId = uid("start");
     const approvalId = uid("approval");
     const endId = uid("end");
@@ -118,7 +125,7 @@ export function ApprovalWorkflows() {
       code: form.code.trim(),
       businessType: form.businessType,
       allowParallel: false,
-      priority: form.priority,
+      priority,
       isDefault: false,
       triggerConfig: { enabled: true, conditions: [] },
       formSchema: {},
@@ -148,6 +155,12 @@ export function ApprovalWorkflows() {
       setFormError("请填写流程名称和编码");
       return;
     }
+    const priorityText = form.priority.trim();
+    if (!/^\d+$/.test(priorityText) || Number(priorityText) < 1 || Number(priorityText) > 999) {
+      setFormError("优先级必须是 1–999 之间的整数。");
+      return;
+    }
+    const priority = Number(priorityText);
     setFormError("");
     setFormMsg("");
     setSaving(true);
@@ -155,7 +168,7 @@ export function ApprovalWorkflows() {
       if (showCreate) {
         await apiClient("/api/v1/approval-workflows", {
           method: "POST",
-          body: JSON.stringify(buildCreateBody()),
+          body: JSON.stringify(buildCreateBody(priority)),
         });
         setFormMsg("审批流程已创建");
       } else if (editing) {
@@ -170,7 +183,7 @@ export function ApprovalWorkflows() {
             allowParallel: Boolean(current.allowParallel ?? false),
             triggerConfig: (current.triggerConfig as Record<string, unknown>) ?? {},
             formSchema: (current.formSchema as Record<string, unknown>) ?? {},
-            priority: form.priority,
+            priority,
             isDefault: Boolean(current.isDefault ?? false),
             nodes: current.nodes ?? [],
             edges: current.edges ?? [],
@@ -307,11 +320,14 @@ export function ApprovalWorkflows() {
               </Select>
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              优先级
+              优先级（1–999 的整数，数字越小越先匹配）
               <Input
                 type="number"
-                value={String(form.priority)}
-                onChange={(e) => setForm({ ...form, priority: Number(e.target.value) || 100 })}
+                min={1}
+                max={999}
+                step={1}
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: e.target.value })}
               />
             </label>
             {showCreate && (

@@ -50,7 +50,29 @@ export function StatusBadge({ value }: { value: unknown }) {
   return <Badge tone={tone} dot>{label}</Badge>;
 }
 
-/** 键值行：深水接口返回字段多，先把关键字段平铺，完整原文放 JsonView 折叠。 */
+/**
+ * 敏感键脱敏（Kv 键值行与 JsonView 原始返回共用同一口径）：
+ * 键名像密码/令牌/密钥的字段一律打码再展示。后端返回里混进
+ * password/token/secret/apiKey 等明文时，平铺行和折叠区都不能把
+ * 明文摊在页面上（截图/录屏即泄露）。
+ */
+const SENSITIVE_KEY = /password|passwd|pwd|token|secret|api[-_]?key|access[-_]?key|private[-_]?key|authorization|cookie|credential|share[-_]?code|verification[-_]?code|密码|令牌|密钥|秘钥|私钥|授权码|验证码|凭据/i;
+const SECRET_VALUE = /^gj_mcp_|^Bearer\s+\S+/i;
+/** Kv 里不是秘密本身的状态/计数说法，不打码（否则「密码：已设密码」「Token 用量：123」也被误伤）。 */
+const SAFE_KV_VALUE = /^(已设密码|无密码|已设置|未设置|已配置|未配置|已隐藏|•••已隐藏|是|否|有|无|—)$/;
+const COUNT_KV_KEY = /用量|usage|count|数量|次数|total/i;
+const COUNT_KV_VALUE = /^[\d,.\s]+(入|出|个|次)?(\s*\/\s*[\d,.\s]+(入|出|个|次)?)?$/;
+
+function kvDisplayValue(key: string, value: ReactNode): ReactNode {
+  if (typeof value === "string" && SECRET_VALUE.test(value.trim())) return "•••已隐藏";
+  if (!SENSITIVE_KEY.test(key) || COUNT_KV_KEY.test(key)) return value;
+  if (typeof value === "string" && (SAFE_KV_VALUE.test(value.trim()) || COUNT_KV_VALUE.test(value.trim()))) {
+    return value;
+  }
+  return "•••已隐藏";
+}
+
+/** 键值行：深水接口返回字段多，先把关键字段平铺，完整原文放 JsonView 折叠。敏感键先脱敏。 */
 export function Kv({ rows }: { rows: Array<[string, ReactNode]> }) {
   const shown = rows.filter(([, v]) => v !== "" && v !== null && v !== undefined);
   if (!shown.length) return null;
@@ -59,19 +81,42 @@ export function Kv({ rows }: { rows: Array<[string, ReactNode]> }) {
       {shown.map(([k, v], i) => (
         <div key={`${k}-${i}`} className="deep-kv-row">
           <dt>{k}</dt>
-          <dd>{v}</dd>
+          <dd>{kvDisplayValue(k, v)}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-/** 完整返回原文（折叠）：字段没在界面上逐个画时，也能核对后端真给了什么，不假装。 */
+function redactSensitive(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === "string") {
+    // 值本身长得像密钥明文（gj_mcp_ 前缀 / Bearer 令牌）也打码，不依赖键名。
+    if (SECRET_VALUE.test(value.trim())) return "•••已隐藏";
+    return value;
+  }
+  if (!value || typeof value !== "object") return value;
+  if (seen.has(value)) return "[循环引用]";
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) return value.map((item) => redactSensitive(item, seen));
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = SENSITIVE_KEY.test(key) && item !== null && item !== undefined && item !== ""
+        ? "•••已隐藏"
+        : redactSensitive(item, seen);
+    }
+    return out;
+  } finally {
+    seen.delete(value);
+  }
+}
+
+/** 完整返回原文（折叠）：字段没在界面上逐个画时，也能核对后端真给了什么，不假装。敏感字段先脱敏。 */
 export function JsonView({ title = "高级信息（原始返回）", data }: { title?: string; data: unknown }) {
   if (data === null || data === undefined) return null;
   let text = "";
   try {
-    text = JSON.stringify(data, null, 2);
+    text = JSON.stringify(redactSensitive(data, new WeakSet()), null, 2);
   } catch {
     text = String(data);
   }

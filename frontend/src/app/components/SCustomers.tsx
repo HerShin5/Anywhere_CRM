@@ -1,6 +1,6 @@
 /**
  * S 级客户（仪表盘模块，H3 批）。
- * 数据复用仪表盘已有的客户缓存：useQuery("dashboard-customers")，不另发请求。
+ * 数据复用仪表盘已有的客户缓存：useQuery("dashboard-customers-v2")，不另发请求。
  * 口径：Customer.grade === "S"（等级字段就是 grade，前端 api.ts 与后端
  * types.ts 的 CustomerGrade 都是 "S" | "A" | "B" | "C" | "D"，不用猜）；
  * 按最近更新时间（updatedAt，缺失的排最后）倒序取 5 条。
@@ -17,7 +17,7 @@ import { navigate } from "../router";
 const MAX_ROWS = 5;
 
 export function SCustomers({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
-  const q = useQuery("dashboard-customers", () => api.customers.list("team"));
+  const q = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
 
   const { rows, total } = useMemo(() => {
     const sList = (q.data?.customers ?? []).filter((c) => c.grade === "S");

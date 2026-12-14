@@ -10,6 +10,7 @@ import {
   type OutreachWritingSender
 } from "./outreach-email-sequencer.js";
 import { type CrmStore, filterRowsAndMarkDeleted } from "./store.js";
+import { appendAuditLog } from "./audit-log.js";
 import type {
   Lead,
   OutreachStageKey,
@@ -722,25 +723,26 @@ export async function approveProspectOutreachBatch(
   batch.pauseReason = "";
   recalcCounts(batch);
   batch.updatedAt = now.toISOString();
-  store.logs.unshift({
-    id: `log_pob_${user.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+  await store.persist();
+  // 日志走 appendAuditLog（内含 persistLogs 落库+脱敏+截断）：原来只
+  // unshift 后调 persist()，而 persistAll 不写 logs，这条审计只留在
+  // 内存、重启即丢，还可能被业务回滚抹掉。批次先落库成功再记日志，
+  // 避免 persist 失败回滚后留下一条「已放行」的假审计。
+  await appendAuditLog(store, {
     level: "success",
     category: "system",
     action: "prospect_outreach_batch_approved",
     message: `发信批次已冻结放行：${frozenItems.length} 封（哈希 ${batch.frozenHash.slice(0, 12)}…）`,
     actorId: user.id,
     actorName: user.id,
+    teamId: user.teamId,
     meta: {
       batchId: batch.id,
       frozenHash: batch.frozenHash,
       frozenCount: frozenItems.length,
       skippedCount: batch.counts.skipped
-    },
-    createdAt: now.toISOString(),
-    ownerId: user.id,
-    teamId: user.teamId
+    }
   });
-  await store.persist();
   return batch;
 }
 

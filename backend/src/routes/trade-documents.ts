@@ -134,7 +134,7 @@ function syncDealPricingFromDocument(document: TradeDocument, user: SessionUser)
       documentNumber: document.number,
       documentRevision: document.revision || 1,
       issueDate: document.issueDate,
-      customerName: customer?.companyFullName || customer?.billingName || customer?.company || document.buyer,
+      customerName: customer?.billingName || customer?.companyFullName || customer?.company || document.buyer,
       dealTitle: deal.title,
       dealStage: deal.stage,
       currency: deal.currency,
@@ -180,6 +180,15 @@ function syncDealPricingFromDocument(document: TradeDocument, user: SessionUser)
   return { deal, history, changes, changed: dealChanged || !existingRecord };
 }
 
+function isValidDateKey(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value.trim());
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.getUTCFullYear() === Number(match[1])
+    && date.getUTCMonth() === Number(match[2]) - 1
+    && date.getUTCDate() === Number(match[3]);
+}
+
 const documentItemSchema = z.object({
   id: z.string().max(64).optional().default(""),
   lineType: z.enum(["product", "shipping_cost"]).optional().default("product"),
@@ -209,7 +218,7 @@ const documentBodySchema = z.object({
   type: z.enum(["PI", "CI", "PO", "CUSTOMS", "PL", "CONTRACT", "QUOTATION", "COO", "SHIPPING"]).default("PI"),
   title: z.string().min(1).max(255),
   number: z.string().min(1).max(80),
-  issueDate: z.string().min(1).max(40),
+  issueDate: z.string().trim().refine(isValidDateKey, "出单日期格式不正确，请用 YYYY-MM-DD"),
   buyer: z.string().max(200).optional().default(""),
   buyerAddress: z.string().max(4_000).optional().default(""),
   buyerContact: z.string().max(200).optional().default(""),
@@ -227,7 +236,7 @@ const documentBodySchema = z.object({
   shippingMethod: z.string().max(120).optional().default(""),
   portLoading: z.string().max(120).optional().default(""),
   portDischarge: z.string().max(120).optional().default(""),
-  validityDate: z.string().max(40).optional().default(""),
+  validityDate: z.string().trim().max(40).optional().default("").refine((value) => !value || isValidDateKey(value), "有效期日期格式不正确，请用 YYYY-MM-DD"),
   bankInfo: z.string().max(8_000).optional().default(""),
   notes: z.string().max(8_000).optional().default(""),
   language: z.enum(["EN", "ES", "RU", "AR", "ZH"]).optional().default("EN"),
@@ -368,7 +377,7 @@ function appendDocumentAudit(document: TradeDocument, field: string, oldValue: u
 function documentBusinessDefaults(customer?: Customer, deal?: Deal) {
   if (!customer) return {};
   return {
-    buyer: customer.companyFullName || customer.billingName || customer.company,
+    buyer: customer.billingName || customer.companyFullName || customer.company,
     buyerAddress: customer.billingAddress || "",
     buyerContact: customer.documentContact || customer.contact,
     incoterm: customer.defaultIncoterm || "",
@@ -390,6 +399,9 @@ function sellerProfileMatchScore(
   const countries = (profile.matchCountries || []).map(normalize).filter(Boolean);
   const currencies = (profile.matchCurrencies || []).map((value) => value.trim().toUpperCase()).filter(Boolean);
   const types = profile.matchDocumentTypes || [];
+  // 无任何匹配维度（国家/币种/单据类型）的抬头不参赛：不能凭更新时间抢默认，
+  // 只有真正命中匹配维度的抬头才覆盖默认配置。显式选定/按卖方名命中走 matchedSellerProfile 前置分支。
+  if (!countries.length && !currencies.length && !types.length) return -1;
   if (countries.length && !countries.includes(country)) return -1;
   if (currencies.length && !currencies.includes(currency.trim().toUpperCase())) return -1;
   if (types.length && !types.includes(documentType)) return -1;
@@ -456,12 +468,20 @@ function documentDefaultProfileForTeam(teamId: string) {
   const store = getStore();
   const saved = store.documentDefaultProfiles.find((item) => item.teamId === teamId);
   const company = store.companyProfiles.find((item) => item.teamId === teamId);
-  const letterhead = store.documentLetterheads.find((item) => item.teamId === teamId && item.enabled && item.isDefault)
-    || store.documentLetterheads.find((item) => item.teamId === teamId && item.enabled);
-  const stamp = store.documentStamps.find((item) => item.teamId === teamId && item.enabled && item.isDefault);
-  const signature = store.documentSignatures.find((item) => item.teamId === teamId && item.enabled && item.isDefault);
   const profile = saved ? { ...defaultDocumentProfile(teamId), ...saved } : defaultDocumentProfile(teamId);
-  // 已保存的默认配置若卖方为空，仍从抬头/公司资料回填，不让卖方空着。
+  const enabledAsset = <T extends { id: string; teamId: string; enabled: boolean }>(items: T[], id: string) =>
+    id ? items.find((item) => item.id === id && item.teamId === teamId && item.enabled) : undefined;
+  // 先按默认配置里明确选定的抬头取；没选/已失效时才退到标了「默认」的抬头，
+  // 绝不拿任意一张启用抬头（比如最新建的）抢默认。
+  const letterhead = enabledAsset(store.documentLetterheads, profile.letterheadId)
+    || store.documentLetterheads.find((item) => item.teamId === teamId && item.enabled && item.isDefault);
+  const stamp = enabledAsset(store.documentStamps, profile.stampId)
+    || enabledAsset(store.documentStamps, letterhead?.stampId || "")
+    || store.documentStamps.find((item) => item.teamId === teamId && item.enabled && item.isDefault);
+  const signature = enabledAsset(store.documentSignatures, profile.signatureId)
+    || enabledAsset(store.documentSignatures, letterhead?.signatureId || "")
+    || store.documentSignatures.find((item) => item.teamId === teamId && item.enabled && item.isDefault);
+  // 已保存的默认配置若卖方为空，仍从选定抬头/公司资料回填，不让卖方空着。
   return {
     ...profile,
     brandMarkText: profile.brandMarkText || "",
@@ -473,10 +493,33 @@ function documentDefaultProfileForTeam(teamId: string) {
     sellerWebsite: profile.sellerWebsite || letterhead?.website || company?.website || "",
     sellerTaxNo: profile.sellerTaxNo || letterhead?.taxNo || "",
     bankInfo: profile.bankInfo || letterhead?.bankInfo || "",
-    letterheadId: profile.letterheadId || letterhead?.id || "",
-    stampId: profile.stampId || letterhead?.stampId || stamp?.id || "",
-    signatureId: profile.signatureId || letterhead?.signatureId || signature?.id || ""
+    letterheadId: letterhead?.id || "",
+    stampId: stamp?.id || "",
+    signatureId: signature?.id || ""
   };
+}
+
+type DocumentDefaultAssetField = "letterheadId" | "stampId" | "signatureId";
+
+/** 设默认素材时同步默认配置引用；没有默认配置行时建一行只带该引用。 */
+function syncDocumentDefaultAssetReference(teamId: string, field: DocumentDefaultAssetField, assetId: string) {
+  const store = getStore();
+  const saved = store.documentDefaultProfiles.find((item) => item.teamId === teamId);
+  if (saved) {
+    saved[field] = assetId;
+    saved.updatedAt = new Date().toISOString();
+  } else if (assetId) {
+    store.documentDefaultProfiles.push({ ...defaultDocumentProfile(teamId), [field]: assetId });
+  }
+}
+
+/** 删/停用素材时清掉默认配置里指向它的引用，避免留悬空 id。 */
+function clearDocumentDefaultAssetReference(teamId: string, field: DocumentDefaultAssetField, assetId: string) {
+  const saved = getStore().documentDefaultProfiles.find((item) => item.teamId === teamId);
+  if (saved && saved[field] === assetId) {
+    saved[field] = "";
+    saved.updatedAt = new Date().toISOString();
+  }
 }
 
 function nonEmpty(value: unknown) {
@@ -697,14 +740,15 @@ function documentForAdvancedExcel(document: TradeDocument) {
   if (!document.letterheadSnapshot) return document;
   return {
     ...document,
-    seller: document.letterheadSnapshot.companyName,
-    sellerAddress: document.letterheadSnapshot.address,
-    sellerContact: document.letterheadSnapshot.contact,
-    sellerPhone: document.letterheadSnapshot.phone,
-    sellerEmail: document.letterheadSnapshot.email,
-    sellerWebsite: document.letterheadSnapshot.website,
-    sellerTaxNo: document.letterheadSnapshot.taxNo,
-    bankInfo: document.letterheadSnapshot.bankInfo
+    // 快照空字段不覆盖单据上已填的值，只用快照里非空的字段。
+    seller: document.letterheadSnapshot.companyName || document.seller,
+    sellerAddress: document.letterheadSnapshot.address || document.sellerAddress,
+    sellerContact: document.letterheadSnapshot.contact || document.sellerContact,
+    sellerPhone: document.letterheadSnapshot.phone || document.sellerPhone,
+    sellerEmail: document.letterheadSnapshot.email || document.sellerEmail,
+    sellerWebsite: document.letterheadSnapshot.website || document.sellerWebsite,
+    sellerTaxNo: document.letterheadSnapshot.taxNo || document.sellerTaxNo,
+    bankInfo: document.letterheadSnapshot.bankInfo || document.bankInfo
   };
 }
 
@@ -1200,7 +1244,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const parsedBody = documentBodySchema.safeParse(requestDocument);
     if (!parsedBody.success) {
       const labels: Record<string, string> = {
-        title: "单据标题", number: "单据编号", issueDate: "签发日期", seller: "卖方公司", currency: "币种",
+        title: "单据标题", number: "单据编号", issueDate: "出单日期", seller: "卖方公司", currency: "币种",
         incoterm: "贸易条款", product: "商品名称", quantity: "数量", unitPrice: "单价", packageCount: "箱数", items: "商品明细"
       };
       const issue = parsedBody.error.issues[0];
@@ -1345,6 +1389,15 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const index = store.documentDefaultProfiles.findIndex((item) => item.teamId === req.user!.teamId);
     if (index >= 0) store.documentDefaultProfiles[index] = profile;
     else store.documentDefaultProfiles.push(profile);
+    // 默认配置与素材「默认」标记保持一致：选了谁谁是默认，清空则谁都不默认，
+    // 免得下拉选「不指定」保存后又被素材默认标记顶回来。
+    const syncDefaultFlag = (items: Array<{ id: string; teamId: string; isDefault: boolean }>, selectedId: string) => {
+      items.filter((item) => item.teamId === req.user!.teamId)
+        .forEach((item) => { item.isDefault = Boolean(selectedId) && item.id === selectedId; });
+    };
+    syncDefaultFlag(store.documentLetterheads, body.letterheadId);
+    syncDefaultFlag(store.documentStamps, body.stampId);
+    syncDefaultFlag(store.documentSignatures, body.signatureId);
     await store.persist();
     res.json({ profile });
   }));
@@ -1380,6 +1433,8 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     if (existing) Object.assign(existing, asset);
     else store.documentLetterheads.unshift(asset);
+    if (asset.isDefault && asset.enabled) syncDocumentDefaultAssetReference(req.user!.teamId, "letterheadId", asset.id);
+    else if (!asset.enabled) clearDocumentDefaultAssetReference(req.user!.teamId, "letterheadId", asset.id);
     await store.persist();
     res.json({ asset });
   }));
@@ -1398,6 +1453,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     } else {
       store.documentLetterheads.splice(index, 1);
     }
+    clearDocumentDefaultAssetReference(req.user!.teamId, "letterheadId", req.params.id);
     await store.persist();
     res.json({ ok: true });
   }));
@@ -1427,6 +1483,8 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     if (existing) Object.assign(existing, asset);
     else store.documentStamps.unshift(asset);
+    if (asset.isDefault && asset.enabled) syncDocumentDefaultAssetReference(req.user!.teamId, "stampId", asset.id);
+    else if (!asset.enabled) clearDocumentDefaultAssetReference(req.user!.teamId, "stampId", asset.id);
     await store.persist();
     res.json({ asset });
   }));
@@ -1445,6 +1503,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
     } else {
       store.documentStamps.splice(index, 1);
     }
+    clearDocumentDefaultAssetReference(req.user!.teamId, "stampId", req.params.id);
+    store.documentLetterheads
+      .filter((item) => item.teamId === req.user!.teamId && item.stampId === req.params.id)
+      .forEach((item) => { item.stampId = ""; });
     await store.persist();
     res.json({ ok: true });
   }));
@@ -1473,6 +1535,8 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     if (existing) Object.assign(existing, asset);
     else store.documentSignatures.unshift(asset);
+    if (asset.isDefault && asset.enabled) syncDocumentDefaultAssetReference(req.user!.teamId, "signatureId", asset.id);
+    else if (!asset.enabled) clearDocumentDefaultAssetReference(req.user!.teamId, "signatureId", asset.id);
     await store.persist();
     res.json({ asset });
   }));
@@ -1491,6 +1555,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
     } else {
       store.documentSignatures.splice(index, 1);
     }
+    clearDocumentDefaultAssetReference(req.user!.teamId, "signatureId", req.params.id);
+    store.documentLetterheads
+      .filter((item) => item.teamId === req.user!.teamId && item.signatureId === req.params.id)
+      .forEach((item) => { item.signatureId = ""; });
     await store.persist();
     res.json({ ok: true });
   }));
@@ -1519,7 +1587,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
         if (!query) return true;
         const customer = store.customers.find((item) => item.id === document.customerId);
         const deal = store.deals.find((item) => item.id === document.dealId);
-        return [document.title, document.number, document.buyer, document.seller, customer?.company, deal?.title]
+        return [document.title, document.number, document.buyer, document.seller, customer?.billingName, customer?.companyFullName, customer?.company, deal?.title]
           .filter(Boolean).join(" ").toLowerCase().includes(query);
       })
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
@@ -1712,6 +1780,10 @@ export function registerTradeDocumentsRoutes(app: Express) {
       return;
     }
     const completedBody = applyDocumentCreationDefaults({ ...body, customerId }, req.user!, customer, deal, new Set(Object.keys(req.body || {})));
+    if (!completedBody.buyer.trim()) {
+      res.status(400).json({ message: "请填写买方（客户），或关联客户/商机自动带入" });
+      return;
+    }
     if (!completedBody.seller.trim()) {
       res.status(400).json({ message: "请填写卖方公司，或先在单据默认配置中维护公司资料" });
       return;
@@ -1866,7 +1938,6 @@ export function registerTradeDocumentsRoutes(app: Express) {
   }));
 
   app.patch("/api/trade-documents/:id", requireAuth, asyncRoute(async (req, res) => {
-    const body = documentBodySchema.parse(req.body);
     const store = getStore();
     const index = store.tradeDocuments.findIndex((document) => document.id === req.params.id);
     const existing = index >= 0 ? store.tradeDocuments[index] : undefined;
@@ -1874,6 +1945,15 @@ export function registerTradeDocumentsRoutes(app: Express) {
       res.status(404).json({ message: "单据不存在" });
       return;
     }
+    // 未传的字段继承原单据，不被 schema 默认值清空；显式传了（含空字符串）才按传的来。
+    const rawBody = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+    const body = documentBodySchema.parse({
+      ...existing,
+      // 存量单据日期若是时间戳形式，继承时先归一成上海日期键，不被新格式校验误拦。
+      issueDate: shanghaiDateKey(existing.issueDate) || existing.issueDate,
+      validityDate: existing.validityDate ? (shanghaiDateKey(existing.validityDate) || existing.validityDate) : "",
+      ...rawBody
+    });
     if (existing.status === "approved" || existing.status === "exported") {
       res.status(409).json({ message: "已审批或已导出的单据不能直接覆盖，请先另存新版本" });
       return;
@@ -2350,7 +2430,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       // 创建导出任务记录
       const job = {
         id: `io_customs_export_${Date.now()}_${randomIdSuffix()}`,
-        name: `报关资料导出：${customer.company}`,
+        name: `报关资料导出：${customer.billingName || customer.companyFullName || customer.company}`,
         type: "export" as const,
         rows: customsDocument.items.length,
         status: "done" as const,
@@ -2361,7 +2441,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       await store.persist();
 
       // 设置响应头
-      const downloadName = `${customer.company}-报关资料-${customsDocument.issueDate}.xlsx`;
+      const downloadName = `${customer.billingName || customer.companyFullName || customer.company}-报关资料-${customsDocument.issueDate}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader(
         "Content-Disposition",

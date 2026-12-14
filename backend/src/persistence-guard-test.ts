@@ -131,8 +131,40 @@ async function main() {
     assert.equal(db.rows.length, 1);
   }
 
+  // 5) 独立落库集合（logs / websiteOpportunities）不随业务回滚被抹掉
+  {
+    const snapshot: Store = {
+      customers: [{ id: "c_1" }],
+      logs: [{ id: "log_1" }],
+      websiteOpportunities: [{ id: "wo_1" }]
+    };
+    const store: Store = {
+      customers: [{ id: "c_1" }, { id: "c_bad" }],
+      logs: [{ id: "log_1" }, { id: "log_2" }],
+      websiteOpportunities: [{ id: "wo_1" }, { id: "wo_2" }]
+    };
+    const exclude = ["logs", "websiteOpportunities"];
+    assert.deepEqual(
+      snapshotDiffSummary(snapshot, store, exclude),
+      ["customers: 1 -> 2"],
+      "差异摘要不应把独立落库集合算进去"
+    );
+    restoreStoreArrays(store, snapshot, exclude);
+    assert.deepEqual(store.customers, [{ id: "c_1" }], "业务集合应回滚");
+    assert.deepEqual(
+      store.logs,
+      [{ id: "log_1" }, { id: "log_2" }],
+      "快照之后追加的审计日志不能被回滚抹掉"
+    );
+    assert.deepEqual(
+      store.websiteOpportunities,
+      [{ id: "wo_1" }, { id: "wo_2" }],
+      "快照之后独立落库的获客候选不能被回滚抹掉"
+    );
+  }
+
   console.log(
-    "persistence-guard-test: 重复ID修复 + 失败回滚不毒化 + 排队假成功拦截 + ID不撞 全过"
+    "persistence-guard-test: 重复ID修复 + 失败回滚不毒化 + 排队假成功拦截 + ID不撞 + 独立集合不回滚 全过"
   );
 }
 

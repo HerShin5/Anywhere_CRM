@@ -778,20 +778,38 @@ export function registerToolsRoutes(app: Express) {
   }));
 
   app.post("/api/tools/products", requireAuth, asyncRoute(async (req, res) => {
+    // 更新只合并实际出现的键：schema 不设默认值，否则编辑时没传的字段
+    // （描述/标签/图片/包装尺寸/MOQ/库存等隐藏字段）会被默认值冲掉。
+    // 价格等数字字段允许数字或数字字符串，解析失败明确报错，不当 0。
+    const numericField = (label: string) => z.union([z.number(), z.string()])
+      .transform((value, ctx) => {
+        const parsed = typeof value === "number"
+          ? value
+          : String(value).trim() === ""
+            ? NaN
+            : Number(String(value).trim().replace(/[,，\s]/g, ""));
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${label}必须是大于等于 0 的数字` });
+          return z.NEVER;
+        }
+        return parsed;
+      });
     const schema = z.object({
       id: z.string().min(1).max(64).optional(),
-      nameZh: z.string().min(1, "中文品名必填").max(200),
-      nameEn: z.string().max(200).default(""),
-      model: z.string().max(200).default(""),
-      category: z.string().max(80).default(""),
-      unit: z.string().max(20).default("pcs"),
-      price: z.number().min(0).default(0),
-      currency: z.string().max(10).default("USD"),
-      hsCode: z.string().max(40).default(""),
-      descriptionZh: z.string().max(4000).default(""),
-      descriptionEn: z.string().max(4000).default(""),
-      tags: z.array(z.string().max(60)).max(30).default([]),
-      imageUrl: z.string().max(512).default(""),
+      nameZh: z.string().min(1, "中文品名必填").max(200).optional(),
+      nameEn: z.string().max(200).optional(),
+      model: z.string().max(200).optional(),
+      category: z.string().max(80).optional(),
+      unit: z.string().max(20).optional(),
+      price: numericField("单价").optional(),
+      currency: z.string().max(10).optional(),
+      moq: numericField("MOQ（最小起订量）").nullable().optional(),
+      stock: numericField("库存").nullable().optional(),
+      hsCode: z.string().max(40).optional(),
+      descriptionZh: z.string().max(4000).optional(),
+      descriptionEn: z.string().max(4000).optional(),
+      tags: z.array(z.string().max(60)).max(30).optional(),
+      imageUrl: z.string().max(512).optional(),
       packLength: z.number().min(0).optional(),
       packWidth: z.number().min(0).optional(),
       packHeight: z.number().min(0).optional(),
@@ -801,37 +819,69 @@ export function registerToolsRoutes(app: Express) {
     try {
       body = schema.parse(req.body);
     } catch (err) {
-      res.status(400).json({ message: err instanceof Error ? err.message : "产品参数不合法" });
+      const message = err instanceof z.ZodError
+        ? err.issues.map((issue) => issue.message).join("；")
+        : err instanceof Error ? err.message : "产品参数不合法";
+      res.status(400).json({ message });
       return;
     }
     const store = getStore();
     const existing = body.id
       ? store.products.find((item) => item.id === body.id && canSeeOwner(req.user!, item.ownerId, item.teamId))
       : undefined;
-    const product: Product = {
-      id: existing?.id || body.id || `prod_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
-      nameZh: body.nameZh,
-      nameEn: body.nameEn,
-      model: body.model,
-      category: body.category,
-      unit: body.unit,
-      price: body.price,
-      currency: body.currency,
-      hsCode: body.hsCode,
-      descriptionZh: body.descriptionZh,
-      descriptionEn: body.descriptionEn,
-      tags: body.tags,
-      imageUrl: documentAssetUrlForLocalFile(body.imageUrl) || body.imageUrl,
-      packLength: body.packLength,
-      packWidth: body.packWidth,
-      packHeight: body.packHeight,
-      packWeight: body.packWeight,
-      ownerId: req.user!.id,
-      teamId: req.user!.teamId,
-      updatedAt: new Date().toISOString()
-    };
-    if (existing) Object.assign(existing, product);
-    else store.products.unshift(product);
+    if (!existing && !body.nameZh?.trim()) {
+      res.status(400).json({ message: "中文品名必填" });
+      return;
+    }
+    let product: Product;
+    if (existing) {
+      // 只合并出现的键；owner/team 保留原归属，不被编辑者改掉。
+      const patch: Partial<Product> = {};
+      const mergeKeys = [
+        "nameZh", "nameEn", "model", "category", "unit", "price", "currency",
+        "moq", "stock", "hsCode", "descriptionZh", "descriptionEn", "tags",
+        "packLength", "packWidth", "packHeight", "packWeight"
+      ] as const;
+      for (const key of mergeKeys) {
+        if (body[key] !== undefined) {
+          (patch as Record<string, unknown>)[key] = body[key];
+        }
+      }
+      // MOQ/库存传 null 表示清空（表单留空保存），不传才保留原值。
+      if (body.moq === null) patch.moq = undefined;
+      if (body.stock === null) patch.stock = undefined;
+      if (body.imageUrl !== undefined) {
+        patch.imageUrl = documentAssetUrlForLocalFile(body.imageUrl) || body.imageUrl;
+      }
+      Object.assign(existing, patch, { updatedAt: new Date().toISOString() });
+      product = existing;
+    } else {
+      product = {
+        id: body.id || `prod_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
+        nameZh: body.nameZh!,
+        nameEn: body.nameEn ?? "",
+        model: body.model ?? "",
+        category: body.category ?? "",
+        unit: body.unit ?? "pcs",
+        price: body.price ?? 0,
+        currency: body.currency ?? "USD",
+        moq: body.moq ?? undefined,
+        stock: body.stock ?? undefined,
+        hsCode: body.hsCode ?? "",
+        descriptionZh: body.descriptionZh ?? "",
+        descriptionEn: body.descriptionEn ?? "",
+        tags: body.tags ?? [],
+        imageUrl: documentAssetUrlForLocalFile(body.imageUrl || "") || body.imageUrl || "",
+        packLength: body.packLength,
+        packWidth: body.packWidth,
+        packHeight: body.packHeight,
+        packWeight: body.packWeight,
+        ownerId: req.user!.id,
+        teamId: req.user!.teamId,
+        updatedAt: new Date().toISOString()
+      };
+      store.products.unshift(product);
+    }
     // 轻量级、同步落库：仅写 products 表，毫秒级完成，避免全量快照的卡顿，同时保证刷新不丢数据
     await store.persistProducts();
     res.json({ product, products: store.products.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)), categories: productCategoriesForUser(req.user!) });
@@ -889,29 +939,31 @@ export function registerToolsRoutes(app: Express) {
   });
 
   app.post("/api/tools/shipments", requireAuth, asyncRoute(async (req, res) => {
+    // 编辑只合并实际出现的键：schema 不设默认值，否则表单没展示的隐藏字段
+    // （目的地/备注/明细/轨迹等）会在每次编辑时被默认值清空。
     const schema = z.object({
       id: z.string().min(1).max(64).optional(),
-      shipmentNo: z.string().max(80).default(""),
-      dealId: z.string().max(64).default(""),
-      /** 关联订单：发完自动回写进度与状态，未关联则保持原有独立发货流程。 */
-      orderId: z.string().max(64).default(""),
-      dealTitle: z.string().max(200).default(""),
-      customerName: z.string().max(200).default(""),
-      destinationCountry: z.string().max(120).default(""),
-      destinationPort: z.string().max(160).default(""),
-      destinationAddress: z.string().max(2000).default(""),
-      courier: z.string().max(40).default(""),
-      trackingCode: z.string().max(120).default(""),
-      trackingImageUrl: z.string().max(512).default(""),
-      status: z.enum(["draft", "shipped", "in_transit", "delivered", "exception"]).default("draft"),
+      shipmentNo: z.string().max(80).optional(),
+      dealId: z.string().max(64).optional(),
+      /** 关联订单：发完自动回写进度与状态，未关联则保持原有独立发货流程。传空字符串 = 取消关联。 */
+      orderId: z.string().max(64).optional(),
+      dealTitle: z.string().max(200).optional(),
+      customerName: z.string().max(200).optional(),
+      destinationCountry: z.string().max(120).optional(),
+      destinationPort: z.string().max(160).optional(),
+      destinationAddress: z.string().max(2000).optional(),
+      courier: z.string().max(40).optional(),
+      trackingCode: z.string().max(120).optional(),
+      trackingImageUrl: z.string().max(512).optional(),
+      status: z.enum(["draft", "shipped", "in_transit", "delivered", "exception"]).optional(),
       statusSource: z.enum(["local", "carrier"]).optional(),
       lastSyncedAt: z.string().max(40).optional(),
       syncError: z.string().max(500).optional(),
       trackingEvents: z.array(z.any()).max(200).optional(),
-      shippedAt: z.string().max(40).default(""),
-      estimatedArrival: z.string().max(40).default(""),
-      note: z.string().max(4000).default(""),
-      items: z.array(z.any()).max(100).default([])
+      shippedAt: z.string().max(40).optional(),
+      estimatedArrival: z.string().max(40).optional(),
+      note: z.string().max(4000).optional(),
+      items: z.array(z.any()).max(100).optional()
     });
     let body;
     try {
@@ -924,14 +976,19 @@ export function registerToolsRoutes(app: Express) {
     const existing = body.id
       ? store.shipments.find((item) => item.id === body.id && item.ownerId === req.user!.id)
       : undefined;
-    const linkedOrder = body.orderId
-      ? store.orders.find((item) => item.id === body.orderId && ordCanLink(req.user!, item))
+    const previousOrderId = existing?.orderId || "";
+    // orderId 出现即以它为准（空字符串 = 取消关联）；没出现才保留原关联。
+    const nextOrderId = body.orderId !== undefined ? body.orderId : previousOrderId;
+    const linkedOrder = nextOrderId
+      ? store.orders.find((item) => item.id === nextOrderId && ordCanLink(req.user!, item))
       : undefined;
-    if (body.orderId && !linkedOrder) {
+    if (nextOrderId && !linkedOrder) {
       res.status(404).json({ message: "关联订单不存在或无权访问" });
       return;
     }
-    if (linkedOrder && ["pending", "cancelled", "completed"].includes(linkedOrder.status)) {
+    // 只有新建关联/换关联时才拦订单状态；原关联订单后来完成/取消，不挡编辑发货单本身。
+    if (linkedOrder && nextOrderId !== previousOrderId
+      && ["pending", "cancelled", "completed"].includes(linkedOrder.status)) {
       res.status(409).json({
         message: linkedOrder.status === "pending"
           ? "订单尚未确认，不能建发货单"
@@ -939,40 +996,118 @@ export function registerToolsRoutes(app: Express) {
       });
       return;
     }
-    const shipment: Shipment = {
-      id: existing?.id || body.id || `ship_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
-      shipmentNo: body.shipmentNo,
-      dealId: body.dealId || linkedOrder?.dealId || "",
-      dealTitle: body.dealTitle,
-      customerName: body.customerName || linkedOrder?.customerName || "",
-      destinationCountry: body.destinationCountry,
-      destinationPort: body.destinationPort,
-      destinationAddress: body.destinationAddress,
-      courier: body.courier,
-      trackingCode: body.trackingCode,
-      trackingImageUrl: body.trackingImageUrl,
-      status: body.status,
-      statusSource: body.statusSource ?? existing?.statusSource ?? "local",
-      lastSyncedAt: body.lastSyncedAt ?? existing?.lastSyncedAt ?? undefined,
-      syncError: body.syncError ?? existing?.syncError ?? "",
-      trackingEvents: body.trackingEvents ?? existing?.trackingEvents ?? [],
-      shippedAt: body.shippedAt,
-      estimatedArrival: body.estimatedArrival,
-      note: body.note,
-      items: coerceShipmentItems(body.items),
-      orderId: body.orderId || existing?.orderId || "",
-      ownerId: req.user!.id,
-      teamId: req.user!.teamId,
-      updatedAt: new Date().toISOString()
+    // 合并后的完整发货单（新建填默认，编辑只覆盖出现的键，owner/team 保留原归属）。
+    const shipment: Shipment = existing
+      ? { ...existing }
+      : {
+        id: body.id || `ship_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
+        shipmentNo: "",
+        dealId: "",
+        dealTitle: "",
+        customerName: "",
+        destinationCountry: "",
+        destinationPort: "",
+        destinationAddress: "",
+        courier: "",
+        trackingCode: "",
+        trackingImageUrl: "",
+        status: "draft",
+        statusSource: "local",
+        lastSyncedAt: undefined,
+        syncError: "",
+        trackingEvents: [],
+        shippedAt: "",
+        estimatedArrival: "",
+        note: "",
+        items: [],
+        orderId: "",
+        ownerId: req.user!.id,
+        teamId: req.user!.teamId,
+        updatedAt: new Date().toISOString()
+      };
+    const mergeKeys = [
+      "shipmentNo", "dealId", "dealTitle", "customerName", "destinationCountry",
+      "destinationPort", "destinationAddress", "courier", "trackingCode",
+      "trackingImageUrl", "status", "statusSource", "lastSyncedAt", "syncError",
+      "trackingEvents", "shippedAt", "estimatedArrival", "note"
+    ] as const;
+    for (const key of mergeKeys) {
+      if (body[key] !== undefined) {
+        (shipment as unknown as Record<string, unknown>)[key] = body[key];
+      }
+    }
+    if (body.items !== undefined) shipment.items = coerceShipmentItems(body.items);
+    shipment.orderId = nextOrderId;
+    if (linkedOrder) {
+      if (body.dealId === undefined && !shipment.dealId) shipment.dealId = linkedOrder.dealId || "";
+      if (body.customerName === undefined && !shipment.customerName) {
+        shipment.customerName = linkedOrder.customerName || "";
+      }
+    } else if (body.orderId !== undefined && body.orderId === "" && previousOrderId) {
+      // 取消关联：dealId 若正是原关联订单带过来的，一并清掉，避免还挂着旧商机。
+      const previousOrder = store.orders.find((item) => item.id === previousOrderId);
+      if (body.dealId === undefined && previousOrder?.dealId && shipment.dealId === previousOrder.dealId) {
+        shipment.dealId = "";
+      }
+    }
+    shipment.updatedAt = new Date().toISOString();
+    // 日期校验：填了就必须是真日期（YYYY-MM-DD 或 ISO 时间），预计到达不能早于发货。
+    const parseShipmentDate = (value: string) => {
+      const trimmed = (value || "").trim();
+      if (!trimmed) return null;
+      const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+      if (dateOnly) {
+        const parsed = new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])));
+        const valid = parsed.getUTCFullYear() === Number(dateOnly[1])
+          && parsed.getUTCMonth() === Number(dateOnly[2]) - 1
+          && parsed.getUTCDate() === Number(dateOnly[3]);
+        return valid ? parsed.getTime() : NaN;
+      }
+      if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+        const parsed = Date.parse(trimmed);
+        return Number.isFinite(parsed) ? parsed : NaN;
+      }
+      return NaN;
     };
+    const shippedAtTs = parseShipmentDate(shipment.shippedAt);
+    if (shipment.shippedAt.trim() && !Number.isFinite(shippedAtTs)) {
+      res.status(400).json({ message: "发货日期格式不对，请填 YYYY-MM-DD 的真实日期" });
+      return;
+    }
+    const estimatedArrivalTs = parseShipmentDate(shipment.estimatedArrival);
+    if (shipment.estimatedArrival.trim() && !Number.isFinite(estimatedArrivalTs)) {
+      res.status(400).json({ message: "预计到达日期格式不对，请填 YYYY-MM-DD 的真实日期" });
+      return;
+    }
+    if (shippedAtTs !== null && estimatedArrivalTs !== null
+      && Number.isFinite(shippedAtTs) && Number.isFinite(estimatedArrivalTs)
+      && estimatedArrivalTs < shippedAtTs) {
+      res.status(400).json({ message: "预计到达不能早于发货日期" });
+      return;
+    }
+    // 非草稿（已发货/在途/已签收/异常）必须有发货日期和单号，不能空着就标已发货。
+    if (shipment.status !== "draft") {
+      if (!shipment.shippedAt.trim()) {
+        res.status(400).json({ message: "状态不是草稿时必须填发货日期" });
+        return;
+      }
+      if (!shipment.trackingCode.trim() && !shipment.shipmentNo.trim()) {
+        res.status(400).json({ message: "状态不是草稿时运单号和发货单号至少填一个" });
+        return;
+      }
+    }
     if (existing) Object.assign(existing, shipment);
     else store.shipments.unshift(shipment);
     // 轻量级、同步落库：仅写 shipments 表，毫秒级完成，保证刷新不丢数据
     await store.persistShipments();
     // 关联订单时再同步一次订单进度：这里必须走 store.persist()，因为
     // persistShipments 只写 shipments 表，订单的 shipped_qty 不会落库。
-    if (shipment.orderId) {
-      syncOrderFulfillment({ store, orderId: shipment.orderId, operatorId: req.user!.id });
+    // 取消/更换关联时旧订单也要重算，否则旧订单进度永远停在已发货。
+    const affectedOrderIds = [...new Set([previousOrderId, shipment.orderId || ""].filter(Boolean))];
+    if (affectedOrderIds.length) {
+      for (const orderId of affectedOrderIds) {
+        syncOrderFulfillment({ store, orderId, operatorId: req.user!.id });
+      }
       await store.persist();
     }
     res.json({ shipment, shipments: store.shipments.filter((item) => item.ownerId === req.user!.id) });
@@ -1149,8 +1284,9 @@ export function registerToolsRoutes(app: Express) {
     let enriched = logs.map(enrichLog);
     if (businessCategory) enriched = enriched.filter((i) => i.businessCategory === businessCategory);
     if (sensitiveOnly) enriched = enriched.filter((i) => i.sensitive);
+    const total = enriched.length;
     enriched = enriched.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, limit);
-    res.json({ logs: enriched, total: enriched.length, refreshedAt: new Date().toISOString() });
+    res.json({ logs: enriched, total, refreshedAt: new Date().toISOString() });
   }));
 
   app.post("/api/tools/logs", requireAuth, asyncRoute(async (req, res) => {
@@ -1174,7 +1310,8 @@ export function registerToolsRoutes(app: Express) {
     }
     const store = getStore();
     const log: LogEntry = {
-      id: body.id || `log_${req.user!.id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      // id 一律服务端生成，忽略客户端传的 id，避免撞 id / 冒充已有日志。
+      id: `log_${req.user!.id}_${Date.now()}_${randomIdSuffix()}`,
       level: body.level,
       category: body.category,
       action: body.action,
@@ -1188,7 +1325,8 @@ export function registerToolsRoutes(app: Express) {
     };
     store.logs.unshift(log);
     await store.persistLogs();
-    res.json({ log, logs: store.logs.filter((item) => item.ownerId === req.user!.id) });
+    const mine = store.logs.filter((item) => item.ownerId === req.user!.id);
+    res.json({ log, logs: mine, total: mine.length });
   }));
 
   app.post("/api/tools/shipments/ocr", requireAuth, asyncRoute(async (req, res) => {

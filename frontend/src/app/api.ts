@@ -143,6 +143,67 @@ export const MEMBER_ROLES: { value: string; label: string }[] = [
   { value: "finance", label: "财务" },
 ];
 
+/**
+ * 自定义角色（角色管理页建的）不在 MEMBER_ROLES 固定清单里：
+ * 成员相关下拉要动态并入权限总览里的角色，选中后走
+ * PUT /api/v1/members/:membershipId/role-assignments 指派
+ * （旧 accounts 接口的 role 只认上面四个基础角色，塞自定义值会被后端拒绝）。
+ */
+export interface OverviewRoleOption {
+  id: string;
+  code?: string;
+  name: string;
+  status?: string;
+  source?: string;
+  is_protected?: boolean;
+}
+
+export interface OverviewMemberRole {
+  id: string;
+  membershipId?: string;
+  roleId?: string;
+  roleIds?: string[];
+  roleCode?: string;
+  roleName?: string;
+  legacyRole?: string;
+}
+
+export interface RoleOverviewData {
+  roles: OverviewRoleOption[];
+  members: OverviewMemberRole[];
+}
+
+/** IAM 角色代码（legacy_sales / company_admin 等）归一到基础角色；自定义角色返回原代码。 */
+export function baseRoleCode(code?: string): string {
+  const map: Record<string, string> = {
+    legacy_admin: "admin", company_admin: "admin",
+    legacy_manager: "manager", sales_manager: "manager",
+    legacy_sales: "sales", sales_rep: "sales",
+    legacy_finance: "finance", finance_rep: "finance",
+    legacy_super_admin: "super_admin", owner: "super_admin",
+  };
+  return map[code || ""] || code || "";
+}
+
+/** 是否自定义角色：不是系统预设（legacy_* / legacy_policy）、也不是超级管理员合成行。 */
+export function isCustomOverviewRole(role: OverviewRoleOption): boolean {
+  if (!role.id || role.id.startsWith("legacy_") || role.source === "legacy_policy") return false;
+  return !["super_admin", "admin", "manager", "sales", "finance"].includes(baseRoleCode(role.code));
+}
+
+/** 拉权限总览的角色+成员（自定义角色指派要用 membershipId 与 roleId）。 */
+export function fetchRoleOverview(): Promise<RoleOverviewData> {
+  return apiClient<RoleOverviewData>("/api/access-control/overview?page=authorization");
+}
+
+/** 把成员指派为单个角色（替换现有全部角色指派）。membershipId 来自总览，不是用户 id。 */
+export async function assignMemberRole(membershipId: string, roleId: string, reason: string): Promise<void> {
+  await apiClient(`/api/v1/members/${encodeURIComponent(membershipId)}/role-assignments`, {
+    method: "PUT",
+    body: JSON.stringify({ roleIds: [roleId], reason }),
+  });
+}
+
 /** 客户首选联系方式 */
 export type CustomerContactMethod = "whatsapp" | "telegram" | "wecom" | "phone" | "email";
 

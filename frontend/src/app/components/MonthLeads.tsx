@@ -1,6 +1,6 @@
 /**
  * 本月新线索（仪表盘模块，B 批）。
- * 数据复用仪表盘已有的线索缓存：useQuery("dashboard-leads")，不另发请求。
+ * 数据复用仪表盘已有的线索缓存：useQuery("dashboard-leads-v2")，不另发请求。
  * 范围是本月新增线索（createdAt 在本月内，口径与 Dashboard.tsx 的 leadsThisMonth 一致），
  * 按 app/modules/lead-score.ts 的 calcLeadScore 算分取前 5 条；点一行跳线索页。
  */
@@ -30,7 +30,7 @@ function scoreTone(score: number): "brand" | "amber" | "muted" {
 }
 
 export function MonthLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
-  const q = useQuery("dashboard-leads", () => api.leads.list());
+  const q = useQuery("dashboard-leads-v2", () => api.leads.list());
   const now = useMemo(() => new Date(), []);
 
   const { rows, monthCount } = useMemo(() => {
