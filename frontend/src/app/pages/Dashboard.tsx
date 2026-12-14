@@ -713,6 +713,7 @@ export function Dashboard() {
             <div
               key={m.id}
               data-dash-module={m.id}
+              data-dash-rect={`${x},${y},${w},${h}`}
               className={`dash-cell${isDragging ? " dash-cell-dragging" : ""}${isResizing ? " dash-cell-resizing" : ""}`}
               style={style}
             >

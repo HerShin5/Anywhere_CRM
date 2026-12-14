@@ -242,9 +242,9 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(back, "远距离拖回");
 }
 
-// 16) 故意空位权衡（2026-12-14 按大哥真实布局改口径）：受影响列内
-//     从顶扫描压实，列内故意空位会被同列卡上浮填掉（大哥要的下方
-//     上浮）；受影响列外的故意空位完全不动。
+// 16) 故意空位权衡（2026-12-14 全画布压实改口径）：学 react-grid-layout
+//     verticalCompactor，全部卡上浮填洞，列内列外故意空位拖一次都被填掉
+//     （大哥要的下方上浮、不留洞）；目标 = 原位时仍不压实。
 {
   const gapped = base().map((m) =>
     m.id === "clock" ? { ...m, rect: { x: 8, y: 9, w: 4, h: 3 } } : m,
@@ -254,14 +254,14 @@ assertNoOverlap(base(), "默认布局");
   check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 填原位");
   check(rectEq(rectOf(p.items, "clock"), 8, 3, 4, 3), "clock 上浮填掉列内故意空位");
   assertNoOverlap(p.items, "列内空位压实");
-  // 列外故意空位：trend 故意下移，拖 WhatsApp 到同列下方不碰 trend 列。
+  // 列外故意空位：trend 故意下移，全量压实下拖 WhatsApp 也会把 trend 上浮填洞。
   const gappedOutside = base().map((m) =>
     m.id === "trend" ? { ...m, rect: { x: 0, y: 9, w: 8, h: 2 } } : m,
   );
   const q = previewMoveModule(gappedOutside, "whatsapp-pending", { x: 8, y: 12, w: 4, h: 2 });
   assert.ok(q, "列外空位场景应有预览");
-  check(rectEq(rectOf(q.items, "trend"), 0, 9, 8, 2), "列外故意空位不动");
-  assertNoOverlap(q.items, "列外空位保留");
+  check(rectOf(q.items, "trend").y < 9, "列外故意空位全量压实上浮填掉");
+  assertNoOverlap(q.items, "列外空位全量压实");
   // 目标 = 原位时不压实：存量空位原样保留，一张卡不动。
   const home = previewMoveModule(gapped, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
   assert.ok(home, "拖回原位格应有预览");
@@ -370,6 +370,35 @@ assertNoOverlap(base(), "默认布局");
   const back = moveModuleTo(floated, "todos", { x: 6, y: 5, w: 6, h: 2 }, visibleIds);
   assert.deepEqual(back, visibleLayout(), "拖回精确恢复原布局");
   checked += 1;
+}
+
+// 19) 全画布压实（2026-12-14 子集压实线上仍留洞后改）：存量重叠卡
+//     压住今日待办原位（渲染时被盖住看不见、但 enabled 且角色可见）时，
+//     今日待办下拖后原位洞必须被填上（重叠卡上浮显形或 WhatsApp 上浮），
+//     可见卡之间不重叠，不留空洞。
+{
+  const layout = (): DashboardModuleEntry[] => [
+    { id: "kpi", enabled: true, rect: { x: 0, y: 0, w: 12, h: 1 } },
+    { id: "trend", enabled: true, rect: { x: 0, y: 1, w: 4, h: 2 } },
+    { id: "clock", enabled: true, rect: { x: 4, y: 1, w: 4, h: 2 } },
+    { id: "funnel", enabled: true, rect: { x: 8, y: 1, w: 4, h: 2 } },
+    { id: "memos", enabled: true, rect: { x: 0, y: 3, w: 4, h: 2 } },
+    { id: "feed", enabled: true, rect: { x: 4, y: 3, w: 4, h: 2 } },
+    { id: "followups", enabled: true, rect: { x: 8, y: 3, w: 4, h: 2 } },
+    { id: "leads", enabled: true, rect: { x: 0, y: 5, w: 6, h: 2 } },
+    { id: "todos", enabled: true, rect: { x: 6, y: 5, w: 6, h: 2 } },
+    { id: "my-deals", enabled: true, rect: { x: 6, y: 6, w: 4, h: 2 } },
+    { id: "today-followups", enabled: true, rect: { x: 0, y: 7, w: 4, h: 2 } },
+    { id: "today-leads", enabled: true, rect: { x: 4, y: 7, w: 4, h: 2 } },
+    { id: "whatsapp-pending", enabled: true, rect: { x: 8, y: 7, w: 4, h: 2 } },
+  ];
+  const moved = moveModuleTo(layout(), "todos", { x: 6, y: 7, w: 6, h: 2 });
+  check(rectEq(rectOf(moved, "todos"), 6, 7, 6, 2), "全量压实今日待办落下排");
+  const holeFilled = moved.some(
+    (m) => m.enabled && m.id !== "todos" && m.rect.x < 12 && 8 < m.rect.x + m.rect.w && m.rect.y < 7 && 5 < m.rect.y + m.rect.h,
+  );
+  check(holeFilled, "全量压实原位洞被填上不留空");
+  assertNoOverlap(moved, "全量压实后");
 }
 
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
