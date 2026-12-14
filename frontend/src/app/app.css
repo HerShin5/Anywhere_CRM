@@ -1371,18 +1371,19 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 .dash-kpi-bar-title { font-size: 13px; font-weight: 600; color: var(--text); }
 .dash-kpi-bar-actions { display: flex; align-items: center; gap: 6px; }
 
-/* 落点占位框 / 改大小虚影框：实色半透明琥珀底 + 2px 琥珀粗边框，
-   大小等于被拖卡片在目标位置的格子尺寸（由 Dashboard 行内写 gridColumn / gridRow）。 */
+/* 落点占位框 / 改大小虚影框：虚线琥珀框 + 极淡底，大小等于目标格。
+   碰撞推移后占位 = 目标格、常被被拖卡正好盖住，所以 z-index 压过被拖卡
+   （6），虚线框和「松手放到这里」标签始终看得见（2026-12-14）。 */
 .dash-grid { position: relative; }
 .dash-grid-placeholder {
-  position: absolute; z-index: 2;
+  position: absolute; z-index: 7;
   border: 1.5px dashed var(--brand);
   border-radius: var(--card-radius);
   background: rgb(180 83 9 / 0.05);
   display: flex; align-items: center; justify-content: center;
   pointer-events: none;
-  transition: left 180ms var(--ease-standard), top 180ms var(--ease-standard),
-    width 180ms var(--ease-standard), height 180ms var(--ease-standard);
+  transition: left 140ms var(--ease-standard), top 140ms var(--ease-standard),
+    width 140ms var(--ease-standard), height 140ms var(--ease-standard);
 }
 /* 改大小虚影框里的当前尺寸标签（如 8×2） */
 .dash-grid-ghost-label {

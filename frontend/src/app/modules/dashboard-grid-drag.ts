@@ -17,7 +17,7 @@
  */
 import { GRID_SIZE_PRESETS, getModuleMinW, isModuleVisibleToRole } from "./dashboard-layout";
 import type { DashboardModuleEntry, DashboardModuleId, GridRect } from "./dashboard-layout";
-import { clampRect, findFirstFree, isFree } from "./dashboard-grid";
+import { findFirstFree, isFree, overlaps } from "./dashboard-grid";
 
 /** 画布列数（与 F1 的 12 列网格一致）。 */
 export const GRID_COLUMNS = 12;
@@ -129,33 +129,120 @@ export function nearestFreeKpiY(
   return null;
 }
 
-/* ============ 拖拽落位 ============ */
+/* ============ 拖拽落位：碰撞推移（2026-12-14 重做） ============ */
 
 /**
- * 把 id 挪到 target 格（返回新 items，不改传入的数组）：
- * - KPI：x 恒为 0、w 恒 12、h 恒 1，只换 y（nearestFreeKpiY）；
- * - 其余：w / h 不变，x / y 走 nearestFreeRect 吸到最近空位；
- * - 找不到空位、id 不存在或未开启时原样返回（回原位）。
- * G1 核查（2026-12-08）：nearestFreeRect 里 w 夹 1..12 只夹它自己的 desired
- * 参数，move 传的是 entry 原尺寸 w/h，不受影响——搬运只搬原样 rect，不缩尺寸。
+ * 拖拽模型（学 react-grid-layout 的 moveElement + placeholder，2026-12-14）：
+ * 旧版 moveModuleTo 只用 nearestFreeRect 找空位、其他卡永不移动，于是占位
+ * 跳到远处空洞、向上拖占位弹回原位、WhatsApp 卡拖走拖不回——大哥亲拖证伪。
+ * 新模型：被拖卡就落在指针指向的目标格（占位 = 目标格，不跳空洞），
+ * 被撞的卡确定性让位：
+ * - 只撞一张同尺寸卡、且它能干净地进被拖卡的原位（与目标格及其余卡都
+ *   不重叠）时直接交换——上下左右拖一格就是换位观感，也保证能拖回原位；
+ * - 其余情况（撞多张、尺寸不同、KPI 整行）被撞卡向下推移：按 (y, x, 原序)
+ *   确定性顺序逐张放置，撞到已放的卡就下移到撞它那张的底边，级联到底，
+ *   纵向无上限所以总能放下，不重叠、不振荡；
+ * - 每次预览都从拖拽开始的原始布局重算（调用方传原始 items），指针来回
+ *   扫过同一格结果恒定，不累积漂移。
+ * 已下架（enabled=false）的卡不占格、rect 原样保留；布局存储格式不变。
+ */
+export interface DragPreview {
+  /** 预览布局（被拖卡在目标格、被撞卡已让位），松手提交的就是这一份。 */
+  items: DashboardModuleEntry[];
+  /** 被拖卡的目标格（占位框就画这里，x/y 已夹到画布内）。 */
+  target: GridRect;
+  /** rect 与原始布局不同的 id（含被拖卡本身，若它真挪了窝）。 */
+  movedIds: DashboardModuleId[];
+}
+
+/** 推移迭代上限：纵向无上限正常几步就完，超限说明输入退化，返回 null 让调用方提示。 */
+const MAX_PUSH_STEPS = 4096;
+
+export function previewMoveModule(
+  items: readonly DashboardModuleEntry[],
+  id: DashboardModuleId,
+  target: GridRect,
+): DragPreview | null {
+  const entry = items.find((m) => m.id === id);
+  if (!entry || !entry.enabled) return null;
+  const origin = entry.rect;
+  const dest: GridRect =
+    id === "kpi"
+      ? { x: 0, y: Math.max(0, Math.floor(target.y) || 0), w: 12, h: 1 }
+      : {
+          x: clampInt(target.x, 0, GRID_COLUMNS - origin.w),
+          y: Math.max(0, Math.floor(target.y) || 0),
+          w: origin.w,
+          h: origin.h,
+        };
+
+  const others = items
+    .map((m, index) => ({ m, index }))
+    .filter(({ m }) => m.enabled && m.id !== id)
+    .sort((a, b) => a.m.rect.y - b.m.rect.y || a.m.rect.x - b.m.rect.x || a.index - b.index)
+    .map(({ m }) => m);
+
+  const placed: GridRect[] = [dest];
+  const nextRect = new Map<DashboardModuleId, GridRect>();
+  nextRect.set(id, dest);
+
+  // 单卡同尺寸交换：被撞那张进被拖卡原位，且不与目标格 / 其余已开启卡重叠。
+  const collided = others.filter((m) => overlaps(m.rect, dest));
+  let swappedId: DashboardModuleId | null = null;
+  if (collided.length === 1) {
+    const c = collided[0];
+    const sameSize = c.rect.w === origin.w && c.rect.h === origin.h;
+    const originFree =
+      !overlaps(origin, dest) &&
+      others.every((m) => m.id === c.id || !overlaps(m.rect, origin));
+    if (sameSize && originFree) {
+      swappedId = c.id;
+      nextRect.set(c.id, { ...origin });
+      placed.push({ ...origin });
+    }
+  }
+
+  // 其余卡按确定性顺序放置：撞到已放的就向下推移到撞它那张的底边，级联。
+  for (const m of others) {
+    if (m.id === swappedId) continue;
+    const rect: GridRect = { ...m.rect };
+    let steps = 0;
+    for (;;) {
+      const hit = placed.filter((p) => overlaps(p, rect));
+      if (hit.length === 0) break;
+      rect.y = Math.max(...hit.map((p) => p.y + p.h));
+      steps += 1;
+      if (steps > MAX_PUSH_STEPS) return null;
+    }
+    nextRect.set(m.id, rect);
+    placed.push(rect);
+  }
+
+  const movedIds: DashboardModuleId[] = [];
+  const nextItems = items.map((m) => {
+    const rect = nextRect.get(m.id);
+    if (!rect) return m;
+    if (rect.x !== m.rect.x || rect.y !== m.rect.y || rect.w !== m.rect.w || rect.h !== m.rect.h) {
+      movedIds.push(m.id);
+      return { ...m, rect };
+    }
+    return m;
+  });
+  return { items: nextItems, target: dest, movedIds };
+}
+
+/**
+ * 把 id 挪到 target 格（返回新 items，不改传入的数组）：走 previewMoveModule
+ * 的碰撞推移，被撞卡让位 / 交换；id 不存在、未开启或推移失败时原样返回。
+ * 拖拽松手时 hook 直接提交拖动中的同一份 preview，这里供非拖拽调用方与测试用。
  */
 export function moveModuleTo(
   items: readonly DashboardModuleEntry[],
   id: DashboardModuleId,
   target: GridRect,
 ): DashboardModuleEntry[] {
-  const entry = items.find((m) => m.id === id);
-  if (!entry || !entry.enabled) return [...items];
-  if (id === "kpi") {
-    const y = nearestFreeKpiY(items, target.y);
-    if (y === null || y === entry.rect.y) return [...items];
-    return items.map((m) => (m.id === id ? { ...m, rect: { x: 0, y, w: 12, h: 1 } } : m));
-  }
-  const desired: GridRect = { x: target.x, y: target.y, w: entry.rect.w, h: entry.rect.h };
-  const spot = nearestFreeRect(items, clampRect(desired), id);
-  if (!spot) return [...items];
-  if (spot.x === entry.rect.x && spot.y === entry.rect.y) return [...items];
-  return items.map((m) => (m.id === id ? { ...m, rect: spot } : m));
+  const preview = previewMoveModule(items, id, target);
+  return preview ? preview.items : [...items];
 }
 
 /* ============ 改大小 ============ */
