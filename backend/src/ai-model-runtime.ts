@@ -679,8 +679,7 @@ export async function aiGenerateLeads(
     .slice(0, count)
     .map((raw): RawLead => {
       const item = (raw || {}) as Record<string, unknown>;
-      const firstCountry =
-        query.countries.split(/,|，/)[0]?.trim() || "未知";
+      const aiCountry = String(item.country || "").trim();
       const detail = String(item.description || "").trim();
       const proposedWebsite = String(item.website || item.officialWebsite || "").trim();
       let officialWebsite = "";
@@ -706,12 +705,8 @@ export async function aiGenerateLeads(
         company: String(item.company || "").trim(),
         officialWebsite,
         website: officialWebsite,
-        country: String(item.country || firstCountry).trim(),
-        business: String(
-          item.business
-          || query.productKeywords
-          || "待核实业务"
-        ).trim(),
+        country: aiCountry || "未知",
+        business: String(item.business || "待核实业务").trim(),
         contact: "待维护",
         contactInfo: "",
         description: [
@@ -730,8 +725,8 @@ export async function aiGenerateLeads(
         matchedFields: [
           "company",
           ...(officialWebsite ? ["officialWebsite"] : []),
-          "country",
-          "business"
+          ...(aiCountry ? ["country"] : []),
+          ...(item.business ? ["business"] : [])
         ]
       };
     })

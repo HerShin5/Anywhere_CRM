@@ -20,6 +20,7 @@ import {
   readProspectSourceRawRecord
 } from "./prospect-source-raw.js";
 import { withProspectVerificationReport } from "./prospect-verification.js";
+import { filterCountryMismatched, judgeRelevance, normalizeCountryCode } from "./prospect-search-accuracy.js";
 import type { ProviderRecord } from "./provider-contract.js";
 import type { CrmStore } from "./store.js";
 import type {
@@ -29,69 +30,6 @@ import type {
 } from "./types.js";
 
 const CANDIDATE_PIPELINE_VERSION = "prospect-candidate-pipeline-v1";
-const COUNTRY_ALIASES: Record<string, string> = {
-  austria: "AT",
-  奥地利: "AT",
-  australia: "AU",
-  澳大利亚: "AU",
-  belgium: "BE",
-  比利时: "BE",
-  brazil: "BR",
-  巴西: "BR",
-  canada: "CA",
-  加拿大: "CA",
-  switzerland: "CH",
-  瑞士: "CH",
-  china: "CN",
-  中国: "CN",
-  germany: "DE",
-  deutschland: "DE",
-  德国: "DE",
-  spain: "ES",
-  西班牙: "ES",
-  france: "FR",
-  法国: "FR",
-  uk: "GB",
-  unitedkingdom: "GB",
-  greatbritain: "GB",
-  英国: "GB",
-  indonesia: "ID",
-  印度尼西亚: "ID",
-  india: "IN",
-  印度: "IN",
-  italy: "IT",
-  意大利: "IT",
-  japan: "JP",
-  日本: "JP",
-  korea: "KR",
-  southkorea: "KR",
-  韩国: "KR",
-  mexico: "MX",
-  墨西哥: "MX",
-  malaysia: "MY",
-  马来西亚: "MY",
-  netherlands: "NL",
-  holland: "NL",
-  荷兰: "NL",
-  poland: "PL",
-  波兰: "PL",
-  russia: "RU",
-  俄罗斯: "RU",
-  singapore: "SG",
-  新加坡: "SG",
-  turkey: "TR",
-  türkiye: "TR",
-  土耳其: "TR",
-  taiwan: "TW",
-  中国台湾: "TW",
-  usa: "US",
-  unitedstates: "US",
-  unitedstatesofamerica: "US",
-  美国: "US",
-  vietnam: "VN",
-  越南: "VN"
-};
-
 export interface ProspectCandidatePipelineOptions {
   store: CrmStore;
   rawEnvelopeSecret: string;
@@ -227,16 +165,7 @@ function candidateProcessingPreview(record: Partial<ProviderRecord>): ProspectCa
 }
 
 function normalizeCountry(value: string) {
-  const normalized = value
-    .normalize("NFKC")
-    .trim()
-    .toLocaleLowerCase("en-US")
-    .replace(/[.\s_()-]+/gu, "");
-  if (!normalized || ["unknown", "未知", "待维护", "待核实", "待人工核实", "n/a", "na"].includes(normalized)) {
-    return "";
-  }
-  if (/^[a-z]{2}$/u.test(normalized)) return normalized.toUpperCase();
-  return COUNTRY_ALIASES[normalized] || normalized;
+  return normalizeCountryCode(value);
 }
 
 function providerRecord(payload: unknown): ProviderRecord {
@@ -743,6 +672,9 @@ export class ProspectCandidatePipeline {
               this.safeCandidateProcessingPreview(hit)
             );
             result.skipped += 1;
+            // 已写终态 rejected 并计 skipped，不能再计 failures，
+            // 否则 attempted != processed + skipped + failures 对不上账。
+            continue;
           } catch (persistError) {
             result.failures.push({
               hitId: hit.id,
@@ -853,27 +785,40 @@ export class ProspectCandidatePipeline {
     const run = (this.store.prospectSearchRuns || []).find((item) =>
       item.id === hit.runId && item.teamId === hit.teamId
     );
-    const targetCountries = run?.executionSnapshot?.resolvedQuery?.countries || [];
-    const targetSet = new Set(
-      targetCountries
-        .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
-        .map((value) => normalizeCountry(value.trim()))
-        .filter(Boolean)
-    );
-    const candidateCountry = normalizeCountry(incoming.country);
-    if (targetSet.size
-      && !targetCountries.some((value) => /^(global|worldwide|全球|不限)$/iu.test(String(value).trim()))
-      && candidateCountry
-      && !targetSet.has(candidateCountry)) {
+    const resolvedQuery = run?.executionSnapshot?.resolvedQuery;
+    const targetCountries = resolvedQuery?.countries || [];
+    const countryFilter = filterCountryMismatched([incoming], targetCountries);
+    const relevanceVerdict = resolvedQuery
+      ? judgeRelevance({
+          company: incoming.company,
+          business: incoming.business,
+          description: incoming.description,
+          evidenceSummary: record.evidenceSummary || "",
+          officialWebsite: incoming.website,
+          providerRecordId: record.providerRecordId || ""
+        }, {
+          productKeywords: resolvedQuery.positiveKeywords || [],
+          industry: resolvedQuery.industryTerms || [],
+          synonyms: resolvedQuery.synonyms || [],
+          excludeKeywords: resolvedQuery.exclusionKeywords || [],
+          exclusionDomains: resolvedQuery.exclusionDomains || []
+        })
+      : { relevant: true as const };
+    const rejectCode = countryFilter.skipped.length
+      ? "COUNTRY_MISMATCH"
+      : !relevanceVerdict.relevant
+        ? (relevanceVerdict.reason.startsWith("命中排除") ? "EXCLUDED_MATCH" : "RELEVANCE_MISMATCH")
+        : "";
+    if (rejectCode) {
       const terminal = await this.persistCandidateTerminal(
         hit,
         "rejected",
-        "COUNTRY_MISMATCH",
+        rejectCode,
         () => ({
           created: false,
           updated: false,
           suppressed: false,
-          failureCode: "COUNTRY_MISMATCH"
+          failureCode: rejectCode
         }),
         candidateProcessingPreview(record)
       );

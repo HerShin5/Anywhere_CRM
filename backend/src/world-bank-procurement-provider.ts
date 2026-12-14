@@ -86,7 +86,7 @@ function toLead(
     evidenceSummary: textLimit(`世界银行官方采购公告：${description}`, 1000),
     matchedFields: [
       "company",
-      "country",
+      ...(notice.contact_ctry_name || notice.project_ctry_name ? ["country"] : []),
       "business",
       "description",
       ...(notice.contact_name ? ["contact"] : []),

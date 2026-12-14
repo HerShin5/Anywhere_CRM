@@ -1394,7 +1394,7 @@ try {
         : [{
             title: "Provider Log Test Company",
             link: `https://${providerLogDomainMarker}`,
-            snippet: "Public company profile for provider logging test"
+            snippet: "Industrial lighting supplier profile for provider logging test"
           }];
       const body = JSON.stringify({ organic });
       return new Response(body, {

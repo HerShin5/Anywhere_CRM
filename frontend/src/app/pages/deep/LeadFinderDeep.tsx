@@ -264,7 +264,7 @@ function LaunchTab({ providers, goal, onParsed }: {
             <div className="deep-actions">
               {asArr(freeResult.sourceStats).map((st) => (
                 <Badge key={s(st.id)} tone={s(st.error) ? "rose" : Number(st.count) > 0 ? "green" : "muted"} dot>
-                  {s(st.name)}：{s(st.count)} 条{s(st.error) ? `（${s(st.error)}）` : ""}
+                  {s(st.name)}：原始 {s(st.count)} 条{st.retainedCount !== undefined ? ` · 入池 ${s(st.retainedCount)} 条` : ""}{s(st.error) ? `（${s(st.error)}）` : ""}
                 </Badge>
               ))}
             </div>

@@ -45,13 +45,26 @@ interface SourceStat {
   id: string;
   name: string;
   count: number;
+  retainedCount?: number;
   status?: string;
   error?: string;
+}
+
+interface IncrementalStats {
+  rawCount: number;
+  returnedCount: number;
+  deduplicatedCount: number;
+  relevanceFilteredCount?: number;
+  countryFilteredCount?: number;
+  truncatedCount?: number;
+  existingFilteredCount: number;
+  newCount: number;
 }
 
 interface SearchResult {
   opportunities: Opportunity[];
   sourceStats?: SourceStat[];
+  incrementalStats?: IncrementalStats;
   skipped?: string[];
   providersUsed?: string[];
   runId?: string;
@@ -406,11 +419,26 @@ export function LeadFinder() {
         <Card title="各搜索源结果">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {results.sourceStats.map((s) => (
-              <Badge key={s.id} tone={s.error ? "rose" : s.count > 0 ? "green" : "muted"} dot>
-                {s.name}：{s.count} 条{s.error ? `（${s.error}）` : ""}
+              <Badge key={s.id} tone={s.error ? "rose" : (s.retainedCount ?? s.count) > 0 ? "green" : "muted"} dot>
+                {s.name}：原始 {s.count} 条{typeof s.retainedCount === "number" ? ` · 入池 ${s.retainedCount} 条` : ""}{s.error ? `（${s.error}）` : ""}
               </Badge>
             ))}
           </div>
+          {results.incrementalStats && (
+            <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 13 }}>
+              本次原始返回 {results.incrementalStats.rawCount} 条，入池 {results.incrementalStats.returnedCount} 条
+              （新增 {results.incrementalStats.newCount} 条）；去重/无效 {results.incrementalStats.deduplicatedCount} 条、
+              国家不符 {results.incrementalStats.countryFilteredCount ?? 0} 条、
+              不相关/命中排除词 {results.incrementalStats.relevanceFilteredCount ?? 0} 条、
+              已有客户/线索 {results.incrementalStats.existingFilteredCount} 条、
+              超上限截断 {results.incrementalStats.truncatedCount ?? 0} 条。
+            </p>
+          )}
+          {results.skipped && results.skipped.length > 0 && (
+            <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 13 }}>
+              被过滤示例：{results.skipped.slice(0, 5).join("；")}
+            </p>
+          )}
         </Card>
       )}
 
