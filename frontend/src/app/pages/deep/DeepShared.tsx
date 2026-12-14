@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useToast } from "../../components/Toast";
+import { confirmDialog } from "../../components/Confirm";
 import { subscribeCacheInvalidated } from "../../query-cache";
 import { Badge, Button, Select } from "../../components/ui";
 import { formatShanghaiDateTime } from "../../local-date";
@@ -376,4 +377,33 @@ export async function chunkedUpload(
     method: "POST", body: "{}",
   });
   return asObj(done.file);
+}
+
+/**
+ * 上传前同名提示（文件中心直传与分片上传共用）。
+ * 以前同名文件直接再传一份，列表里两份一模一样的名字分不清哪份是新的。
+ * 现在先按文件名精确查（后端 exactName，权限范围内的在用文件）：
+ * - 没有同名：直接放行，不打扰；
+ * - 有同名：弹窗说清已有几份、继续上传是新增一份不会覆盖，用户确认才传；
+ * - 检查本身失败：不假装查过，弹窗说明没查成，由用户决定是否继续。
+ * 返回 true = 继续上传，false = 用户取消（调用方不要再传，也不要报上传失败）。
+ */
+export async function confirmSameNameFileUpload(fileName: string): Promise<boolean> {
+  let sameNameCount: number;
+  try {
+    const res = await apiClient<{ total: number }>(
+      `/api/files?status=active&page=1&pageSize=1&exactName=${encodeURIComponent(fileName)}`,
+    );
+    sameNameCount = typeof res.total === "number" ? res.total : 0;
+  } catch (e) {
+    return confirmDialog(
+      `同名检查没成功（${errMsg(e, "查询失败")}），没法确认文件中心是否已有「${fileName}」。继续上传可能多出一份同名文件，仍要上传吗？`,
+      { title: "同名检查未完成", confirmLabel: "仍要上传", cancelLabel: "取消上传" },
+    );
+  }
+  if (sameNameCount <= 0) return true;
+  return confirmDialog(
+    `文件中心已有 ${sameNameCount} 个同名文件「${fileName}」。继续上传会新增一份，不会覆盖已有文件，之后列表里会有 ${sameNameCount + 1} 份同名。仍要上传吗？`,
+    { title: "已有同名文件", confirmLabel: "仍要上传", cancelLabel: "取消上传" },
+  );
 }

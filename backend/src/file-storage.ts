@@ -1055,6 +1055,9 @@ export class MysqlFileRepository {
     entityType?: string;
     entityId?: string;
     q?: string;
+    /** 按文件名精确匹配（大小写不敏感）：上传前同名检查用，q 的模糊搜索会把
+     *  「合同.pdf」和「合同-终版.pdf」混在一起，数不准同名个数。 */
+    exactName?: string;
     onlyOrphans?: boolean;
     /** 只看转换失败：台账「转换失败 N」指标卡点进来要能落到具体文件 */
     deriveFailed?: boolean;
@@ -1099,6 +1102,11 @@ export class MysqlFileRepository {
     }
     if (input.deriveFailed) {
       where.push("f.derive_status = 'failed'");
+    }
+    const exactName = String(input.exactName || "").trim();
+    if (exactName) {
+      where.push("LOWER(f.original_name) = LOWER(?)");
+      params.push(exactName);
     }
     const keyword = String(input.q || "").trim();
     if (keyword) {

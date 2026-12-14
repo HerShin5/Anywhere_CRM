@@ -17,7 +17,7 @@ import { useToast } from "../components/Toast";
 import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
 import { AccordionSection } from "../components/Accordion";
-import { chunkedUpload } from "./deep/DeepShared";
+import { chunkedUpload, confirmSameNameFileUpload } from "./deep/DeepShared";
 
 interface FileItem {
   id: string;
@@ -118,6 +118,13 @@ export function Files() {
   async function upload(file: File) {
     if (file.size === 0) {
       setActionError(`「${file.name}」是空文件，无法上传。`);
+      return;
+    }
+    // 同名先提示再传：已有同名时弹窗确认，取消就不传（不算上传失败）。
+    setActionError("");
+    setNotice(`正在检查是否有同名文件「${file.name}」…`);
+    if (!await confirmSameNameFileUpload(file.name)) {
+      setNotice(`已取消上传「${file.name}」，没有新增文件。`);
       return;
     }
     setUploading(true);

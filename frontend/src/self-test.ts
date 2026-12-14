@@ -195,4 +195,23 @@ check(read("./app/pages/deep/DocumentDeep.tsx").includes("未审批不能正式�
 check(read("./app/pages/Shipments.tsx").includes("关联订单（下拉选择"), "发货关联订单应下拉选择");
 check(read("./app/pages/Orders.tsx").includes("确认订单") && read("./app/pages/Orders.tsx").includes("✓ {nextMilestoneName"), "订单应有确认与推进交付入口");
 check(read("./app/pages/deep/SystemDeep.tsx").includes("不预填示例"), "客户导入框不预填示例");
+
+// 2026-12-14 三处小修：供应商筛选计数标注 / 同名上传提示 / 成员密码框打码。
+{
+  const suppliers = read("./app/pages/Suppliers.tsx");
+  check(suppliers.includes("当前筛选") && suppliers.includes("供应商库共"), "供应商计数应分清当前筛选与库内总数");
+  check(!suppliers.includes("${rows.length} 家供应商"), "供应商计数不得拿本页行数当总数");
+  check(suppliers.includes("当前筛选下没有供应商"), "供应商筛选无结果空态应说明是筛选口径");
+  const deepShared = read("./app/pages/deep/DeepShared.tsx");
+  check(deepShared.includes("confirmSameNameFileUpload") && deepShared.includes("exactName="), "同名上传应先按 exactName 精确查再提示");
+  check(deepShared.includes("已有同名文件") && deepShared.includes("不会覆盖已有文件"), "同名提示应说清已有同名且不覆盖");
+  check(read("./app/pages/Files.tsx").includes("confirmSameNameFileUpload(file.name)"), "文件中心直传应走同名提示");
+  check(read("./app/pages/deep/FilesDeep.tsx").includes("confirmSameNameFileUpload(file.name)"), "分片上传应走同名提示");
+  for (const page of ["Members", "OrgStructure"]) {
+    check(
+      read(`./app/pages/${page}.tsx`).includes('<Input type="password" value={form.password}'),
+      `${page} 成员密码框必须是 type=password 打码输入`,
+    );
+  }
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

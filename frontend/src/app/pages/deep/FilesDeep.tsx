@@ -14,7 +14,7 @@ import { confirmDialog } from "../../components/Confirm";
 import { useToast } from "../../components/Toast";
 import {
   DeepTabs, Field, JsonView, Kv, MemberSelect, Notice, RowActions, SmallButton, StatusBadge,
-  asArr, asObj, chunkedUpload, downloadViaApi, errMsg, fmtSize, fmtTime, s, uploadRaw, useLoader, type AnyObj,
+  asArr, asObj, chunkedUpload, confirmSameNameFileUpload, downloadViaApi, errMsg, fmtSize, fmtTime, s, uploadRaw, useLoader, type AnyObj,
 } from "./DeepShared";
 
 type Tab = "upload" | "manage" | "share" | "audit" | "category";
@@ -64,6 +64,12 @@ function UploadTab() {
 
   async function upload(file: File) {
     if (file.size === 0) { setError("空文件无法上传。"); return; }
+    // 同名先提示再传（与文件中心直传同一口径），取消就不传、不报失败。
+    setError(""); setNote(`正在检查是否有同名文件「${file.name}」…`);
+    if (!await confirmSameNameFileUpload(file.name)) {
+      setNote(`已取消上传「${file.name}」，没有新增文件。`);
+      return;
+    }
     setBusy(true); setError(""); setNote(""); setProgress(0);
     try {
       const uploaded = await chunkedUpload(file, (pct, n) => { setProgress(pct); setNote(n); }, kind);

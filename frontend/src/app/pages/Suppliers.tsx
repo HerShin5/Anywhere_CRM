@@ -73,12 +73,14 @@ export function Suppliers() {
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [debouncedKeyword]);
   const q = useQuery(`suppliers-${debouncedKeyword}-${page}`, () =>
-    apiClient<{ suppliers: Supplier[]; total: number }>(
+    apiClient<{ suppliers: Supplier[]; total: number; allTotal?: number }>(
       `/api/suppliers?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
   );
   const rows = q.data?.suppliers ?? [];
   const total = q.data?.total ?? 0;
+  // allTotal 是筛选前的库内总数（老后端没这字段时回落 total，不编数）。
+  const allTotal = q.data?.allTotal ?? total;
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -162,7 +164,13 @@ export function Suppliers() {
       <div className="page-head">
         <div>
           <h1>供应商</h1>
-          <p>{q.data ? `${rows.length} 家供应商` : "加载中"} · 团队共用的供应商库</p>
+          {/* 计数标注：以前拿本页行数当总数，翻页/筛选时都误导；
+              现在分清当前筛选命中数与供应商库总数（同客户页口径）。 */}
+          <p>{q.data
+            ? debouncedKeyword
+              ? `当前筛选 ${total} 家 · 供应商库共 ${allTotal} 家`
+              : `共 ${total} 家供应商`
+            : "加载中"} · 团队共用的供应商库</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
@@ -180,7 +188,11 @@ export function Suppliers() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有供应商" hint="点右上角「新建供应商」，先录入一家试试。" />
+          debouncedKeyword ? (
+            <EmptyState title="当前筛选下没有供应商" hint={`供应商库共 ${allTotal} 家，换个关键词或清空搜索框再看。`} />
+          ) : (
+            <EmptyState title="没有供应商" hint="点右上角「新建供应商」，先录入一家试试。" />
+          )
         ) : (
           <Table<Supplier>
             columns={[
