@@ -812,7 +812,8 @@ export class ProspectCandidatePipeline {
             providerCode: raw.record.providerCode,
             company: record.company || "",
             country: record.country || "",
-            business: record.business || record.description || "",
+            // 预览同样不拿 description 摘要冒充 business，避免误读为已核实业务。
+            business: record.business || "",
             website: record.officialWebsite || record.website || "",
             contact: record.contact || "",
             contactInfo: record.contactInfo || "",

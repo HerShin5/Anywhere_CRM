@@ -769,6 +769,9 @@ export function judgeRelevance(
     // 查询词不能入池——摘要提到产品词不等于这家「公司」卖这个。
     // 例外：结构化 business 字段本身是非回声的真实业务描述且含强词
     // （注册库候选常无官网、公司名也不带产品词，靠业务字段证明）。
+    // 但 business 与 description/evidenceSummary 是同一段文章摘要时
+    // 不算证明——摘要蹭词不等于这家公司真做这行（web 搜索源曾把
+    // snippet 填进 business，正是文章标题漏放的路径）。
     if (!domain) {
       const title = (candidate.company || "").normalize("NFKC").toLocaleLowerCase("en-US");
       const titleTokens = textTokens(title);
@@ -779,7 +782,18 @@ export function judgeRelevance(
             || [...titleTokens].some((token) => token.length > term.length && token.includes(term))
       );
       const business = (candidate.business || "").trim();
+      const normalizeField = (value: string | undefined) =>
+        (value || "").trim().normalize("NFKC").toLocaleLowerCase("en-US");
+      const businessIsSummaryCopy = Boolean(business) && [
+        candidate.description,
+        candidate.evidenceSummary
+      ].some((field) => {
+        const other = normalizeField(field);
+        const own = normalizeField(business);
+        return Boolean(other) && (other === own || other.startsWith(own) || own.startsWith(other));
+      });
       const businessProves = Boolean(business)
+        && !businessIsSummaryCopy
         && !isEchoField(business, baseTerms)
         && terms.some((term) => !WEAK_TERMS.has(term) && (
           isCjkTerm(term)

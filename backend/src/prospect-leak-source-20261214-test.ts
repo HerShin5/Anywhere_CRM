@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUser, signToken } from "./auth.js";
-import { LEAD_PROVIDERS } from "./lead-providers.js";
+import { LEAD_PROVIDERS, getProvider } from "./lead-providers.js";
 import { ProspectCandidatePipeline } from "./prospect-candidate-pipeline.js";
 import {
   filterIrrelevant,
@@ -102,6 +102,96 @@ assert.equal(judgeRelevance(
   },
   enOffroadQuery
 ).relevant, true, "有网址时不走无网址标题拦截（靠域名/平台规则另行判断）");
+// business 是文章摘要的复制（与 description/evidence 同文）不算业务证明，
+// 哪怕摘要里有真实业务句式和强词；结构化 business 与摘要不同才算。
+assert.equal(judgeRelevance(
+  {
+    company: "双路并行各显其能",
+    business: "Importer of auto accessories and 4x4 parts since 2009, market analysis",
+    description: "Importer of auto accessories and 4x4 parts since 2009, market analysis and channel report",
+    evidenceSummary: "Importer of auto accessories and 4x4 parts since 2009, market analysis"
+  },
+  { productKeywords: "auto accessories" }
+).relevant, false, "business 与摘要同文时不算业务证明");
+
+// 真实字段专项：web 搜索源（AnySearch/Serper 共用 webResultToLead）
+// 返回的文章摘要只能进 description/evidenceSummary，business 必须是
+// 「待核实业务」，matchedFields 不得谎报 business。
+{
+  const articleSnippet = "Importer of auto accessories and 4x4 parts since 2009, dual-channel market analysis.";
+  const query = {
+    goal: "寻找汽车配件经销商",
+    productKeywords: ["auto accessories"],
+    countries: ["Germany"],
+    industries: ["auto parts"],
+    customerTypes: ["distributor"],
+    excludeKeywords: [] as string[],
+    limit: 10
+  };
+  const anysearch = getProvider("anysearch");
+  assert.ok(anysearch?.search, "AnySearch provider must be registered");
+  const anyPage = await anysearch.search(
+    { query, cursor: "" },
+    { apiKey: "test-key" },
+    {
+      http: {
+        async fetch() {
+          return new Response(JSON.stringify({
+            code: 0,
+            data: {
+              results: [{
+                title: "双路并行各显其能",
+                url: "https://example-media.example/article/dual-channel",
+                snippet: articleSnippet,
+                score: 0.7
+              }],
+              metadata: { total_results: 1 }
+            }
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+      }
+    }
+  );
+  assert.equal(anyPage.records.length, 1);
+  const anyRecord = anyPage.records[0]!;
+  assert.equal(anyRecord.business, "待核实业务", "AnySearch 摘要不能填进 business");
+  assert.match(anyRecord.description || "", /Importer of auto accessories/u, "摘要保留在 description 供核实");
+  assert.match(anyRecord.evidenceSummary || "", /Importer of auto accessories/u);
+  assert.ok(!(anyRecord.matchedFields || []).includes("business"), "matchedFields 不得谎报 business");
+  // 下游若无官网域名佐证，这条文章记录靠摘要蹭词不能入池。
+  assert.equal(judgeRelevance(
+    {
+      company: anyRecord.company,
+      business: anyRecord.business,
+      description: anyRecord.description,
+      evidenceSummary: anyRecord.evidenceSummary
+    },
+    { productKeywords: "auto accessories" }
+  ).relevant, false, "文章摘要不算业务证明，无网址标题无关必须拦截");
+
+  const serper = getProvider("serper");
+  assert.ok(serper?.search, "Serper provider must be registered");
+  const serperPage = await serper.search(
+    { query, cursor: "" },
+    { apiKey: "test-key" },
+    {
+      http: {
+        async fetch() {
+          return new Response(JSON.stringify({
+            organic: [{
+              title: "Berlin Auto Accessories GmbH - Wholesale",
+              link: "https://berlin-auto.example/products",
+              snippet: "Wholesale auto accessories distributor in Berlin since 2009."
+            }]
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+      }
+    }
+  );
+  assert.equal(serperPage.records.length, 1);
+  assert.equal(serperPage.records[0]?.business, "待核实业务", "Serper 摘要同样不能填进 business");
+  assert.match(serperPage.records[0]?.description || "", /Wholesale auto accessories/u);
+}
 
 // 只填目标描述也要过滤（此前 terms 为空全部放行）。
 assert.equal(judgeRelevance(
