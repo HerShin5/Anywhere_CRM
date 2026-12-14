@@ -23,6 +23,14 @@ import { getStore } from "../store.js";
 import { asyncRoute, enforceIamTenantPermission, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { shanghaiToday } from "../local-date.js";
 import { parsePagination } from "../pagination.js";
+import { appendAuditLog, auditOp } from "../audit-log.js";
+
+/** 文件动作进系统日志（2026-12-14）：文件自有访问日志在文件台账里，
+ *  系统日志补一份人话留痕，管理员不用两边对照。只记成功动作；
+ *  预览是高频只读不记，下载只记首段（Range 续传不重复刷屏）。 */
+function auditFile(req: { user?: SessionUser }, action: string, message: string, meta?: Record<string, unknown>) {
+  if (req.user) auditOp(getStore(), req.user, action, message, meta);
+}
 
 // ---------------------------------------------------------------------------
 // 文件存储（M1）：上传 / 元数据 / 预览 / 下载（Range）/ 回收站 / 台账 / 仪表盘
@@ -516,6 +524,7 @@ export function registerFilesRoutes(app: Express) {
       throw error;
     }
 
+    auditFile(req, "上传文件", `上传文件「${file.originalName}」（${file.size} 字节）`, { objectLabel: file.originalName, objectHref: "#/files", fileId: file.id, size: file.size });
     res.status(201).json({
       file: fileClientView(file),
       referenceId,
@@ -761,6 +770,7 @@ export function registerFilesRoutes(app: Express) {
     }
     await repository.finishUploadSession(session.id, file.id);
     await fileDriver.discardChunks(session.id).catch(() => undefined);
+    auditFile(req, "上传文件", `上传文件「${file.originalName}」（${file.size} 字节，分片上传）`, { objectLabel: file.originalName, objectHref: "#/files", fileId: file.id, size: file.size });
     res.status(201).json({ file: fileClientView(file), referenceId, duplicated: false });
   }));
 
@@ -798,6 +808,7 @@ export function registerFilesRoutes(app: Express) {
     const caps = probeDeriveCapabilities();
     await loaded.repository.markDeriveStatus(loaded.file.id, "processing");
     retryDerivation(loaded.file.id);
+    auditFile(req, "文件重试转换", `重试转换文件「${loaded.file.originalName}」预览格式`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id });
     res.json({
       ok: true,
       queued: true,
@@ -909,6 +920,10 @@ export function registerFilesRoutes(app: Express) {
       requestId: String(req.headers["x-request-id"] || "")
     });
     res.setHeader("Content-Disposition", contentDisposition(loaded.file.originalName, false));
+    // Range 续传（bytes=N- 且 N>0）不重复记，避免一次下载刷多条。
+    if (!/^bytes=[1-9]\d*-/u.test(String(req.headers.range || ""))) {
+      auditFile(req, "下载文件", `下载文件「${loaded.file.originalName}」（${loaded.file.size} 字节）`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id, size: loaded.file.size });
+    }
     await sendStoredFile(req, res, loaded.file);
   }));
 
@@ -928,6 +943,7 @@ export function registerFilesRoutes(app: Express) {
       res.status(409).json({ message: "文件状态已变化，请刷新后重试" });
       return;
     }
+    auditFile(req, "文件移入回收站", `文件「${loaded.file.originalName}」移入回收站${parsed.success && parsed.data.reason ? `：${parsed.data.reason}` : ""}`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id, reason: parsed.success ? parsed.data.reason : "" });
     res.json({ ok: true });
   }));
 
@@ -942,6 +958,7 @@ export function registerFilesRoutes(app: Express) {
       res.status(409).json({ message: "文件不在回收站里" });
       return;
     }
+    auditFile(req, "文件恢复", `从回收站恢复文件「${loaded.file.originalName}」`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id });
     res.json({ ok: true });
   }));
 
@@ -980,6 +997,7 @@ export function registerFilesRoutes(app: Express) {
       await fileDriver.removeDerivativeDir(loaded.file.key).catch(() => undefined);
     }
     await loaded.repository.logAccess({ fileId: loaded.file.id, userId: req.user!.id, action: "purge", ip: req.ip || "" });
+    auditFile(req, "彻底删除文件", `彻底删除文件「${loaded.file.originalName}」`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id });
     res.json({ ok: true });
   }));
 
@@ -1099,6 +1117,7 @@ export function registerFilesRoutes(app: Express) {
     if (parsed.data.autoPurgeEnabled !== undefined) {
       await repository.setSetting("auto_purge_enabled", parsed.data.autoPurgeEnabled ? "1" : "0");
     }
+    auditFile(req, "修改存储设置", `修改文件存储设置${parsed.data.rootUri ? "（存储根目录）" : ""}${parsed.data.autoPurgeEnabled !== undefined ? `（自动清理回收站${parsed.data.autoPurgeEnabled ? "开启" : "关闭"}）` : ""}`);
     res.json({ settings: await repository.listSettings() });
   }));
 
@@ -1177,6 +1196,7 @@ export function registerFilesRoutes(app: Express) {
         await loaded.repository.logAccess({ fileId: id, userId: req.user!.id, action: parsed.data.action });
         okCount += 1;
       }
+      if (okCount) auditFile(req, parsed.data.action === "hold" ? "文件合规保留" : "文件解除合规保留", `批量${parsed.data.action === "hold" ? "设置" : "解除"}文件合规保留 ${okCount} 个`, { count: okCount });
       res.json({ okCount, failCount: ids.length - okCount, results: [] });
       return;
     }
@@ -1214,8 +1234,13 @@ export function registerFilesRoutes(app: Express) {
         results.push({ id, ok: false, message: (error as Error).message || "操作失败" });
       }
     }
+    const batchOk = results.filter((item) => item.ok).length;
+    if (batchOk) {
+      const batchLabel = parsed.data.action === "recycle" ? "批量文件移入回收站" : parsed.data.action === "restore" ? "批量文件恢复" : "批量彻底删除文件";
+      auditFile(req, batchLabel, `${batchLabel} ${batchOk} 个${parsed.data.reason ? `：${parsed.data.reason}` : ""}`, { count: batchOk, reason: parsed.data.reason });
+    }
     res.json({
-      okCount: results.filter((item) => item.ok).length,
+      okCount: batchOk,
       failCount: results.filter((item) => !item.ok).length,
       results
     });
@@ -1281,6 +1306,7 @@ export function registerFilesRoutes(app: Express) {
     const until = parsed.data.retainUntil ? new Date(parsed.data.retainUntil) : null;
     await loaded.repository.setLegalHold(loaded.file.id, parsed.data.hold, until && !Number.isNaN(until.getTime()) ? until : null);
     await loaded.repository.logAccess({ fileId: loaded.file.id, userId: req.user!.id, action: parsed.data.hold ? "hold" : "unhold" });
+    auditFile(req, parsed.data.hold ? "文件合规保留" : "文件解除合规保留", `${parsed.data.hold ? "设置" : "解除"}文件「${loaded.file.originalName}」合规保留`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id });
     res.json({ ok: true, legalHold: parsed.data.hold, retainUntil: until ? until.toISOString() : "" });
   }));
 
@@ -1325,6 +1351,7 @@ export function registerFilesRoutes(app: Express) {
       return;
     }
     const moved = await repository.transferOwner(parsed.data.fromUserId, target.id, req.user!.teamId);
+    auditFile(req, "文件转移归属", `转移文件归属给「${target.name}」共 ${moved} 个`, { objectLabel: target.name, objectHref: "#/files", count: moved });
     res.json({ ok: true, moved });
   }));
 
@@ -1377,6 +1404,7 @@ export function registerFilesRoutes(app: Express) {
       watermarkText: watermark
     });
     await repository.logAccess({ fileId: loaded.file.id, userId: req.user!.id, action: "share" });
+    auditFile(req, "创建文件分享", `创建文件「${loaded.file.originalName}」分享链接（${parsed.data.mode === "download" ? "可下载" : "仅预览"}${parsed.data.password ? "，带密码" : ""}${expiresAt ? `，有效期至 ${expiresAt.toISOString()}` : ""}）`, { objectLabel: loaded.file.originalName, objectHref: "#/files", fileId: loaded.file.id });
     res.status(201).json({ share: shareClientView(share, shareBaseUrl(req)) });
   }));
 
@@ -1435,6 +1463,7 @@ export function registerFilesRoutes(app: Express) {
     }
     await repository.revokeShare(share.id);
     await repository.logAccess({ fileId: share.fileId, userId: req.user!.id, action: "unshare" });
+    auditFile(req, "撤销文件分享", "撤销一条文件分享链接", { objectHref: "#/files", fileId: share.fileId });
     res.json({ ok: true });
   }));
 
@@ -1521,6 +1550,7 @@ export function registerFilesRoutes(app: Express) {
     }
     await repository.setCurrentVersion(loaded.file.versionGroupId || loaded.file.id, file.id);
     await repository.logAccess({ fileId: file.id, userId: req.user!.id, action: "version" });
+    auditFile(req, "上传文件新版本", `为文件「${loaded.file.originalName}」上传新版本「${file.originalName}」`, { objectLabel: file.originalName, objectHref: "#/files", fileId: file.id });
     if (isOfficeFile(file.mime, file.originalName) || isHeicFile(file.mime, file.originalName) || file.mime === "application/pdf" || file.mime.startsWith("image/")) {
       deriveQueue.enqueue(file.id);
     }
@@ -1558,6 +1588,7 @@ export function registerFilesRoutes(app: Express) {
       for (const file of previousCurrent) migrated += await repository.migrateReferences(file.id, target.id);
     }
     await repository.logAccess({ fileId: target.id, userId: req.user!.id, action: "promote" });
+    auditFile(req, "切换文件版本", `切换文件「${target.originalName}」为当前版本${migrated ? `，迁移引用 ${migrated} 处` : ""}`, { objectLabel: target.originalName, objectHref: "#/files", fileId: target.id, count: migrated });
     res.json({ ok: true, currentId: target.id, migrated });
   }));
 
@@ -1613,6 +1644,7 @@ export function registerFilesRoutes(app: Express) {
         ip: req.ip || ""
       }).catch((error) => console.error("[files] logAccess 后台任务失败:", error));
     });
+    auditFile(req, "打包下载文件", `打包下载 ${entries.length} 个文件为「${finalName}」${skipped.length ? `（跳过 ${skipped.length} 个无权/不存在）` : ""}`, { objectLabel: finalName, objectHref: "#/files", count: entries.length });
     stream.pipe(res);
   }));
 
@@ -1654,6 +1686,7 @@ export function registerFilesRoutes(app: Express) {
     const name = sanitizeOriginalName(parsed.data.name || `合并文件-${shanghaiToday()}.pdf`);
     const finalName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`;
     await repository.logAccess({ fileId: parsed.data.ids[0], userId: req.user!.id, action: "merge", ip: req.ip || "" });
+    auditFile(req, "合并下载文件", `合并 ${buffers.length} 个 PDF 下载为「${finalName}」`, { objectLabel: finalName, objectHref: "#/files", count: buffers.length });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", contentDisposition(finalName, false));
     res.send(merged);
@@ -1705,6 +1738,7 @@ export function registerFilesRoutes(app: Express) {
         problems.push({ id: row.id, name: row.originalName, problem: code === "ENOENT" ? "磁盘上不存在" : `读取失败：${(error as Error).message}` });
       }
     }
+    auditFile(req, "文件完整性巡检", `执行文件完整性巡检：检查 ${checked} 个，发现问题 ${problems.length} 个`, { count: checked });
     res.json({
       checked,
       problems,
@@ -1820,6 +1854,14 @@ export function registerFilesRoutes(app: Express) {
     if (!bytes) {
       res.status(415).json({ message: "该格式暂不支持在线查看，请联系发送方提供 PDF" });
       return;
+    }
+    if (wantsDownload) {
+      void appendAuditLog(getStore(), {
+        category: "system", action: "分享链接下载文件",
+        message: `外部访客通过分享链接下载文件「${file.originalName}」`,
+        actorId: share.createdBy, actorName: "外部访客（分享链接）", teamId: share.teamId || file.teamId,
+        meta: { objectLabel: file.originalName, objectHref: "#/files", fileId: file.id }
+      }).catch(() => undefined);
     }
     await repository.logAccess({
       fileId: file.id,

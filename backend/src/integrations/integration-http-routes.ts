@@ -7,6 +7,7 @@ import { clampScopesToRoleCeiling } from "../iam/iam-foundation.js";
 import { getStore } from "../store.js";
 import { getIntegrationControlPlaneService } from "./integration-runtime.js";
 import { localRunnerAgentRouter, localRunnerWebRouter } from "./local-runner-http-routes.js";
+import { auditOp } from "../audit-log.js";
 
 const router = Router();
 const oauthCallbackLimiter = rateLimit({
@@ -307,16 +308,17 @@ router.get("/tools", handle(async (req, res, id) => send(
   id,
   await service().tools(req.user!, String(req.query.connectionId || ""), String(req.query.teamId || ""))
 )));
-router.post("/tools/:id/approve", handle(async (req, res, id) => send(
-  res,
-  id,
-  await service().approveTool(req.user!, req.params.id, reviewSchema.parse(req.body))
-)));
-router.post("/tools/:id/reject", handle(async (req, res, id) => send(
-  res,
-  id,
-  await service().rejectTool(req.user!, req.params.id, z.object({ note: z.string().max(500).default("") }).strict().parse(req.body).note)
-)));
+router.post("/tools/:id/approve", handle(async (req, res, id) => {
+  const result = await service().approveTool(req.user!, req.params.id, reviewSchema.parse(req.body));
+  auditOp(getStore(), req.user!, "工具审批通过", "批准一个集成工具上线", { objectHref: "#/exchange" });
+  send(res, id, result);
+}));
+router.post("/tools/:id/reject", handle(async (req, res, id) => {
+  const note = z.object({ note: z.string().max(500).default("") }).strict().parse(req.body).note;
+  const result = await service().rejectTool(req.user!, req.params.id, note);
+  auditOp(getStore(), req.user!, "工具审批驳回", `驳回一个集成工具${note ? `：${note}` : ""}`, { objectHref: "#/exchange", reason: note });
+  send(res, id, result);
+}));
 router.post("/tools/:id/test", handle(async (req, res, id) => {
   res.status(202);
   send(res, id, await service().testTool(req.user!, req.params.id));
@@ -329,12 +331,16 @@ router.get("/approvals", handle(async (req, res, id) => send(
 )));
 router.get("/approvals/:id", handle(async (req, res, id) => send(res, id, await service().approval(req.user!, req.params.id))));
 router.post("/approvals/:id/approve", handle(async (req, res, id) => {
+  const result = await service().approveExecution(req.user!, req.params.id);
+  auditOp(getStore(), req.user!, "集成审批通过", "批准一条集成执行申请", { objectHref: "#/exchange" });
   res.status(202);
-  send(res, id, await service().approveExecution(req.user!, req.params.id));
+  send(res, id, result);
 }));
 router.post("/approvals/:id/reject", handle(async (req, res, id) => {
   const body = z.object({ note: z.string().max(1_000).default("") }).strict().parse(req.body || {});
-  send(res, id, await service().rejectExecution(req.user!, req.params.id, body.note));
+  const result = await service().rejectExecution(req.user!, req.params.id, body.note);
+  auditOp(getStore(), req.user!, "集成审批驳回", `驳回一条集成执行申请${body.note ? `：${body.note}` : ""}`, { objectHref: "#/exchange", reason: body.note });
+  send(res, id, result);
 }));
 
 router.get("/calls", handle(async (req, res, id) => send(

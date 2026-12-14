@@ -125,6 +125,16 @@ async function sendPlatformAction(res: Response, action: () => Promise<Record<st
   }
 }
 
+/** 审批动作进系统日志（2026-12-14）：通用审批流此前只有审批表自有记录，
+ *  系统日志查不到谁批的。只记成功动作，表单内容不进日志。 */
+function auditApproval(req: Request, action: string, message: string, meta?: Record<string, unknown>) {
+  auditOp(getStore(), req.user!, action, message, { objectHref: "#/approvals", ...meta });
+}
+function approvalResultPart(result: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = result[key];
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
 function approvalServiceOrFail(res: Response) {
   const service = getStore().approvalOperations;
   if (!service) res.status(503).json({ message: "审批服务尚未就绪" });
@@ -460,12 +470,18 @@ export function registerIamRoutes(app: Express) {
 
   app.post("/api/v1/approval-workflows", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.status(201).json(await service.createWorkflow(req.user!, approvalWorkflowInputSchema.parse(req.body)));
+    const body = approvalWorkflowInputSchema.parse(req.body);
+    const result = await service.createWorkflow(req.user!, body);
+    auditApproval(req, "新建审批流程", `新建审批流程「${body.name}」`, { objectLabel: body.name });
+    res.status(201).json(result);
   }));
 
   app.put("/api/v1/approval-workflows/:id", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.updateWorkflow(req.user!, req.params.id, approvalWorkflowInputSchema.parse(req.body)));
+    const body = approvalWorkflowInputSchema.parse(req.body);
+    const result = await service.updateWorkflow(req.user!, req.params.id, body);
+    auditApproval(req, "更新审批流程", `更新审批流程「${body.name}」`, { objectLabel: body.name });
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-workflows/resolve", requireAuth, asyncRoute(async (req, res) => {
@@ -486,7 +502,10 @@ export function registerIamRoutes(app: Express) {
 
   app.post("/api/v1/approval-workflows/:id/publish", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.publishWorkflow(req.user!, req.params.id));
+    const result = await service.publishWorkflow(req.user!, req.params.id);
+    const workflow = approvalResultPart(result, "workflow");
+    auditApproval(req, "发布审批流程", `发布审批流程「${String(workflow.name || req.params.id)}」`, { objectLabel: String(workflow.name || req.params.id) });
+    res.json(result);
   }));
 
   app.get("/api/v1/approval-instances", requireAuth, asyncRoute(async (req, res) => {
@@ -503,7 +522,9 @@ export function registerIamRoutes(app: Express) {
       formData: z.record(z.string(), z.unknown()).default({}), businessSnapshot: z.record(z.string(), z.unknown()).default({}),
       comment: z.string().trim().max(1000).default(""), idempotencyKey: z.string().trim().min(8).max(160)
     }).strict().parse(req.body);
-    res.status(201).json(await service.createInstance(req.user!, body, { requestId: String(req.headers["x-request-id"] || "") }));
+    const result = await service.createInstance(req.user!, body, { requestId: String(req.headers["x-request-id"] || "") });
+    auditApproval(req, "提交审批申请", `提交审批申请「${body.title}」`, { objectLabel: body.title });
+    res.status(201).json(result);
   }));
 
   app.get("/api/v1/approval-instances/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -513,12 +534,18 @@ export function registerIamRoutes(app: Express) {
 
   app.post("/api/v1/approval-instances/:id/withdraw", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.withdrawInstance(req.user!, req.params.id, approvalActionSchema.omit({ version: true }).parse(req.body)));
+    const body = approvalActionSchema.omit({ version: true }).parse(req.body);
+    const result = await service.withdrawInstance(req.user!, req.params.id, body);
+    const instance = approvalResultPart(result, "instance");
+    auditApproval(req, "撤回审批申请", `撤回审批申请「${String(instance.title || req.params.id)}」${body.comment ? `：${body.comment}` : ""}`, { objectLabel: String(instance.title || req.params.id), reason: body.comment });
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-instances/:id/remind", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.remindInstance(req.user!, req.params.id, approvalActionSchema.omit({ version: true }).parse(req.body)));
+    const result = await service.remindInstance(req.user!, req.params.id, approvalActionSchema.omit({ version: true }).parse(req.body));
+    auditApproval(req, "催办审批申请", "催办一条审批申请");
+    res.json(result);
   }));
 
   app.get("/api/v1/approval-tasks", requireAuth, asyncRoute(async (req, res) => {
@@ -530,24 +557,38 @@ export function registerIamRoutes(app: Express) {
   app.post("/api/v1/approval-tasks/:id/:decision", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
     const decision = z.enum(["approve", "reject"]).parse(req.params.decision);
-    res.json(await service.decideTask(req.user!, req.params.id, decision, approvalActionSchema.parse(req.body)));
+    const body = approvalActionSchema.parse(req.body);
+    const result = await service.decideTask(req.user!, req.params.id, decision, body);
+    const instance = approvalResultPart(result, "instance");
+    const title = String(instance.title || req.params.id);
+    auditApproval(req, decision === "approve" ? "审批任务通过" : "审批任务驳回",
+      `审批「${title}」${decision === "approve" ? "通过" : "驳回"}${instance.status ? `（申请状态 ${String(instance.status)}）` : ""}${body.comment ? `：${body.comment}` : ""}`,
+      { objectLabel: title, reason: body.comment });
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-tasks/:id/transfer", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
     const body = approvalActionSchema.omit({ version: true }).extend({ membershipId: z.string().trim().min(1).max(90) }).parse(req.body);
-    res.json(await service.transferTask(req.user!, req.params.id, body));
+    const result = await service.transferTask(req.user!, req.params.id, body);
+    auditApproval(req, "转交审批任务", `转交一条审批任务${body.comment ? `：${body.comment}` : ""}`, { reason: body.comment });
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-tasks/:id/add-approver", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
     const body = approvalActionSchema.omit({ version: true }).extend({ membershipId: z.string().trim().min(1).max(90) }).parse(req.body);
-    res.json(await service.addApprover(req.user!, req.params.id, body));
+    const result = await service.addApprover(req.user!, req.params.id, body);
+    auditApproval(req, "审批加签", `为一条审批任务加签${body.comment ? `：${body.comment}` : ""}`, { reason: body.comment });
+    res.json(result);
   }));
 
   app.post("/api/v1/approval-tasks/:id/comment", requireAuth, asyncRoute(async (req, res) => {
     const service = approvalServiceOrFail(res); if (!service) return;
-    res.json(await service.commentTask(req.user!, req.params.id, approvalActionSchema.omit({ version: true }).parse(req.body)));
+    const body = approvalActionSchema.omit({ version: true }).parse(req.body);
+    const result = await service.commentTask(req.user!, req.params.id, body);
+    auditApproval(req, "审批任务留言", `审批任务留言${body.comment ? `：${body.comment}` : ""}`, { reason: body.comment });
+    res.json(result);
   }));
 
   app.post("/api/accounts", requireAuth, asyncRoute(async (req, res) => {
