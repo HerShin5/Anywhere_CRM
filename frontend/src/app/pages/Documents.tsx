@@ -165,6 +165,10 @@ export function Documents() {
 
   const refresh = async () => {
     invalidateQueries("trade-documents");
+    // 审批中心的单据待审缓存 key 是 approvals-documents，前缀
+    // trade-documents 失效不到它：不补这一发，60 秒内切到审批
+    // 中心会吃旧缓存、新送审单据不出现。
+    invalidateQueries("approvals");
     await q.refetch();
   };
 

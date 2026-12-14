@@ -180,6 +180,14 @@ check(statusLabel("pending_approval") === "待审批", "pending_approval 应显�
 check(statusLabel("exported") === "已导出", "exported 应显示已导出");
 check(read("./app/pages/Deals.tsx").includes("推进阶段："), "商机应有推进弹窗");
 check(read("./app/pages/Approvals.tsx").includes("单据三方审批"), "审批中心应合并单据待审");
+// 自动刷新回归（2026-12-14）：审批中心须订阅失效+轮询+可见重取且单据待审真重取；
+// 智能体技能页须轮询+可见重取；单据页失效须覆盖审批中心缓存 key。
+const approvalsPage = read("./app/pages/Approvals.tsx");
+check(approvalsPage.includes("subscribeCacheInvalidated") && approvalsPage.includes("60_000") && approvalsPage.includes("visibilitychange") && approvalsPage.includes("dq.refetch()"), "审批中心应自动刷新（订阅+轮询+可见）且单据待审真重取");
+const agentSkillsPage = read("./app/pages/AgentSkills.tsx");
+check(agentSkillsPage.includes("60_000") && agentSkillsPage.includes("visibilitychange"), "智能体技能页应轮询+可见自动刷新");
+check(read("./app/pages/Documents.tsx").includes('invalidateQueries("approvals")'), "单据页失效应覆盖审批中心缓存");
+check(read("./app/store.tsx").includes("joined = entry.promise"), "useQuery 加入在途请求须跟到派生重取，不能停在旧列表");
 check(read("./app/pages/deep/DocumentDeep.tsx").includes("须先提交审批并集齐财务、销售主管、老板三票"), "单据未审批发送应说明原因");
 check(read("./app/pages/Customers.tsx").includes("本范围共"), "客户计数应区分筛选与范围总数");
 check(read("./app/pages/Exams.tsx").includes("开始答题"), "考试应有答题入口");

@@ -2,10 +2,14 @@
  * 审批中心：审批实例一览；待我审批的事项可直接同意或驳回；
  * 自己发起的进行中审批可以撤回。
  * 数据来自审批实例与审批任务接口（旧前端 platform-approvals 模块同源）。
+ * 自动刷新与待办角标/铃铛同口径：订阅缓存失效（单据送审/投票、
+ * 本页同意/驳回/撤回后 invalidate 对应前缀，防抖重取）、60 秒轮询
+ * （别人刚发起的审批也能对齐）、切回标签页可见时立刻重取；
+ * 此前无轮询无订阅，停在本页时新审批不出现、须手动刷新。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useAuth, useQuery, safeRandomUUID} from "../store";
+import { invalidateQueries, subscribeCacheInvalidated, useAuth, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { navigate } from "../router";
@@ -123,13 +127,44 @@ export function Approvals() {
   const loading = iq.loading || tq.loading;
   const error = iq.error || tq.error;
 
-  const refresh = () => {
+  const refresh = async (): Promise<boolean> => {
     invalidateQueries("approvals");
     invalidateQueries("approval-tasks");
-    invalidateQueries("approvals-documents");
-    iq.refetch();
-    tq.refetch();
+    // 单据待审也要真重取：此前只失效不 refetch，靠 useQuery 订阅
+    // 兜底，在途请求被加入时可能停在旧状态。
+    const results = await Promise.all([iq.refetch(), tq.refetch(), dq.refetch()]);
+    return results.every((v) => v !== false);
   };
+
+  // 自动刷新：失效订阅（同标签页送审/投票/审批动作）+ 60 秒轮询
+  // （跨账号/跨标签页新发起的审批）+ 切回可见立刻重取。
+  const refetchAllRef = useRef<() => void>(() => {});
+  refetchAllRef.current = () => {
+    void iq.refetch();
+    void tq.refetch();
+    void dq.refetch();
+  };
+  useEffect(() => {
+    let debounce: number | undefined;
+    const unsubscribe = subscribeCacheInvalidated((prefix) => {
+      if (prefix && !/^(approvals|approval-tasks|trade-documents)/.test(prefix)) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => refetchAllRef.current(), 150);
+    });
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refetchAllRef.current();
+    }, 60_000);
+    function onVisible() {
+      if (document.visibilityState === "visible") refetchAllRef.current();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(debounce);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      unsubscribe();
+    };
+  }, []);
 
   const decide = async (task: ApprovalTask, decision: "approve" | "reject") => {
     if (decision === "reject" && !await confirmDialog("确定驳回这条审批吗？", { danger: true })) return;
@@ -143,7 +178,7 @@ export function Approvals() {
           idempotencyKey: `approval:${Date.now()}:${safeRandomUUID()}`,
         }),
       });
-      refresh();
+      await refresh();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "审批操作失败");
     } finally {
@@ -165,7 +200,7 @@ export function Approvals() {
           idempotencyKey: `withdraw:${Date.now()}:${safeRandomUUID()}`,
         }),
       });
-      refresh();
+      await refresh();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "撤回失败");
     } finally {
@@ -185,7 +220,7 @@ export function Approvals() {
             · 待我审批的事项可直接同意或驳回
           </p>
         </div>
-        <RefreshButton onRefresh={async () => { await refresh(); }} />
+        <RefreshButton onRefresh={refresh} />
       </div>
 
       <div className="toolbar">
@@ -212,7 +247,7 @@ export function Approvals() {
         {loading ? (
           <Spinner />
         ) : error ? (
-          <ErrorState error={error} onRetry={refresh} />
+          <ErrorState error={error} onRetry={() => { void refresh(); }} />
         ) : rows.length === 0 ? (
           <EmptyState title="没有审批" hint={filteredPendingDocs.length ? "通用审批暂无；上方有单据待三方审批。" : "有人发起审批（报价、折扣、客户转移、单据三方审批等）后，会出现在这里。"} />
         ) : (

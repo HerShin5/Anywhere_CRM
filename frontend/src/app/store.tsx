@@ -77,33 +77,28 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
   const seqRef = useRef(0);
-  // 同 key 已有在途请求时加入等待：发起方 bump 只重渲染它自己，
-  // 加入方若不自己 bump，数据回来后界面会一直停在加载态。
-  const joinInFlight = (): boolean => {
-    const entry = getEntry();
-    if (!entry.promise) return false;
-    const join = (promise: Promise<T>) => {
-      const done = () => {
-        // 发起方可能因失效/取消立刻重取（entry.promise 已换新），
-        // 继续加入新请求，否则加入方停在占位旧数上。
-        if (entry.promise && entry.promise !== promise) join(entry.promise);
-        if (mounted.current) bump((n) => n + 1);
-      };
-      void promise.then(done, done);
-    };
-    join(entry.promise);
-    return true;
-  };
   const refetch = useCallback(async (): Promise<boolean> => {
     const entry = getEntry();
     // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
     const seq = ++seqRef.current;
-    const generation = entry.generation || 0;
     if (entry.promise && seq === 1) {
-      await entry.promise.catch(() => undefined);
+      // 首访加入同 key 在途请求，避免重复打接口；但必须跟到底：
+      // 在途请求若是失效前发起的，它回来时会因 generation 变化
+      // 派生一轮重取（entry.promise 换新），只等第一轮就返回的话，
+      // 新数据写回缓存时没人 bump 本组件，界面停在旧列表上
+      // （新建 Skill 后列表不自动刷新、手动刷新才出现的真因）。
+      let joined: Promise<T> | null = entry.promise;
+      while (joined) {
+        await joined.catch(() => undefined);
+        joined = entry.promise && entry.promise !== joined ? entry.promise : null;
+      }
       if (mounted.current) bump((n) => n + 1);
-      return true;
+      // 加入的请求失败、或失效后没人派生重取（updatedAt 仍为 0）：
+      // 不能把旧数当新数返回，落到下面真取一轮。
+      if (entry.data && entry.updatedAt !== 0) return true;
+      if (entry.error && entry.updatedAt !== 0) return false;
     }
+    const generation = entry.generation || 0;
     // 请求被中途取消（比如登录跳转、路由切换、网络抖动）是暂时的，
     // 自动重取一次，别把 "signal is aborted without reason" 这种原始报错直接甩给用户。
     // 只有取消/超时才重试，其他错（比如 500、权限）不重试。
@@ -147,6 +142,30 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // 同 key 已有在途请求时加入等待：发起方 bump 只重渲染它自己，
+  // 加入方若不自己 bump，数据回来后界面会一直停在加载态。
+  const joinInFlight = (): boolean => {
+    const entry = getEntry();
+    if (!entry.promise) return false;
+    const join = (promise: Promise<T>) => {
+      const done = () => {
+        // 发起方可能因失效/取消立刻重取（entry.promise 已换新），
+        // 继续加入新请求，否则加入方停在占位旧数上。
+        if (entry.promise && entry.promise !== promise) {
+          join(entry.promise);
+        } else if (entry.updatedAt === 0) {
+          // 加入的请求是失效前发起的且没派生重取（如它失败了）：
+          // 缓存仍标过期，自己补取一轮，别停在旧列表等手动刷新。
+          void refetch();
+        }
+        if (mounted.current) bump((n) => n + 1);
+      };
+      void promise.then(done, done);
+    };
+    join(entry.promise);
+    return true;
+  };
 
   useEffect(() => {
     const entry = getEntry();

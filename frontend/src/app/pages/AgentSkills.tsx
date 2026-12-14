@@ -9,7 +9,7 @@
  * - DELETE /api/agent/skill-resources/:id —— 下架
  * 启用 / 停用只针对团队上架的 Skill 资源；内置技能由系统维护，不可改状态。
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
@@ -130,6 +130,29 @@ export function AgentSkills() {
   }, [resources.data, keyword]);
 
   const canManage = resources.data?.canManage ?? false;
+
+  // 自动刷新与销售技能中心/待办角标同口径：本页写操作靠
+  // invalidate+refetch 即时更新；别的账号/标签页上架、发布、停用
+  // 时本页收不到失效通知，靠 60 秒轮询对齐，切回标签页可见时
+  // 立刻重取，不用手动刷新才看到新状态。
+  const refetchAllRef = useRef<() => void>(() => {});
+  refetchAllRef.current = () => {
+    void skills.refetch();
+    void resources.refetch();
+  };
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refetchAllRef.current();
+    }, 60_000);
+    function onVisible() {
+      if (document.visibilityState === "visible") refetchAllRef.current();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   async function refresh() {
     invalidateQueries("agent-skills");
