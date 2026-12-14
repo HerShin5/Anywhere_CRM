@@ -148,22 +148,27 @@ function webResultToLead(
   if (NON_COMPANY_HOSTS.test(link)) return null;
   const domain = domainFromUrl(link);
   const company = (title || "").split(/[-|｜–—]/)[0].trim() || companyFromDomain(domain);
+  const summary = (snippet || "").trim();
   return {
     company: company.slice(0, 120),
     officialWebsite: probableOfficialWebsite(link),
     country: "未知",
-    business: (snippet || "").slice(0, 160) || "待核实业务",
+    // 搜索摘要是文章/页面简介，不是结构化业务字段：只进 description/
+    // evidenceSummary 供人工核实，绝不能填进 business 冒充业务证明——
+    // 下游相关性判定会把非回声 business 当真实业务放行无网址候选，
+    // 摘要蹭到产品词的文章（如「双路并行各显其能」）就这样漏进池。
+    business: "待核实业务",
     contact: "待维护",
     contactInfo: "",
-    description: (snippet || "").slice(0, 240),
+    description: summary.slice(0, 240),
     confidence: 62,
     sourceUrl: link,
     recordType: "discovery_page",
-    evidenceSummary: (snippet || title || "公开搜索结果").slice(0, 500),
+    evidenceSummary: (summary || title || "公开搜索结果").slice(0, 500),
     matchedFields: [
       "company",
       ...(probableOfficialWebsite(link) ? ["officialWebsite"] : []),
-      "description"
+      ...(summary ? ["description"] : [])
     ]
   };
 }
