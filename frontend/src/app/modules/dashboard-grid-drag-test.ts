@@ -113,13 +113,16 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(p.items, "级联推移");
 }
 
-// 7) 部分重叠也推移不弹回：WhatsApp 拖到 (8,2) 半压 my-deals，my-deals 向下让位。
+// 7) 纵向部分重叠整步换位（2026-12-14 复查再修）：WhatsApp 下拖 1 格到
+//    (8,2) 时目标格同时压原位和 my-deals，旧版 my-deals 被挤下、原位留洞；
+//    现整步到 (8,3)，my-deals 交换上浮填原位 (8,1)。
 {
   const p = previewMoveModule(base(), "whatsapp-pending", { x: 8, y: 2, w: 4, h: 2 });
   assert.ok(p, "部分重叠应有预览");
-  check(rectEq(p.target, 8, 2, 4, 2), "部分重叠占位仍是目标格");
-  check(rectOf(p.items, "my-deals").y >= 4, "my-deals 向下让位");
-  assertNoOverlap(p.items, "部分重叠推移");
+  check(rectEq(p.target, 8, 3, 4, 2), "纵向部分重叠整步到原位下方一整卡高");
+  check(rectEq(rectOf(p.items, "whatsapp-pending"), 8, 3, 4, 2), "WhatsApp 落整步目标格");
+  check(rectEq(rectOf(p.items, "my-deals"), 8, 1, 4, 2), "my-deals 上浮填原位不被挤下");
+  assertNoOverlap(p.items, "部分重叠整步换位");
 }
 
 // 8) KPI 整行推移 + 拖回压实：KPI 拖到 y=1，整行占位 x=0 w=12 h=1；
@@ -180,7 +183,7 @@ assertNoOverlap(base(), "默认布局");
 {
   const p = previewMoveModule(base(), "whatsapp-pending", { x: 6, y: 2, w: 4, h: 2 });
   assert.ok(p, "截图场景应有预览");
-  check(rectEq(p.target, 6, 2, 4, 2), "占位 = todos 右下目标格 6,2");
+  check(rectEq(p.target, 6, 3, 4, 2), "纵向部分重叠整步，占位 = todos 右下整步格 6,3");
   check(
     rectEq(rectOf(p.items, "whatsapp-pending"), p.target.x, p.target.y, p.target.w, p.target.h),
     "preview 里 WhatsApp 就在占位格",
@@ -188,7 +191,7 @@ assertNoOverlap(base(), "默认布局");
   const committed = moveModuleTo(base(), "whatsapp-pending", { x: 6, y: 2, w: 4, h: 2 });
   assert.deepEqual(committed, p.items, "松手提交与占位同一 preview，逐项一致");
   checked += 1;
-  check(rectOf(committed, "whatsapp-pending").y === 2, "落点不在页面最下方远处");
+  check(rectOf(committed, "whatsapp-pending").y === 3, "落点不在页面最下方远处");
   assertNoOverlap(committed, "截图场景落位");
   // 再从落位处拖回原位 8,1 也能回去。
   const back = moveModuleTo(committed, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
@@ -307,6 +310,29 @@ assertNoOverlap(base(), "默认布局");
   assert.deepEqual(b2, real(), "B 拖回精确恢复真实布局");
   checked += 1;
   assertNoOverlap(b2, "B 拖回");
+
+  // B2（2026-12-14 复查再修）：今日待办只下拖 1 格（目标 6,6 与原位纵向
+  // 部分重叠）时旧版 WhatsApp 被挤到 8,8、原位留洞；现整步到 6,7，
+  // WhatsApp 上浮填原位 8,5，拖回精确恢复。
+  const c1 = moveModuleTo(real(), "todos", { x: 6, y: 6, w: 6, h: 2 });
+  check(rectEq(rectOf(c1, "todos"), 6, 7, 6, 2), "B2 今日待办整步落下排");
+  check(rectEq(rectOf(c1, "whatsapp-pending"), 8, 5, 4, 2), "B2 WhatsApp 上浮填原位不被挤下");
+  assertNoOverlap(c1, "B2 下拖一格");
+  const c2 = moveModuleTo(c1, "todos", { x: 6, y: 5, w: 6, h: 2 });
+  assert.deepEqual(c2, real(), "B2 拖回精确恢复真实布局");
+  checked += 1;
+  assertNoOverlap(c2, "B2 拖回");
+
+  // B3：WhatsApp 只上拖 1 格（目标 8,6）同样整步到 8,5，今日待办让到下排，
+  // 拖回精确恢复。
+  const d1 = moveModuleTo(real(), "whatsapp-pending", { x: 8, y: 6, w: 4, h: 2 });
+  check(rectEq(rectOf(d1, "whatsapp-pending"), 8, 5, 4, 2), "B3 WhatsApp 整步上拖落位");
+  check(rectEq(rectOf(d1, "todos"), 6, 7, 6, 2), "B3 今日待办让位到下排");
+  assertNoOverlap(d1, "B3 上拖一格");
+  const d2 = moveModuleTo(d1, "whatsapp-pending", { x: 8, y: 7, w: 4, h: 2 });
+  assert.deepEqual(d2, real(), "B3 拖回精确恢复真实布局");
+  checked += 1;
+  assertNoOverlap(d2, "B3 拖回");
 }
 
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
