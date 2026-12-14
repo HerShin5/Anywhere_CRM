@@ -264,7 +264,43 @@ export function Dashboard() {
     onResizeBlocked: () => {
       toast.error("空间不够，先挪开旁边的卡");
     },
+    // 拖拽取消 / 推移失败：明说已回原位，不假装拖成功了。
+    onDragBlocked: (reason) => {
+      toast.info(reason === "cancelled" ? "已取消拖拽，卡片回到原位" : "这里放不下，卡片回到原位");
+    },
   });
+
+  // 拖动中其他卡按 preview 让位时平滑滑动（2026-12-14 碰撞推移重做）：
+  // preview 一变，逐卡量当前视觉位置（含上一段滑动动画），取消旧动画后
+  // 从视觉位置滑到新格子位置；被拖卡跟随指针，不参与。减动效直接落位。
+  const previewItems = gridDrag.previewItems;
+  const draggingId = gridDrag.drag?.id;
+  // 只在让位结果真变时跑滑动动画：指针在同一格内移动 preview 引用也变，
+  // 若每次都重启画，让位的卡会被反复打断、滑不到位。
+  const previewSig = previewItems
+    ? previewItems.map((p) => `${p.id}:${p.rect.x},${p.rect.y}`).join("|")
+    : "";
+  useLayoutEffect(() => {
+    if (!previewSig || prefersReducedMotion()) return;
+    const grid = gridDragRef.current?.gridRef.current;
+    if (!grid) return;
+    grid.querySelectorAll<HTMLElement>("[data-dash-module]").forEach((el) => {
+      if (el.dataset.dashModule === draggingId) return;
+      const visual = el.getBoundingClientRect();
+      el.getAnimations().forEach((a) => a.cancel());
+      const now = el.getBoundingClientRect();
+      const dx = visual.left - now.left;
+      const dy = visual.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: "translate(0px, 0px)" },
+        ],
+        { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    });
+  }, [previewSig, draggingId]);
 
   const gridDragRef = useRef(gridDrag);
   gridDragRef.current = gridDrag;
@@ -653,8 +689,14 @@ export function Dashboard() {
         {canvasModules.map((m) => {
           const node = renderModule(m.id);
           if (!node) return null;
-          const { x, y, w, h } = m.rect;
           const isDragging = gridDrag.drag?.id === m.id;
+          // 拖动中其他卡按 preview rect 渲染让位（碰撞推移，2026-12-14）；
+          // 被拖卡留在原格 + transform 跟随指针，松手提交同一份 preview。
+          const previewRect =
+            !isDragging && previewItems
+              ? previewItems.find((p) => p.id === m.id)?.rect
+              : undefined;
+          const { x, y, w, h } = previewRect ?? m.rect;
           const isResizing = gridDrag.resize?.id === m.id;
           const style: React.CSSProperties = {
             gridColumn: `${x + 1} / span ${w}`,
