@@ -194,6 +194,43 @@ function filterExistingCrmOpportunities(
   return { opportunities: filtered, skipped };
 }
 
+/**
+ * 落库前国家过滤：目标国家明确、候选国家也明确且不在目标内 → 剔除并计 skipped。
+ * 候选国家未知（空/未知/待核实）不剔除——没证据说它无关，留给人工核实；
+ * 目标为空或含 Global/全球 时不限制。
+ */
+function filterCountryMismatched<T extends { company: string; country?: string }>(
+  items: T[],
+  targetsRaw: string | string[]
+) {
+  const targetParts = (Array.isArray(targetsRaw) ? targetsRaw : [targetsRaw])
+    .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const unrestricted = !targetParts.length
+    || targetParts.some((value) => /^(global|worldwide|全球|不限)$/iu.test(value));
+  const targets = new Set(
+    targetParts.map((value) => normalizeProviderCountry(value)).filter(Boolean)
+  );
+  if (unrestricted || !targets.size) {
+    return { opportunities: items, skipped: [] as Array<{ company: string; reason: string }> };
+  }
+  const opportunities: T[] = [];
+  const skipped: Array<{ company: string; reason: string }> = [];
+  for (const item of items) {
+    const country = normalizeProviderCountry(item.country || "");
+    if (country && !targets.has(country)) {
+      skipped.push({
+        company: item.company || "未命名候选",
+        reason: `国家不符：候选在「${item.country}」，目标市场是「${targetParts.join("、")}」`
+      });
+      continue;
+    }
+    opportunities.push(item);
+  }
+  return { opportunities, skipped };
+}
+
 function recordProviderPreflightFailure(
   user: SessionUser,
   runId: string,
@@ -730,12 +767,13 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
   };
   const rawOpportunities = lfindOpportunitiesFromResult(normalizedLfind, detail.task.id, user, sourceLabel);
   const store = getStore();
-  const existingFilter = filterExistingCrmOpportunities(rawOpportunities, store, user.teamId);
+  const countryFilter = filterCountryMismatched(rawOpportunities, parsed.summary.markets);
+  const existingFilter = filterExistingCrmOpportunities(countryFilter.opportunities, store, user.teamId);
   await store.reloadProspectCandidates?.();
   const persistence = persistProviderOpportunities(existingFilter.opportunities, {
     rawCount: parsed.summary.rawFound || parsed.opportunities.length,
     deduplicatedCount: Math.max(0, parsed.summary.rawFound - parsed.opportunities.length),
-    existingFilteredCount: existingFilter.skipped.length
+    existingFilteredCount: existingFilter.skipped.length + countryFilter.skipped.length
   });
   await persistCandidateChanges(store, persistence.opportunities, true);
   const runId = `lfind_${taskId}`;
@@ -749,6 +787,7 @@ async function syncLfindTaskResult(user: SessionUser, taskId: string) {
     opportunities: persistence.opportunities,
     incrementalStats: persistence.incrementalStats,
     skipped: [
+      ...countryFilter.skipped,
       ...existingFilter.skipped,
       ...parsed.skipped.map((item) => ({
         company: item.company || "未命名候选",
@@ -886,7 +925,8 @@ export function registerLeadFinderRoutes(app: Express) {
         if (domainKey) mergedByKey.set(domainKey, mergedRecord);
       }
     }
-    const merged: WebsiteOpportunity[] = mergedRecords.slice(0, limit).map((record) =>
+    const countryFilter = filterCountryMismatched(mergedRecords, body.countries);
+    const merged: WebsiteOpportunity[] = countryFilter.opportunities.slice(0, limit).map((record) =>
       withProspectVerificationReport({
         id: `lf_${record.source}_${randomUUID()}`,
         company: record.company,
@@ -910,7 +950,8 @@ export function registerLeadFinderRoutes(app: Express) {
     await store.reloadProspectCandidates?.();
     const persistence = persistProviderOpportunities(merged, {
       rawCount: pages.reduce((sum, page) => sum + page.records.length, 0),
-      deduplicatedCount: Math.max(0, pages.reduce((sum, page) => sum + page.records.length, 0) - mergedRecords.length)
+      deduplicatedCount: Math.max(0, pages.reduce((sum, page) => sum + page.records.length, 0) - mergedRecords.length),
+      existingFilteredCount: countryFilter.skipped.length
     });
     await persistCandidateChanges(
       store,
@@ -919,6 +960,7 @@ export function registerLeadFinderRoutes(app: Express) {
     );
     res.json({
       opportunities: persistence.opportunities,
+      skipped: countryFilter.skipped,
       sources: Object.fromEntries(sourceStats.map((item) => [item.id, item.count])),
       sourceStats,
       incrementalStats: persistence.incrementalStats,
@@ -1593,8 +1635,15 @@ export function registerLeadFinderRoutes(app: Express) {
       deduped.push(lead);
     }
 
+    // 落库前先按目标国家过滤：明确不在目标市场的候选不入池，计入 skipped 说明。
+    const countryFilter = filterCountryMismatched(deduped, body.countries);
+    if (countryFilter.skipped.length) {
+      skipped.push(...countryFilter.skipped.slice(0, 12).map((item) =>
+        `${item.company}（${item.reason}）`
+      ));
+    }
     // 落库为 WebsiteOpportunity
-    const opportunities: WebsiteOpportunity[] = deduped.slice(0, query.limit * 2).map((lead) =>
+    const opportunities: WebsiteOpportunity[] = countryFilter.opportunities.slice(0, query.limit * 2).map((lead) =>
       withProspectVerificationReport({
         id: `lf_${lead.source}_${randomUUID()}`,
         company: lead.company,
@@ -1630,7 +1679,7 @@ export function registerLeadFinderRoutes(app: Express) {
     const persistence = persistProviderOpportunities(existingFilter.opportunities, {
       rawCount: collected.length,
       deduplicatedCount: Math.max(0, collected.length - deduped.length),
-      existingFilteredCount: existingFilter.skipped.length
+      existingFilteredCount: existingFilter.skipped.length + countryFilter.skipped.length
     });
     await persistCandidateChanges(
       store,

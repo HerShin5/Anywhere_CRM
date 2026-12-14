@@ -20,7 +20,7 @@ import {
 } from "./DeepShared";
 import { parseMysqlDump, readMysqlDumpFile, sha256File, type MysqlDumpBatch, type MysqlDumpPlan } from "./mysqlDump";
 import { rowsToCsv } from "../../../utils/csv-escape";
-import { useAuth } from "../../store";
+import { invalidateQueries, useAuth } from "../../store";
 import { maskPhoneNumbers } from "../../notifications";
 
 export type SystemSection = "updates" | "db-import" | "customer-io" | "inbox" | "send" | "settings";
@@ -309,23 +309,141 @@ function DbImportSection() {
 const CUSTOMER_COLUMNS: Array<[string, string]> = [
   ["company", "公司名称"], ["country", "国家"], ["contact", "联系人"], ["email", "邮箱"],
   ["phone", "电话"], ["whatsapp", "WhatsApp(+国家码)"], ["website", "网站"], ["stage", "阶段"],
-  ["source", "来源"], ["grade", "等级(S/A/B/C/D)"], ["amount", "金额"],
+  ["source", "来源"], ["grade", "等级(S/A/B/C/D)"], ["amount", "金额"], ["tags", "标签"],
 ];
 
-function parseCustomerCsv(text: string): AnyObj[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (!lines.length) return [];
-  const split = (line: string) => line.split(/[,\t]/).map((c) => c.trim().replace(/^"|"$/g, ""));
-  const header = split(lines[0]);
-  const keyByLabel = new Map(CUSTOMER_COLUMNS.flatMap(([k, label]) => [[k, k], [label, k]] as Array<[string, string]>));
-  const hasHeader = header.some((h) => keyByLabel.has(h));
-  const keys = hasHeader ? header.map((h) => keyByLabel.get(h) || "") : CUSTOMER_COLUMNS.map(([k]) => k);
-  return lines.slice(hasHeader ? 1 : 0).map((line) => {
-    const cells = split(line);
+/** 表头别名（归一化后匹配：小写、去空格/下划线/连字符/括号后缀，大小写不敏感）。 */
+const CUSTOMER_HEADER_ALIASES: Record<string, string[]> = {
+  company: ["公司名称", "公司", "客户名称", "客户", "企业名称", "company", "companyname", "customer", "customername", "name"],
+  country: ["国家", "国家地区", "地区", "country", "region", "market"],
+  contact: ["联系人", "联系人姓名", "contact", "contactname", "contactperson"],
+  email: ["邮箱", "电子邮箱", "邮件", "email", "mail", "e-mail"],
+  phone: ["电话", "手机", "联系电话", "phone", "mobile", "tel", "telephone"],
+  whatsapp: ["whatsapp", "wa", "whatsapp号码"],
+  website: ["网站", "网址", "官网", "website", "url", "web", "site"],
+  stage: ["阶段", "客户阶段", "stage", "status"],
+  source: ["来源", "客户来源", "source", "channel"],
+  grade: ["等级", "分级", "客户等级", "grade", "level", "tier"],
+  amount: ["金额", "客户金额", "预计金额", "amount", "value", "dealamount"],
+  tags: ["标签", "tags", "tag", "labels"],
+};
+
+function normalizeHeaderCell(cell: string): string {
+  return cell.trim().toLowerCase()
+    .replace(/[（(].*?[)）]/g, "")
+    .replace(/[\s_\-./\\]+/g, "");
+}
+
+/**
+ * 真 CSV 解析：认引号包裹（含引号内的分隔符与换行）、双写引号转义、CRLF。
+ * 分隔符按首行判断：有制表符用制表符，否则逗号。
+ */
+function parseCsvGrid(text: string): string[][] {
+  const firstLineEnd = text.search(/\r?\n/);
+  const firstLine = firstLineEnd >= 0 ? text.slice(0, firstLineEnd) : text;
+  const delimiter = firstLine.includes("\t") ? "\t" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  let cellStarted = false;
+  const pushCell = () => { row.push(cell); cell = ""; cellStarted = false; };
+  const pushRow = () => { pushCell(); rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i += 1; }
+        else inQuotes = false;
+      } else cell += ch;
+      continue;
+    }
+    if (ch === '"' && !cellStarted && cell.trim() === "") {
+      inQuotes = true;
+      cell = "";
+      cellStarted = true;
+    } else if (ch === delimiter) {
+      pushCell();
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i += 1;
+      pushRow();
+    } else {
+      cell += ch;
+      if (ch.trim()) cellStarted = true;
+    }
+  }
+  if (cell !== "" || row.length) pushRow();
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));
+}
+
+/** 金额解析：剥千分位与货币符号/代码；解析不了返回 null（调用方报错跳过该行，不当 0）。 */
+function parseImportAmount(raw: string): number | null {
+  const cleaned = raw.trim()
+    .replace(/^(?:USD|CNY|RMB|EUR|GBP|JPY|HKD)\s*/i, "")
+    .replace(/\s*(?:USD|CNY|RMB|EUR|GBP|JPY|HKD)$/i, "")
+    .replace(/[¥￥$€£,，\s]/g, "");
+  if (!cleaned) return null;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+interface CustomerCsvParseResult {
+  rows: AnyObj[];
+  skipped: Array<{ line: number; reason: string }>;
+}
+
+function parseCustomerCsv(text: string): CustomerCsvParseResult {
+  const grid = parseCsvGrid(text.replace(/^\uFEFF/, ""));
+  if (!grid.length) return { rows: [], skipped: [] };
+  const keyByHeader = new Map<string, string>();
+  for (const [key, aliases] of Object.entries(CUSTOMER_HEADER_ALIASES)) {
+    keyByHeader.set(normalizeHeaderCell(key), key);
+    for (const alias of aliases) keyByHeader.set(normalizeHeaderCell(alias), key);
+  }
+  for (const [key, label] of CUSTOMER_COLUMNS) keyByHeader.set(normalizeHeaderCell(label), key);
+  const headerKeys = grid[0].map((h) => keyByHeader.get(normalizeHeaderCell(h)) || "");
+  const hasHeader = headerKeys.some(Boolean);
+  const keys = hasHeader ? headerKeys : CUSTOMER_COLUMNS.map(([k]) => k);
+  const rows: AnyObj[] = [];
+  const skipped: Array<{ line: number; reason: string }> = [];
+  grid.slice(hasHeader ? 1 : 0).forEach((cells, index) => {
+    const line = index + (hasHeader ? 2 : 1);
     const row: AnyObj = {};
-    keys.forEach((k, i) => { if (k && cells[i]) row[k] = k === "amount" ? Number(cells[i]) || 0 : cells[i]; });
-    return row;
-  }).filter((r) => s(r.company));
+    let rowError = "";
+    keys.forEach((k, i) => {
+      const value = (cells[i] ?? "").trim();
+      if (!k || !value || rowError) return;
+      if (k === "amount") {
+        const amount = parseImportAmount(value);
+        if (amount === null) rowError = `金额「${value}」解析不了`;
+        else row.amount = amount;
+      } else if (k === "grade") {
+        const grade = value.toUpperCase();
+        if (!["S", "A", "B", "C", "D"].includes(grade)) rowError = `等级「${value}」不是 S/A/B/C/D`;
+        else row.grade = grade;
+      } else if (k === "whatsapp") {
+        const normalized = value.replace(/[\s\-()]/g, "");
+        if (!/^\+[1-9]\d{6,14}$/.test(normalized)) rowError = `WhatsApp「${value}」须带国家码（如 +49…）`;
+        else row.whatsapp = normalized;
+      } else if (k === "tags") {
+        const tags = value.split(/[;；|、]/).map((t) => t.trim()).filter(Boolean);
+        if (tags.length) row.tags = tags;
+      } else {
+        row[k] = value;
+      }
+    });
+    if (rowError) {
+      skipped.push({ line, reason: rowError });
+      return;
+    }
+    if (!s(row.company)) {
+      skipped.push({ line, reason: "没有公司名称" });
+      return;
+    }
+    rows.push(row);
+  });
+  return { rows, skipped };
 }
 
 function CustomerIoSection() {
@@ -347,16 +465,22 @@ function CustomerIoSection() {
   }
 
   const doImport = () => act("import", async () => {
-    const rows = parseCustomerCsv(text);
-    if (!rows.length) throw new Error("没解析到客户行：每行至少要有公司名称，首行可放表头（公司名称,国家,联系人,邮箱…）。");
+    const { rows, skipped } = parseCustomerCsv(text);
+    const skippedNote = skipped.length
+      ? `另有 ${skipped.length} 行有问题已跳过：${skipped.slice(0, 5).map((item) => `第 ${item.line} 行${item.reason}`).join("；")}${skipped.length > 5 ? "…" : ""}`
+      : "";
+    if (!rows.length) throw new Error(`没解析到可导入的客户行：每行至少要有公司名称，首行可放表头（公司名称,国家,联系人,邮箱…）。${skippedNote}`);
     if (rows.length > 2000) throw new Error(`一次最多导入 2000 行，当前 ${rows.length} 行，请拆分。`);
-    if (!await confirmDialog(`导入 ${rows.length} 个客户吗？同公司同国家会更新已有客户，不会重复建。`)) return "已取消导入。";
+    if (!await confirmDialog(`导入 ${rows.length} 个客户吗？同公司同国家会更新已有客户，不会重复建。${skippedNote}`)) return "已取消导入。";
     const r = await apiClient<AnyObj>("/api/import-export/customers/import", {
       method: "POST", body: JSON.stringify({ rows, fileName: "客户导入" }),
     });
     const result = asObj(r.result);
+    // 导入后客户列表与已打开的客户详情都要刷新，不能还看旧缓存。
+    invalidateQueries("customers");
+    invalidateQueries("customer-detail-");
     setText("");
-    return `导入完成：新建 ${s(result.created)}、更新 ${s(result.updated)}、跳过 ${s(result.skipped)}，共 ${s(result.total)} 行。`;
+    return `导入完成：新建 ${s(result.created)}、更新 ${s(result.updated)}、跳过 ${skipped.length + Number(result.skipped || 0)}，共 ${rows.length + skipped.length} 行。${skippedNote}`;
   });
 
   const doExport = () => act("export", async () => {
@@ -365,7 +489,7 @@ function CustomerIoSection() {
     // 必须走 csv-escape：= + - @ 等开头的客户字段不转义，Excel 打开会当公式执行。
     const csv = rowsToCsv([
       CUSTOMER_COLUMNS.map(([, label]) => label),
-      ...customers.map((c) => CUSTOMER_COLUMNS.map(([k]) => s(c[k]))),
+      ...customers.map((c) => CUSTOMER_COLUMNS.map(([k]) => (Array.isArray(c[k]) ? (c[k] as unknown[]).map(s).join(";") : s(c[k])))),
     ]);
     const blob = new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);

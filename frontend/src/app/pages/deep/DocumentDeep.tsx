@@ -17,6 +17,7 @@ import {
 } from "./DeepShared";
 import { invalidateQueries, useAuth } from "../../store";
 import { statusLabel } from "../../labels";
+import { shanghaiDateKey } from "../../local-date";
 import { formatMoney } from "../../currency";
 import { canCastTripleVote, tripleRoleLabel, TripleApprovalProgress, type TripleApprovalVote } from "../../components/TripleApproval";
 
@@ -94,6 +95,20 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [excelOpts, setExcelOpts] = useState<Record<string, string>>({});
+  // Excel 选项从当前单据初始化：切换单据时同步它已选的抬头/印章/签名/带图，
+  // 不能一律显示「不指定」，否则点保存会把单据原有选择冲掉。
+  const excelOptsDocRef = useRef("");
+  useEffect(() => {
+    const docKey = s(doc?.id);
+    if (!docKey || excelOptsDocRef.current === docKey) return;
+    excelOptsDocRef.current = docKey;
+    setExcelOpts({
+      letterheadId: s(doc?.letterheadId),
+      stampId: s(doc?.stampId),
+      signatureId: s(doc?.signatureId),
+      images: doc?.includeProductImages === true ? "1" : "",
+    });
+  }, [doc]);
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
@@ -221,19 +236,19 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
               </Field>
               <Field label="抬头（Excel 选项）">
                 <Select value={excelOpts.letterheadId || ""} onChange={(e) => setExcelOpts({ ...excelOpts, letterheadId: e.target.value })}>
-                  <option value="">用默认抬头</option>
+                  <option value="">不指定</option>
                   {asArr(assetsQ.data?.letterheads).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
                 </Select>
               </Field>
               <Field label="印章（Excel 选项）">
                 <Select value={excelOpts.stampId || ""} onChange={(e) => setExcelOpts({ ...excelOpts, stampId: e.target.value })}>
-                  <option value="">用默认印章</option>
+                  <option value="">不指定</option>
                   {asArr(assetsQ.data?.stamps).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
                 </Select>
               </Field>
               <Field label="签名（Excel 选项）">
                 <Select value={excelOpts.signatureId || ""} onChange={(e) => setExcelOpts({ ...excelOpts, signatureId: e.target.value })}>
-                  <option value="">用默认签名</option>
+                  <option value="">不指定</option>
                   {asArr(assetsQ.data?.signatures).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
                 </Select>
               </Field>
@@ -485,7 +500,8 @@ function AssetsTab() {
   const profile = asObj(defaultsQ.data?.profile);
   const defaults = defaultsForm ?? Object.fromEntries(
     ["seller", "sellerAddress", "sellerContact", "sellerPhone", "sellerEmail", "sellerWebsite", "sellerTaxNo",
-      "bankInfo", "currency", "incoterm", "paymentTerm", "shippingMethod", "portLoading", "notes"]
+      "bankInfo", "currency", "incoterm", "paymentTerm", "shippingMethod", "portLoading", "notes",
+      "letterheadId", "stampId", "signatureId"]
       .map((k) => [k, s(profile[k])]),
   );
 
@@ -614,19 +630,29 @@ function AssetsTab() {
             <textarea className="deep-textarea" rows={2} value={defaults.notes || ""} onChange={(e) => setDefaultsForm({ ...defaults, notes: e.target.value })} />
           </Field>
           <Field label="默认抬头">
-            <Select value={defaults.letterheadId || s(profile.letterheadId)} onChange={(e) => setDefaultsForm({ ...defaults, letterheadId: e.target.value })}>
+            <Select value={defaults.letterheadId ?? ""} onChange={(e) => {
+              // 换默认抬头时卖方字段与关联印章/签名跟随该抬头，避免卖方还留上一家公司。
+              const asset = asArr(assetsQ.data?.letterheads).find((a) => s(a.id) === e.target.value);
+              setDefaultsForm(asset ? {
+                ...defaults, letterheadId: e.target.value,
+                seller: s(asset.companyName), sellerAddress: s(asset.address), sellerContact: s(asset.contact),
+                sellerPhone: s(asset.phone), sellerEmail: s(asset.email), sellerWebsite: s(asset.website),
+                sellerTaxNo: s(asset.taxNo), bankInfo: s(asset.bankInfo),
+                stampId: s(asset.stampId), signatureId: s(asset.signatureId),
+              } : { ...defaults, letterheadId: e.target.value });
+            }}>
               <option value="">不指定</option>
               {asArr(assetsQ.data?.letterheads).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
             </Select>
           </Field>
           <Field label="默认印章">
-            <Select value={defaults.stampId || s(profile.stampId)} onChange={(e) => setDefaultsForm({ ...defaults, stampId: e.target.value })}>
+            <Select value={defaults.stampId ?? ""} onChange={(e) => setDefaultsForm({ ...defaults, stampId: e.target.value })}>
               <option value="">不指定</option>
               {asArr(assetsQ.data?.stamps).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
             </Select>
           </Field>
           <Field label="默认签名">
-            <Select value={defaults.signatureId || s(profile.signatureId)} onChange={(e) => setDefaultsForm({ ...defaults, signatureId: e.target.value })}>
+            <Select value={defaults.signatureId ?? ""} onChange={(e) => setDefaultsForm({ ...defaults, signatureId: e.target.value })}>
               <option value="">不指定</option>
               {asArr(assetsQ.data?.signatures).map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
             </Select>
@@ -638,9 +664,9 @@ function AssetsTab() {
               method: "PUT",
               body: JSON.stringify({
                 ...defaults,
-                letterheadId: defaults.letterheadId ?? s(profile.letterheadId),
-                stampId: defaults.stampId ?? s(profile.stampId),
-                signatureId: defaults.signatureId ?? s(profile.signatureId),
+                letterheadId: defaults.letterheadId ?? "",
+                stampId: defaults.stampId ?? "",
+                signatureId: defaults.signatureId ?? "",
                 language: s(profile.language) || "EN",
                 templateStyle: s(profile.templateStyle) || "rose",
                 validityDays: Number(profile.validityDays || 0),
@@ -697,7 +723,7 @@ function HistoryTab() {
         <div key={s(d.id)} className="deep-item deep-grid">
           <Kv rows={[
             ["单据", [s(d.number), DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || "单据", s(d.title)].filter(Boolean).join(" · ")],
-            ["状态 / 日期", `${statusLabel(s(d.status))} · ${s(d.issueDate).slice(0, 10)}`],
+            ["状态 / 出单日期", `${statusLabel(s(d.status))} · ${shanghaiDateKey(s(d.issueDate)) || "—"}`],
             ["客户", s(d.buyer)],
             ["金额", s(d.currency) ? `${s(d.currency)} ${asArr(d.items).reduce((sum, it) => sum + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""],
           ]} />

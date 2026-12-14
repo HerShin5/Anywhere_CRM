@@ -586,7 +586,9 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           const name = String(payload.name || (source ? `${source.name} 副本` : "新角色")).trim(); const code = String(payload.code || `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`).slice(0, 80);
           targetId = id("role"); await connection.query(`INSERT INTO roles (id, tenant_id, name, code, description, source, status, is_protected, version_no, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'custom', 'active', FALSE, 1, ?, ?, NOW(3), NOW(3))`, [targetId, tenantId, name, code, String(payload.description || source?.description || ""), actor.id, actor.id]);
           if (source) await connection.query(`INSERT INTO role_permission_bindings (id, tenant_id, role_id, permission_code, scope_mode, scope_config_json, created_by, created_at) SELECT CONCAT('rpb_', LEFT(SHA2(CONCAT(?, permission_code, scope_mode), 256), 40)), tenant_id, ?, permission_code, scope_mode, scope_config_json, ?, NOW(3) FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [targetId, targetId, actor.id, tenantId, sourceId]);
-          after = { name, code, clonedFrom: sourceId };
+          // 返回必须含新角色 id：前端建完要立刻用这个 id 配权限，
+          // 不能再靠刷新列表按名字猜（同名角色会配错人）。
+          after = { id: targetId, roleId: targetId, name, code, clonedFrom: sourceId };
           logDetail = { objectLabel: `角色「${name}」`, objectHref: "#/ui-access", summary: source ? `复制角色「${source.name}」为「${name}」` : `新建角色「${name}」`, after: { 角色: name } };
         } else if (operation === "role.update" || operation === "role.disable") {
           targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT * FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]);

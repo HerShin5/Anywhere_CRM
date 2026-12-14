@@ -17,7 +17,7 @@ import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Moda
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
-import { shanghaiToday } from "../local-date";
+import { shanghaiDateKey, shanghaiToday } from "../local-date";
 import { useRoute } from "../router";
 import { DocumentDeep } from "./deep/DocumentDeep";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
@@ -149,7 +149,7 @@ export function Documents() {
       type: d.type,
       title: d.title || `${TYPE_LABEL[d.type]} ${d.number}`,
       number: d.number,
-      issueDate: (d.issueDate || "").slice(0, 10) || shanghaiToday(),
+      issueDate: shanghaiDateKey(d.issueDate || "") || shanghaiToday(),
       buyer: d.buyer || "",
       seller: d.seller || "",
       currency: d.currency || "USD",
@@ -177,8 +177,12 @@ export function Documents() {
       setSaveError("请填写单据号。");
       return;
     }
-    if (!form.issueDate.trim()) {
-      setSaveError("请填写出单日期。");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.issueDate.trim())) {
+      setSaveError("请填写出单日期（格式 YYYY-MM-DD）。");
+      return;
+    }
+    if (!form.buyer.trim()) {
+      setSaveError("请填写买方（客户）。");
       return;
     }
     if (!form.itemProduct.trim()) {
@@ -304,7 +308,7 @@ export function Documents() {
                 label: "三方审批",
                 render: (r) => <TripleApprovalProgress votes={r.approvalVotes} />,
               },
-              { key: "issueDate", label: "创建时间", render: (r) => (r.issueDate || r.updatedAt || "").slice(0, 10) },
+              { key: "issueDate", label: "出单日期", render: (r) => shanghaiDateKey(r.issueDate || "") || "—" },
               {
                 key: "actions",
                 label: "操作",
@@ -354,7 +358,7 @@ export function Documents() {
             </div>
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
-                买方（客户）
+                买方（客户）*
                 <Input value={form.buyer} onChange={(e) => setForm({ ...form, buyer: e.target.value })} placeholder="客户公司名" />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>

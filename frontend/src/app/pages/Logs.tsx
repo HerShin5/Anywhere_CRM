@@ -2,7 +2,7 @@
  * 系统日志：业务分类/敏感警告/行详情展开（变更前后、对象链接、原因、建议），
  * 日期筛选、重置、刷新时间、搜索高亮与清除。数据 GET /api/tools/logs。
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, RefreshButton } from "../components/ui";
@@ -44,6 +44,9 @@ export function Logs() {
   const [from, setFrom] = useState(""); const [to, setTo] = useState("");
   const [keyword, setKeyword] = useState(""); const [applied, setApplied] = useState("");
   const [openId, setOpenId] = useState(""); const [refreshedAt, setRefreshedAt] = useState("");
+  // 加载更多：limit 递增（后端单次上限 500）；后端 total 是截断后条数，
+  // 不能当总数报，这里只报「已显示」。
+  const [limit, setLimit] = useState(200);
   const params = useMemo(() => {
     const sp = new URLSearchParams();
     if (level) sp.set("level", level);
@@ -51,12 +54,18 @@ export function Logs() {
     if (sensitiveOnly) sp.set("sensitive", "1");
     if (from) sp.set("from", from); if (to) sp.set("to", to);
     if (applied.trim()) sp.set("keyword", applied.trim());
-    sp.set("limit", "200"); return sp.toString();
-  }, [level, biz, sensitiveOnly, from, to, applied]);
+    sp.set("limit", String(limit)); return sp.toString();
+  }, [level, biz, sensitiveOnly, from, to, applied, limit]);
   const q = useQuery(`logs-${params}`, () => apiClient<{ logs: LogEntry[]; refreshedAt?: string }>(`/api/tools/logs?${params}`));
-  const rows = q.data?.logs ?? [];
+  // 加载更多换 limit 会换 query key、无缓存先闪骨架并丢滚动位置：
+  // 同一筛选下先留着已显示的行，新一批回来再整表换掉。
+  const filterSig = [level, biz, sensitiveOnly, from, to, applied].join("|");
+  const shownRef = useRef<{ sig: string; rows: LogEntry[] }>({ sig: "", rows: [] });
+  useEffect(() => { if (q.data) shownRef.current = { sig: filterSig, rows: q.data.logs }; }, [q.data, filterSig]);
+  const rows = q.data?.logs ?? (shownRef.current.sig === filterSig ? shownRef.current.rows : []);
+  const mayHaveMore = rows.length >= limit;
   useEffect(() => { if (q.data?.refreshedAt) setRefreshedAt(q.data.refreshedAt); }, [q.data]);
-  const reset = () => { setLevel(""); setBiz(""); setSensitiveOnly(false); setFrom(""); setTo(""); setKeyword(""); setApplied(""); setOpenId(""); };
+  const reset = () => { setLevel(""); setBiz(""); setSensitiveOnly(false); setFrom(""); setTo(""); setKeyword(""); setApplied(""); setOpenId(""); setLimit(200); };
   const dirty = level || biz || sensitiveOnly || from || to || applied;
   const sensitiveCount = rows.filter((r) => r.sensitive).length;
 
@@ -65,42 +74,42 @@ export function Logs() {
       <div className="page-head">
         <div>
           <h1>系统日志</h1>
-          <p>{q.data ? `${rows.length} 条日志${sensitiveCount ? ` · 其中敏感动作 ${sensitiveCount} 条` : ""}` : "加载中"} · 点一行展开详情
+          <p>{rows.length || q.data ? `已显示 ${rows.length} 条日志${mayHaveMore ? "（可能还有更多）" : ""}${sensitiveCount ? ` · 已显示中敏感动作 ${sensitiveCount} 条` : ""}` : "加载中"} · 点一行展开详情
             {refreshedAt ? ` · 上次刷新 ${formatShanghaiDateTime(refreshedAt)}` : ""}</p>
         </div>
         <RefreshButton onRefresh={async () => { const ok = await q.refetch(); setRefreshedAt(new Date().toISOString()); return ok; }} />
       </div>
 
       <div className="toolbar" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <Select value={biz} onChange={(e) => setBiz(e.target.value)} style={{ width: 150 }} aria-label="业务分类">
+        <Select value={biz} onChange={(e) => { setBiz(e.target.value); setLimit(200); }} style={{ width: 150 }} aria-label="业务分类">
           <option value="">全部业务分类</option>
           {Object.entries(BIZ).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
-        <Select value={level} onChange={(e) => setLevel(e.target.value)} style={{ width: 120 }} aria-label="级别">
+        <Select value={level} onChange={(e) => { setLevel(e.target.value); setLimit(200); }} style={{ width: 120 }} aria-label="级别">
           <option value="">全部级别</option>
           {(Object.keys(LEVEL_LABEL) as LogLevel[]).map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
         </Select>
         <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
-          <input type="checkbox" checked={sensitiveOnly} onChange={(e) => setSensitiveOnly(e.target.checked)} /> 只看敏感动作
+          <input type="checkbox" checked={sensitiveOnly} onChange={(e) => { setSensitiveOnly(e.target.checked); setLimit(200); }} /> 只看敏感动作
         </label>
         <span style={{ fontSize: 13, color: "var(--muted)" }}>从</span>
-        <div style={{ width: 150 }}><DatePicker value={from} onChange={setFrom} placeholder="开始日期" /></div>
+        <div style={{ width: 150 }}><DatePicker value={from} onChange={(v) => { setFrom(v); setLimit(200); }} placeholder="开始日期" /></div>
         <span style={{ fontSize: 13, color: "var(--muted)" }}>到</span>
-        <div style={{ width: 150 }}><DatePicker value={to} onChange={setTo} placeholder="结束日期" /></div>
+        <div style={{ width: 150 }}><DatePicker value={to} onChange={(v) => { setTo(v); setLimit(200); }} placeholder="结束日期" /></div>
         <div style={{ position: "relative" }}>
           <Input placeholder="搜索内容、操作人、动作…" value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") setApplied(keyword); }} style={{ width: 260, paddingRight: 30 }} />
+            onKeyDown={(e) => { if (e.key === "Enter") { setApplied(keyword); setLimit(200); } }} style={{ width: 260, paddingRight: 30 }} />
           {keyword && <button type="button" aria-label="清除搜索" title="清除搜索"
-            onClick={() => { setKeyword(""); setApplied(""); }}
+            onClick={() => { setKeyword(""); setApplied(""); setLimit(200); }}
             style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", border: 0, background: "none", cursor: "pointer", color: "var(--muted)", fontSize: 16 }}>×</button>}
         </div>
-        <Button variant="subtle" onClick={() => setApplied(keyword)}>搜索</Button>
+        <Button variant="subtle" onClick={() => { setApplied(keyword); setLimit(200); }}>搜索</Button>
         {dirty && <Button variant="subtle" onClick={reset}>重置筛选</Button>}
       </div>
 
       <Card>
-        {q.loading ? <Spinner /> : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.loading && rows.length === 0 ? <Spinner /> : q.error && rows.length === 0 ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : rows.length === 0 ? <EmptyState title="没有符合条件的日志" hint="登录、备份、成员与权限变更会自动记录；可重置筛选再看。" action={dirty ? <Button variant="subtle" onClick={reset}>重置筛选</Button> : undefined} />
         : (
           <div>
@@ -138,6 +147,17 @@ export function Logs() {
                 </div>
               );
             })}
+            {mayHaveMore && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", padding: "12px 8px" }}>
+                {limit < 500 ? (
+                  <Button variant="subtle" disabled={q.loading} onClick={() => setLimit((n) => Math.min(500, n + 200))}>
+                    {q.loading ? "加载中…" : "加载更多"}
+                  </Button>
+                ) : (
+                  <span style={{ fontSize: 13, color: "var(--muted)" }}>已显示 {rows.length} 条，达到单次上限 500 条；更早的日志请用日期/关键词筛选缩小范围。</span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Card>

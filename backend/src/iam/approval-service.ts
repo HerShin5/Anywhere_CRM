@@ -255,7 +255,7 @@ function publicWorkflow(row: Record<string, unknown>) {
     status: row.status, currentVersionId: row.current_version_id || "", draftVersionId: row.draft_version_id || "",
     versionNo: Number(row.version_no || 0), nodeCount: Array.isArray(nodes) ? nodes.length : 0,
     allowParallel: Boolean(row.allow_parallel), createdAt: row.created_at, updatedAt: row.updated_at,
-    priority: Number(row.priority || 100), isDefault: Boolean(row.is_default),
+    priority: Number(row.priority ?? 100), isDefault: Boolean(row.is_default),
     triggerConfig: parsed(row.trigger_config_json, snapshot.triggerConfig && typeof snapshot.triggerConfig === "object" ? snapshot.triggerConfig : {}),
     formSchema: parsed(row.form_schema_json, snapshot.formSchema && typeof snapshot.formSchema === "object" ? snapshot.formSchema : {}),
     nodes, edges
@@ -387,7 +387,7 @@ export function createMysqlApprovalService(pool: mysql.Pool): ApprovalService {
         await connection.beginTransaction();
         await connection.query(`INSERT INTO approval_workflow_definitions
           (id,tenant_id,code,name,business_type,status,current_version_id,draft_version_id,allow_parallel,priority,is_default,created_by,updated_by,created_at,updated_at)
-          VALUES (?,?,?,?,?,'draft',NULL,?,?,?,?,?,?,NOW(3),NOW(3))`, [definitionId, actor.teamId, code, name, businessType, versionId, Boolean(input.allowParallel), Number(input.priority || 100), Boolean(input.isDefault), member.id, member.id]);
+          VALUES (?,?,?,?,?,'draft',NULL,?,?,?,?,?,?,NOW(3),NOW(3))`, [definitionId, actor.teamId, code, name, businessType, versionId, Boolean(input.allowParallel), Number(input.priority ?? 100), Boolean(input.isDefault), member.id, member.id]);
         await connection.query(`INSERT INTO approval_workflow_versions
           (id,tenant_id,definition_id,version_no,trigger_config_json,form_schema_json,snapshot_json,status,created_at)
           VALUES (?,?,?,1,?,?,?,'draft',NOW(3))`, [versionId, actor.teamId, definitionId, json(input.triggerConfig || {}), json(input.formSchema || {}), json(graphSnapshot(input, graph))]);
@@ -429,7 +429,7 @@ export function createMysqlApprovalService(pool: mysql.Pool): ApprovalService {
           (id,tenant_id,workflow_version_id,node_type,name,approver_strategy,approver_config_json,approval_mode,timeout_config_json,sort_order)
           VALUES (?,?,?,?,?,?,?,?,JSON_OBJECT(),?)`, [node.id, actor.teamId, versionId, node.type, node.name, node.approverStrategy, json(node.approverConfig), node.approvalMode, node.sortOrder]);
         await connection.query(`UPDATE approval_workflow_definitions SET name=?,business_type=?,draft_version_id=?,allow_parallel=?,priority=?,is_default=?,updated_by=?,updated_at=NOW(3) WHERE tenant_id=? AND id=?`,
-          [text(input.name, 160, true), text(input.businessType, 60, true), versionId, Boolean(input.allowParallel), Number(input.priority || 100), Boolean(input.isDefault), member.id, actor.teamId, workflowId]);
+          [text(input.name, 160, true), text(input.businessType, 60, true), versionId, Boolean(input.allowParallel), Number(input.priority ?? 100), Boolean(input.isDefault), member.id, actor.teamId, workflowId]);
         if (Boolean(input.isDefault)) await connection.query(`UPDATE approval_workflow_definitions SET is_default=FALSE WHERE tenant_id=? AND business_type=? AND id<>?`, [actor.teamId, text(input.businessType, 60, true), workflowId]);
         await connection.commit();
       } catch (error) { await connection.rollback(); throw error; }
@@ -594,7 +594,7 @@ export function createMemoryApprovalService(): ApprovalService {
       const workflow = {
         id: id("apwf"), tenantId: actor.teamId, code: text(input.code, 80, true), name: text(input.name, 160, true),
         businessType: text(input.businessType, 60, true), status: "draft", versionNo: 1, draftVersionId: id("apver"),
-        priority: Number(input.priority || 100), isDefault: Boolean(input.isDefault), triggerConfig: input.triggerConfig || {},
+        priority: Number(input.priority ?? 100), isDefault: Boolean(input.isDefault), triggerConfig: input.triggerConfig || {},
         formSchema: input.formSchema || {}, nodes: graph.nodes, edges: graph.edges, versions: [] as unknown[], createdAt: now, updatedAt: now
       };
       workflows.unshift(workflow); return { workflow };
@@ -603,7 +603,7 @@ export function createMemoryApprovalService(): ApprovalService {
       const workflow = workflowFor(actor, workflowId);
       const graph = workflowGraph(input);
       if (!workflow.draftVersionId) { workflow.draftVersionId = id("apver"); workflow.versionNo = Number(workflow.versionNo || 1) + 1; }
-      Object.assign(workflow, { name: text(input.name, 160, true), businessType: text(input.businessType, 60, true), priority: Number(input.priority || 100), isDefault: Boolean(input.isDefault), triggerConfig: input.triggerConfig || {}, formSchema: input.formSchema || {}, nodes: graph.nodes, edges: graph.edges, updatedAt: new Date().toISOString() });
+      Object.assign(workflow, { name: text(input.name, 160, true), businessType: text(input.businessType, 60, true), priority: Number(input.priority ?? 100), isDefault: Boolean(input.isDefault), triggerConfig: input.triggerConfig || {}, formSchema: input.formSchema || {}, nodes: graph.nodes, edges: graph.edges, updatedAt: new Date().toISOString() });
       if (workflow.isDefault) for (const candidate of workflows) if (candidate !== workflow && owned(actor, candidate) && candidate.businessType === workflow.businessType) candidate.isDefault = false;
       return { workflow };
     },
@@ -611,7 +611,7 @@ export function createMemoryApprovalService(): ApprovalService {
       const businessType = text(input.businessType, 60, true);
       const context = input.context && typeof input.context === "object" ? input.context as Record<string, unknown> : {};
       const candidates = workflows.filter((row) => owned(actor, row) && row.status === "active" && row.businessType === businessType)
-        .sort((a, b) => Number(a.priority || 100) - Number(b.priority || 100));
+        .sort((a, b) => Number(a.priority ?? 100) - Number(b.priority ?? 100));
       const matches = (row: Record<string, unknown>) => workflowMatches((row.publishedTriggerConfig || row.triggerConfig || {}) as Record<string, unknown>, context);
       const workflow = candidates.filter((row) => !row.isDefault).find(matches) || candidates.filter((row) => row.isDefault).find(matches) || null;
       return { matched: Boolean(workflow), workflow };

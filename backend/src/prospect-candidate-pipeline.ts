@@ -232,7 +232,7 @@ function normalizeCountry(value: string) {
     .trim()
     .toLocaleLowerCase("en-US")
     .replace(/[.\s_()-]+/gu, "");
-  if (!normalized || ["unknown", "未知", "待维护", "n/a", "na"].includes(normalized)) {
+  if (!normalized || ["unknown", "未知", "待维护", "待核实", "待人工核实", "n/a", "na"].includes(normalized)) {
     return "";
   }
   if (/^[a-z]{2}$/u.test(normalized)) return normalized.toUpperCase();
@@ -524,32 +524,55 @@ function mergeCandidate(
   if (hasManualState(existing)) {
     existing.sourceEvidence = sourceEvidence;
     existing.confidence = confidence;
-    existing.tenantProspectId = incoming.tenantProspectId
-      || existing.tenantProspectId;
-    existing.organizationId = incoming.organizationId
-      || existing.organizationId;
-    existing.coverageClassification = incoming.coverageClassification
-      || existing.coverageClassification;
-    existing.coverageQueueState = incoming.coverageQueueState
-      || existing.coverageQueueState;
-    existing.coverageReasonCode = incoming.coverageReasonCode
-      || existing.coverageReasonCode;
+    existing.tenantProspectId = existing.tenantProspectId
+      || incoming.tenantProspectId;
+    existing.organizationId = existing.organizationId
+      || incoming.organizationId;
+    existing.coverageClassification = existing.coverageClassification
+      || incoming.coverageClassification;
+    existing.coverageQueueState = existing.coverageQueueState
+      || incoming.coverageQueueState;
+    existing.coverageReasonCode = existing.coverageReasonCode
+      || incoming.coverageReasonCode;
+    existing.company = preferCandidateValue(existing.company, incoming.company, 200);
+    existing.business = preferCandidateValue(existing.business, incoming.business, 255);
+    existing.country = preferCandidateValue(existing.country, incoming.country, 80);
     existing.website = preferCandidateValue(existing.website, incoming.website, 255);
     existing.contact = preferCandidateValue(existing.contact, incoming.contact, 120);
     existing.contactInfo = preferCandidateValue(existing.contactInfo, incoming.contactInfo, 255);
+    existing.description = preferCandidateValue(existing.description, incoming.description, 4_000);
+    if (!existing.extractedContacts?.length && incoming.extractedContacts?.length) {
+      existing.extractedContacts = incoming.extractedContacts;
+    }
+    if (!existing.searchReport && incoming.searchReport) {
+      existing.searchReport = incoming.searchReport;
+    }
     withProspectVerificationReport(existing);
     return { candidate: existing, created: false, materialChanges, evidenceAdded: sourceEvidence.length > previousEvidenceCount };
   }
-  Object.assign(existing, incoming, {
-    id: existing.id,
-    createdAt: existing.createdAt,
-    status: existing.status,
-    customerId: existing.customerId,
-    dealId: existing.dealId,
-    leadId: existing.leadId,
+  // 只补空不覆盖非空：清单里已有的公司名/业务/国家/描述/来源等，
+  // 不被后续来源的报告改名或冲掉，只补原来空着（或占位值）的字段。
+  Object.assign(existing, {
+    company: preferCandidateValue(existing.company, incoming.company, 200),
+    business: preferCandidateValue(existing.business, incoming.business, 255),
+    country: preferCandidateValue(existing.country, incoming.country, 80),
     website: preferCandidateValue(existing.website, incoming.website, 255),
     contact: preferCandidateValue(existing.contact, incoming.contact, 120),
     contactInfo: preferCandidateValue(existing.contactInfo, incoming.contactInfo, 255),
+    description: preferCandidateValue(existing.description, incoming.description, 4_000),
+    source: preferCandidateValue(existing.source || "", incoming.source || "", 40) || existing.source,
+    sourceLabel: preferCandidateValue(existing.sourceLabel || "", incoming.sourceLabel || "", 80)
+      || existing.sourceLabel,
+    parseMode: existing.parseMode || incoming.parseMode,
+    tenantProspectId: existing.tenantProspectId || incoming.tenantProspectId,
+    organizationId: existing.organizationId || incoming.organizationId,
+    coverageClassification: existing.coverageClassification || incoming.coverageClassification,
+    coverageQueueState: existing.coverageQueueState || incoming.coverageQueueState,
+    coverageReasonCode: existing.coverageReasonCode || incoming.coverageReasonCode,
+    extractedContacts: existing.extractedContacts?.length
+      ? existing.extractedContacts
+      : incoming.extractedContacts,
+    searchReport: existing.searchReport || incoming.searchReport,
     sourceEvidence,
     confidence
   });
@@ -691,7 +714,7 @@ export class ProspectCandidatePipeline {
     for (const hit of hits) {
       try {
         const outcome = await this.processHit(hit);
-        if (outcome.alreadyProcessed) {
+        if (outcome.alreadyProcessed || outcome.skipped) {
           result.skipped += 1;
           continue;
         }
@@ -824,6 +847,46 @@ export class ProspectCandidatePipeline {
       providerCode,
       record
     );
+    // 落库前国家过滤：run 的目标市场明确、候选国家明确且不符 → 剔除计 skipped，
+    // 并写终态避免下次重复处理；国家未知不剔除。run 不在 store 里（老数据/测试）
+    // 时没有目标口径，不限制。
+    const run = (this.store.prospectSearchRuns || []).find((item) =>
+      item.id === hit.runId && item.teamId === hit.teamId
+    );
+    const targetCountries = run?.executionSnapshot?.resolvedQuery?.countries || [];
+    const targetSet = new Set(
+      targetCountries
+        .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
+        .map((value) => normalizeCountry(value.trim()))
+        .filter(Boolean)
+    );
+    const candidateCountry = normalizeCountry(incoming.country);
+    if (targetSet.size
+      && !targetCountries.some((value) => /^(global|worldwide|全球|不限)$/iu.test(String(value).trim()))
+      && candidateCountry
+      && !targetSet.has(candidateCountry)) {
+      const terminal = await this.persistCandidateTerminal(
+        hit,
+        "rejected",
+        "COUNTRY_MISMATCH",
+        () => ({
+          created: false,
+          updated: false,
+          suppressed: false,
+          failureCode: "COUNTRY_MISMATCH"
+        }),
+        candidateProcessingPreview(record)
+      );
+      return {
+        created: false,
+        updated: false,
+        suppressed: false,
+        trustedIdentityResolved: false,
+        coverageRecorded: false,
+        skipped: true,
+        alreadyProcessed: Boolean(terminal.alreadyProcessed)
+      };
+    }
     let trustedIdentityResolved = false;
     let coverageRecorded = false;
     let created = false;
@@ -874,7 +937,8 @@ export class ProspectCandidatePipeline {
         return {
           ...merged,
           trustedIdentityResolved: false,
-          coverageRecorded: false
+          coverageRecorded: false,
+          skipped: false
         };
       }
       created = merged.created;
@@ -898,7 +962,8 @@ export class ProspectCandidatePipeline {
         return {
           ...merged,
           trustedIdentityResolved: false,
-          coverageRecorded: false
+          coverageRecorded: false,
+          skipped: false
         };
       }
       created = merged.created;
@@ -910,7 +975,9 @@ export class ProspectCandidatePipeline {
       updated,
       suppressed,
       trustedIdentityResolved,
-      coverageRecorded
+      coverageRecorded,
+      skipped: false,
+      alreadyProcessed: false
     };
   }
 

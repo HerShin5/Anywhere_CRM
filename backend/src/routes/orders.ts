@@ -10,7 +10,7 @@ import { z } from "zod";
 import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { getFileRepository, isPreviewable } from "../file-storage.js";
 import { isHeicFile, isOfficeFile } from "../file-derive.js";
-import { type Order, type OrderFile, type OrderItem, type OrderStatus, type TradeDocument } from "../types.js";
+import { type Customer, type Order, type OrderFile, type OrderItem, type OrderStatus, type TradeDocument } from "../types.js";
 import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderForWonDeal, nextOrderNo, nextSplitSeq, ORDER_STATUS_LABELS, statusForMilestone, orderShipments, recalcShippedQty, sumOrderItems, syncOrderFulfillment } from "../order-service.js";
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
@@ -43,13 +43,29 @@ function orderDocumentsOf(store: ReturnType<typeof getStore>, order: Order): Tra
   );
 }
 
+/**
+ * 订单客户名统一口径（与 order-service 建单、PI/CI 买方一致）：
+ * billingName || companyFullName || company。手工建单、成交未建单提示、
+ * 补单预览、订单列表/详情/导出都走这里，不再各取各的简称/全名。
+ */
+function orderCustomerName(
+  customer: Pick<Customer, "billingName" | "companyFullName" | "company"> | undefined,
+  fallback = ""
+): string {
+  return customer?.billingName || customer?.companyFullName || customer?.company || fallback;
+}
+
 function orderView(store: ReturnType<typeof getStore>, order: Order, now = new Date()) {
   const items = store.orderItems.filter((item) => item.orderId === order.id);
   const documents = orderDocumentsOf(store, order);
   // 前端要能从订单跳回来源商机：只带 dealId 的话界面上只有一个裸 id。
   const deal = order.dealId ? store.deals.find((item) => item.id === order.dealId) : undefined;
+  const customer = store.customers.find((item) => item.id === order.customerId);
   return {
     ...order,
+    // 存量订单落库的可能是旧口径简称：展示/搜索/导出统一按客户档案现算，
+    // 客户已删时才回落订单上存的名字。
+    customerName: orderCustomerName(customer, order.customerName),
     dealTitle: deal?.title || "",
     ownerName: store.users.find((user) => user.id === order.ownerId)?.name || "",
     items,
@@ -187,7 +203,7 @@ export function registerOrdersRoutes(app: Express) {
       .map((deal) => ({
         dealId: deal.id,
         title: deal.title,
-        customerName: store.customers.find((customer) => customer.id === deal.customerId)?.company || deal.title,
+        customerName: orderCustomerName(store.customers.find((customer) => customer.id === deal.customerId), deal.title),
         amount: deal.amount,
         currency: deal.currency,
         closedAt: deal.closedAt || ""
@@ -389,7 +405,7 @@ export function registerOrdersRoutes(app: Express) {
       dealId: body.dealId,
       splitSeq: body.dealId ? nextSplitSeq(store, body.dealId) : 1,
       customerId: customer.id,
-      customerName: customer.company,
+      customerName: orderCustomerName(customer),
       status: "pending",
       currency: body.currency || "USD",
       amount: sumOrderItems(items),
@@ -1049,7 +1065,7 @@ export function registerOrdersRoutes(app: Express) {
       return {
         dealId: deal.id,
         title: deal.title,
-        customerName: customer?.company || deal.title,
+        customerName: orderCustomerName(customer, deal.title),
         amount: deal.amount,
         currency: deal.currency,
         closedAt: deal.closedAt || ""

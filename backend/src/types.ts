@@ -4499,6 +4499,10 @@ export interface Product {
   unit: string;
   price: number;
   currency: string;
+  /** 最小起订量（MOQ）；老数据可能没有。 */
+  moq?: number;
+  /** 库存数量；老数据可能没有。 */
+  stock?: number;
   hsCode: string;
   descriptionZh: string;
   descriptionEn: string;

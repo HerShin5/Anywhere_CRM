@@ -1,6 +1,6 @@
 /**
  * 本月新增客户（仪表盘模块，H3 批）。
- * 数据复用仪表盘已有的客户缓存：useQuery("dashboard-customers")，不另发请求。
+ * 数据复用仪表盘已有的客户缓存：useQuery("dashboard-customers-v2")，不另发请求。
  * 口径（注意：Customer 没有 createdAt，任务书写的 createdAt 在本月内
  * 无法实现）：按 claimedAt（最近一次从公池认领的时间）在本月内的客户
  * 倒序取 5 条。这是后端自己的约定——backend/src/types.ts 里
@@ -44,7 +44,7 @@ function fmtDate(iso: string | undefined): string {
 }
 
 export function MonthCustomers({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
-  const q = useQuery("dashboard-customers", () => api.customers.list("team"));
+  const q = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
   const now = useMemo(() => new Date(), []);
 
   const { rows, monthCount } = useMemo(() => {

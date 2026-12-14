@@ -1,7 +1,7 @@
 /**
  * 我的进行中商机（仪表盘模块，H2 批）。
- * 数据复用仪表盘已有的商机与客户缓存：useQuery("dashboard-deals") 与
- * useQuery("dashboard-customers")，不另发请求。
+ * 数据复用仪表盘已有的商机与客户缓存：useQuery("dashboard-deals-v2") 与
+ * useQuery("dashboard-customers-v2")，不另发请求。
  * 口径：ownerId === 当前登录用户 id，且 stage 不在（成交、丢单）为进行中；
  * 按金额倒序取 5 条；每行商机标题 + 客户公司名 + 金额 + 阶段；点行跳商机页。
  */
@@ -17,8 +17,8 @@ const MAX_ROWS = 5;
 
 export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
   const { user } = useAuth();
-  const dealsQ = useQuery("dashboard-deals", () => api.deals.list());
-  const customersQ = useQuery("dashboard-customers", () => api.customers.list("team"));
+  const dealsQ = useQuery("dashboard-deals-v2", () => api.deals.list());
+  const customersQ = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
 
   const customerName = useMemo(() => {
     const map = new Map<string, string>();

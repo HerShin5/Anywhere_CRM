@@ -51,6 +51,15 @@ function fmtTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
+/** 阶段归一化与客户列表同一口径（Customers.tsx stageBadge）：
+ * 已成交 / 报价中（已报价）/ 待联系（询盘）/ 跟进中（其余），详情不再原样显示自由文本。 */
+function stageLabel(c: { stage?: string; lifecycleStatus?: string }): string {
+  if (c.lifecycleStatus === "won") return "已成交";
+  if (c.stage === "已报价") return "报价中";
+  if (c.stage === "询盘") return "待联系";
+  return "跟进中";
+}
+
 function fmtMoney(amount: number, currency: string): string {
   return `${currency || "USD"} ${Number(amount || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
@@ -224,7 +233,7 @@ export function CustomerDetailView({
             <dl className="kv">
               <dt>联系人</dt><dd>{fallback.contact || "—"}</dd>
               <dt>国家</dt><dd>{fallback.country || "—"}</dd>
-              <dt>阶段</dt><dd>{fallback.stage || "—"}</dd>
+              <dt>阶段</dt><dd>{stageLabel(fallback)}</dd>
               <dt>分级</dt><dd>{fallback.grade} 级</dd>
               <dt>来源</dt><dd>{fallback.source || "—"}</dd>
               <dt>负责人</dt><dd>公池（待认领）</dd>
@@ -323,7 +332,7 @@ export function CustomerDetailView({
             <Badge tone={c.lifecycleStatus === "won" ? "green" : "muted"} dot>
               {c.lifecycleStatus === "won" ? "已成交" : "跟进中"}
             </Badge>
-            <span>{c.stage}</span>
+            <span>{stageLabel(c)}</span>
             <span>负责人：{c.ownerName || (!c.ownerId ? "公池" : c.ownerId === currentUserId ? "我" : "同事")}</span>
             {financeView && <Badge tone="amber">财务视图</Badge>}
           </p>
@@ -357,7 +366,7 @@ export function CustomerDetailView({
                   <dt>电话</dt><dd>{c.phone || "—"}</dd>
                 </>
               )}
-              <dt>阶段</dt><dd>{c.stage || "—"}</dd>
+              <dt>阶段</dt><dd>{stageLabel(c)}</dd>
               <dt>分级</dt><dd>{c.grade} 级</dd>
               <dt>健康度</dt>
               <dd>

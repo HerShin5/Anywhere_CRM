@@ -212,7 +212,7 @@ export function ensureOrderForWonDeal(input: {
     dealId: deal.id,
     splitSeq: 1,
     customerId: deal.customerId,
-    customerName: customer?.company || deal.title || "",
+    customerName: customer?.billingName || customer?.companyFullName || customer?.company || deal.title || "",
     status: "pending",
     currency: deal.currency || "USD",
     amount: sumOrderItems(items),
@@ -325,10 +325,24 @@ export function syncOrderFulfillment(input: {
   const order = store.orders.find((item) => item.id === orderId);
   if (!order) return { changed: false };
   const now = (input.now || new Date()).toISOString();
-  const { allShipped, changed } = recalcShippedQty(store, orderId);
-  const hasShipment = store.shipments.some(
+  const { allShipped, changed: qtyChanged } = recalcShippedQty(store, orderId);
+  const activeShipments = store.shipments.filter(
     (shipment) => shipment.orderId === orderId && shipment.status !== "draft"
   );
+  const hasShipment = activeShipments.length > 0;
+  // 订单发货时间用发货单上的发货日期（多张取最晚一张，即全部发完那天），
+  // 不用同步这一刻的时间；发货单没填日期时才退回原值/当前时间。
+  const shipmentShippedAt = activeShipments
+    .map((shipment) => String(shipment.shippedAt || "").trim())
+    .filter(Boolean)
+    .sort((left, right) => {
+      const leftTime = Date.parse(left);
+      const rightTime = Date.parse(right);
+      return (Number.isNaN(leftTime) || Number.isNaN(rightTime))
+        ? left.localeCompare(right)
+        : leftTime - rightTime;
+    })
+    .at(-1) || "";
 
   let nextStatus: OrderStatus | null = null;
   if (allShipped && hasShipment && ["confirmed", "in_production", "ready_to_ship"].includes(order.status)) {
@@ -343,6 +357,14 @@ export function syncOrderFulfillment(input: {
   }
 
   if (!nextStatus) {
+    // 状态没变但发货单日期改了：已发货及之后的订单同步更新发货时间。
+    let changed = qtyChanged;
+    if (shipmentShippedAt
+      && ["shipped", "delivered", "completed"].includes(order.status)
+      && order.shippedAt !== shipmentShippedAt) {
+      order.shippedAt = shipmentShippedAt;
+      changed = true;
+    }
     if (changed) order.updatedAt = now;
     return { order, changed };
   }
@@ -351,7 +373,7 @@ export function syncOrderFulfillment(input: {
   order.status = nextStatus;
   order.updatedAt = now;
   if (nextStatus === "shipped") {
-    order.shippedAt = order.shippedAt || now;
+    order.shippedAt = shipmentShippedAt || order.shippedAt || now;
   } else if (fromStatus === "shipped" && nextStatus === "ready_to_ship") {
     order.shippedAt = "";
   }

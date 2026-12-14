@@ -830,15 +830,23 @@ export async function createMysqlStore(
       await persistAll(pool, snapshot, { deletedUserIds });
       for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
     },
+    // logs / websiteOpportunities 不在 persistAll 内、各自独立落库
+    // （persistLogs / persistWebsiteOpportunityRows）：回滚排除它们，
+    // 否则快照之后追加（甚至已落库）的数据被抹掉，下次独立落库按基线
+    // 推断删除，会把 DB 里的行真删掉。
+    // （不改 logs sync 的 allowInferredDeletes：appendAuditLog 的 1 万条
+    // 截断靠推断删除清 DB 旧行，关掉会让 DB 日志无上限增长、重启复活。）
     restoreSnapshot: (snapshot) =>
       restoreStoreArrays(
         store as unknown as Record<string, unknown>,
-        snapshot as unknown as Record<string, unknown>
+        snapshot as unknown as Record<string, unknown>,
+        ["logs", "websiteOpportunities"]
       ),
     diffSummary: (before, after) =>
       snapshotDiffSummary(
         before as unknown as Record<string, unknown>,
-        after as unknown as Record<string, unknown>
+        after as unknown as Record<string, unknown>,
+        ["logs", "websiteOpportunities"]
       ),
     logError: (message, error) => console.error(message, error ?? "")
   });
@@ -888,12 +896,8 @@ export async function createMysqlStore(
         connection,
         "products",
         productsSnapshot,
-        (item) => [
-          item.id, item.nameZh, item.nameEn, item.model, item.category, item.unit,
-          item.price, item.currency, item.hsCode, item.descriptionZh, item.descriptionEn,
-          JSON.stringify(item.tags || []), item.imageUrl, item.ownerId, item.teamId, mysqlDate(item.updatedAt)
-        ],
-        "(id,name_zh,name_en,model,category,unit,price,currency,hs_code,description_zh,description_en,tags,image_url,owner_id,team_id,updated_at)"
+        productRowValues,
+        PRODUCT_ROW_COLUMNS
       );
       await connection.commit();
       commitIncrementalSync();
@@ -3711,6 +3715,12 @@ async function ensureSchema(pool: mysql.Pool) {
     unit VARCHAR(20) NOT NULL DEFAULT 'pcs',
     price DECIMAL(18,4) NOT NULL DEFAULT 0,
     currency VARCHAR(10) NOT NULL DEFAULT 'USD',
+    moq DECIMAL(18,4) NULL,
+    stock DECIMAL(18,4) NULL,
+    pack_length DECIMAL(18,4) NULL,
+    pack_width DECIMAL(18,4) NULL,
+    pack_height DECIMAL(18,4) NULL,
+    pack_weight DECIMAL(18,4) NULL,
     hs_code VARCHAR(40) NOT NULL DEFAULT '',
     description_zh TEXT,
     description_en TEXT,
@@ -3722,6 +3732,14 @@ async function ensureSchema(pool: mysql.Pool) {
     INDEX idx_products_owner(owner_id),
     INDEX idx_products_category(category)
   )`);
+  // MOQ/库存/包装长宽高重此前只在内存里（接口收、前端显示，重启即丢）：补列增量迁移，
+  // NULL 表示未填写，与老数据「没有这个字段」同义，读回为 undefined。
+  await ensureColumn(pool, "products", "moq", "DECIMAL(18,4) NULL");
+  await ensureColumn(pool, "products", "stock", "DECIMAL(18,4) NULL");
+  await ensureColumn(pool, "products", "pack_length", "DECIMAL(18,4) NULL");
+  await ensureColumn(pool, "products", "pack_width", "DECIMAL(18,4) NULL");
+  await ensureColumn(pool, "products", "pack_height", "DECIMAL(18,4) NULL");
+  await ensureColumn(pool, "products", "pack_weight", "DECIMAL(18,4) NULL");
   await pool.query(`CREATE TABLE IF NOT EXISTS shipments (
     id VARCHAR(64) PRIMARY KEY,
     shipment_no VARCHAR(80) NOT NULL DEFAULT '',
@@ -7882,6 +7900,12 @@ async function loadProducts(
     unit: row.unit || "pcs",
     price: Number(row.price ?? 0),
     currency: row.currency || "USD",
+    moq: row.moq === null || row.moq === undefined ? undefined : Number(row.moq),
+    stock: row.stock === null || row.stock === undefined ? undefined : Number(row.stock),
+    packLength: row.pack_length === null || row.pack_length === undefined ? undefined : Number(row.pack_length),
+    packWidth: row.pack_width === null || row.pack_width === undefined ? undefined : Number(row.pack_width),
+    packHeight: row.pack_height === null || row.pack_height === undefined ? undefined : Number(row.pack_height),
+    packWeight: row.pack_weight === null || row.pack_weight === undefined ? undefined : Number(row.pack_weight),
     hsCode: row.hs_code || "",
     descriptionZh: row.description_zh || "",
     descriptionEn: row.description_en || "",
@@ -12498,6 +12522,25 @@ export async function deleteExplicitUsers(
 const LOG_ROW_COLUMNS =
   "(id,level,category,action,message,actor_id,actor_name,meta,created_at,owner_id,team_id,updated_at)";
 
+/**
+ * products 行映射唯一出处：persistProducts 独立队列与 persistAll 全量
+ * 两处写入共用，避免一处加了字段另一处没加（moq/stock 曾因此只存内存、
+ * 重启即丢）。NULL = 未填写，读回 undefined。
+ */
+export const PRODUCT_ROW_COLUMNS =
+  "(id,name_zh,name_en,model,category,unit,price,currency,moq,stock,pack_length,pack_width,pack_height,pack_weight,hs_code,description_zh,description_en,tags,image_url,owner_id,team_id,updated_at)";
+
+export function productRowValues(item: Product): unknown[] {
+  return [
+    item.id, item.nameZh, item.nameEn, item.model, item.category, item.unit,
+    item.price, item.currency, item.moq ?? null, item.stock ?? null,
+    item.packLength ?? null, item.packWidth ?? null, item.packHeight ?? null, item.packWeight ?? null,
+    item.hsCode, item.descriptionZh, item.descriptionEn,
+    JSON.stringify(item.tags || []), item.imageUrl, item.ownerId, item.teamId,
+    mysqlDate(item.updatedAt)
+  ];
+}
+
 function logRowValues(item: CrmStore["logs"][number]): unknown[] {
   return [
     item.id, item.level, item.category, item.action, item.message,
@@ -12587,7 +12630,7 @@ async function persistAll(
       await replaceRows(connection, "acquisition_outcome_feedback", store.acquisitionOutcomeFeedback, (item) => [item.id, item.teamId, item.ownerId, item.dealId, item.customerId, item.leadId || "", item.prospectCandidateId || "", item.tenantProspectId || "", item.organizationId || "", item.campaignId || "", item.campaignVersion || 0, item.strategyId || "", item.runId || "", JSON.stringify(item.providerCodes || []), item.icpAssessmentId || "", item.icpPolicyId || "", item.outcome, item.amount || 0, item.currency || "USD", item.reasonCategory || "", item.reason || "", mysqlDate(item.closedAt), item.attributionConfidence || 0, JSON.stringify(item.attributionReasonCodes || []), item.payloadHash, mysqlDate(item.createdAt)], "(id,team_id,owner_id,deal_id,customer_id,lead_id,prospect_candidate_id,tenant_prospect_id,organization_id,campaign_id,campaign_version,strategy_id,run_id,provider_codes_json,icp_assessment_id,icp_policy_id,outcome,amount,currency,reason_category,reason_text,closed_at,attribution_confidence,attribution_reason_codes_json,payload_hash,created_at)");
       await replaceRows(connection, "prospect_strategy_suggestions", store.prospectStrategySuggestions, (item) => [item.id, item.teamId, item.ownerId, item.campaignId, item.campaignVersion || 0, item.strategyId, item.suggestionType, JSON.stringify(item.sampleMetrics || {}), JSON.stringify(item.proposedAdjustments || {}), item.rationale || "", JSON.stringify(item.reasonCodes || []), item.sampleFrom ? mysqlDate(item.sampleFrom) : null, item.sampleTo ? mysqlDate(item.sampleTo) : null, item.payloadHash, item.status, item.reviewedBy || "", item.reviewedAt ? mysqlDate(item.reviewedAt) : null, item.reviewNote || "", mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,team_id,owner_id,campaign_id,campaign_version,strategy_id,suggestion_type,sample_metrics_json,proposed_adjustments_json,rationale,reason_codes_json,sample_from,sample_to,payload_hash,suggestion_status,reviewed_by,reviewed_at,review_note,created_at,updated_at)");
     await replaceRows(connection, "ai_model_configs", store.aiModelConfigs, (item) => [item.id, item.provider, item.protocol || "openai-compatible", item.name, item.baseUrl, item.model, encryptAiModelApiKey(item, item.apiKey), item.enabled, item.temperature ?? 0.1, item.useLeadFinder ?? true, item.useWebsiteParse ?? true, item.useScoring ?? true, item.useEmailDraft ?? true, item.useExam ?? false, item.lastTestAt ? mysqlDate(item.lastTestAt) : null, item.lastTestStatus || "untested", item.lastTestMessage || "", item.webSearchStatus || "untested", item.webSearchTestAt ? mysqlDate(item.webSearchTestAt) : null, item.webSearchTestMessage || "", item.webSearchCitationCount || 0, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,provider,protocol,name,base_url,model,api_key,enabled,temperature,use_lead_finder,use_website_parse,use_scoring,use_email_draft,use_exam,last_test_at,last_test_status,last_test_message,web_search_status,web_search_test_at,web_search_test_message,web_search_citation_count,owner_id,team_id,updated_at)");
-	    await replaceRows(connection, "products", store.products, (item) => [item.id, item.nameZh, item.nameEn, item.model, item.category, item.unit, item.price, item.currency, item.hsCode, item.descriptionZh, item.descriptionEn, JSON.stringify(item.tags || []), item.imageUrl, item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,name_zh,name_en,model,category,unit,price,currency,hs_code,description_zh,description_en,tags,image_url,owner_id,team_id,updated_at)");
+	    await replaceRows(connection, "products", store.products, productRowValues, PRODUCT_ROW_COLUMNS);
     await replaceRows(connection, "shipments", store.shipments, (item) => [item.id, item.shipmentNo, item.dealId, item.dealTitle, item.customerName, item.destinationCountry || "", item.destinationPort || "", item.destinationAddress || "", item.courier, item.trackingCode, item.trackingImageUrl, item.status, item.statusSource || "local", item.lastSyncedAt || "", item.syncError || "", JSON.stringify(item.trackingEvents || []), item.shippedAt, item.estimatedArrival, item.note, JSON.stringify(item.items || []), item.orderId || "", item.ownerId, item.teamId, mysqlDate(item.updatedAt)], "(id,shipment_no,deal_id,deal_title,customer_name,destination_country,destination_port,destination_address,courier,tracking_code,tracking_image_url,status,status_source,last_synced_at,sync_error,tracking_events,shipped_at,estimated_arrival,note,items,order_id,owner_id,team_id,updated_at)");
 	    await replaceRows(connection, "orders", store.orders, (item) => [
 	      item.id, item.orderNo, item.companyOrderNo || "", item.dealId || null, item.splitSeq || 1, item.customerId, item.customerName,

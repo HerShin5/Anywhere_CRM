@@ -77,6 +77,23 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
   const seqRef = useRef(0);
+  // 同 key 已有在途请求时加入等待：发起方 bump 只重渲染它自己，
+  // 加入方若不自己 bump，数据回来后界面会一直停在加载态。
+  const joinInFlight = (): boolean => {
+    const entry = getEntry();
+    if (!entry.promise) return false;
+    const join = (promise: Promise<T>) => {
+      const done = () => {
+        // 发起方可能因失效/取消立刻重取（entry.promise 已换新），
+        // 继续加入新请求，否则加入方停在占位旧数上。
+        if (entry.promise && entry.promise !== promise) join(entry.promise);
+        if (mounted.current) bump((n) => n + 1);
+      };
+      void promise.then(done, done);
+    };
+    join(entry.promise);
+    return true;
+  };
   const refetch = useCallback(async (): Promise<boolean> => {
     const entry = getEntry();
     // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
@@ -84,6 +101,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     const generation = entry.generation || 0;
     if (entry.promise && seq === 1) {
       await entry.promise.catch(() => undefined);
+      if (mounted.current) bump((n) => n + 1);
       return true;
     }
     // 请求被中途取消（比如登录跳转、路由切换、网络抖动）是暂时的，
@@ -132,9 +150,11 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
 
   useEffect(() => {
     const entry = getEntry();
+    // 同 key 请求已在途（别的组件先发起）：加入等待并在回来时重渲染。
+    if (joinInFlight()) return;
     // 首访必取；已有数据时后台静默刷新（stale-while-revalidate）
-    if (!entry.data && !entry.promise) refetch();
-    else if (entry.data && Date.now() - entry.updatedAt > 60_000 && !entry.promise) refetch();
+    if (!entry.data) refetch();
+    else if (Date.now() - entry.updatedAt > 60_000) refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -143,7 +163,8 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   useEffect(() => {
     const onInvalidated = () => {
       const entry = getEntry();
-      if (!entry.promise && (!entry.data || entry.updatedAt === 0)) void refetch();
+      if (joinInFlight()) return;
+      if (!entry.data || entry.updatedAt === 0) void refetch();
     };
     return subscribeCacheInvalidated(onInvalidated);
     // eslint-disable-next-line react-hooks/exhaustive-deps

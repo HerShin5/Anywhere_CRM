@@ -36,6 +36,9 @@ function firstToken(value: string | string[]) {
   return value.split(/,|，|\/|、/)[0]?.trim() || "";
 }
 
+// 国家口径：数据源没给国家就标「未知/待核实」，绝不能拿查询的目标国家冒充——
+// 冒充会让无关国家的候选看起来在目标市场，落库前的国家过滤也无从判断。
+
 function webQueryText(query: NormalizedProviderQuery) {
   const exclude = query.excludeKeywords
     .map((item) => `-${item}`)
@@ -144,7 +147,7 @@ function webResultToLead(
   return {
     company: company.slice(0, 120),
     officialWebsite: probableOfficialWebsite(link),
-    country: firstToken(query.countries) || "未知",
+    country: "未知",
     business: (snippet || query.productKeywords.join(", ") || query.industries.join(", ") || "").slice(0, 160) || "待核实业务",
     contact: "待维护",
     contactInfo: "",
@@ -566,7 +569,7 @@ const googlePlaces = defineProvider({
       return [{
         company: company.slice(0, 120),
         officialWebsite: place.websiteUri || "",
-        country: firstToken(query.countries) || "待核实",
+        country: "待核实",
         business: types.join("、").slice(0, 160) || query.industries.join("、").slice(0, 160) || "地图企业候选",
         contact: place.internationalPhoneNumber ? "企业电话" : "待维护",
         contactInfo: place.internationalPhoneNumber || "",
@@ -667,7 +670,7 @@ const gleif = defineProvider({
       return {
         company: entity?.legalName?.name || "GLEIF Entity",
         officialWebsite: "",
-        country: entity?.legalAddress?.country || firstToken(query.countries) || "未知",
+        country: entity?.legalAddress?.country || "未知",
         business: query.productKeywords.join(", ") || query.industries.join(", ") || "法人实体 / 待核实业务",
         contact: "待维护",
         contactInfo: "",
@@ -677,7 +680,7 @@ const gleif = defineProvider({
         sourceUrl: recordLei ? `https://search.gleif.org/#/record/${recordLei}` : "",
         recordType: "identity_evidence",
         evidenceSummary: `GLEIF 法人身份记录${entity?.status ? `，状态 ${entity.status}` : ""}${city ? `，注册地址城市 ${city}` : ""}`,
-        matchedFields: ["company", "country"]
+        matchedFields: ["company", ...(entity?.legalAddress?.country ? ["country"] : [])]
       };
     });
     return providerPage(leads, {
@@ -742,7 +745,7 @@ const wikidata = defineProvider({
         return {
           company: item.label || "Wikidata Entity",
           officialWebsite,
-          country: firstToken(query.countries) || "未知",
+          country: "未知",
           business: query.productKeywords.join(", ") || query.industries.join(", ") || item.description || "公开实体 / 待核实业务",
           contact: "待维护",
           contactInfo: "",
@@ -790,7 +793,7 @@ const opencorporates = defineProvider({
       return {
         company: c.name || "Company",
         officialWebsite: "",
-        country: (c.jurisdiction_code || firstToken(query.countries) || "未知").toUpperCase(),
+        country: (c.jurisdiction_code || "未知").toUpperCase(),
         business: query.productKeywords.join(", ") || query.industries.join(", ") || "工商注册实体 / 待核实业务",
         contact: "待维护",
         contactInfo: "",
@@ -800,7 +803,7 @@ const opencorporates = defineProvider({
         sourceUrl: c.opencorporates_url || "",
         recordType: "identity_evidence",
         evidenceSummary: `工商注册号 ${c.company_number || "待补充"}，辖区 ${c.jurisdiction_code || "待补充"}`,
-        matchedFields: ["company", "country", "description"]
+        matchedFields: ["company", ...(c.jurisdiction_code ? ["country"] : []), "description"]
       };
     });
     return providerPage(leads, { rawCount: data.results?.companies?.length || 0 });
@@ -952,7 +955,7 @@ const apollo = defineProvider({
     const companyLeads = orgs.slice(0, query.limit).map((org): RawLead => ({
       company: org.name || "Company",
       officialWebsite: org.website_url || (org.primary_domain ? `https://${org.primary_domain}` : ""),
-      country: org.country || firstToken(query.countries) || "未知",
+      country: org.country || "未知",
       business: org.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
       contact: "待维护",
       contactInfo: org.primary_phone?.number || "",
@@ -1102,7 +1105,7 @@ function apolloPersonLeads(people: ApolloPerson[], query: NormalizedProviderQuer
     return {
       company: org?.name || person.organization_name || name || "Unknown",
       officialWebsite: org?.website_url || (domain ? `https://${domain}` : ""),
-      country: person.country || org?.country || firstToken(query.countries) || "未知",
+      country: person.country || org?.country || "未知",
       business: org?.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
       contact: name || "待维护",
       contactInfo: email,
@@ -1178,7 +1181,7 @@ const peopledatalabs = defineProvider({
     const companyLeads = companies.map((item): RawLead => ({
       company: item.display_name || item.name || "Company",
       officialWebsite: item.website ? `https://${item.website.replace(/^https?:\/\//, "")}` : "",
-      country: item.location?.country || firstToken(query.countries) || "未知",
+      country: item.location?.country || "未知",
       business: item.industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
       contact: "待维护",
       contactInfo: "",
@@ -1329,7 +1332,7 @@ function pdlPersonLeads(people: PdlPerson[], query: NormalizedProviderQuery): Ra
     return {
       company: person.job_company_name || name || "Unknown",
       officialWebsite: domain ? `https://${domain}` : "",
-      country: person.location_country || firstToken(query.countries) || "未知",
+      country: person.location_country || "未知",
       business: person.job_company_industry || query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
       contact: name || "待维护",
       contactInfo: email,
@@ -1403,7 +1406,7 @@ const hunter = defineProvider({
     return providerPage([{
         company: d.organization || companyFromDomain(d.domain),
         officialWebsite: `https://${d.domain}`,
-        country: d.country || firstToken(query.countries) || "未知",
+        country: d.country || "未知",
         business: query.productKeywords.join(", ") || query.industries.join(", ") || "待核实业务",
         contact: contactName(email?.first_name, email?.last_name) || "待维护",
         contactInfo: email?.value || "",

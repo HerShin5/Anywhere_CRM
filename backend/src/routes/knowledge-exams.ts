@@ -107,8 +107,10 @@ function findKnowledgeDuplicate(
 /**
  * 类目校验：必须命中词表。返回 { ok, entry?, created?, suggestions }。
  *
- * `allowCreate` = 调用方有 training.manage。把关人自己录入时允许隐式扩词表
- * （否则新团队第一条资料被空词表拦死），但会把「新建了词条」返回给调用方提示；
+ * `allowCreate` = 调用方有 training.manage（资料维护人）。维护人自己录入时
+ * 允许隐式扩词表 —— 不限于词表为空时：词表里已有别的类目、维护人要建新类目
+ * 同样直接建条放行（此前只在空词表时放行，维护人被自己的词表锁死，
+ * 只能先去别处加词条再回来录资料）。会把「新建了词条」返回给调用方提示；
  * 普通业务员只能从已有词表里选 —— 这才是「受控」的意义。
  */
 async function validateKnowledgeCategory(teamId: string, category: string, allowCreate: boolean) {
@@ -118,8 +120,14 @@ async function validateKnowledgeCategory(teamId: string, category: string, allow
   const hit = entries.find((entry) => entry.normalized === normalized && entry.enabled);
   if (hit) return { ok: true as const, entry: hit, created: false, suggestions: [] as string[] };
   const enabled = entries.filter((entry) => entry.enabled);
-  if (allowCreate && !enabled.length) {
-    // 词表整体为空：新团队的第一条资料，直接建条放行
+  if (allowCreate) {
+    // 同名类目曾被停用：ensure 只会把停用行原样返回、不重新启用，
+    // 维护人明确要用这个类目时先重新启用，否则资料挂在停用类目下、下拉里也选不到。
+    const disabledHit = entries.find((entry) => entry.normalized === normalized && !entry.enabled);
+    if (disabledHit) {
+      const entry = await repository.update(teamId, disabledHit.id, { enabled: true });
+      return { ok: true as const, entry: entry || disabledHit, created: true, suggestions: [] as string[] };
+    }
     const entry = await repository.ensure(teamId, "category", category);
     return { ok: true as const, entry, created: true, suggestions: [] as string[] };
   }
@@ -450,6 +458,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
         return;
       }
       nextCategory = categoryCheck.entry ? categoryCheck.entry.value : body.category;
+      if (categoryCheck.created) warnings.push(`新类目「${categoryCheck.entry?.value}」已加入词表`);
     }
 
     /* 编辑路径同样查重：改链接撞库硬拦，改标题撞名软警示。 */

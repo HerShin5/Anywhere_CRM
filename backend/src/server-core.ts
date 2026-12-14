@@ -1598,9 +1598,21 @@ export function procurementContextForCandidate(candidate: WebsiteOpportunity) {
   return { signals, recommendations };
 }
 
+/**
+ * 客户范围口径：公池客户两边都不进（公池走 publicPoolCustomersFor）。
+ * - mine：只看 ownerId 是本人、且同团队的客户（「我的客户」真的是我的，
+ *   主管/管理员的 mine 不再等于全团队，customerPoolCounts 两数真实不同）；
+ * - team：canSeeOwner 的可见范围（销售=本人、主管=团队、管理员/财务=
+ *   全公司、super_admin=本团队，IAM 数据范围在此之上收窄）。
+ * 写操作权限不靠这里：findWritableCustomer 仍按 canSeeOwner 判定，
+ * 主管在 team 范围内照常能操作下属客户，不受 mine 收窄影响。
+ */
 export function ownedCustomersFor(user: SessionUser, scope: "mine" | "team" = "mine") {
   return getStore().customers.filter((customer) => {
     if (isPublicCustomer(customer)) return false;
+    if (scope === "mine") {
+      return customer.ownerId === user.id && customer.teamId === user.teamId;
+    }
     return canSeeOwner(user, customer.ownerId, customer.teamId);
   });
 }
@@ -3094,7 +3106,27 @@ async function syncAcquisitionCandidates(
   const observedAt = new Date().toISOString();
   // 用户口径：CLI 获客只要「决策人或采购人邮箱」。没有这种联系人的公司一律不入池，
   // 但要如实回报被挡掉多少家——否则用户只看到「返回 12 家、新增 3 条」会以为程序漏数据。
-  const accepted = companies.filter((record) => record.qualified);
+  const qualified = companies.filter((record) => record.qualified);
+  // 落库前国家过滤：目标市场明确、候选国家明确且不符 → 不入池并计入 rejected；
+  // 国家未知不剔除（没证据说它无关）。
+  const targetParts = [query.countries, query.markets, query.country, query.market]
+    .flatMap((value) => Array.isArray(value) ? value : [value])
+    .flatMap((value) => String(value || "").split(/[,，、/;；|]/u))
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const countryTargets = new Set(
+    targetParts.map((value) => normalizeProviderCountry(value)).filter(Boolean)
+  );
+  const countryUnrestricted = !targetParts.length
+    || targetParts.some((value) => /^(global|worldwide|全球|不限)$/iu.test(value))
+    || !countryTargets.size;
+  const accepted = countryUnrestricted
+    ? qualified
+    : qualified.filter((record) => {
+      const country = normalizeProviderCountry(record.country || "");
+      return !country || countryTargets.has(country);
+    });
+  const countrySkipped = qualified.length - accepted.length;
   const rejected = companies.length - accepted.length;
   const opportunities: WebsiteOpportunity[] = accepted.map((record) => {
     const primary = acquisitionPrimaryContact(record);
@@ -3133,6 +3165,7 @@ async function syncAcquisitionCandidates(
     rawCount: companies.length,
     qualifiedCount: accepted.length,
     rejected,
+    countrySkipped,
     created: incrementalStats.newCount,
     evidenceUpdated: incrementalStats.evidenceUpdatedCount,
     unchanged: incrementalStats.unchangedCount,
@@ -5998,7 +6031,7 @@ export function normalizeProviderCountry(country: string) {
     .trim()
     .toLocaleLowerCase()
     .replace(/[.\s_()-]+/g, "");
-  if (!normalized || ["unknown", "未知", "待维护", "n/a", "na"].includes(normalized)) return "";
+  if (!normalized || ["unknown", "未知", "待维护", "待核实", "待人工核实", "n/a", "na"].includes(normalized)) return "";
   return providerCountryAliases[normalized] || normalized;
 }
 
@@ -6110,6 +6143,43 @@ function providerOpportunityDetailsChanged(
   );
 }
 
+const EMPTY_CANDIDATE_VALUES = new Set([
+  "", "unknown", "未知", "待维护", "待核实", "待人工核实", "n/a", "na"
+]);
+
+function meaningfulCandidateText(value: unknown) {
+  return !EMPTY_CANDIDATE_VALUES.has(String(value || "").trim().toLocaleLowerCase("en-US"));
+}
+
+/**
+ * 候选合并只补空、不覆盖非空：同一家公司被后续来源再次报告时，
+ * 已有公司名/业务/国家/联系方式等不被新报告改名或冲掉，只补原来空着的字段。
+ */
+function fillEmptyCandidateFields(
+  existing: WebsiteOpportunity,
+  incoming: WebsiteOpportunity
+): Partial<WebsiteOpportunity> {
+  const patch: Partial<WebsiteOpportunity> = {};
+  const textKeys = [
+    "company", "business", "country", "website", "contact", "contactInfo",
+    "description", "source", "sourceLabel", "parseMode",
+    "tenantProspectId", "organizationId",
+    "coverageClassification", "coverageQueueState", "coverageReasonCode"
+  ] as const;
+  for (const key of textKeys) {
+    if (!meaningfulCandidateText(existing[key]) && meaningfulCandidateText(incoming[key])) {
+      (patch as Record<string, unknown>)[key] = incoming[key];
+    }
+  }
+  if (!existing.extractedContacts?.length && incoming.extractedContacts?.length) {
+    patch.extractedContacts = incoming.extractedContacts;
+  }
+  if (!existing.searchReport && incoming.searchReport) {
+    patch.searchReport = incoming.searchReport;
+  }
+  return patch;
+}
+
 export function persistProviderOpportunities(
   opportunities: WebsiteOpportunity[],
   inputStats: Pick<LeadFinderIncrementalStats, "rawCount" | "deduplicatedCount"> & {
@@ -6170,7 +6240,7 @@ export function persistProviderOpportunities(
           customer,
           candidate: {
             ...existing,
-            ...item,
+            ...fillEmptyCandidateFields(existing, item),
             id: existing.id,
             teamId: existing.teamId,
             ownerId: existing.ownerId,
@@ -6189,21 +6259,20 @@ export function persistProviderOpportunities(
       }
     }
     if (manualState) {
-      // 人工改过的候选不整体覆盖，但**空着的联系方式要补**：否则老候选会永远停在
+      // 人工改过的候选不整体覆盖，但**空着的字段要补**：否则老候选会永远停在
       // 「待维护」，CLI 再次找到决策人/采购人邮箱也写不进去（用户会以为获客没生效）。
-      if (!existing.contactInfo && item.contactInfo) existing.contactInfo = item.contactInfo;
-      if ((!existing.contact || existing.contact === "待维护") && item.contact) existing.contact = item.contact;
-      if (!existing.extractedContacts?.length && item.extractedContacts?.length) existing.extractedContacts = item.extractedContacts;
+      Object.assign(existing, fillEmptyCandidateFields(existing, item));
       existing.sourceEvidence = sourceEvidence;
       existing.confidence = confidence;
-      existing.searchReport = item.searchReport || prospectSearchReport({
+      existing.searchReport = existing.searchReport || item.searchReport || prospectSearchReport({
         ...existing,
         sourceEvidence
       });
       if (reportNeedsRefresh) withProspectVerificationReport(existing);
       return existing;
     }
-    Object.assign(existing, item, {
+    // 只补空不覆盖：清单里已有的公司名等不被后续来源改名/冲掉。
+    Object.assign(existing, fillEmptyCandidateFields(existing, item), {
       id: existing.id,
       status: existing.status,
       customerId: existing.customerId,

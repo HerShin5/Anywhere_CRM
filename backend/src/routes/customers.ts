@@ -1418,94 +1418,124 @@ export function registerCustomersRoutes(app: Express) {
   }));
 
   app.post("/api/import-export/customers/import", requireAuth, asyncRoute(async (req, res) => {
+    // 导入行不设默认值：默认值会让「没填的列」看起来像「填了默认」，更新已有客户时
+    // 把金额/健康度/阶段等真实值冲成 0/70/询盘（变值）。缺省只在新建时填，
+    // 更新只合并实际出现的键。
     const rowSchema = z.object({
-      customerId: z.string().trim().max(64).optional().default(""),
+      customerId: z.string().trim().max(64).optional(),
       company: z.string().trim().min(1),
-      country: z.string().trim().optional().default("未知"),
-      contact: z.string().trim().optional().default("待维护"),
-      whatsapp: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "WhatsApp 号码须包含国家码").or(z.literal("")).optional().default(""),
-      stage: z.string().trim().optional().default("询盘"),
-      amount: z.number().nonnegative().optional().default(0),
-      health: z.number().int().min(0).max(100).optional().default(70),
-      source: z.string().trim().max(120).optional().default("批量导入"),
-      companyFullName: z.string().trim().max(200).optional().default(""),
+      country: z.string().trim().optional(),
+      contact: z.string().trim().optional(),
+      whatsapp: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, "WhatsApp 号码须包含国家码").or(z.literal("")).optional(),
+      stage: z.string().trim().optional(),
+      amount: z.number().nonnegative().optional(),
+      health: z.number().int().min(0).max(100).optional(),
+      source: z.string().trim().max(120).optional(),
+      companyFullName: z.string().trim().max(200).optional(),
       grade: z.enum(["S", "A", "B", "C", "D"]).optional(),
       tags: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
       lifecycleStatus: z.enum(["open", "won"]).optional(),
-      nextReminder: z.string().trim().optional().default("待跟进"),
-      wecomBound: z.boolean().optional().default(false),
-      billingName: z.string().trim().optional().default(""),
-      billingAddress: z.string().trim().optional().default(""),
-      documentContact: z.string().trim().optional().default(""),
-      contactRemark: z.string().trim().max(500).optional().default(""),
-      phone: z.string().trim().optional().default(""),
-      email: z.string().trim().optional().default(""),
-      website: z.string().trim().optional().default(""),
-      defaultPortDischarge: z.string().trim().optional().default(""),
-      defaultIncoterm: z.string().trim().optional().default(""),
-      defaultPaymentTerm: z.string().trim().optional().default("")
+      contactMethod: z.enum(["whatsapp", "telegram", "wecom", "phone", "email"]).optional(),
+      nextReminder: z.string().trim().optional(),
+      wecomBound: z.boolean().optional(),
+      billingName: z.string().trim().optional(),
+      billingAddress: z.string().trim().optional(),
+      documentContact: z.string().trim().optional(),
+      contactRemark: z.string().trim().max(500).optional(),
+      phone: z.string().trim().optional(),
+      email: z.string().trim().optional(),
+      website: z.string().trim().optional(),
+      defaultPortDischarge: z.string().trim().optional(),
+      defaultIncoterm: z.string().trim().optional(),
+      defaultPaymentTerm: z.string().trim().optional()
     });
     const schema = z.object({ rows: z.array(rowSchema).min(1).max(2000), fileName: z.string().optional().default("客户导入") });
     const body = schema.parse(req.body);
     const store = getStore();
     const scopedCustomers = store.customers.filter((customer) => customer.ownerId === req.user!.id);
+    // 去重口径与查重一致：同公司 + 同国家才算同一家（同名不同国家是两家）。
+    // 「未知/待维护」等占位国家按空处理，没填国家的行只与同样没填国家的存量合并。
+    const countryForKey = (value: string | undefined) => {
+      const trimmed = (value || "").trim();
+      return ["未知", "unknown", "待维护", "待核实"].includes(trimmed.toLocaleLowerCase("en-US")) ? "" : trimmed;
+    };
+    const inferContactMethod = (values: {
+      whatsapp?: string; email?: string; phone?: string; wecomBound?: boolean;
+    }): Customer["contactMethod"] =>
+      values.whatsapp ? "whatsapp"
+        : values.email ? "email"
+          : values.phone ? "phone"
+            : values.wecomBound ? "wecom"
+              : "whatsapp";
     let created = 0;
     let updated = 0;
     const imported: Customer[] = [];
     for (const row of body.rows) {
+      const rowKey = entityDuplicateKey(row.company, countryForKey(row.country));
       const existing = (row.customerId
         ? scopedCustomers.find((customer) => customer.id === row.customerId)
         : undefined)
-        || scopedCustomers.find((customer) => customer.company.trim().toLowerCase() === row.company.trim().toLowerCase());
+        || scopedCustomers.find((customer) =>
+          entityDuplicateKey(customer.company, countryForKey(customer.country)) === rowKey);
       if (existing) {
-        const importedFields: Partial<Customer> = {
-          company: row.company || existing.company,
-          country: row.country || existing.country,
-          contact: row.contact || existing.contact,
-          whatsapp: row.whatsapp || existing.whatsapp || "",
-          stage: row.stage || existing.stage,
-          amount: row.amount,
-          health: row.health,
-          source: row.source && row.source !== "批量导入" ? row.source : existing.source || row.source || "批量导入",
-          companyFullName: row.companyFullName || row.billingName || existing.companyFullName || existing.billingName || row.company,
-          billingName: row.companyFullName || row.billingName || existing.billingName || row.company,
-          grade: row.grade || existing.grade || customerGradeFromHealth(row.health),
-          nextReminder: row.nextReminder || existing.nextReminder,
-          wecomBound: row.wecomBound,
-          billingAddress: row.billingAddress || existing.billingAddress || "",
-          documentContact: row.documentContact || existing.documentContact || row.contact,
-          contactRemark: row.contactRemark || existing.contactRemark || "",
-          phone: row.phone || existing.phone || "",
-          email: row.email || existing.email || "",
-          website: row.website || existing.website || "",
-          defaultPortDischarge: row.defaultPortDischarge || existing.defaultPortDischarge || "",
-          defaultIncoterm: row.defaultIncoterm || existing.defaultIncoterm || "",
-          defaultPaymentTerm: row.defaultPaymentTerm || existing.defaultPaymentTerm || ""
-        };
-        if (row.lifecycleStatus === "won" || existing.lifecycleStatus !== "won") {
+        // 只合并实际出现的键：没出现在导入行里的字段一律保留存量值。
+        const importedFields: Partial<Customer> = { company: row.company };
+        const mergeKeys = [
+          "country", "contact", "whatsapp", "stage", "amount", "health", "source",
+          "companyFullName", "grade", "nextReminder", "wecomBound", "billingName",
+          "billingAddress", "documentContact", "contactRemark", "phone", "email",
+          "website", "defaultPortDischarge", "defaultIncoterm", "defaultPaymentTerm"
+        ] as const;
+        for (const key of mergeKeys) {
+          if (row[key] !== undefined) {
+            (importedFields as Record<string, unknown>)[key] = row[key];
+          }
+        }
+        if (row.tags !== undefined) importedFields.tags = [...row.tags];
+        // lifecycle 不赋 undefined；已成交不被导入行降回 open。
+        if (row.lifecycleStatus !== undefined
+          && !(existing.lifecycleStatus === "won" && row.lifecycleStatus !== "won")) {
           importedFields.lifecycleStatus = row.lifecycleStatus;
+        }
+        if (row.contactMethod !== undefined) {
+          importedFields.contactMethod = row.contactMethod;
+        } else {
+          // 首选联系方式推断：当前首选渠道在合并后仍是空的、而导入带来了别的渠道，
+          // 才切换；当前渠道有值就保持不动。
+          const merged = { ...existing, ...importedFields };
+          const currentValue = merged.contactMethod === "email" ? merged.email
+            : merged.contactMethod === "phone" ? merged.phone
+              : merged.contactMethod === "wecom" ? (merged.wecomBound ? "wecom" : "")
+                : merged.whatsapp;
+          if (!currentValue) {
+            importedFields.contactMethod = inferContactMethod(merged);
+          }
         }
         Object.assign(existing, importedFields);
         imported.push(existing);
         updated += 1;
       } else {
+        // 新建才填默认。
+        const health = row.health ?? 70;
         const customer: Customer = {
           id: `c_import_${Date.now()}_${created}_${Math.random().toString(16).slice(2, 8)}`,
           company: row.company,
           country: row.country || "未知",
           contact: row.contact || "待维护",
           whatsapp: row.whatsapp || "",
+          contactMethod: row.contactMethod || inferContactMethod(row),
           ownerId: req.user!.id,
           teamId: req.user!.teamId,
           stage: row.stage || "询盘",
-          amount: row.amount,
-          health: row.health,
+          amount: row.amount ?? 0,
+          health,
           source: row.source || "批量导入",
           lifecycleStatus: row.lifecycleStatus || "open",
           companyFullName: row.companyFullName || row.billingName || row.company,
-          grade: row.grade || customerGradeFromHealth(row.health),
+          grade: row.grade || customerGradeFromHealth(health),
+          tags: row.tags ? [...row.tags] : [],
           nextReminder: row.nextReminder || "待跟进",
-          wecomBound: row.wecomBound,
+          wecomBound: row.wecomBound ?? false,
           billingName: row.companyFullName || row.billingName || row.company,
           billingAddress: row.billingAddress || "",
           documentContact: row.documentContact || row.contact || "待维护",

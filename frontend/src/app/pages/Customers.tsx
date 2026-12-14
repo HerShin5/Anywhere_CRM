@@ -143,6 +143,7 @@ export function Customers() {
       invalidateQueries("customers-");
       invalidateQueries("pool");
       invalidateQueries("customer-detail-");
+      invalidateQueries("dashboard-");
       toast.success(`「${c.company}」已认领到你名下。`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "认领失败");
@@ -311,7 +312,7 @@ export function Customers() {
         onApply={applySavedView}
       />
 
-      <Card spotlight title={<>客户 <span className="count-pill">{total}</span></>}>
+      <Card spotlight title={<>客户 <span className="count-pill">{q.data ? total : "—"}</span></>}>
         {q.loading ? (
           <TableSkeleton rows={8} />
         ) : q.error ? (

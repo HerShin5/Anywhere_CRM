@@ -282,10 +282,19 @@ try {
   const adminToken = await login("admin@service-crm.com");
   const superAdminToken = await login("super@service-crm.com");
 
-  const salesCustomers = await request("/api/customers", { headers: { authorization: `Bearer ${salesToken}` } });
-  const managerCustomers = await request("/api/customers", { headers: { authorization: `Bearer ${managerToken}` } });
+  // scope 口径（2026-12-14）：默认 mine 只看本人名下，主管 mine 可以比销售少；
+  // 「主管看得比销售多」要在 team 范围比（canSeeOwner 可见范围）。
+  const salesCustomers = await request("/api/customers?scope=team", { headers: { authorization: `Bearer ${salesToken}` } });
+  const managerCustomers = await request("/api/customers?scope=team", { headers: { authorization: `Bearer ${managerToken}` } });
   if (salesCustomers.json.customers.length >= managerCustomers.json.customers.length) {
     throw new Error("manager should see more customers than sales");
+  }
+  const managerMine = await request("/api/customers?scope=mine", { headers: { authorization: `Bearer ${managerToken}` } });
+  if (!managerMine.json.customers.every((customer: { ownerId: string }) => customer.ownerId === "u_manager_alex")) {
+    throw new Error("scope=mine should only contain own customers");
+  }
+  if (!(managerMine.json.mineCount < managerMine.json.teamCount)) {
+    throw new Error("mineCount should differ from teamCount for manager");
   }
 
   const followContent = `客户持久化跟进-${Date.now()}`;
@@ -1825,7 +1834,13 @@ try {
   const managerProviderLogs = await request(`/api/lead-finder/provider-request-logs?runId=${providerSearch.json.runId}`, {
     headers: { authorization: `Bearer ${managerToken}` }
   });
-  if ((managerProviderLogs.json.logs || []).length !== loggedRequests.length) {
+  // 主管看到的是该 run 的全部团队日志（含 enrich 等非 search 请求）；
+  // loggedRequests 只数了 search，不能拿两者总数直接比。
+  const managerSearchLogs = (managerProviderLogs.json.logs || []).filter((item: any) => item.endpointCode === "search");
+  if (!managerProviderLogs.response.ok
+    || managerSearchLogs.length !== loggedRequests.length
+    || (managerProviderLogs.json.logs || []).length < loggedRequests.length
+    || !(managerProviderLogs.json.logs || []).every((item: any) => item.teamId === "europe")) {
     throw new Error("team manager must see team provider request logs");
   }
   const providerLogPayload = JSON.stringify({

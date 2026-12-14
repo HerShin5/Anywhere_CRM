@@ -9,7 +9,8 @@
  * - 密钥格式 `gj_mcp_<32 字节随机 base64url>`，前缀可凭前 12 字符定位记录。
  * - 每个密钥绑定一个 teamId；所有 MCP 工具调用强制按该 teamId 隔离，
  *   跨租户一律拒绝（P0-2 / N1 教训：绝不信任调用方传入的 teamId）。
- * - `mail:send` 是独立权限，默认不开；发邮件必须建 key 时显式勾选。
+ * - 默认只读（`crm:read`）：`crm:write` 与 `mail:send` 都是独立权限，
+ *   默认不开；要写数据/发邮件必须建 key 时显式勾选。
  * - 密钥可随时吊销；吊销后立即失效。
  * - 内存模式；MySQL 表持久化待后续迁移（与 Batch 2/3 同口径）。
  */
@@ -29,7 +30,7 @@ export const createMcpKeySchema = z.object({
     .array(z.enum(["crm:read", "crm:write", "mail:send"]))
     .min(1)
     .max(3)
-    .default(["crm:read", "crm:write"]),
+    .default(["crm:read"]),
 });
 
 /** 可展示的密钥摘要（永不含哈希与明文）。 */

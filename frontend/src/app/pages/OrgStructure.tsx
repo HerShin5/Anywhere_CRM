@@ -6,7 +6,7 @@
  * PATCH /api/accounts/:id、DELETE /api/accounts/:id。
  */
 import { useMemo, useState } from "react";
-import { DEPARTMENTS, MEMBER_ROLES, api } from "../api";
+import { DEPARTMENTS, MEMBER_ROLES, api, assignMemberRole, baseRoleCode, fetchRoleOverview, isCustomOverviewRole } from "../api";
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
@@ -64,6 +64,22 @@ export function OrgStructure() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const q = useQuery("org-accounts", () => api.members.list());
   const members = q.data?.accounts ?? [];
+  // 自定义角色动态并入下拉（本页只有管理员/超级管理员能进，总览可拉；拉不到就只显示基础角色+当前值补位）。
+  const rolesQ = useQuery("org-role-overview", () =>
+    user && ["admin", "super_admin"].includes(user.role) ? fetchRoleOverview().catch(() => null) : Promise.resolve(null),
+  );
+  const overviewRoles = rolesQ.data?.roles ?? [];
+  const customRoles = overviewRoles.filter((r) => isCustomOverviewRole(r) && (!r.status || r.status === "active"));
+  const overviewMemberById = useMemo(
+    () => new Map((rolesQ.data?.members ?? []).map((m) => [m.id, m])),
+    [rolesQ.data],
+  );
+  const currentCustomRole = (memberId: string) => {
+    const ov = overviewMemberById.get(memberId);
+    if (!ov?.roleId) return null;
+    const role = overviewRoles.find((r) => r.id === ov.roleId);
+    return role && isCustomOverviewRole(role) ? role : null;
+  };
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of members) map.set(m.id, m.name);
@@ -111,12 +127,13 @@ export function OrgStructure() {
   };
 
   const openEdit = (m: Member) => {
+    const custom = currentCustomRole(m.id);
     setForm({
       name: m.name,
       username: m.username || "",
       email: m.email || "",
       password: "",
-      role: m.role,
+      role: custom ? `custom:${custom.id}` : m.role,
       department: m.department || "销售",
       managerId: m.managerId || "",
       status: m.status,
@@ -156,25 +173,73 @@ export function OrgStructure() {
     }
     setSaving(true);
     setSaveError(null);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        username: form.username.trim(),
-        email: form.email.trim(),
-        role: form.role,
-        managerId: form.managerId || "",
-        department: form.department || "",
-      };
-      if (isCreate) {
-        await api.members.create({ ...payload, password: form.password });
-      } else if (editing) {
-        await api.members.update(editing.id, { ...payload, status: form.status });
-        if (form.password) await api.members.setPassword(editing.id, form.password);
-      }
+    const invalidateAll = () => {
       invalidateQueries("org-accounts");
       invalidateQueries("members");
       invalidateQueries("member-auth");
       invalidateQueries("profile-members");
+      invalidateQueries("org-role-overview");
+      invalidateQueries("members-role-overview");
+      invalidateQueries("roles");
+    };
+    try {
+      // 自定义角色 accounts 接口不认：基础角色先落业务员，建好/改好后再走指派接口。
+      const customRoleId = form.role.startsWith("custom:") ? form.role.slice("custom:".length) : "";
+      const legacyRole = customRoleId ? "sales" : form.role;
+      if (customRoleId && !customRoles.some((r) => r.id === customRoleId) && !(editing && currentCustomRole(editing.id)?.id === customRoleId)) {
+        setSaveError("选中的自定义角色已停用或不存在，未保存——请重新选择角色。");
+        return;
+      }
+      if (!isCreate && editing && customRoleId && !overviewMemberById.get(editing.id)?.membershipId) {
+        setSaveError("拿不到该成员的组织成员编号，无法指派自定义角色，未保存——请到「成员授权」页指派。");
+        return;
+      }
+      const payload = {
+        name: form.name.trim(),
+        username: form.username.trim(),
+        email: form.email.trim(),
+        // 编辑超级管理员时不发 role：accounts 接口的 role 枚举不含 super_admin，
+        // 发了整单被拒（下拉禁用只是界面挡，后端不认这个值）。
+        role: !isCreate && editing?.role === "super_admin" ? undefined : legacyRole,
+        managerId: form.managerId || "",
+        department: form.department || "",
+      };
+      if (isCreate) {
+        const created = await api.members.create({ ...payload, role: legacyRole, password: form.password });
+        if (customRoleId) {
+          try {
+            const overview = await fetchRoleOverview();
+            const membershipId = overview.members.find((m) => m.id === created.account.id)?.membershipId;
+            if (!membershipId) throw new Error("新建成员还没出现在权限总览里");
+            await assignMemberRole(membershipId, customRoleId, `组织架构新增成员指派自定义角色：${form.name.trim()}`);
+          } catch (e) {
+            invalidateAll();
+            setSaveError(`成员已创建（待审核），但自定义角色指派失败：${e instanceof Error ? e.message : "指派失败"}——请批准后到「成员授权」页补指派，不要重复新建。`);
+            return;
+          }
+        }
+      } else if (editing) {
+        await api.members.update(editing.id, { ...payload, status: form.status });
+        const membershipId = overviewMemberById.get(editing.id)?.membershipId;
+        const targetRoleId = customRoleId
+          || overviewRoles.find((r) => !isCustomOverviewRole(r) && baseRoleCode(r.code) === legacyRole)?.id
+          || "";
+        if (editing.role !== "super_admin" && membershipId && targetRoleId && overviewMemberById.get(editing.id)?.roleId !== targetRoleId) {
+          try {
+            await assignMemberRole(membershipId, targetRoleId, `组织架构改角色：${form.name.trim()}`);
+          } catch (e) {
+            invalidateAll();
+            setSaveError(`成员资料已保存，但角色指派失败：${e instanceof Error ? e.message : "指派失败"}——请到「成员授权」页确认该成员现在的角色。`);
+            return;
+          }
+        } else if (!customRoleId && currentCustomRole(editing.id) && !targetRoleId) {
+          invalidateAll();
+          setSaveError("成员资料已保存，但总览里找不到对应的基础角色、旧的自定义指派没清掉——请到「成员授权」页改角色确认。");
+          return;
+        }
+        if (form.password) await api.members.setPassword(editing.id, form.password);
+      }
+      invalidateAll();
       setShowCreate(false);
       setEditing(null);
       setForm(EMPTY_FORM);
@@ -254,7 +319,12 @@ export function OrgStructure() {
                 {
                   key: "role",
                   label: "角色",
-                  render: (m) => <Badge tone={ROLE_TONE[m.role] || "muted"}>{roleLabel(m.role)}</Badge>,
+                  render: (m) => {
+                    const custom = currentCustomRole(m.id);
+                    return custom
+                      ? <Badge tone="info">{custom.name}（自定义）</Badge>
+                      : <Badge tone={ROLE_TONE[m.role] || "muted"}>{roleLabel(m.role)}</Badge>;
+                  },
                 },
                 {
                   key: "managerId",
@@ -321,14 +391,31 @@ export function OrgStructure() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
               <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.role === "super_admin"}>
+                {/* 当前角色不在选项里（超级管理员/已停用自定义/总览未加载）时补 option 显示，不空白 */}
+                {!MEMBER_ROLES.some((r) => r.value === form.role) && !customRoles.some((r) => `custom:${r.id}` === form.role) && (
+                  <option value={form.role}>
+                    {form.role.startsWith("custom:")
+                      ? `${(editing && currentCustomRole(editing.id)?.name) || "当前自定义角色"}（当前）`
+                      : `${ROLE_LABEL[form.role] || form.role}（当前）`}
+                  </option>
+                )}
                 {MEMBER_ROLES.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
+                {customRoles.map((r) => (
+                  <option key={r.id} value={`custom:${r.id}`}>{r.name}（自定义）</option>
+                ))}
               </Select>
+              {form.role.startsWith("custom:") && (
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>自定义角色保存时走角色指派；基础角色按业务员落账，权限以自定义角色为准。</span>
+              )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               团队（部门）
               <Select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                {form.department && !(DEPARTMENTS as readonly string[]).includes(form.department) && (
+                  <option value={form.department}>{form.department}（当前）</option>
+                )}
                 {DEPARTMENTS.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
@@ -338,6 +425,12 @@ export function OrgStructure() {
               上级经理
               <Select value={form.managerId} onChange={(e) => setForm({ ...form, managerId: e.target.value })}>
                 <option value="">无上级</option>
+                {/* 当前上级不在可选清单（已停用/已降级/已删除）时补 option 显示，不空白 */}
+                {form.managerId && !managers.some((m) => m.id === form.managerId && m.id !== editing?.id) && (
+                  <option value={form.managerId}>
+                    {nameById.get(form.managerId) ? `${nameById.get(form.managerId)}（当前上级，不在可选列表）` : "当前上级（已不存在，保存前请重选）"}
+                  </option>
+                )}
                 {managers
                   .filter((m) => m.id !== editing?.id)
                   .map((m) => (

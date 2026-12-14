@@ -61,12 +61,18 @@ export function repairDuplicateIds(
   return repairs;
 }
 
-/** 把快照的数组字段灌回 store（原地 splice，保持数组引用不变）。 */
+/** 把快照的数组字段灌回 store（原地 splice，保持数组引用不变）。
+ *  excludeCollections 里的集合不回滚：如 logs / websiteOpportunities
+ *  不在 persistAll 内、各自独立落库，回滚业务快照若把快照之后追加
+ *  （甚至已落库）的数据抹掉，下一次独立落库会按基线推断删除，
+ *  把 DB 里的行真删掉。这类集合只追加/独立同步、不随业务变更回滚。 */
 export function restoreStoreArrays(
   store: Record<string, unknown>,
-  snapshot: Record<string, unknown>
+  snapshot: Record<string, unknown>,
+  excludeCollections: readonly string[] = []
 ): void {
   for (const [collection, value] of Object.entries(snapshot)) {
+    if (excludeCollections.includes(collection)) continue;
     if (!Array.isArray(value)) continue;
     const target = store[collection];
     if (Array.isArray(target)) {
@@ -80,11 +86,13 @@ export function restoreStoreArrays(
 /** 失败时给日志用的差异摘要：哪些集合条数变了。 */
 export function snapshotDiffSummary(
   before: Record<string, unknown>,
-  after: Record<string, unknown>
+  after: Record<string, unknown>,
+  excludeCollections: readonly string[] = []
 ): string[] {
   const summary: string[] = [];
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const key of keys) {
+    if (excludeCollections.includes(key)) continue;
     const a = before[key];
     const b = after[key];
     if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) {

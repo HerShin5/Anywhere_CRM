@@ -88,6 +88,19 @@ export function Approvals() {
     apiClient<{ documents: Array<{ id: string; number: string; type: string; title?: string; status: string; submittedByName?: string; submittedAt?: string; approvalVotes?: TripleApprovalVote[] }> }>("/api/trade-documents"),
   );
   const pendingDocs = (dq.data?.documents ?? []).filter((d) => d.status === "pending_approval");
+  // 单据三方审批与通用审批同步按关键词过滤，计数也用过滤后的。
+  const filteredPendingDocs = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return pendingDocs;
+    const DOC_TYPE_LABEL: Record<string, string> = {
+      PI: "形式发票", CI: "商业发票", PO: "采购订单", CUSTOMS: "报关资料", PL: "装箱单",
+      CONTRACT: "合同", QUOTATION: "报价单", COO: "原产地证", SHIPPING: "装运通知",
+    };
+    return pendingDocs.filter((d) =>
+      [d.number, d.title, d.type, DOC_TYPE_LABEL[d.type], d.submittedByName, "单据三方审批", "待审批"]
+        .some((v) => (v || "").toLowerCase().includes(kw)),
+    );
+  }, [pendingDocs, keyword]);
   const pendingByInstance = useMemo(() => {
     const map = new Map<string, ApprovalTask>();
     for (const t of tq.data?.tasks ?? []) {
@@ -101,7 +114,8 @@ export function Approvals() {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return instances;
     return instances.filter((i) =>
-      [i.title, i.applicantName, BUSINESS_LABEL[i.businessType || ""] || i.businessType, STATUS_LABEL[i.status]]
+      [i.title, i.summary, i.workflowName, i.businessId, i.applicantName,
+        BUSINESS_LABEL[i.businessType || ""], i.businessType, STATUS_LABEL[i.status], i.status]
         .some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [instances, keyword]);
@@ -166,7 +180,7 @@ export function Approvals() {
           <h1>审批中心</h1>
           <p>
             {iq.data
-              ? `${rows.length + pendingDocs.length} 条审批 · 待我审批 ${pendingByInstance.size} 条 · 单据待三方审批 ${pendingDocs.length} 张`
+              ? `${rows.length + filteredPendingDocs.length} 条审批 · 待我审批 ${pendingByInstance.size} 条 · 单据待三方审批 ${filteredPendingDocs.length} 张`
               : "加载中"}
             · 待我审批的事项可直接同意或驳回
           </p>
@@ -180,17 +194,17 @@ export function Approvals() {
 
       {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
 
-      {pendingDocs.length > 0 && (
+      {filteredPendingDocs.length > 0 && (
         <Card title="单据三方审批（财务 / 销售主管 / 老板各一票）">
           <Table
             columns={[
-              { key: "number", label: "单据", render: (r: typeof pendingDocs[number]) => <span className="cell-primary">{r.number} · {r.title || r.type}</span> },
-              { key: "submittedByName", label: "提交人", render: (r: typeof pendingDocs[number]) => r.submittedByName || "—" },
-              { key: "votes", label: "三方进度", render: (r: typeof pendingDocs[number]) => <TripleApprovalProgress votes={r.approvalVotes} /> },
-              { key: "submittedAt", label: "提交时间", render: (r: typeof pendingDocs[number]) => formatTime(r.submittedAt) },
+              { key: "number", label: "单据", render: (r: typeof filteredPendingDocs[number]) => <span className="cell-primary">{r.number} · {r.title || r.type}</span> },
+              { key: "submittedByName", label: "提交人", render: (r: typeof filteredPendingDocs[number]) => r.submittedByName || "—" },
+              { key: "votes", label: "三方进度", render: (r: typeof filteredPendingDocs[number]) => <TripleApprovalProgress votes={r.approvalVotes} /> },
+              { key: "submittedAt", label: "提交时间", render: (r: typeof filteredPendingDocs[number]) => formatTime(r.submittedAt) },
               { key: "go", label: "操作", render: () => <button className="btn btn-ghost" onClick={() => navigate("/documents")}>去单据页投票</button> },
             ]}
-            rows={pendingDocs}
+            rows={filteredPendingDocs}
           />
         </Card>
       )}
@@ -200,16 +214,30 @@ export function Approvals() {
         ) : error ? (
           <ErrorState error={error} onRetry={refresh} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有审批" hint={pendingDocs.length ? "通用审批暂无；上方有单据待三方审批。" : "有人发起审批（报价、折扣、客户转移、单据三方审批等）后，会出现在这里。"} />
+          <EmptyState title="没有审批" hint={filteredPendingDocs.length ? "通用审批暂无；上方有单据待三方审批。" : "有人发起审批（报价、折扣、客户转移、单据三方审批等）后，会出现在这里。"} />
         ) : (
           <Table<ApprovalInstance>
             columns={[
-              { key: "title", label: "审批事项", render: (r) => <span className="cell-primary">{r.title}</span> },
+              {
+                key: "title",
+                label: "审批事项",
+                render: (r) => (
+                  <span>
+                    <span className="cell-primary">{r.title}</span>
+                    {r.summary && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{r.summary}</span>}
+                  </span>
+                ),
+              },
               { key: "applicantName", label: "申请人", render: (r) => r.applicantName || "—" },
               {
                 key: "businessType",
                 label: "类型",
-                render: (r) => BUSINESS_LABEL[r.businessType || ""] || r.businessType || "通用审批",
+                render: (r) => (
+                  <span>
+                    {BUSINESS_LABEL[r.businessType || ""] || r.businessType || "通用审批"}
+                    {r.workflowName && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{r.workflowName}</span>}
+                  </span>
+                ),
               },
               {
                 key: "status",

@@ -53,7 +53,8 @@ function fmt(iso: string): string {
 export function IntegrationCenter() {
   const [showForm, setShowForm] = useState(false);
   const [keyName, setKeyName] = useState("");
-  const [scopes, setScopes] = useState<string[]>(["crm:read", "crm:write"]);
+  // 默认只读：写数据/发邮件必须手动勾，不能建完才发现给了写权限。
+  const [scopes, setScopes] = useState<string[]>(["crm:read"]);
   const [newPlaintext, setNewPlaintext] = useState("");
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
@@ -176,6 +177,7 @@ export function IntegrationCenter() {
       );
       setNewPlaintext(res.plaintext);
       setKeyName("");
+      setScopes(["crm:read"]); // 创建后重置回只读，下一枚不能沿用上一枚的写/发邮件勾选
       setShowForm(false);
       setNotice(res.warning || "密钥已创建，明文只显示一次，请立即保存。");
       invalidateQueries("mcp-keys");
@@ -213,7 +215,7 @@ export function IntegrationCenter() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await healthQ.refetch(); }} />
-          <Button magnetic onClick={() => { setFormError(""); setShowForm(true); }}>新建 API 密钥</Button>
+          <Button magnetic onClick={() => { setFormError(""); setScopes(["crm:read"]); setShowForm(true); }}>新建 API 密钥</Button>
         </div>
       </div>
 
@@ -232,7 +234,7 @@ export function IntegrationCenter() {
       )}
 
       {showForm && (
-        <Modal title="新建 MCP / REST API 密钥" onClose={() => { setShowForm(false); setFormError(""); }}>
+        <Modal title="新建 MCP / REST API 密钥" onClose={() => { setShowForm(false); setFormError(""); setScopes(["crm:read"]); }}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密钥名称 *
@@ -243,7 +245,7 @@ export function IntegrationCenter() {
               />
             </label>
             <div style={{ fontSize: 13 }}>
-              <div style={{ marginBottom: 6 }}>权限范围</div>
+              <div style={{ marginBottom: 6 }}>权限范围（默认只读，写数据/发邮件需手动勾选）</div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {Object.entries(SCOPE_LABEL).map(([s, label]) => (
                   <label key={s} style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -259,7 +261,7 @@ export function IntegrationCenter() {
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); }}>取消</Button>
+              <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); setScopes(["crm:read"]); }}>取消</Button>
               <Button magnetic onClick={() => void createKey()} disabled={!keyName.trim()}>
                 创建密钥
               </Button>
