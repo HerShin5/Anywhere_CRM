@@ -103,4 +103,55 @@ const lowTask = (lowValue.tasks as Array<Record<string, unknown>>)[0];
 assert.equal(lowTask.nodeId, managerNodeId);
 assert.equal(((await service.listWorkflows(outsider)).workflows as unknown[]).length, 0);
 
-console.log(JSON.stringify({ ok: true, workflowPublished: true, instanceApproved: true, conditionalRouting: true, automaticMatching: true, immutableRunningVersion: true, tenantIsolation: true }, null, 2));
+// 空审批拦截：只有开始→抄送→结束、没有审批节点的流程，校验必须不通过、发布必须被拦，
+// 不能发布成 active 后发起时才报没有可执行节点。开始→结束、空节点同理。
+const ccOnly = await service.createWorkflow(manager, {
+  code: "cc_only_no_approval",
+  name: "只有抄送无审批",
+  businessType: "quote",
+  nodes: [
+    { id: "cc_start", type: "start", name: "开始" },
+    { id: "cc_node", type: "cc", name: "抄送通知" },
+    { id: "cc_end", type: "end", name: "结束" }
+  ],
+  edges: [
+    { source: "cc_start", target: "cc_node" },
+    { source: "cc_node", target: "cc_end" }
+  ]
+});
+const ccOnlyId = String((ccOnly.workflow as Record<string, unknown>).id);
+const ccValidation = await service.validateWorkflow(manager, ccOnlyId) as { valid: boolean; issues: string[] };
+assert.equal(ccValidation.valid, false, "无审批节点的流程校验不得通过");
+assert.ok(ccValidation.issues.some((issue) => issue.includes("至少需要一个审批节点")), ccValidation.issues.join("; "));
+await assert.rejects(
+  service.publishWorkflow(manager, ccOnlyId),
+  /流程校验未通过：流程至少需要一个审批节点/u,
+  "无审批节点的流程发布必须被拦截"
+);
+assert.equal(
+  ((await service.getWorkflow(manager, ccOnlyId)).workflow as Record<string, unknown>).status,
+  "draft",
+  "发布被拦截后流程仍是草稿，不能变成已发布"
+);
+
+const startEndOnly = await service.createWorkflow(manager, {
+  code: "start_end_no_approval",
+  name: "只有开始结束",
+  businessType: "quote",
+  nodes: [
+    { id: "se_start", type: "start", name: "开始" },
+    { id: "se_end", type: "end", name: "结束" }
+  ],
+  edges: [{ source: "se_start", target: "se_end" }]
+});
+const startEndId = String((startEndOnly.workflow as Record<string, unknown>).id);
+assert.equal((await service.validateWorkflow(manager, startEndId) as { valid: boolean }).valid, false, "开始→结束校验不得通过");
+await assert.rejects(service.publishWorkflow(manager, startEndId), /流程校验未通过/u, "开始→结束发布必须被拦截");
+
+await assert.rejects(
+  service.createWorkflow(manager, { code: "empty_nodes", name: "空流程", businessType: "quote", nodes: [], edges: [] }),
+  /至少需要一个处理节点/u,
+  "空节点流程创建必须被拦截"
+);
+
+console.log(JSON.stringify({ ok: true, workflowPublished: true, instanceApproved: true, conditionalRouting: true, automaticMatching: true, immutableRunningVersion: true, tenantIsolation: true, emptyApprovalBlocked: true }, null, 2));

@@ -361,10 +361,22 @@ export function EmptyState({ title, hint, compact, action }: { title: string; hi
   );
 }
 
-export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+/**
+ * 错误横幅文案：只有加载类错误才标「加载失败」。
+ * 带重试按钮的是列表/详情加载失败，默认加前缀（消息里已有「加载失败」不重复加）；
+ * 保存/发布/校验等操作类错误没有重试按钮，原样显示后端人话，
+ * 不能误标成「加载失败：流程校验未通过…」。特殊情况传 label 覆盖，传 "" 不加前缀。
+ */
+export function errorStateText(message: string, hasRetry: boolean, label?: string): string {
+  const text = message || "未知错误";
+  const prefix = label ?? (hasRetry && !text.includes("加载失败") ? "加载失败" : "");
+  return prefix ? `${prefix}：${text}` : text;
+}
+
+export function ErrorState({ error, onRetry, label }: { error: Error; onRetry?: () => void; label?: string }) {
   return (
-    <div className="error-state">
-      <div>加载失败：{error.message}</div>
+    <div className="error-state" role="alert">
+      <div>{errorStateText(error.message, Boolean(onRetry), label)}</div>
       {onRetry && (
         <Button variant="subtle" onClick={onRetry}>
           重试

@@ -211,9 +211,9 @@ export function ApprovalWorkflows() {
         `/api/v1/approval-workflows/${encodeURIComponent(id)}/validate`,
         { method: "POST", body: "{}" },
       );
-      setFormMsg(
-        result.valid ? "流程校验通过" : `流程校验未通过：${(result.issues || []).join("；") || "存在问题"}`,
-      );
+      // 校验未通过是拦截结果，必须走红色错误横幅，不能混进成功提示里。
+      if (result.valid) setFormMsg("流程校验通过");
+      else setFormError(`流程校验未通过：${(result.issues || []).join("；") || "存在问题"}`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "校验失败");
     } finally {

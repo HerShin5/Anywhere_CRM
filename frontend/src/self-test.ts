@@ -14,6 +14,7 @@ import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
+import { errorStateText } from "./app/components/ui.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -195,4 +196,13 @@ check(read("./app/pages/deep/DocumentDeep.tsx").includes("未审批不能正式�
 check(read("./app/pages/Shipments.tsx").includes("关联订单（下拉选择"), "发货关联订单应下拉选择");
 check(read("./app/pages/Orders.tsx").includes("确认订单") && read("./app/pages/Orders.tsx").includes("✓ {nextMilestoneName"), "订单应有确认与推进交付入口");
 check(read("./app/pages/deep/SystemDeep.tsx").includes("不预填示例"), "客户导入框不预填示例");
+// 错误横幅不能误标加载失败：操作类（无重试）原样显示，加载类（带重试）才加前缀且不重复。
+check(errorStateText("流程校验未通过：流程至少需要一个审批节点", false) === "流程校验未通过：流程至少需要一个审批节点", "发布/校验拦截不得误标加载失败");
+check(errorStateText("保存失败", false) === "保存失败", "保存错误不得误标加载失败");
+check(errorStateText("网络异常", true) === "加载失败：网络异常", "加载错误应标加载失败");
+check(errorStateText("报表加载失败：请稍后重试", true) === "报表加载失败：请稍后重试", "已有加载失败字样不得重复加前缀");
+check(errorStateText("操作被拒绝", true, "操作失败") === "操作失败：操作被拒绝", "label 可覆盖横幅前缀");
+const approvalWorkflowsPage = read("./app/pages/ApprovalWorkflows.tsx");
+check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过'), "审批校验未通过必须走错误横幅，不能混进成功提示");
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -94,6 +94,12 @@ export function normalizeApprovalGraph(input: Record<string, unknown>): Approval
 export function validateApprovalGraph(graph: ApprovalGraph): string[] {
   const issues: string[] = [];
   if (graph.nodes.length < 3) issues.push("流程至少需要开始、一个处理节点和结束节点");
+  // 空审批拦截：只有开始/抄送/自动动作/条件/结束、没有任何审批节点的流程
+  // 以前能校验通过并发布，发起时才报「没有可执行的审批节点」；校验与发布共用
+  // 本函数，在这里拦住，validate 返回 valid=false、publish 直接 409。
+  if (!graph.nodes.some((node) => node.type === "approval")) {
+    issues.push("流程至少需要一个审批节点，不能只有开始、抄送、自动动作或结束节点");
+  }
   if (graph.nodes.length > 60) issues.push("单个流程最多支持 60 个节点");
   if (graph.edges.length > 120) issues.push("单个流程最多支持 120 条连线");
   const ids = new Set<string>();
