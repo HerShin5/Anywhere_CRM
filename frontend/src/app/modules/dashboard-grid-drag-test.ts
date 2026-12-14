@@ -164,4 +164,28 @@ assertNoOverlap(base(), "默认布局");
   assertNoOverlap(p.items, "下架卡不占格");
 }
 
+// 12) 大哥截图场景（2026-12-14 补充）：WhatsApp 卡拖到今日待办（todos）
+//     右下角的占位处松手，旧版实际落到页面最下方远处。占位在 todos 右下
+//     意味着目标格与 todos 部分重叠（如 x=6,y=2，压住 todos/pending/my-deals
+//     三张）：新版松手提交必须与占位同一 preview——WhatsApp 精确落在占位格，
+//     被压的三张向下让位，绝不跳到远处空洞。
+{
+  const p = previewMoveModule(base(), "whatsapp-pending", { x: 6, y: 2, w: 4, h: 2 });
+  assert.ok(p, "截图场景应有预览");
+  check(rectEq(p.target, 6, 2, 4, 2), "占位 = todos 右下目标格 6,2");
+  check(
+    rectEq(rectOf(p.items, "whatsapp-pending"), p.target.x, p.target.y, p.target.w, p.target.h),
+    "preview 里 WhatsApp 就在占位格",
+  );
+  const committed = moveModuleTo(base(), "whatsapp-pending", { x: 6, y: 2, w: 4, h: 2 });
+  assert.deepEqual(committed, p.items, "松手提交与占位同一 preview，逐项一致");
+  checked += 1;
+  check(rectOf(committed, "whatsapp-pending").y === 2, "落点不在页面最下方远处");
+  assertNoOverlap(committed, "截图场景落位");
+  // 再从落位处拖回原位 8,1 也能回去。
+  const back = moveModuleTo(committed, "whatsapp-pending", { x: 8, y: 1, w: 4, h: 2 });
+  check(rectEq(rectOf(back, "whatsapp-pending"), 8, 1, 4, 2), "截图场景落位后仍能拖回原位");
+  assertNoOverlap(back, "截图场景拖回");
+}
+
 console.log(`dashboard-grid-drag-test: 碰撞推移 ${checked} 项全部通过`);
