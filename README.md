@@ -2,8 +2,6 @@
 
 面向外贸销售团队的自托管 CRM：把客户、商机、跟进和 WhatsApp 沟通收在一个工作台里，每天打开就知道先跟谁。
 
-> Based on GoodJob (Apache 2.0) — 二次开发版本，上游归属与许可证声明保留，见文末「开源许可证」。
-
 ## 核心功能
 
 - **客户管理**：客户列表按跟进优先级排序（逾期 → 今天 → 无下一步 → 未来），闲置天数变色提醒；客户公池领取。
@@ -32,7 +30,7 @@ npm run dev
 
 ## 许可证
 
-Apache-2.0。Anywhere_CRM 基于 GoodJob 二次开发，上游归属、LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
+Apache-2.0。Anywhere_CRM LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
 
 ---
 
