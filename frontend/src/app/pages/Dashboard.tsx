@@ -729,6 +729,13 @@ export function Dashboard() {
                 </div>
               )}
               {node}
+              {/* 编辑态坐标小标签（2026-12-15）：真实 rect 直接可见，
+                  排查拖拽压实时不用猜尺寸；只显示，不参与拖拽。 */}
+              {editing && (
+                <span className="dash-rect-label" aria-hidden="true">
+                  x={x} y={y} w={w} h={h}
+                </span>
+              )}
               {editing && m.id !== "kpi" && (
                 <button
                   type="button"
