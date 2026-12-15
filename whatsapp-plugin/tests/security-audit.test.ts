@@ -6,7 +6,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAppRuntime, validateMediaUpload, type AppRuntime } from "../src/server/app";
 import { loadConfig } from "../src/server/config";
-import { isLoopbackAddress, requireCrmAuth } from "../src/server/crm-auth";
+import { isLoopbackAddress, requireCrmAuth, verifyCrmToken } from "../src/server/crm-auth";
 import { CLI_DISALLOWED_TOOLS, cliProcessEnvironment } from "../src/server/services/cli-engine";
 import { inMemoryDatabasePaths } from "./helpers/test-database";
 
@@ -26,7 +26,27 @@ function token(userId: string): string {
   return `${header}.${payload}.${signature}`;
 }
 
+function purposeToken(userId: string, purpose: string): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode({
+    sub: userId,
+    ver: 1,
+    purpose,
+    iss: "goodjob-crm",
+    aud: "goodjob-crm-web",
+    exp: Math.floor(Date.now() / 1000) + 3600
+  });
+  const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
+  return `${header}.${payload}.${signature}`;
+}
+
 describe("test-auth bypass gates", () => {
+  it("rejects purpose-bearing MFA setup tokens as CRM sessions", () => {
+    expect(verifyCrmToken(secret, token("user-normal"))?.userId).toBe("user-normal");
+    expect(verifyCrmToken(secret, purposeToken("user-mfa", "platform_mfa_setup"))).toBeNull();
+  });
+
   const run = (remoteAddress: string, allowTestAuth: boolean) => {
     let status = 0;
     let nextCalled = false;

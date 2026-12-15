@@ -41,11 +41,15 @@ export function verifyCrmToken(secret: string | undefined, token: string): CrmId
   if (!header || !payload) return null;
   try {
     const parsedHeader = JSON.parse(header) as { alg?: string };
-    const claims = JSON.parse(payload) as { sub?: string; ver?: number; iss?: string; aud?: string; exp?: number; nbf?: number };
+    const claims = JSON.parse(payload) as { sub?: string; ver?: number; iss?: string; aud?: string; exp?: number; nbf?: number; purpose?: string };
     const now = Math.floor(Date.now() / 1000);
     if (parsedHeader.alg !== "HS256" || claims.iss !== "goodjob-crm" || claims.aud !== "goodjob-crm-web"
       || !claims.sub || !Number.isFinite(claims.exp) || (claims.exp as number) <= now
       || (claims.nbf !== undefined && claims.nbf > now)) return null;
+    // MFA setup/challenge tokens are not CRM sessions. The backend rejects them
+    // too; enforce the same boundary in the plugin and in Socket.IO handshakes,
+    // where verifyCrmToken is also used.
+    if (claims.purpose) return null;
     const expected = createHmac("sha256", secret).update(`${encodedHeader}.${encodedPayload}`).digest();
     const actual = Buffer.from(encodedSignature, "base64url");
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
