@@ -27,6 +27,14 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             whatsapp-plugin/package-lock.json
+      # Schema ensure surface is frozen (docs/schema-migrations.md):
+      # fail fast, before installs, if ensure/DDL counts drift from baseline.
+      # NOTE: step names containing ": " must be quoted, otherwise YAML
+      # parsing fails and the whole workflow runs 0 jobs.
+      - name: Check ensure baseline guard
+        run: |
+          node --test scripts/check-ensure-baseline.test.mjs
+          node scripts/check-ensure-baseline.mjs
       # xlsx (SheetJS) is vendored in vendor/ and referenced via file:,
       # so npm ci does not depend on cdn.sheetjs.com availability.
       - name: Install (root workspaces)
@@ -66,12 +74,12 @@ jobs:
             whatsapp-plugin/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix whatsapp-plugin
-      - name: Test backend (known failure: ai-agent-test)
+      - name: "Test backend (known failure: ai-agent-test)"
         run: npm run test --workspace backend
-      - name: Test goodjob-runner (known failure: runner-test)
+      - name: "Test goodjob-runner (known failure: runner-test)"
         if: always()
         run: npm run test --workspace @service-crm/local-runner
-      - name: Test whatsapp-plugin full (known failure: runtime.production)
+      - name: "Test whatsapp-plugin full (known failure: runtime.production)"
         if: always()
         run: npm --prefix whatsapp-plugin test
 

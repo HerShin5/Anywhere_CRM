@@ -1,0 +1,10 @@
+{
+  "scope": "backend/src/**/*.ts excluding *-test.ts; see docs/schema-migrations.md",
+  "metrics": {
+    "schemaEnsureDefinitions": 27,
+    "schemaEnsureCallSites": 60,
+    "ddlHelperCallSites": 431,
+    "createTableIfNotExists": 230,
+    "alterTableStatements": 60
+  }
+}
