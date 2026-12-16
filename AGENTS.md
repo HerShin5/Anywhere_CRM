@@ -25,6 +25,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-16 | 听澜🌊 | 部署修复：compose 卷/网络物理名恢复既有名称 | deploy/docker-compose/compose.yml, AGENTS.md | 改名把 mysql_data 等卷名与网络名改新名，部署会挂空卷、生产数据看似丢失（旧卷数据完好）；物理卷/网络名是既有基础设施标识必须保留旧名，新装环境沿用同名无碍。部署 1c5af6c 时发现 communication 起不来定位至此 |
 | 2026-12-16 | 听澜🌊 | 改名版密文兼容：旧标签解密+新标签重加密迁移（分支 fix/rebrand-cipher-compat-20261216） | backend/src/{legacy-cipher-compat.ts（新建）,legacy-cipher-compat-test.ts（新建）,credential-security.ts,agent-job-security.ts,lead-ads-ingress-settings.ts,website-lead-ingress-settings.ts,mysql-store.ts,provider-response-cache.ts,prospect-source-raw.ts,prospect-execution-kernel.ts,organization-strong-identity-mysql.ts,prospect-coverage-memory-mysql.ts,prospect-qualification-mysql.ts,package.json}, AGENTS.md | 改名把加密域标签 goodjob-* 换 anywhere-* 会使存量密文解不开：新写入一律新标签，解密先试新后试旧（旧品牌字面量不回仓、片段拼出）；AI模型密钥/邮箱授权码/落库密钥/响应缓存/任务载荷提供 reencrypt*IfLegacy，加载 AI 配置与任务、读响应缓存、加密入口自动重加密落库，官网/广告入口文件旧 AAD 解密后立刻新 AAD 重加密落盘；原始记录/请求响应信封/续搜游标旧标签回退解密；HKDF 三模块旧盐派生仅作解密回退与空表 Metadata 迁移（有事实拒绝静默迁移需整表迁移）。验证：legacy-cipher-compat 专项（手工旧标签密文五类可解、重加密后新标签可解且不再迁移）、sender-mailbox、lead-ads-ingress、backend build 过 |
 | 2026-12-16 | 听澜🌊 | 去除旧品牌信息：全仓改名 Anywhere（目录/脚本/文档/协议头/表名/订单前缀 AW-SO），法律归属文件保留 | 全仓 | 旧表启动迁移改名保数据；JWT 签发者变更需重新登录；外部调用方协议头需同步改 x-anywhere-*；未部署 |
 | — | — | 2026-12-06 至 2026-12-13 共 369 条已归档 | docs/changelog/2026-12-06-to-13.md | AGENTS 瘦身，历史记录查归档文件 |
