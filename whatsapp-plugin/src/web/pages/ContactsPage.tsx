@@ -76,11 +76,12 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
   });
   const createCrm = useMutation({
     mutationFn: api.createCrmContact,
-    onSuccess: () => {
+    onSuccess: (result) => {
       setError(null);
-      setFeedback("联系人已创建并关联到 CRM Sandbox。");
+      setFeedback(result.created ? `已在 CRM 新建客户「${result.customer.company}」并关联，可在 CRM 客户列表找到。` : `已关联到 CRM 已有客户「${result.customer.company}」。`);
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.crmContacts });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.crmCustomers });
     },
     onError: (reason) => setError(reason.message)
   });
@@ -394,7 +395,7 @@ function ManualContactModal({
           <label><span>联系人姓名</span><input name="displayName" required maxLength={80} placeholder="例如：Maria Garcia" /></label>
           <label><span>WhatsApp 号码</span><input name="phone" required inputMode="tel" placeholder="例如：+34612123456" /><small>必须包含国家区号，服务端按 E.164 校验；真实 Baileys 账号还会检查该号码是否注册 WhatsApp。</small></label>
         </div>
-        <label className="check-row"><input name="createCrmContact" type="checkbox" /><span>同时创建或关联 CRM Sandbox 联系人</span></label>
+        <label className="check-row"><input name="createCrmContact" type="checkbox" /><span>同时创建或关联 CRM 客户</span></label>
         <div className="notice subtle-notice"><ContactRound size={16} /><span>重复提交同一账号和号码会更新现有联系人，不会重复创建会话；不同账号可保留各自的渠道身份。</span></div>
         {error && <div className="form-error">{error}</div>}
         <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={create.isPending || eligibleAccounts.length === 0}>{create.isPending ? <Spinner /> : <UserPlus size={16} />} 添加联系人</button></div>

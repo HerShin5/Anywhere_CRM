@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanTranslatedText, TRANSLATOR_SYSTEM_PROMPT } from "../src/server/services/translation";
+import { assertAiProviderBaseUrlUsable, cleanTranslatedText, humanizeAiProviderError, isPlaceholderAiHostname, TRANSLATOR_SYSTEM_PROMPT } from "../src/server/services/translation";
 
 /**
  * 翻译提示前缀（2026-12-14）：模型回显系统提示/指令或加
@@ -30,5 +30,29 @@ describe("cleanTranslatedText", () => {
     expect(cleanTranslatedText("翻译结果显示价格上涨")).toBe("翻译结果显示价格上涨");
     expect(cleanTranslatedText("价格：100 美元")).toBe("价格：100 美元");
     expect(cleanTranslatedText("'Hello")).toBe("'Hello");
+  });
+});
+
+describe("占位示例地址校验（2026-12-16）", () => {
+  it("识别 RFC 2606 保留域名，不误伤真实域名", () => {
+    for (const host of ["example.invalid", "api.example.com", "example.org", "ai.example.test", "x.example", "foo.localhost"]) {
+      expect(isPlaceholderAiHostname(host), host).toBe(true);
+    }
+    for (const host of ["api.openai.com", "kiroforge.cloud", "ai.translation-provider.cn"]) {
+      expect(isPlaceholderAiHostname(host), host).toBe(false);
+    }
+  });
+
+  it("保存占位地址直接拦下并说人话", () => {
+    expect(() => assertAiProviderBaseUrlUsable("https://example.invalid/v1")).toThrow(/占位示例.*还没配置真实模型/);
+    expect(() => assertAiProviderBaseUrlUsable("https://api.example.com/v1")).toThrow(/占位示例/);
+    expect(() => assertAiProviderBaseUrlUsable("not a url")).toThrow(/格式不对/);
+    expect(() => assertAiProviderBaseUrlUsable("https://kiroforge.cloud/v1")).not.toThrow();
+  });
+
+  it("原始 DNS 报错翻成人话，不上界面", () => {
+    const human = humanizeAiProviderError(new Error("getaddrinfo ENOTFOUND example.invalid"));
+    expect(human).not.toMatch(/getaddrinfo|ENOTFOUND/);
+    expect(human).toMatch(/解析不到/);
   });
 });

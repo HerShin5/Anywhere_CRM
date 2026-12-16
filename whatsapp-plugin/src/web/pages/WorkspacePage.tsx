@@ -142,7 +142,14 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
   const selectedContact = contactsQuery.data?.find((item) => item.id === selectedConversation?.contactId);
   const normalizePhone = (v?: string) => (v || "").replace(/\D/g, "");
   const crmCustomer = crmCustomersQuery.data?.find((item) => item.id === selectedContact?.crmContactId || (normalizePhone(item.whatsapp) && normalizePhone(item.whatsapp) === normalizePhone(selectedConversation?.contactPhone)));
-  const customerTodos = crmTodosQuery.data?.filter((item) => !item.done && (item.customerId === crmCustomer?.id || (!item.customerId && crmCustomer && item.related?.includes(crmCustomer.company)))).sort((left, right) => left.dueAt.localeCompare(right.dueAt)).slice(0, 4) ?? [];
+  const followupIds = new Set((intelligenceQuery.data?.followups ?? []).map((item) => item.id));
+  const customerTodos = crmTodosQuery.data?.filter((item) => !item.done && (
+    item.customerId === crmCustomer?.id
+    || (!item.customerId && crmCustomer && item.related?.includes(crmCustomer.company))
+    // 没关联 CRM 客户时转出的待办靠 triggerKey 尾巴认回本会话的跟进建议，
+    // 否则创建成功也显示不出来，按钮一直停在「转待办」像没反应。
+    || (item.triggerKey?.startsWith("whatsapp-insight:") && followupIds.has(item.triggerKey.split(":").at(-1) ?? ""))
+  )).sort((left, right) => left.dueAt.localeCompare(right.dueAt)).slice(0, 4) ?? [];
   const filteredConversations = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return (conversationsQuery.data ?? []).filter(
@@ -150,11 +157,19 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     );
   }, [conversationsQuery.data, search]);
 
+  const [createCrmFeedback, setCreateCrmFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setCreateCrmFeedback(null), [selectedConversationId]);
   const createCrm = useMutation({
     mutationFn: api.createCrmContact,
-    onSuccess: () => {
+    onMutate: () => setCreateCrmFeedback(null),
+    onSuccess: (result) => {
+      setCreateCrmFeedback({ ok: true, text: result.created ? `已在 CRM 新建客户「${result.customer.company}」并关联。` : `已关联到 CRM 已有客户「${result.customer.company}」。` });
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.crmContacts });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.crmCustomers });
+    },
+    onError: (error) => {
+      setCreateCrmFeedback({ ok: false, text: error instanceof Error ? error.message : "关联 CRM 客户失败，请重试。" });
     }
   });
   const analyzeConversation = useMutation({
@@ -171,6 +186,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
       void queryClient.invalidateQueries({ queryKey: queryKeys.crmTodos });
     }
   });
+  const [createTodoFeedback, setCreateTodoFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setCreateTodoFeedback(null), [selectedConversationId]);
   const createAnywhereTodo = useMutation({
     mutationFn: (followup: ConversationFollowUp) => api.createAnywhereTodo({
       title: followup.title,
@@ -178,10 +195,16 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
       dueAt: followup.dueAt,
       related: `WhatsApp ${selectedConversation?.contactPhone ?? ""}：${followup.reason}`,
       customerId: crmCustomer?.id,
-      triggerKey: crmCustomer ? `whatsapp-insight:${crmCustomer.id}:${followup.id}` : undefined
+      // 没关联 CRM 客户也要有去重键（用号码占位），重复点不重复建。
+      triggerKey: `whatsapp-insight:${crmCustomer?.id ?? selectedConversation?.contactPhone ?? "whatsapp"}:${followup.id}`
     }),
-    onSuccess: () => {
+    onMutate: () => setCreateTodoFeedback(null),
+    onSuccess: (result, followup) => {
+      setCreateTodoFeedback({ ok: true, text: result.deduplicated ? `「${followup.title}」已在待办里，不用重复转。` : `已转成待办：「${followup.title}」，可在 CRM 待办里看到。` });
       void queryClient.invalidateQueries({ queryKey: queryKeys.crmTodos });
+    },
+    onError: (error) => {
+      setCreateTodoFeedback({ ok: false, text: error instanceof Error ? error.message : "转待办失败，请刷新页面后重试。" });
     }
   });
 
@@ -265,6 +288,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
           crmContactId={selectedContact?.crmContactId}
           canCreateCrm={Boolean(selectedContact)}
           creatingCrm={createCrm.isPending}
+          createCrmFeedback={createCrmFeedback}
           autoTranslate={preferenceQuery.data?.autoTranslate ?? false}
           targetLanguage={preferenceQuery.data?.targetLanguage ?? "zh-CN"}
           intelligence={intelligenceQuery.data}
@@ -273,7 +297,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
           onAnalyze={() => analyzeConversation.mutate()}
           onUpdateFollowup={(id, status, crmTodoId) => updateFollowup.mutate({ id, status, crmTodoId })}
           followupUpdateError={updateFollowup.error?.message}
-          creatingAnywhereTodo={createAnywhereTodo.isPending}
+          creatingAnywhereTodoId={createAnywhereTodo.isPending ? createAnywhereTodo.variables?.id : undefined}
+          createTodoFeedback={createTodoFeedback}
           onCreateAnywhereTodo={(followup) => createAnywhereTodo.mutate(followup)}
           onCreateCrm={() => selectedContact && createCrm.mutate(selectedContact.id)}
           crmCustomer={crmCustomer}
@@ -299,6 +324,7 @@ function InspectorContent({
   crmContactId,
   canCreateCrm,
   creatingCrm,
+  createCrmFeedback,
   autoTranslate,
   targetLanguage,
   intelligence,
@@ -307,7 +333,8 @@ function InspectorContent({
   onAnalyze,
   onUpdateFollowup,
   followupUpdateError,
-  creatingAnywhereTodo,
+  creatingAnywhereTodoId,
+  createTodoFeedback,
   onCreateAnywhereTodo,
   onCreateCrm,
   crmCustomer,
@@ -322,6 +349,7 @@ function InspectorContent({
   crmContactId?: string | null;
   canCreateCrm: boolean;
   creatingCrm: boolean;
+  createCrmFeedback?: { ok: boolean; text: string } | null;
   autoTranslate: boolean;
   targetLanguage: string;
   intelligence?: ConversationIntelligenceSnapshot;
@@ -330,7 +358,8 @@ function InspectorContent({
   onAnalyze(): void;
   onUpdateFollowup(id: string, status: ConversationFollowUp["status"], crmTodoId?: string): void;
   followupUpdateError?: string;
-  creatingAnywhereTodo: boolean;
+  creatingAnywhereTodoId?: string;
+  createTodoFeedback?: { ok: boolean; text: string } | null;
   onCreateAnywhereTodo(followup: ConversationFollowUp): void;
   onCreateCrm(): void;
   crmCustomer?: CrmCustomerSnapshot;
@@ -388,7 +417,7 @@ function InspectorContent({
   const confirmedTraitKeys = new Set(intelligenceFeedback.filter((item) => item.verdict === "confirmed").map((item) => item.traitKey));
   const rejectedTraits = intelligenceFeedback.filter((item) => item.verdict === "rejected");
   const evidenceFeedback = evidenceTrait ? intelligenceFeedback.find((item) => item.traitKey === evidenceTrait.key) : undefined;
-  const todoForFollowup = (followup: ConversationFollowUp) => customerTodos.find((todo) => todo.triggerKey === `whatsapp-insight:${crmCustomer?.id}:${followup.id}` || (todo.title === followup.title && (todo.related || "").includes("WhatsApp")));
+  const todoForFollowup = (followup: ConversationFollowUp) => customerTodos.find((todo) => (todo.triggerKey?.startsWith("whatsapp-insight:") && todo.triggerKey.endsWith(`:${followup.id}`)) || (todo.title === followup.title && (todo.related || "").includes("WhatsApp")));
   return (
     <>
       <div className="inspector-drawer-header">
@@ -405,11 +434,12 @@ function InspectorContent({
           {feedback && <div className="inspector-feedback" role="status"><Check size={14} />{feedback}</div>}
           <div className="inspector-section crm-overview-section">
             <div className="section-action-title"><h4>CRM 客户概览</h4>{crmCustomer && <button className="button compact" onClick={() => setShowActivityForm((value) => !value)}><Plus size={14} /> 记录互动</button>}</div>
+            {createCrmFeedback && <div className={createCrmFeedback.ok ? "notice" : "form-error"} role={createCrmFeedback.ok ? "status" : "alert"}>{createCrmFeedback.text}</div>}
             {crmCustomer ? <>
               <div className="crm-metric-grid"><div><span>健康度</span><strong>{crmCustomer.health ?? "--"}<small>/100</small></strong></div><div><span>活跃商机</span><strong>{crmCustomer.activeDealCount ?? 0}<small> 个</small></strong></div><div><span>管道金额</span><strong>${Math.round((crmCustomer.pipelineAmount ?? 0) / 1000)}k</strong></div></div>
               <dl className="detail-list compact-details"><div><dt>公司</dt><dd>{crmCustomer.company}</dd></div><div><dt>负责人</dt><dd>{crmCustomer.ownerName || "未分配"}</dd></div><div><dt>下一提醒</dt><dd>{crmCustomer.nextReminder || "尚未安排"}</dd></div></dl>
               {showActivityForm && <form className="activity-quick-form" onSubmit={submitActivity}><div className="form-grid two"><label><span>互动类型</span><select name="type" defaultValue="meeting"><option value="meeting">会议</option><option value="call">电话</option><option value="whatsapp">WhatsApp</option><option value="email">邮件</option><option value="note">备注</option></select></label><label><span>下次跟进</span><input name="nextReminder" type="datetime-local" /></label></div><label><span>结果与约定</span><textarea name="content" required rows={3} placeholder="例如：客户确认周四 15:00 评审报价，需提前发送规格对照表。" /></label><div className="activity-form-actions"><button type="button" className="button compact secondary" onClick={() => setShowActivityForm(false)}>取消</button><button className="button compact primary" disabled={addActivity.isPending}>{addActivity.isPending ? <Spinner /> : <Check size={14} />} 保存到 CRM</button></div>{addActivity.error && <span className="error-text">{addActivity.error.message}</span>}</form>}
-            </> : crmContactId ? <div className="analysis-empty"><span>{crmLoading ? "正在读取 CRM 客户详情…" : crmError ? `CRM 客户详情读取失败：${crmError}，点刷新重试。` : "联系人已关联，但 CRM 客户列表里没找到该客户（可能已删除或在公池），请到 CRM 客户页确认。"}</span></div> : <button className="button secondary full" disabled={!canCreateCrm || creatingCrm} onClick={onCreateCrm}>{creatingCrm ? <Spinner /> : <UserPlus size={16} />} 创建并关联 CRM 客户</button>}
+            </> : <>{crmContactId && !crmLoading && !crmError && <div className="analysis-empty"><span>之前只记了关联标记，CRM 里还没这个客户。点下面按钮真建到 CRM 客户列表。</span></div>}{crmLoading ? <div className="analysis-empty"><span>正在读取 CRM 客户详情…</span></div> : crmError ? <div className="analysis-empty"><span>CRM 客户详情读取失败：{crmError}，点刷新重试。</span></div> : <button type="button" className="button secondary full" disabled={!canCreateCrm || creatingCrm} onClick={onCreateCrm}>{creatingCrm ? <Spinner /> : <UserPlus size={16} />} {creatingCrm ? "正在建到 CRM…" : "创建并关联 CRM 客户"}</button>}</>}
           </div>
           <div className="inspector-section intelligence-section">
             <div className="section-action-title"><h4>客户特点与决策信号</h4><button className="icon-button" title="重新分析客户" onClick={onAnalyze} disabled={analyzing}>{analyzing ? <Spinner /> : <Sparkles size={15} />}</button></div>
@@ -423,7 +453,7 @@ function InspectorContent({
               {intelligence.analysis.keyPoints.length > 0 && <div className="key-point-list">{intelligence.analysis.keyPoints.slice(0, 4).map((point) => <span key={point}><Check size={12} />{point}</span>)}</div>}
             </> : <div className="analysis-empty"><span>尚未生成分析，系统会基于会话证据提取客户特征和跟进项。</span><button className="button secondary full" onClick={onAnalyze} disabled={analyzing}>{analyzing ? <Spinner /> : <Sparkles size={15} />} 生成客户分析</button></div>}
           </div>
-          <div className="inspector-section"><div className="section-action-title"><h4>跟进与待办</h4><span className="section-count">{pendingFollowups.length + customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).length}</span></div>{followupUpdateError && <div className="form-error">{followupUpdateError}</div>}<div className="followup-list advanced-list">{pendingFollowups.map((item) => { const linkedTodo = todoForFollowup(item); return <div className={`followup-item${linkedTodo ? " crm-todo" : ""}`} key={item.id}><span className={`priority-line priority-${item.priority}`} /><span><strong>{item.title}</strong><small>{formatDueAt(item.dueAt)} · {linkedTodo ? "已进入 Anywhere 待办" : item.reason}</small></span><button className="button compact" title="创建 Anywhere 待办" onClick={() => onCreateAnywhereTodo(item)} disabled={creatingAnywhereTodo || Boolean(linkedTodo)}><ClipboardPlus size={14} /> {linkedTodo ? "已加入待办" : "转待办"}</button><button className="icon-button" title="标记完成" onClick={() => onUpdateFollowup(item.id, "completed", linkedTodo?.id)}><Check size={14} /></button></div>; })}{customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).map((todo) => <div className="followup-item crm-todo" key={todo.id}><CalendarClock size={15} /><span><strong>{todo.title}</strong><small>{formatDueAt(todo.dueAt)} · 已进入 Anywhere 待办</small></span></div>)}{pendingFollowups.length + customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).length === 0 && <div className="analysis-empty"><span>目前没有未完成事项。新消息分析后，建议会在这里出现。</span></div>}</div></div>
+          <div className="inspector-section"><div className="section-action-title"><h4>跟进与待办</h4><span className="section-count">{pendingFollowups.length + customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).length}</span></div>{followupUpdateError && <div className="form-error">{followupUpdateError}</div>}{createTodoFeedback && <div className={createTodoFeedback.ok ? "notice" : "form-error"} role={createTodoFeedback.ok ? "status" : "alert"}>{createTodoFeedback.text}</div>}<div className="followup-list advanced-list">{pendingFollowups.map((item) => { const linkedTodo = todoForFollowup(item); return <div className={`followup-item${linkedTodo ? " crm-todo" : ""}`} key={item.id}><span className={`priority-line priority-${item.priority}`} /><span><strong>{item.title}</strong><small>{formatDueAt(item.dueAt)} · {linkedTodo ? "已进入 Anywhere 待办" : item.reason}</small></span><button type="button" className="button compact" title="创建 Anywhere 待办" onClick={() => onCreateAnywhereTodo(item)} disabled={Boolean(creatingAnywhereTodoId) || Boolean(linkedTodo)}>{creatingAnywhereTodoId === item.id ? <Spinner /> : <ClipboardPlus size={14} />} {linkedTodo ? "已加入待办" : creatingAnywhereTodoId === item.id ? "转待办中…" : "转待办"}</button><button className="icon-button" title="标记完成" onClick={() => onUpdateFollowup(item.id, "completed", linkedTodo?.id)}><Check size={14} /></button></div>; })}{customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).map((todo) => <div className="followup-item crm-todo" key={todo.id}><CalendarClock size={15} /><span><strong>{todo.title}</strong><small>{formatDueAt(todo.dueAt)} · 已进入 Anywhere 待办</small></span></div>)}{pendingFollowups.length + customerTodos.filter((todo) => !pendingFollowups.some((item) => todoForFollowup(item)?.id === todo.id)).length === 0 && <div className="analysis-empty"><span>目前没有未完成事项。新消息分析后，建议会在这里出现。</span></div>}</div></div>
           <div className="inspector-section"><div className="section-action-title"><h4>最近互动与会议</h4><History size={15} /></div><div className="activity-timeline">{recentActivities.map((activity) => <div key={activity.id} className="timeline-item"><span>{activity.type === "meeting" ? <CalendarClock size={14} /> : <PhoneCall size={14} />}</span><div><strong>{activity.type === "meeting" ? "会议" : activity.type === "call" ? "电话" : activity.type === "whatsapp" ? "WhatsApp" : activity.type === "email" ? "邮件" : "客户记录"}</strong><small>{new Date(activity.createdAt).toLocaleString("zh-CN")}{activity.operatorName ? ` · ${activity.operatorName}` : ""}</small><p>{activity.content}</p>{activity.nextReminder && <em>下次：{activity.nextReminder}</em>}</div></div>)}{recentActivities.length === 0 && <div className="analysis-empty"><span>尚无互动记录。会议、电话和约定会按时间沉淀在这里。</span></div>}</div></div>
           <div className="inspector-section"><h4>渠道身份</h4><dl className="detail-list"><div><dt>账号</dt><dd>{account.name}</dd></div><div><dt>Provider</dt><dd>{account.provider}</dd></div><div><dt>用途</dt><dd>{account.purposeLabel || "未设置"}</dd></div><div><dt>状态</dt><dd><StatusBadge status={account.status} /></dd></div></dl></div>
           <div className="inspector-section"><h4>翻译策略</h4><div className="linked-state neutral"><Bot size={16} /><span><strong>{autoTranslate ? "自动翻译已开启" : "按需手动翻译"}</strong><small>目标语言 {targetLanguage}</small></span></div></div>

@@ -127,7 +127,7 @@ describe("production runtime boundaries", () => {
       .post("/api/v1/ai/providers")
       .send({
         name: "Production-compatible test profile",
-        baseUrl: "https://ai.example.test/v1",
+        baseUrl: "https://ai.translation-provider.cn/v1",
         apiKey: "test-key-not-used",
         model: "translation-model"
       })

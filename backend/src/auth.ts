@@ -252,7 +252,7 @@ export function verifyPluginServiceToken(token: string): { userId: string; authV
 
 /**
  * 插件服务令牌可调用的后端路径白名单（方法 + 路径，逐项对应插件现有出站调用）：
- * 读客户/报价历史/知识、资源推荐、待办读写、站内信、跟进同步。
+ * 读客户/报价历史/知识、资源推荐、待办读写、站内信、跟进同步、WhatsApp 联系人建 CRM 客户。
  * 白名单外一律 403 —— 插件密钥泄露也摸不到账号、密钥、导出、审批、系统设置。
  * 路径先归一化（解码/小写/合并斜杠）再比对，防 /API/Customers、%63ustomers 绕过。
  */
@@ -276,7 +276,7 @@ export function isPluginServiceAllowedPath(method: string, rawPath: string): boo
   const read = verb === "GET" || verb === "HEAD";
   if (read && (path === "/api/customers" || path === "/api/quote-history"
     || path === "/api/agent/knowledge/search" || path === "/api/todos")) return true;
-  if (verb === "POST" && (path === "/api/todos" || path === "/api/internal-messages/system"
+  if (verb === "POST" && (path === "/api/todos" || path === "/api/customers" || path === "/api/internal-messages/system"
     || path === "/api/whatsapp/followup-sync" || path === "/api/whatsapp/followup-sync/preview")) return true;
   // 资源中心：列表/统计/目录只读，recommend/feedback/reveal 是 POST。
   if (path === "/api/agent/resources" || path.startsWith("/api/agent/resources/")) {

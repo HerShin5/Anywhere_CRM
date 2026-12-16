@@ -77,11 +77,13 @@ try {
   const todos = await request("/api/todos", { headers: bearer(svc) });
   assert.equal(todos.response.status, 200, `service token todos: ${todos.response.status}`);
 
-  // 3) 白名单外一律 403：账号/成员/写客户都不行。
+  // 3) 白名单外一律 403：账号/成员不行。POST /api/customers 已放行
+  // （WhatsApp 联系人真建客户），空 body 应是 400 校验错而不是 403。
+  const createCustomer = await request("/api/customers", { method: "POST", headers: bearer(svc), body: "{}" });
+  assert.equal(createCustomer.response.status, 400, `service token POST /api/customers allowed: ${createCustomer.response.status}`);
   for (const [method, path] of [
     ["GET", "/api/auth/me"],
     ["GET", "/api/v1/members"],
-    ["POST", "/api/customers"],
     ["DELETE", "/api/todos"],
     ["GET", "/api/exchange/endpoints"]
   ] as const) {
@@ -121,9 +123,11 @@ try {
   // 7) 白名单归一化与边界（单元级）。
   assert.equal(isPluginServiceAllowedPath("GET", "/api/customers?scope=mine"), true);
   assert.equal(isPluginServiceAllowedPath("POST", "/api/whatsapp/followup-sync"), true);
+  assert.equal(isPluginServiceAllowedPath("POST", "/api/customers"), true, "WhatsApp 联系人真建 CRM 客户");
+  assert.equal(isPluginServiceAllowedPath("DELETE", "/api/customers"), false);
   assert.equal(isPluginServiceAllowedPath("POST", "/api/agent/resources/recommend"), true);
   assert.equal(isPluginServiceAllowedPath("GET", "/api/agent/resourcesXYZ"), false);
-  assert.equal(isPluginServiceAllowedPath("POST", "/api/customers"), false);
+  assert.equal(isPluginServiceAllowedPath("POST", "/api/customers/intake/files"), false);
   assert.equal(isPluginServiceAllowedPath("GET", "/api/auth/me"), false);
 
   // 8) 密钥守卫：与 JWT_SECRET 同值拒绝。

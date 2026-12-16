@@ -80,8 +80,21 @@ function isPrivateAddress(address: string) {
  * 注意 DNS rebinding 的 TOCTOU 残余风险：校验与实际连接之间解析结果可能变化，
  * 调用方还应配合端口白名单等约束（见 routes/mail.ts 测试连接）。
  */
+/** RFC 2606 保留的占位示例域名，永远解析不到真实服务。 */
+export function isPlaceholderHostname(hostname: string): boolean {
+  const host = String(hostname || "").trim().toLowerCase().replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
+  return host === "example.com" || host.endsWith(".example.com")
+    || host === "example.org" || host.endsWith(".example.org")
+    || host === "example.net" || host.endsWith(".example.net")
+    || host === "example" || host.endsWith(".example")
+    || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".localhost");
+}
+
 export async function assertPublicHost(rawHost: string) {
   const hostname = String(rawHost || "").trim().toLowerCase().replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
+  if (isPlaceholderHostname(hostname)) {
+    throw new Error(`这是占位示例地址（${hostname}），不是真实服务地址，请填真实地址后再保存`);
+  }
   if (!hostname || /[\s\/?#@\\]/.test(hostname)
     || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
     throw new Error("不允许访问本机或内网地址");

@@ -32,9 +32,13 @@ export function normalizePhone(value: string | null | undefined): string {
 
 /** 调用 CRM 失败。**刻意不细化**原因：调用方只需要知道"这块依据拿不到"，然后降级继续。 */
 export class CrmUnavailableError extends Error {
-  constructor(message: string) {
+  status?: number;
+  body?: unknown;
+  constructor(message: string, status?: number, body?: unknown) {
     super(message);
     this.name = "CrmUnavailableError";
+    this.status = status;
+    this.body = body;
   }
 }
 
@@ -116,7 +120,10 @@ export async function crmRequestJson<T = unknown>(
     const detail = error instanceof Error ? error.message : String(error);
     throw new CrmUnavailableError(`CRM 请求失败（${path}）：${detail}`);
   }
-  if (!response.ok) throw new CrmUnavailableError(`CRM 返回 HTTP ${response.status}（${path}）`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { message?: string } | null;
+    throw new CrmUnavailableError(body?.message ? `${body.message}（HTTP ${response.status}）` : `CRM 返回 HTTP ${response.status}（${path}）`, response.status, body);
+  }
   try {
     return (await response.json()) as T;
   } catch {
@@ -125,8 +132,9 @@ export async function crmRequestJson<T = unknown>(
 }
 
 /**
- * 只读的 CRM 客户端。**刻意只有 getJson**：插件对 CRM 的写操作（待办、站内信）走的是
- * `automation-rhythm.ts` 那条既有链路，不要在这里悄悄多开一条。
+ * CRM 客户端。读走 getJson；写只开一个明确口子 createCustomer ——
+ * 用户在插件里点「创建并关联 CRM 客户」时真建客户。此前那条链路只写插件
+ * 自己的 crm_contacts 沙盒表，CRM 客户/公池里根本找不到，属于假关联。
  */
 export class CrmClient {
   private readonly transport: CrmTransport;
@@ -150,5 +158,56 @@ export class CrmClient {
     options: { query?: Record<string, string | number | undefined>; timeoutMs?: number } = {}
   ): Promise<T> {
     return crmRequestJson<T>(this.transport, userId, path, { ...options, method: "GET" });
+  }
+
+  async createCustomer(
+    userId: string,
+    input: { company: string; contact: string; whatsapp: string; source: string }
+  ): Promise<{ id: string; company: string; whatsapp?: string }> {
+    const payload = await crmRequestJson<{ customer?: { id: string; company: string; whatsapp?: string } }>(
+      this.transport, userId, "/api/customers", { method: "POST", body: input }
+    );
+    if (!payload.customer?.id) throw new CrmUnavailableError("CRM 没有返回新建客户，关联未完成");
+    return payload.customer;
+  }
+}
+
+export interface EnsuredCrmCustomer {
+  customer: { id: string; company: string; whatsapp?: string };
+  created: boolean;
+}
+
+/**
+ * 按 WhatsApp 号码找已有 CRM 客户，没有就真建一个（owner=触发人）。
+ * 同名同国家已存在时后端 409 带 existingId，直接认领那个，不重复建。
+ */
+export async function ensureCrmCustomerForWhatsAppContact(
+  client: CrmClient,
+  userId: string,
+  contact: { displayName: string; phone: string }
+): Promise<EnsuredCrmCustomer> {
+  const phone = normalizePhone(contact.phone);
+  const payload = await client.getJson<{ customers?: Array<{ id: string; company: string; whatsapp?: string }> }>(
+    userId, "/api/customers", { query: { scope: "mine" } }
+  );
+  const existing = (payload.customers ?? []).find(
+    (item) => item.whatsapp && normalizePhone(item.whatsapp) === phone
+  );
+  if (existing) return { customer: existing, created: false };
+  const company = contact.displayName.trim() || phone;
+  try {
+    const customer = await client.createCustomer(userId, {
+      company,
+      contact: company,
+      whatsapp: phone,
+      source: "WhatsApp"
+    });
+    return { customer, created: true };
+  } catch (error) {
+    const existingId = error instanceof CrmUnavailableError
+      ? (error.body as { existingId?: string } | null)?.existingId
+      : undefined;
+    if (existingId) return { customer: { id: existingId, company, whatsapp: phone }, created: false };
+    throw error;
   }
 }

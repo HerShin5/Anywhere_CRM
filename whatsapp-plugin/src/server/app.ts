@@ -21,7 +21,7 @@ import { MetaProvider } from "./providers/meta-provider.js";
 import { ProviderManager } from "./providers/provider-manager.js";
 import { RealtimeHub } from "./realtime.js";
 import { EncryptionService } from "./security/encryption.js";
-import { TranslationService } from "./services/translation.js";
+import { assertAiProviderBaseUrlUsable, isPlaceholderAiHostname, placeholderAiBaseUrlMessage, TranslationService } from "./services/translation.js";
 import { MediaStorageService } from "./services/media-storage.js";
 import { ConversationIntelligenceService } from "./services/conversation-intelligence.js";
 import { requireCrmAuth } from "./crm-auth.js";
@@ -29,7 +29,7 @@ import { AutomationRhythmService } from "./services/automation-rhythm.js";
 import { AutoChatService } from "./services/auto-chat-service.js";
 import { CliEngine } from "./services/cli-engine.js";
 import { FollowupSyncService } from "./services/followup-sync.js";
-import { CrmClient } from "./services/crm-client.js";
+import { CrmClient, CrmUnavailableError, ensureCrmCustomerForWhatsAppContact } from "./services/crm-client.js";
 import { ResourceHubClient } from "./services/crm-resources.js";
 import { ResourceRecommendService } from "./services/resource-recommend-service.js";
 import { TrainingService, trainingImportSchema } from "./services/training-service.js";
@@ -548,6 +548,29 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     pluginTokenSecret: config.pluginTokenSecret,
     timeoutMs: config.crmTimeoutMs
   });
+  /**
+   * 把 WhatsApp 联系人真关联到 CRM 客户：先按号码找、没有就建，
+   * 成功后才写插件侧关联（source=anywhere_crm）。CRM 不可用时抛人话错误，
+   * 不再只写沙盒表假装已关联（客户/公池找不到就是这么来的）。
+   */
+  const linkContactToCrmCustomer = async (
+    contact: { id: string; displayName: string; phone: string },
+    ownerUserId: string
+  ) => {
+    let ensured;
+    try {
+      ensured = await ensureCrmCustomerForWhatsAppContact(crmClient, ownerUserId, contact);
+    } catch (error) {
+      const detail = error instanceof CrmUnavailableError ? error.message : "CRM 服务暂时不可用";
+      throw new DomainError("CRM_CUSTOMER_CREATE_FAILED", 502, `创建 CRM 客户失败：${detail}。联系人还没关联上，请稍后重试。`);
+    }
+    const crmContact = await repository.upsertExternalCrmContact(contact.id, {
+      id: ensured.customer.id,
+      name: ensured.customer.company,
+      phone: contact.phone
+    });
+    return { crmContact, customer: ensured.customer, created: ensured.created };
+  };
   const autoChatService = new AutoChatService(repository, providers, realtime, translation, undefined, cliEngine, trainingLibrary, crmClient);
   // 同一句客户消息的成品缓存：面板反复打开时直接给答案，不再跑一遍模型。
   // 测试环境默认关闭（用例之间会换着 mock 外部依赖）。
@@ -631,7 +654,8 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     const conversation = await repository.ensureConversationForContact(contact.id);
     let crmContact = input.existingCrmContact ?? null;
     if (input.createCrmContact && !contact.crmContactId) {
-      crmContact = await repository.createCrmContact(contact.id);
+      const linked = await linkContactToCrmCustomer(contact, account.ownerUserId ?? "");
+      crmContact = linked.crmContact;
       realtime.publish("crm.contact.created", input.accountId, crmContact);
       contact = (await repository.getContact(contact.id))!;
     }
@@ -1362,7 +1386,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     if (input.intelligenceMode === "ai") {
       if (!input.intelligenceProviderId) throw new DomainError("INTELLIGENCE_PROVIDER_REQUIRED", 409, "AI 深度分析需要选择 Provider");
       if (!(await repository.getAiProfile(input.intelligenceProviderId, request.crmIdentity!.userId))) {
-        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider not found");
+        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
       }
     }
     response.json(await automation.update(request.crmIdentity!.userId, input));
@@ -1937,11 +1961,26 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       const current = await repository.getTranslationPreference(request.crmIdentity!.userId);
       const nextProviderId = input.providerId === undefined ? current.providerId : input.providerId;
       const nextAutoTranslate = input.autoTranslate ?? current.autoTranslate;
-      if (input.providerId && !(await repository.getAiProfile(input.providerId, request.crmIdentity!.userId))) {
-        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider not found");
+      const selectedProfile = input.providerId
+        ? await repository.getAiProfile(input.providerId, request.crmIdentity!.userId)
+        : nextProviderId
+          ? await repository.getAiProfile(nextProviderId, request.crmIdentity!.userId)
+          : null;
+      if (input.providerId && !selectedProfile) {
+        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
+      }
+      if (selectedProfile && selectedProfile.kind !== "mock" && selectedProfile.baseUrl) {
+        let placeholderHost = "";
+        try {
+          const host = new URL(selectedProfile.baseUrl).hostname;
+          if (isPlaceholderAiHostname(host)) placeholderHost = host;
+        } catch { /* 地址格式问题在翻译/测试时人话报错 */ }
+        if (placeholderHost && (input.providerId || nextAutoTranslate)) {
+          throw new DomainError("AI_BASE_URL_PLACEHOLDER", 409, placeholderAiBaseUrlMessage(placeholderHost));
+        }
       }
       if (nextAutoTranslate && !nextProviderId) {
-        throw new DomainError("AI_PROVIDER_REQUIRED", 409, "An AI Provider is required before automatic translation can be enabled");
+        throw new DomainError("AI_PROVIDER_REQUIRED", 409, "开启自动翻译前请先添加真实翻译模型（Base URL + API Key）。");
       }
       const preference = await repository.updateTranslationPreference(input, request.crmIdentity!.userId);
       realtime.publish("translation.preference.changed", null, preference);
@@ -1978,6 +2017,8 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
           model: z.string().trim().min(1).max(120)
         })
         .parse(request.body);
+      // 占位示例地址（example.invalid 等）保存时就拦，别等翻译时抛 getaddrinfo。
+      assertAiProviderBaseUrlUsable(input.baseUrl, config.allowPrivateAiEndpoints);
       const profile = await repository.createAiProfile({
         name: input.name,
         kind: "openai",
@@ -2007,7 +2048,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     asyncRoute(async (request, response) => {
       const id = routeParam(request.params.id);
       const profile = await repository.getAiProfile(id, request.crmIdentity!.userId);
-      if (!profile) throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider not found");
+      if (!profile) throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
       const preference = await repository.getTranslationPreference(request.crmIdentity!.userId);
       if (preference.providerId === id) {
         const updatedPreference = await repository.updateTranslationPreference({
@@ -2017,7 +2058,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
         realtime.publish("translation.preference.changed", null, updatedPreference);
       }
       if (!(await repository.deleteAiProfile(id, request.crmIdentity!.userId))) {
-        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider not found");
+        throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
       }
       await repository.audit("ai.provider.deleted", "ai_provider", id, "success", {
         wasDefault: preference.providerId === id
@@ -2130,10 +2171,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     "/api/v1/contacts/:id/crm-create",
     asyncRoute(async (request, response) => {
       const contact = await repository.getContact(routeParam(request.params.id), request.crmIdentity!.userId);
-      if (!contact) throw new DomainError("CONTACT_NOT_FOUND", 404, "Contact not found");
-      const crmContact = await repository.createCrmContact(contact.id);
-      realtime.publish("crm.contact.created", null, crmContact);
-      response.status(201).json(crmContact);
+      if (!contact) throw new DomainError("CONTACT_NOT_FOUND", 404, "找不到这个联系人，可能已被删除。");
+      const linked = await linkContactToCrmCustomer(contact, request.crmIdentity!.userId);
+      realtime.publish("crm.contact.created", contact.accountId, linked.crmContact);
+      response.status(201).json(linked);
     })
   );
 

@@ -27,6 +27,18 @@ import type {
 } from "@shared/types";
 
 /** 训练库条目的入参：问答对必须有 question，其余三类只要求 answer。 */
+
+/**
+ * 插件页直连 CRM 后端（/api/todos 等）走同源 Cookie 会话，写操作必须带
+ * x-csrf-token（gj_csrf Cookie，与 CRM 前端 api.ts 同口径）。此前漏带，
+ * 转待办每次都被后端 403 拦下，界面又没显示错误，看起来就是点了没反应。
+ */
+function crmCsrfHeaders(): Record<string, string> {
+  const match = document.cookie.split("; ").find((item) => item.startsWith("gj_csrf="));
+  const token = match ? decodeURIComponent(match.slice("gj_csrf=".length)) : "";
+  return token ? { "x-csrf-token": token } : {};
+}
+
 export interface TrainingLibraryInput {
   accountId?: string | null;
   kind: TrainingLibraryKind;
@@ -259,22 +271,23 @@ class ApiClient {
     const response = await fetch(`/api/todos/${encodeURIComponent(id)}/complete`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...crmCsrfHeaders() },
       body: JSON.stringify({ completionResult: "已从即刻沟通客户跟进面板完成" })
     });
     const payload = (await response.json().catch(() => ({}))) as { todo?: CrmTodoSnapshot; message?: string };
     if (!response.ok || !payload.todo) throw new Error(payload.message ?? `Anywhere 待办完成失败 (${response.status})`);
     return payload.todo;
   };
-  createAnywhereTodo = async (input: { title: string; priority: ConversationFollowUp["priority"]; dueAt: string; related: string; customerId?: string; triggerKey?: string }): Promise<unknown> => {
+  createAnywhereTodo = async (input: { title: string; priority: ConversationFollowUp["priority"]; dueAt: string; related: string; customerId?: string; triggerKey?: string }): Promise<{ todo?: CrmTodoSnapshot; deduplicated?: boolean }> => {
     const response = await fetch("/api/todos", {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...crmCsrfHeaders() },
       body: JSON.stringify({ ...input, type: "customer" })
     });
-    if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { message?: string }).message ?? `Anywhere 待办创建失败 (${response.status})`);
-    return response.json();
+    const payload = (await response.json().catch(() => ({}))) as { todo?: CrmTodoSnapshot; deduplicated?: boolean; message?: string };
+    if (!response.ok) throw new Error(payload.message ?? `转待办失败（${response.status}），请刷新页面后重试。`);
+    return payload;
   };
   sendMessage = (conversationId: string, input: { accountId: string; clientMessageId: string; body: string }) =>
     this.request<ChatMessage>(`/v1/conversations/${conversationId}/messages`, {
@@ -412,7 +425,7 @@ class ApiClient {
     fetch(`/api/customers/${encodeURIComponent(customerId)}/activities`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...crmCsrfHeaders() },
       body: JSON.stringify(input)
     }).then(async (response) => {
       if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { message?: string }).message ?? `记录客户互动失败 (${response.status})`);
@@ -424,7 +437,7 @@ class ApiClient {
       body: JSON.stringify({ accountId, externalContact })
     });
   createCrmContact = (contactId: string) =>
-    this.request<CrmSandboxContact>(`/v1/contacts/${contactId}/crm-create`, { method: "POST" });
+    this.request<{ crmContact: CrmSandboxContact; customer: { id: string; company: string }; created: boolean }>(`/v1/contacts/${contactId}/crm-create`, { method: "POST" });
   simulateInbound = (input: { accountId: string; displayName: string; phone: string; body: string }) =>
     this.request<ChatMessage>("/v1/demo/inbound", { method: "POST", body: JSON.stringify(input) });
 
