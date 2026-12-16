@@ -52,7 +52,52 @@ export function reloadOnceForChunkError(error: unknown): boolean {
  * Vite 预加载失败事件（动态 import 的依赖 chunk 404 时先于
  * ErrorBoundary 触发）：同样整页刷新自愈，别让用户看到报错页。
  */
+/** 从 index.html 文本里取入口包文件名（assets/index-<hash>.js）。 */
+export function entryBundleName(html: string): string {
+  return html.match(/assets\/(index-[\w-]+\.js)/)?.[1] ?? "";
+}
+
+/** 当前页面实际加载的入口包文件名。 */
+function loadedEntryBundleName(): string {
+  const script = document.querySelector<HTMLScriptElement>(
+    'script[src*="/assets/index-"]',
+  );
+  return script?.src.match(/assets\/(index-[\w-]+\.js)/)?.[1] ?? "";
+}
+
+/**
+ * 入口包版本自检：index.html 已是 no-store，但旧标签页/bfcache 里
+ * 的旧文档可能压根不重新请求服务器（2026-12-16 实测：部署后硬刷新
+ * 仍显示旧版坐标标签，服务器日志里只有 API 请求、没有文档请求）。
+ * 启动时主动拉一次 index.html 对入口包名，对不上就整页刷新一次；
+ * 只在启动时查，不打断正在填的表单。冷却防循环同上。
+ */
+export async function reloadIfStaleEntryBundle(): Promise<boolean> {
+  const loaded = loadedEntryBundleName();
+  if (!loaded || chunkReloadOnCooldown()) return false;
+  try {
+    const response = await fetch("/index.html", { cache: "no-store" });
+    if (!response.ok) return false;
+    const served = entryBundleName(await response.text());
+    if (!served || served === loaded) return false;
+  } catch {
+    return false;
+  }
+  try {
+    window.sessionStorage.setItem(MARKER_KEY, String(Date.now()));
+  } catch {
+    /* 同上 */
+  }
+  window.location.reload();
+  return true;
+}
+
 export function installChunkReloadGuard(): void {
+  void reloadIfStaleEntryBundle();
+  // bfcache 恢复的旧文档不会重跑启动逻辑，pageshow 时再查一次。
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void reloadIfStaleEntryBundle();
+  });
   window.addEventListener("vite:preloadError", (event) => {
     if (chunkReloadOnCooldown()) return;
     event.preventDefault();

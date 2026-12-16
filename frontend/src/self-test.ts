@@ -114,6 +114,9 @@ check(chunkReload.includes("vite:preloadError"), "chunk 自愈应监听 vite:pre
 check(chunkReload.includes("COOLDOWN_MS"), "chunk 自愈应有冷却防循环");
 check(errorBoundary.includes("reloadOnceForChunkError"), "ErrorBoundary 遇 chunk 失败应整页刷新自愈");
 check(mainTsx.includes("installChunkReloadGuard"), "main.tsx 应装 chunk 自愈守卫");
+check(chunkReload.includes("reloadIfStaleEntryBundle"), "启动应自检入口包版本，旧文档对不上自动刷新");
+check(chunkReload.includes('fetch("/index.html", { cache: "no-store" })'), "入口包自检应绕缓存拉 index.html");
+check(chunkReload.includes("event.persisted"), "bfcache 恢复时应再查入口包版本");
 const uiAccess = read("./app/pages/UiAccess.tsx");
 check(uiAccess.includes("部分开通"), "界面开通部分开通应有文字标签，不只靠颜色");
 const ordersPage = read("./app/pages/Orders.tsx");
