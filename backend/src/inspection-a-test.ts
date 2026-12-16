@@ -41,7 +41,7 @@ async function request(path: string, options: RequestInit = {}) {
   return { response, json };
 }
 
-async function login(email: string, password = "goodjob123") {
+async function login(email: string, password = "anywhere123") {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },

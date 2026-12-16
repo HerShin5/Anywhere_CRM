@@ -16,7 +16,7 @@ async function request(path: string, token = "", init: RequestInit = {}) {
 }
 
 async function login(email: string) {
-  const result = await request("/api/auth/login", "", { method: "POST", body: JSON.stringify({ email, password: "goodjob123" }) });
+  const result = await request("/api/auth/login", "", { method: "POST", body: JSON.stringify({ email, password: "anywhere123" }) });
   assert.equal(result.response.status, 200, `login failed: ${email}`);
   return String(result.json.token);
 }
@@ -24,7 +24,7 @@ async function login(email: string) {
 try {
   const manager = await login("alex@service-crm.com");
   const sales = await login("shirley@service-crm.com");
-  const otherTeam = { id: "u_sales_asia_knowledge_test", name: "Asia Test", email: "asia-knowledge-test@service-crm.com", password: "goodjob123", role: "sales" as const, teamId: "asia", avatar: "AT", status: "active" as const, authVersion: 1 };
+  const otherTeam = { id: "u_sales_asia_knowledge_test", name: "Asia Test", email: "asia-knowledge-test@service-crm.com", password: "anywhere123", role: "sales" as const, teamId: "asia", avatar: "AT", status: "active" as const, authVersion: 1 };
   getStore().users.push(otherTeam);
   const asiaToken = await login(otherTeam.email);
 

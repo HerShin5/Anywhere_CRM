@@ -291,7 +291,7 @@ function signingSecret() {
   return process.env.AGENT_JOB_ENCRYPTION_KEY
     || process.env.PROVIDER_CREDENTIAL_KEY
     || process.env.JWT_SECRET
-    || "goodjob-ai-agent-development-secret";
+    || "anywhere-ai-agent-development-secret";
 }
 
 function signStep(runId: string, stepId: string, tool: string, input: Record<string, unknown>, user: AgentActor) {

@@ -37,7 +37,7 @@ const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PRIVATE_DIRECTORY = join(PROJECT_ROOT, ".data", "private");
 const SETTINGS_PATH = join(PRIVATE_DIRECTORY, "lead-ads-ingress.enc.json");
 const KEY_PATH = join(PRIVATE_DIRECTORY, "lead-ads-ingress.key");
-const AAD = Buffer.from("goodjob-lead-ads-ingress:v1", "utf8");
+const AAD = Buffer.from("anywhere-lead-ads-ingress:v1", "utf8");
 const EMPTY_SETTINGS: LeadAdsIngressSettings = {
   schemaVersion: 1,
   enabled: false,

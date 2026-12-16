@@ -63,17 +63,17 @@ export function engineOutputContract() {
  * 这些名字必须与技能包（`Service CRM-CLI-Skills-*.zip`，**独立分发、不在代码仓库里**）
  * 中 `.workbuddy/skills/<name>/SKILL.md` 的 frontmatter `name` 逐字一致；
  * Runner 把 `.workbuddy/skills/` 目录注入 CLI 的技能扫描路径
- * （`CODEBUDDY_SESSION_SKILL_DIRS`，见 goodjob-runner/src/workbuddy-adapter.ts），
+ * （`CODEBUDDY_SESSION_SKILL_DIRS`，见 anywhere-runner/src/workbuddy-adapter.ts），
  * 技能名对不上就等于没加载——**而且不会报错**，只表现为输出质量静默降档。
  *
  * 改名时改这里一处，四个提示词一起生效；`ai-engine-test.ts` 有断言把名字钉死在
  * 真实目录上（本机装了技能包就逐字核对 frontmatter），所以改名漏改会被测试挡住。
  */
 export const ENGINE_CLI_SKILLS = {
-  research: "goodjob-company-research",
-  acquisition: "goodjob-lead-acquisition",
-  tender: "goodjob-tender-daily",
-  email: "goodjob-outreach-email"
+  research: "anywhere-company-research",
+  acquisition: "anywhere-lead-acquisition",
+  tender: "anywhere-tender-daily",
+  email: "anywhere-outreach-email"
 } as const;
 
 /**
@@ -114,7 +114,7 @@ export function engineSkillDirectiveForCodex(skillName: string) {
  * enqueueEngineCliTask 里按 choice.adapter 改写：
  *   - 技能指令：Skill 工具 → 读取工作目录里的 SKILL.md；
  *   - 招标日报的「会话工具现实」说明：WebFetch / Bash/curl 是 WorkBuddy 的权限语境，
- *     换成 Codex 只读沙箱的等价说明（命令不能联网，用联网搜索 / goodjob_browser）。
+ *     换成 Codex 只读沙箱的等价说明（命令不能联网，用联网搜索 / anywhere_browser）。
  * WorkBuddy 原样返回，行为不变。
  */
 export function adaptEngineCliPromptForAdapter(prompt: string, adapter: "workbuddy" | "codex") {
@@ -130,7 +130,7 @@ export function adaptEngineCliPromptForAdapter(prompt: string, adapter: "workbud
     )
     .replace(
       "Your web SEARCH tool works, and its results usually include substantial page content (titles, buyer, dates, sometimes deadline/budget).",
-      "Use your web search tool (and the goodjob_browser tool when it is available); search results usually include substantial page content (titles, buyer, dates, sometimes deadline/budget)."
+      "Use your web search tool (and the anywhere_browser tool when it is available); search results usually include substantial page content (titles, buyer, dates, sometimes deadline/budget)."
     )
     .replace(
       "You do NOT need to have opened it with WebFetch for that — the search evidence IS your verification.",
@@ -221,7 +221,7 @@ export function buildEmailCliPrompt(prompt: string) {
 }
 
 /**
- * 获客提示词包装：口径与 goodjob-lead-acquisition（获客技能，见 ENGINE_CLI_SKILLS）一致——
+ * 获客提示词包装：口径与 anywhere-lead-acquisition（获客技能，见 ENGINE_CLI_SKILLS）一致——
  * 只用公开来源、禁止编造、先核实再产出。CLI 拿到的是一次自包含的获客任务。
  */
 export function buildAcquisitionCliPrompt(input: {

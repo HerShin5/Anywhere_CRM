@@ -218,7 +218,7 @@ export class WeComConnectorDriver extends OfficialApiConnectorDriver {
   private async fetchJson(context: DriverRuntimeContext, url: URL, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
     headers.set("accept", "application/json");
-    headers.set("user-agent", "GoodJob-Integration-Worker/1.0");
+    headers.set("user-agent", "Anywhere-Integration-Worker/1.0");
     if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json; charset=utf-8");
     const response = await createValidatedFetch(this.policy(context))(url, {
       ...init, headers, signal: AbortSignal.timeout(context.timeoutMs)

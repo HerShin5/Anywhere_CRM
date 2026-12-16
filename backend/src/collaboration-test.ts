@@ -18,7 +18,7 @@ async function request(path: string, options: RequestInit = {}) {
 async function login(email: string) {
   const result = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   if (!result.response.ok) throw new Error(`login failed: ${email}`);
   return result.json.token as string;
@@ -38,7 +38,7 @@ try {
     id: "u_manager_other_team",
     name: "Other Team Manager",
     email: "other-manager@service-crm.com",
-    password: "goodjob123",
+    password: "anywhere123",
     role: "manager",
     teamId: "other-team",
     avatar: "OT",

@@ -2,7 +2,7 @@
 
 面向外贸销售团队的自托管 CRM：把客户、商机、跟进和 WhatsApp 沟通收在一个工作台里，每天打开就知道先跟谁。
 
-> Based on GoodJob (Apache 2.0) — 二次开发版本，上游归属与许可证声明保留，见文末「开源许可证」。
+> Apache 2.0 — 上游归属与许可证声明保留，见文末「开源许可证」。
 
 ## 核心功能
 
@@ -32,7 +32,7 @@ npm run dev
 
 ## 许可证
 
-Apache-2.0。Anywhere_CRM 基于 GoodJob 二次开发，上游归属、LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
+Apache-2.0。上游归属、LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
 
 ---
 
@@ -306,7 +306,7 @@ npm run dev
 ```
 
 `npm run dev` 固定等同于 `npm run app:dev`。每次启动都会校验数据库档位和数据库名；
-个人档位只能连接 `goodjob_crm_personal`，开发档位只能连接 `goodjob_crm_dev`。
+个人档位只能连接 `anywhere_crm_personal`，开发档位只能连接 `anywhere_crm_dev`。
 
 查看两套数据库的连接状态：
 
@@ -328,7 +328,7 @@ npm run test:mysql
 ```
 
 MySQL 测试必须使用 `.env.test.local` 中的 `MYSQL_TEST_ADMIN_URL`，测试用例只创建并删除
-`goodjob_*_test_*` 随机临时库，不允许回退到个人库或开发库。
+`anywhere_*_test_*` 随机临时库，不允许回退到个人库或开发库。
 
 提交 SVN 前执行：
 
@@ -370,7 +370,7 @@ INTEGRATION_ENABLED=true
 INTEGRATION_WORKER_ENABLED=true
 INTEGRATION_CREDENTIAL_KEY=请生成至少32位且独立保存的随机密钥
 REDIS_URL=redis://127.0.0.1:6379/0
-DATABASE_URL=mysql://用户名:密码@127.0.0.1:3306/goodjob_crm
+DATABASE_URL=mysql://用户名:密码@127.0.0.1:3306/anywhere_crm
 INTEGRATION_AGENT_CALL_TIMEOUT_MS=30000
 # OAuth 连接器启用时填写 CRM API 的公网 HTTPS 地址
 INTEGRATION_OAUTH_CALLBACK_BASE_URL=https://api.example.com

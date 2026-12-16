@@ -22,7 +22,7 @@ async function request(apiPath: string, token = "", init: RequestInit = {}) {
 async function login(email: string) {
   const response = await request("/api/auth/login", "", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   assert.equal(response.status, 200, `login failed: ${email}`);
   return String((await response.json()).token || "");
@@ -117,7 +117,7 @@ try {
     id: "u_defaults_other_admin",
     name: "Defaults Other Admin",
     email: "defaults-other-admin@service-crm.com",
-    password: "goodjob123",
+    password: "anywhere123",
     role: "admin",
     teamId: "defaults-other-team",
     avatar: "DO",

@@ -4748,7 +4748,7 @@ export const agentExecutionRuntime: AgentExecutionRuntime = {
       channel: "email",
       recipient: draft.to
     });
-    const domain = (stored.outboundEmail || "").split("@")[1] || "goodjob.local";
+    const domain = (stored.outboundEmail || "").split("@")[1] || "anywhere.local";
     const dispatch = await dispatchOutboundEmail(getStore(), stored, {
       requestId: `agent:${executionId}`,
       entityType: draft.entityType === "lead" ? "lead" : "customer",

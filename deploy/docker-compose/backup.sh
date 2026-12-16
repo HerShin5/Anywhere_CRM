@@ -28,15 +28,15 @@ archive_volume() {
   gzip -t "$target/$archive_name" || die "数据卷备份损坏：$archive_name"
 }
 
-if ! docker volume inspect goodjobcrm_uploads_data >/dev/null 2>&1; then
+if ! docker volume inspect anywherecrm_uploads_data >/dev/null 2>&1; then
   log "首次创建上传文件持久卷"
   docker volume create \
-    --label com.docker.compose.project=goodjobcrm \
+    --label com.docker.compose.project=anywherecrm \
     --label com.docker.compose.volume=uploads_data \
-    goodjobcrm_uploads_data >/dev/null
+    anywherecrm_uploads_data >/dev/null
   legacy_backend_container="$(compose ps --quiet backend 2>/dev/null || true)"
   if [[ -n "$legacy_backend_container" ]]; then
-    uploads_mountpoint="$(docker volume inspect --format '{{.Mountpoint}}' goodjobcrm_uploads_data)"
+    uploads_mountpoint="$(docker volume inspect --format '{{.Mountpoint}}' anywherecrm_uploads_data)"
     if docker cp "$legacy_backend_container:/app/uploads/." "$uploads_mountpoint/" >/dev/null 2>&1; then
       log "已把旧后端容器中的上传文件迁入持久卷"
     else
@@ -46,8 +46,8 @@ if ! docker volume inspect goodjobcrm_uploads_data >/dev/null 2>&1; then
 fi
 
 log "备份上传文件、Logo、公章、签名与 Communication 媒体"
-archive_volume goodjobcrm_uploads_data uploads.tar.gz
-archive_volume goodjobcrm_communication_media communication-media.tar.gz
+archive_volume anywherecrm_uploads_data uploads.tar.gz
+archive_volume anywherecrm_communication_media communication-media.tar.gz
 
 cp -p "$ENV_FILE" "$target/deploy.env"
 cp -a "$SECRETS_DIR" "$target/secrets"

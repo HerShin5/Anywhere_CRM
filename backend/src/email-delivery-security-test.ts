@@ -53,7 +53,7 @@ try {
 
   const login = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email: owner.email, password: "goodjob123" })
+    body: JSON.stringify({ email: owner.email, password: "anywhere123" })
   });
   assert.equal(login.response.ok, true);
   const token = String(login.json.token || "");

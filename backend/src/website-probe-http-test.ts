@@ -32,7 +32,7 @@ try {
     method: "POST",
     body: JSON.stringify({
       email: "shirley@service-crm.com",
-      password: "goodjob123"
+      password: "anywhere123"
     })
   });
   assert.equal(login.response.ok, true);

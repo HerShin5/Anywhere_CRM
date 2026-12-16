@@ -7,7 +7,7 @@ COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
 COPY integration-sdk/package.json integration-sdk/package.json
 COPY integration-worker/package.json integration-worker/package.json
-COPY goodjob-runner/package.json goodjob-runner/package.json
+COPY anywhere-runner/package.json anywhere-runner/package.json
 COPY vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --ignore-scripts --no-audit --no-fund
@@ -41,7 +41,7 @@ RUN apt-get update \
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
 #   1. 只装 backend 工作区的生产依赖（--workspace backend），前端 vite/react/tailwind、
-#      integration-worker 的 MCP、goodjob-runner 的 playwright 不再进后端镜像（约 -180MB）。
+#      integration-worker 的 MCP、anywhere-runner 的 playwright 不再进后端镜像（约 -180MB）。
 #      各工作区 package.json 仍要拷齐，npm ci 靠它们对锁文件。
 #   2. 全程以 node 用户装依赖 + COPY --chown，不再最后 chown -R /app
 #      （旧写法把整个 /app 复制成新层，单这一层就 599MB）。
@@ -58,7 +58,7 @@ COPY --chown=node:node backend/package.json backend/package.json
 COPY --chown=node:node frontend/package.json frontend/package.json
 COPY --chown=node:node integration-sdk/package.json integration-sdk/package.json
 COPY --chown=node:node integration-worker/package.json integration-worker/package.json
-COPY --chown=node:node goodjob-runner/package.json goodjob-runner/package.json
+COPY --chown=node:node anywhere-runner/package.json anywhere-runner/package.json
 COPY --chown=node:node vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \

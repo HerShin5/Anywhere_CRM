@@ -32,7 +32,7 @@ export const LEAD_ADS_SOURCE_CHANNEL = "facebook_lead_ads";
     优先用部署的 PUBLIC_ORIGIN（服务器自己的地址），没有才回退到上游默认域名。 */
 function leadAdsPublicBaseUrl() {
   const configured = String(process.env.LEAD_ADS_PUBLIC_BASE_URL || process.env.SERVICE_CRM_PUBLIC_BASE_URL || process.env.PUBLIC_ORIGIN || "").trim();
-  return (configured || "https://www.goodjobcrm.com").replace(/\/+$/u, "");
+  return (configured || "https://www.anywherecrm.com").replace(/\/+$/u, "");
 }
 
 const leadAdsLimiter = rateLimit({
@@ -44,11 +44,11 @@ const leadAdsLimiter = rateLimit({
 });
 
 function suppliedToken(req: Request) {
-  // Node 会把头名统一小写：X-Service CRM-LeadAds-Token → x-goodjob-leadads-token。
+  // Node 会把头名统一小写：X-Service CRM-LeadAds-Token → x-anywhere-leadads-token。
   // 带连字符的变体一并接受，避免中转平台改写头名后失效。
   const direct = String(
-    req.headers["x-goodjob-leadads-token"]
-    || req.headers["x-goodjob-lead-ads-token"]
+    req.headers["x-anywhere-leadads-token"]
+    || req.headers["x-anywhere-lead-ads-token"]
     || ""
   ).trim();
   if (direct) return direct;

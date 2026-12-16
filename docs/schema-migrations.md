@@ -29,12 +29,12 @@
 - 正常启动：`backend/src/mysql-store.ts` 的初始化路径（约第 769 行起，
   含 `ensureMemoryCollectionsSchema`、`initModuleStatePersistence`）；
 - 增量迁移入口：同文件的 `migrateMysqlSchema()`（约第 2457 行起），
-  带 `GET_LOCK('goodjob_mysql_schema_migration')` 迁移锁、迁移前后
+  带 `GET_LOCK('anywhere_mysql_schema_migration')` 迁移锁、迁移前后
   表/列计数与核心表（`users/customers/leads/deals`）行数校验，
-  并往 `goodjob_schema_migrations` 写一行
+  并往 `anywhere_schema_migrations` 写一行
   `(schema_version, release_id, tables_before/after, columns_before/after)`。
 
-注意 `goodjob_schema_migrations` 目前是**发布记录**，不是逐条迁移台账：
+注意 `anywhere_schema_migrations` 目前是**发布记录**，不是逐条迁移台账：
 `schema_version` 是单个字符串常量
 （`SERVICE_CRM_MYSQL_SCHEMA_VERSION`，当前 `1.4.32-sender-mailbox-signature`），
 无法回答"某张表是哪条迁移、什么时候加的"。
@@ -105,7 +105,7 @@
 - 台账表记录逐条迁移：`version`（NNNN）、`name`、文件校验和
   （checksum）、`applied_at`、执行耗时、执行者/发布号。
   已应用迁移的 checksum 与文件不一致时直接报错停下，不许悄悄跳过。
-  （现 `goodjob_schema_migrations` 是发布记录；运行器落地时
+  （现 `anywhere_schema_migrations` 是发布记录；运行器落地时
   新增逐条台账表，旧表保留作发布记录，不删历史。）
 - 每次结构变更同步：`SERVICE_CRM_MYSQL_SCHEMA_VERSION` 按
   `主.次.补丁-说明` 递增、`backend/schema.mysql.sql` 快照更新、

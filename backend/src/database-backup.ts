@@ -52,9 +52,9 @@ export interface DatabaseBackupJob {
 }
 
 const INTERNAL_TABLES = new Set([
-  "goodjob_data_import_jobs",
-  "goodjob_database_backup_jobs",
-  "goodjob_schema_migrations"
+  "anywhere_data_import_jobs",
+  "anywhere_database_backup_jobs",
+  "anywhere_schema_migrations"
 ]);
 const activeBackups = new Map<string, { cancelled: boolean; child?: ChildProcess; gpgChild?: ChildProcess }>();
 
@@ -234,7 +234,7 @@ function createPool() {
 }
 
 async function ensureBackupSchema(pool: Pool) {
-  await pool.query(`CREATE TABLE IF NOT EXISTS goodjob_database_backup_jobs (
+  await pool.query(`CREATE TABLE IF NOT EXISTS anywhere_database_backup_jobs (
     id VARCHAR(64) PRIMARY KEY,
     actor_id VARCHAR(64) NOT NULL,
     backup_status VARCHAR(20) NOT NULL,
@@ -253,8 +253,8 @@ async function ensureBackupSchema(pool: Pool) {
     events_json JSON NULL,
     created_at DATETIME(3) NOT NULL,
     completed_at DATETIME(3) NULL,
-    INDEX idx_goodjob_backup_created(created_at),
-    INDEX idx_goodjob_backup_status(backup_status)
+    INDEX idx_anywhere_backup_created(created_at),
+    INDEX idx_anywhere_backup_status(backup_status)
   ) ENGINE=InnoDB`);
   // 老库补列（幂等）：加密状态必须落库，重启后 job 列表仍能明示加密/未加密。
   for (const [column, definition] of [
@@ -262,11 +262,11 @@ async function ensureBackupSchema(pool: Pool) {
     ["encryption_recipient", "VARCHAR(128) NOT NULL DEFAULT ''"]
   ] as const) {
     const [rows] = await pool.query(
-      "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='goodjob_database_backup_jobs' AND column_name=?",
+      "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='anywhere_database_backup_jobs' AND column_name=?",
       [column]
     );
     if (Number((rows as Array<{ n: number }>)[0]?.n || 0) === 0) {
-      await pool.query(`ALTER TABLE goodjob_database_backup_jobs ADD COLUMN ${column} ${definition}`);
+      await pool.query(`ALTER TABLE anywhere_database_backup_jobs ADD COLUMN ${column} ${definition}`);
     }
   }
 }
@@ -310,7 +310,7 @@ function rowToJob(row: Record<string, unknown>): DatabaseBackupJob {
 
 async function getJobRow(pool: Pool, id: string) {
   await ensureBackupSchema(pool);
-  const [rows] = await pool.query("SELECT * FROM goodjob_database_backup_jobs WHERE id=? LIMIT 1", [id]);
+  const [rows] = await pool.query("SELECT * FROM anywhere_database_backup_jobs WHERE id=? LIMIT 1", [id]);
   const row = (rows as Array<Record<string, unknown>>)[0];
   if (!row) throw new MysqlDataImportError(404, "数据库备份任务不存在");
   return row;
@@ -338,11 +338,11 @@ export async function listDatabaseBackupJobs(limit = 30, actorId?: string) {
     // P0-1 FIX (2026-12-06): Filter by actorId to prevent listing other tenants' backups.
     const [rows] = actorId
       ? await pool.query(
-          "SELECT * FROM goodjob_database_backup_jobs WHERE actor_id=? ORDER BY created_at DESC LIMIT ?",
+          "SELECT * FROM anywhere_database_backup_jobs WHERE actor_id=? ORDER BY created_at DESC LIMIT ?",
           [actorId, Math.max(1, Math.min(100, limit))]
         )
       : await pool.query(
-          "SELECT * FROM goodjob_database_backup_jobs ORDER BY created_at DESC LIMIT ?",
+          "SELECT * FROM anywhere_database_backup_jobs ORDER BY created_at DESC LIMIT ?",
           [Math.max(1, Math.min(100, limit))]
         );
     return (rows as Array<Record<string, unknown>>).map(rowToJob);
@@ -367,7 +367,7 @@ async function updateJob(pool: Pool, id: string, patch: Partial<DatabaseBackupJo
   const events = event ? [...current.events, event].slice(-500) : current.events;
   const tableStats = patch.tableStats || current.tableStats;
   await pool.query(
-    `UPDATE goodjob_database_backup_jobs SET
+    `UPDATE anywhere_database_backup_jobs SET
       backup_status=?, phase=?, current_table=?, total_tables=?, processed_tables=?, estimated_rows=?,
       file_name=?, file_size=?, file_sha256=?, encrypted=?, encryption_recipient=?, error_message=?, table_stats_json=?, events_json=?,
       completed_at=? WHERE id=?`,
@@ -474,7 +474,7 @@ async function cleanupExpiredBackups(pool: Pool) {
   if (!config.retentionDays) return;
   const cutoff = new Date(Date.now() - config.retentionDays * 86_400_000);
   const [rows] = await pool.query(
-    "SELECT * FROM goodjob_database_backup_jobs WHERE backup_status='completed' AND completed_at < ?",
+    "SELECT * FROM anywhere_database_backup_jobs WHERE backup_status='completed' AND completed_at < ?",
     [cutoff]
   );
   for (const row of rows as Array<Record<string, unknown>>) {
@@ -503,7 +503,7 @@ async function executeDatabaseBackup(jobId: string, allowedTables?: string[]) {
     // 公钥/gpg 有问题直接失败，绝不退回明文。未配置 = 旧行为明文，但 job 明示未加密。
     const gpgConfig = await backupGpgConfig();
     const timestamp = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
-    const fileName = `goodjob-${connection.database}-${timestamp}.sql.gz${gpgConfig ? ".gpg" : ""}`;
+    const fileName = `anywhere-${connection.database}-${timestamp}.sql.gz${gpgConfig ? ".gpg" : ""}`;
     partialPath = resolve(config.directory, `${jobId}.sql.gz${gpgConfig ? ".gpg" : ""}.partial`);
     finalPath = resolve(config.directory, fileName);
     const tableStats: Record<string, DatabaseBackupTableStat> = Object.fromEntries(
@@ -620,7 +620,7 @@ export async function beginDatabaseBackup(input: { actorId: string; allowedTable
     const id = `dbb_${randomUUID()}`;
     const events = [maintenanceEvent("queued", "备份任务已进入队列")];
     await pool.query(
-      `INSERT INTO goodjob_database_backup_jobs
+      `INSERT INTO anywhere_database_backup_jobs
        (id,actor_id,backup_status,phase,table_stats_json,events_json,created_at)
        VALUES (?,?,'queued','queued',JSON_OBJECT(),?,NOW(3))`,
       [id, input.actorId, JSON.stringify(events)]
@@ -682,7 +682,7 @@ export async function deleteDatabaseBackup(id: string, actorId?: string) {
       const path = resolve(config.directory, job.fileName);
       if (path.startsWith(`${config.directory}${sep}`)) await unlink(path).catch(() => undefined);
     }
-    await pool.query("DELETE FROM goodjob_database_backup_jobs WHERE id=?", [id]);
+    await pool.query("DELETE FROM anywhere_database_backup_jobs WHERE id=?", [id]);
     return { deleted: true };
   } finally {
     await pool.end();

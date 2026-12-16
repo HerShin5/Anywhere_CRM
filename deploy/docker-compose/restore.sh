@@ -91,8 +91,8 @@ gzip -dc "$target/mysql.sql.gz" | compose exec -T mysql sh -ec \
   'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" exec mysql -u root'
 
 log "恢复上传文件与 Communication 媒体"
-restore_volume goodjobcrm_uploads_data uploads.tar.gz
-restore_volume goodjobcrm_communication_media communication-media.tar.gz
+restore_volume anywherecrm_uploads_data uploads.tar.gz
+restore_volume anywherecrm_communication_media communication-media.tar.gz
 
 compose --profile tools run --rm backend-migrate
 compose --profile tools run --rm communication-migrate

@@ -184,8 +184,8 @@ describe("buildCrmContext：取到三路依据", () => {
 
     const { default: jwt } = await import("jsonwebtoken");
     const payload = jwt.verify(authorization.replace(/^Bearer /u, ""), SECRET, {
-      issuer: "goodjob-crm",
-      audience: "goodjob-crm-web"
+      issuer: "anywhere-crm",
+      audience: "anywhere-crm-web"
     }) as { sub?: string };
     expect(payload.sub).toBe("user-1");
   });

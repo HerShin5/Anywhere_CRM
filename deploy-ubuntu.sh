@@ -4,11 +4,11 @@ umask 027
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$SCRIPT_DIR}"
-APP_ROOT="${APP_ROOT:-/opt/goodjob-crm}"
-APP_USER="${APP_USER:-goodjob-crm}"
-SERVICE_NAME="${SERVICE_NAME:-goodjob-crm}"
-DB_NAME="${DB_NAME:-goodjob_crm}"
-DB_USER="${DB_USER:-goodjob}"
+APP_ROOT="${APP_ROOT:-/opt/anywhere-crm}"
+APP_USER="${APP_USER:-anywhere-crm}"
+SERVICE_NAME="${SERVICE_NAME:-anywhere-crm}"
+DB_NAME="${DB_NAME:-anywhere_crm}"
+DB_USER="${DB_USER:-anywhere}"
 DB_PASSWORD="${DB_PASSWORD:-}"
 JWT_SECRET="${JWT_SECRET:-}"
 PROVIDER_CREDENTIAL_KEY="${PROVIDER_CREDENTIAL_KEY:-}"
@@ -76,12 +76,12 @@ Service CRM CRM Ubuntu 无 Docker 一键部署脚本
 
 常用环境变量：
   SOURCE_DIR           源码目录，默认是脚本所在目录
-  APP_ROOT             部署根目录，默认 /opt/goodjob-crm
+  APP_ROOT             部署根目录，默认 /opt/anywhere-crm
   DOMAIN               域名；留空时使用服务器 IP
   ENABLE_HTTPS         true/false，默认 false
   LETSENCRYPT_EMAIL    申请 HTTPS 证书使用的邮箱
-  DB_NAME              数据库名，默认 goodjob_crm
-  DB_USER              数据库用户，默认 goodjob
+  DB_NAME              数据库名，默认 anywhere_crm
+  DB_USER              数据库用户，默认 anywhere
   DB_PASSWORD          数据库密码；首次部署留空会自动生成
   JWT_SECRET           会话签名密钥；留空自动生成并持久化
   PROVIDER_CREDENTIAL_KEY Provider 连接密钥加密主密钥；留空自动生成并持久化
@@ -509,7 +509,7 @@ INBOUND_MAIL_LOOKBACK_DAYS=7
 INBOUND_MAIL_MAX_MESSAGES_PER_POLL=100
 INBOUND_MAIL_MAX_SOURCE_BYTES=2097152
 EMAIL_TRACKING_BASE_URL=$([[ -n "$DOMAIN" ]] && is_true "$ENABLE_HTTPS" && printf 'https://%s' "$DOMAIN")
-EMAIL_MESSAGE_ID_DOMAIN=${DOMAIN:-goodjob-crm.local}
+EMAIL_MESSAGE_ID_DOMAIN=${DOMAIN:-anywhere-crm.local}
 OUTBOUND_EMAIL_DAILY_LIMIT=50
 OUTBOUND_EMAIL_DOMAIN_WINDOW_MINUTES=10
 OUTBOUND_EMAIL_DOMAIN_WINDOW_LIMIT=5

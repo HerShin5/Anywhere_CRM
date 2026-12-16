@@ -16,7 +16,7 @@ import {
 import type { ProspectSearchRun } from "./types.js";
 
 process.env.PROSPECT_COVERAGE_MASTER_SECRET ||=
-  "goodjob-self-test-coverage-secret-at-least-32-characters";
+  "anywhere-self-test-coverage-secret-at-least-32-characters";
 process.env.AUTO_WEBSITE_PROBE_ENABLED = "false";
 
 const server = app.listen(0);
@@ -48,7 +48,7 @@ async function login(email: string) {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   await response.json().catch(() => ({}));
   const sessionCookie = response.headers.getSetCookie().find((value) => value.startsWith("gj_session=")) ?? "";

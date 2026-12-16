@@ -367,7 +367,7 @@ async function main() {
   const adminUrl = new URL(adminConnectionUrl);
   const appUrl = new URL(applicationUrl);
   const databaseName =
-    `goodjob_coverage_test_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    `anywhere_coverage_test_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
   const admin = await mysql.createConnection(connectionOptions(adminUrl));
   let databaseCreated = false;
   let grantedAccount = "";

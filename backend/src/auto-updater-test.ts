@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const temporary = mkdtempSync(path.join(tmpdir(), "goodjob-updater-test-"));
+const temporary = mkdtempSync(path.join(tmpdir(), "anywhere-updater-test-"));
 const appDirectory = path.join(temporary, "app");
 const publicKeyFile = path.join(temporary, "update-public-key.pem");
 mkdirSync(appDirectory, { recursive: true });
@@ -27,7 +27,7 @@ function manifest(overrides: Record<string, unknown> = {}) {
         date: "2026-08-02",
         databaseCompatibility: "backward-compatible",
         windows: {
-          url: "releases/1.2.5/goodjob-app-1.2.5-win-x64.zip",
+          url: "releases/1.2.5/anywhere-app-1.2.5-win-x64.zip",
           size: 2048,
           sha256: "a".repeat(64)
         },
@@ -90,14 +90,14 @@ try {
   assert.match(belowMinimum.error || "", /低于热更新最低版本/u);
 
   const unsafeAsset = manifest();
-  unsafeAsset.releases["1.2.5"].windows.url = "http://downloads.example.com/goodjob.zip";
+  unsafeAsset.releases["1.2.5"].windows.url = "http://downloads.example.com/anywhere.zip";
   manifestBytes = Buffer.from(JSON.stringify(unsafeAsset, null, 2));
   signature = sign(null, manifestBytes, privateKey).toString("base64");
   const unsafeAssetResult = await updater.checkForUpdate();
   assert.match(unsafeAssetResult.error || "", /必须使用 HTTPS/u);
   assert.equal(unsafeAssetResult.hasUpdate, null, "check failure must not read as already-latest");
 
-  assert.throws(() => updater.setMirrorUrl("http://updates.example.com/goodjob"), /必须使用 HTTPS/u);
+  assert.throws(() => updater.setMirrorUrl("http://updates.example.com/anywhere"), /必须使用 HTTPS/u);
   if (process.platform !== "win32") {
     assert.deepEqual(await updater.applyUpdate(), { success: false, message: "一键热更新目前只在 Windows 便携版启用" });
   }

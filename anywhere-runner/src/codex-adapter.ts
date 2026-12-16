@@ -88,7 +88,7 @@ function mcpTitle(item: Record<string, unknown>) {
 
 function mcpStage(item: Record<string, unknown>) {
   const value = `${String(item.server || "")} ${String(item.tool || item.name || "")} ${mcpTitle(item)}`;
-  return /goodjob_browser|playwright|browser|chrome|google|浏览器|网页|页面|搜索|标签页/iu.test(value) ? "browser" : "tool";
+  return /anywhere_browser|playwright|browser|chrome|google|浏览器|网页|页面|搜索|标签页/iu.test(value) ? "browser" : "tool";
 }
 
 /**
@@ -153,8 +153,8 @@ export function codexProfileArgs(profile: CodexCliProfile): { config: string[]; 
 
 function taskPrompt(prompt: string, browserMcpUrl = "") {
   if (!browserMcpUrl) return prompt;
-  return `本次任务已连接 GoodJob 独立受控浏览器 MCP，服务名为 goodjob_browser。
-遇到打开网页、搜索、点击、输入、读取页面或保持页面打开等浏览器任务时，必须使用 goodjob_browser 提供的 Playwright 工具完成实际操作。
+  return `本次任务已连接 Anywhere 独立受控浏览器 MCP，服务名为 anywhere_browser。
+遇到打开网页、搜索、点击、输入、读取页面或保持页面打开等浏览器任务时，必须使用 anywhere_browser 提供的 Playwright 工具完成实际操作。
 不要改用 browser@openai-bundled、chrome@openai-bundled、node_repl 或浏览器扩展。用户所说的“打开 Chrome/浏览器”默认指这个独立受控浏览器，除非用户明确要求操作其个人浏览器。
 非浏览器任务不需要调用该工具。任务完成后不要主动关闭用户要求保留的页面。
 
@@ -227,7 +227,7 @@ export async function executeCodexTask(task: ClaimedTask, options: CodexExecutio
   const profileArgs = codexProfileArgs(profile);
   const args = [
     ...(options.codexArgumentPrefix || []),
-    ...(options.browserMcpUrl ? ["-c", `mcp_servers.goodjob_browser.url=${JSON.stringify(options.browserMcpUrl)}`] : []),
+    ...(options.browserMcpUrl ? ["-c", `mcp_servers.anywhere_browser.url=${JSON.stringify(options.browserMcpUrl)}`] : []),
     ...profileArgs.config,
     "--approve-for-me",
     "exec", ...profileArgs.exec, "-C", workspace,

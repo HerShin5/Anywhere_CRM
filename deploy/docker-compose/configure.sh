@@ -29,7 +29,7 @@ else
   SESSION_COOKIE_SECURE=false
 fi
 
-DEFAULT_INITIAL_ADMIN_EMAIL="admin@goodjob.com"
+DEFAULT_INITIAL_ADMIN_EMAIL="admin@anywhere.com"
 DEFAULT_INITIAL_ADMIN_NAME="Service CRM Admin"
 
 read -r -p "首次超级管理员邮箱 [$DEFAULT_INITIAL_ADMIN_EMAIL]：" INITIAL_ADMIN_EMAIL
@@ -71,7 +71,7 @@ unset INITIAL_ADMIN_PASSWORD
     number="$(printf '%02d' "$sequence")"
     team_number="$(printf '%03d' "$sequence")"
     password="$(openssl rand -hex 24)"
-    printf '%s\tService CRM Admin %s\tbeta-admin-%s@goodjob-crm.com\tbeta-%s\t%s\n' \
+    printf '%s\tService CRM Admin %s\tbeta-admin-%s@anywhere-crm.com\tbeta-%s\t%s\n' \
       "$sequence" "$number" "$number" "$team_number" "$password"
   done
 } > "$SECRETS_DIR/admin_credentials.tsv"
@@ -107,7 +107,7 @@ chown 0:1000 "$SECRETS_DIR"/*
 chmod 0640 "$SECRETS_DIR"/*
 
 cat > "$ENV_FILE" <<EOF
-COMPOSE_PROJECT_NAME=goodjobcrm
+COMPOSE_PROJECT_NAME=anywherecrm
 SERVICE_CRM_SHARED_DIR=$SHARED_DIR
 DOMAIN=$DOMAIN
 PUBLIC_SCHEME=$PUBLIC_SCHEME
@@ -115,13 +115,13 @@ PUBLIC_ORIGIN=$PUBLIC_SCHEME://$DOMAIN
 SESSION_COOKIE_SECURE=$SESSION_COOKIE_SECURE
 SERVICE_CRM_HTTP_PORT=4188
 SERVICE_CRM_IMAGE_MODE=registry
-SERVICE_CRM_BACKEND_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_goodjobcrm/backend
-SERVICE_CRM_GATEWAY_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_goodjobcrm/gateway
-SERVICE_CRM_COMMUNICATION_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_goodjobcrm/communication
+SERVICE_CRM_BACKEND_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_anywherecrm/backend
+SERVICE_CRM_GATEWAY_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_anywherecrm/gateway
+SERVICE_CRM_COMMUNICATION_IMAGE=crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/kevin_anywherecrm/communication
 INITIAL_ADMIN_EMAIL=$INITIAL_ADMIN_EMAIL
 INITIAL_ADMIN_NAME=$INITIAL_ADMIN_NAME
-MYSQL_DATABASE=goodjob_crm_prod
-MYSQL_USER=goodjob_crm_app
+MYSQL_DATABASE=anywhere_crm_prod
+MYSQL_USER=anywhere_crm_app
 ENABLE_API_DOCS=true
 SERVICE_CRM_BACKUP_RETENTION_COUNT=10
 MYSQL_MEMORY_LIMIT=768m

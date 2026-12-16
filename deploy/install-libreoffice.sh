@@ -64,7 +64,7 @@ fi
 echo "==> 完成：$("$SOFFICE" --version 2>/dev/null | head -1)"
 echo
 echo "下一步：重启后端让能力探测生效"
-echo "  launchctl kickstart -k gui/\$(id -u)/com.goodjob.crm.backend"
+echo "  launchctl kickstart -k gui/\$(id -u)/com.anywhere.crm.backend"
 echo
 echo "注意：中文字体由 deploy/fontconfig/fonts.conf 提供，后端会自动注入，无需额外配置。"
 echo "      如果想 100% 还原版式，可把真正的 SimSun/SimHei 字体装进系统字体目录。"

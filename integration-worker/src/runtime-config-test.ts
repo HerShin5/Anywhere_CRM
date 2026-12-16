@@ -12,16 +12,16 @@ assert.equal(disabled.host, "127.0.0.1");
 const enabled = loadIntegrationWorkerConfig({
   INTEGRATION_ENABLED: "true",
   INTEGRATION_WORKER_ENABLED: "true",
-  DATABASE_URL: "mysql://crm:secret@127.0.0.1:3306/goodjob",
+  DATABASE_URL: "mysql://crm:secret@127.0.0.1:3306/anywhere",
   REDIS_URL: "rediss://worker:secret@redis.internal:6380/2",
   INTEGRATION_CREDENTIAL_KEY: "integration-test-key-with-at-least-32-characters"
 });
 assert.equal(enabled.enabled, true);
 assert.equal(enabled.workerEnabled, true);
 assert.equal(enabled.credentialKeyConfigured, true);
-assert.equal(enabled.queueName, "goodjob:integration:tool-calls");
-assert.equal(enabled.controlQueueName, "goodjob:integration:control");
-assert.equal(enabled.eventQueueName, "goodjob:integration:events");
+assert.equal(enabled.queueName, "anywhere:integration:tool-calls");
+assert.equal(enabled.controlQueueName, "anywhere:integration:control");
+assert.equal(enabled.eventQueueName, "anywhere:integration:events");
 
 const redis = redisConnectionOptions(enabled.redisUrl);
 assert.equal(redis.host, "redis.internal");
@@ -40,7 +40,7 @@ assert.throws(() => loadIntegrationWorkerConfig({
 assert.throws(() => loadIntegrationWorkerConfig({
   INTEGRATION_ENABLED: "true",
   INTEGRATION_WORKER_ENABLED: "true",
-  DATABASE_URL: "mysql://crm:secret@127.0.0.1:3306/goodjob",
+  DATABASE_URL: "mysql://crm:secret@127.0.0.1:3306/anywhere",
   REDIS_URL: "redis://127.0.0.1:6379/0",
   INTEGRATION_CREDENTIAL_KEY: "short"
 }), /32/u);

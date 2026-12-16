@@ -79,10 +79,10 @@ import type { SessionUser } from "./types.js";
   assert.equal(adaptEngineCliPromptForAdapter(tender, "workbuddy"), tender, "WorkBuddy 提示词原样不变");
   const codexTender = adaptEngineCliPromptForAdapter(tender, "codex");
   assert.ok(!/Skill tool|WebFetch/u.test(codexTender), "Codex 版不含 WorkBuddy 专属工具名");
-  assert.ok(codexTender.includes(".workbuddy/skills/goodjob-tender-daily/SKILL.md"));
+  assert.ok(codexTender.includes(".workbuddy/skills/anywhere-tender-daily/SKILL.md"));
   assert.ok(codexTender.includes("read-only sandbox"));
   const acquisition = adaptEngineCliPromptForAdapter(buildAcquisitionCliPrompt({ goal: "pump distributors", productKeywords: "", countries: "", industry: "", customerType: "", excludeKeywords: "", limit: 5 }), "codex");
-  assert.ok(acquisition.includes(".workbuddy/skills/goodjob-lead-acquisition/SKILL.md") && !acquisition.includes("Skill tool"));
+  assert.ok(acquisition.includes(".workbuddy/skills/anywhere-lead-acquisition/SKILL.md") && !acquisition.includes("Skill tool"));
 }
 
 // ---- 5. 故障话术按 CLI 区分

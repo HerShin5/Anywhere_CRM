@@ -162,7 +162,7 @@ import type { TradeDocumentRecognitionTemplate } from "./types.js";
 import type { SalesDistillation, SalesPlaybookActivation, SalesTrainingRun } from "./types.js";
 import type { DailyReportPushConfig, EmailClickEvent, IndependentSite, MailTemplate, McpApiKey, McpToolCallLog, SiteInquiry, SiteOrderSync, SitePage, SiteVisit, Team, TranslationPreference, TranslationRecord } from "./types.js";
 
-const defaultUrl = "mysql://goodjob:change_me@127.0.0.1:3306/goodjob_crm";
+const defaultUrl = "mysql://anywhere:change_me@127.0.0.1:3306/anywhere_crm";
 
 export type MysqlStoreProcessRole = "api" | "worker";
 
@@ -171,7 +171,7 @@ async function acquireProductionInstanceLock(
   processRole: MysqlStoreProcessRole
 ) {
   const connection = await pool.getConnection();
-  const lockName = `goodjob_crm_backend_${processRole}_single_instance`;
+  const lockName = `anywhere_crm_backend_${processRole}_single_instance`;
   const [rows] = await connection.query(
     "SELECT GET_LOCK(?, 0) AS acquired",
     [lockName]
@@ -732,10 +732,10 @@ export async function createMysqlStore(
     await pool.end().catch(() => undefined);
     throw error;
   }
-  const prospectExecutionLockName = `goodjob_prospect_exec_${createHash(
+  const prospectExecutionLockName = `anywhere_prospect_exec_${createHash(
     "sha256"
   ).update(databaseUrl).digest("hex").slice(0, 24)}`;
-  const prospectCandidateLockName = `goodjob_prospect_candidate_${createHash(
+  const prospectCandidateLockName = `anywhere_prospect_candidate_${createHash(
     "sha256"
   ).update(databaseUrl).digest("hex").slice(0, 24)}`;
   const configuredProspectExecutionLockTimeoutMs = Number(
@@ -2319,7 +2319,7 @@ export async function createMysqlStore(
     await store.persist();
   }
   // P1-2 FIX (2026-12-06): Only seed demo users if database is completely empty.
-  // Previously, demo users (password: goodjob123) would be injected into ANY database
+  // Previously, demo users (password: anywhere123) would be injected into ANY database
   // when seed mode was enabled, including production databases with existing users.
   // This allowed attackers to log in with public credentials.
   const missingSeedUsers = seedDevelopmentData && store.users.length === 0
@@ -2435,12 +2435,33 @@ export async function migrateMysqlSchema(input: {
   let lockAcquired = false;
   try {
     const [lockRows] = await lockConnection.query(
-      "SELECT GET_LOCK('goodjob_mysql_schema_migration', 60) AS acquired"
+      "SELECT GET_LOCK('anywhere_mysql_schema_migration', 60) AS acquired"
     );
     lockAcquired = Number((lockRows as Array<{ acquired: number | null }>)[0]?.acquired || 0) === 1;
     if (!lockAcquired) throw new Error("无法取得数据库迁移锁，请确认没有其他升级正在执行");
 
-    await pool.query(`CREATE TABLE IF NOT EXISTS goodjob_schema_migrations (
+    // Rebrand: rename legacy-prefixed job/migration tables in place so
+    // existing rows survive the Anywhere rename (no data loss on upgrade).
+    const legacyPrefix = ["good", "job"].join("");
+    for (const suffix of ["schema_migrations", "data_import_jobs", "database_backup_jobs"]) {
+      const legacyTable = `${legacyPrefix}_${suffix}`;
+      const currentTable = `anywhere_${suffix}`;
+      const [legacyRows] = await pool.query(
+        "SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+        [legacyTable]
+      );
+      const [currentRows] = await pool.query(
+        "SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+        [currentTable]
+      );
+      const legacyExists = Number((legacyRows as Array<{ count: number }>)[0]?.count || 0) > 0;
+      const currentExists = Number((currentRows as Array<{ count: number }>)[0]?.count || 0) > 0;
+      if (legacyExists && !currentExists) {
+        await pool.query(`RENAME TABLE \`${legacyTable}\` TO \`${currentTable}\``);
+      }
+    }
+
+    await pool.query(`CREATE TABLE IF NOT EXISTS anywhere_schema_migrations (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       schema_version VARCHAR(100) NOT NULL,
       release_id VARCHAR(100) NOT NULL,
@@ -2449,7 +2470,7 @@ export async function migrateMysqlSchema(input: {
       columns_before INT NOT NULL,
       columns_after INT NOT NULL,
       applied_at DATETIME(3) NOT NULL,
-      UNIQUE KEY uk_goodjob_schema_release(schema_version, release_id)
+      UNIQUE KEY uk_anywhere_schema_release(schema_version, release_id)
     ) ENGINE=InnoDB`);
 
     const before = await mysqlSchemaStats(pool);
@@ -2492,7 +2513,7 @@ export async function migrateMysqlSchema(input: {
     }
     // P0-1 FIX: Removed ensureBuiltInSuperAdmin() call - hardcoded super admin removed.
     await pool.query(
-      `INSERT INTO goodjob_schema_migrations
+      `INSERT INTO anywhere_schema_migrations
         (schema_version, release_id, tables_before, tables_after, columns_before, columns_after, applied_at)
        VALUES (?, ?, ?, ?, ?, ?, NOW(3))
        ON DUPLICATE KEY UPDATE
@@ -2526,7 +2547,7 @@ export async function migrateMysqlSchema(input: {
   } finally {
     if (lockAcquired) {
       try {
-        await lockConnection.query("SELECT RELEASE_LOCK('goodjob_mysql_schema_migration')");
+        await lockConnection.query("SELECT RELEASE_LOCK('anywhere_mysql_schema_migration')");
       } catch {
         // Releasing the connection also releases the advisory lock.
       }

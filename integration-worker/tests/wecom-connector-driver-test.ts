@@ -32,11 +32,11 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === "/wecom/cgi-bin/agent/get" && url.searchParams.get("access_token") === "app-token") {
-    return response.end(JSON.stringify({ errcode: 0, errmsg: "ok", agentid: 1000002, name: "GoodJob CRM" }));
+    return response.end(JSON.stringify({ errcode: 0, errmsg: "ok", agentid: 1000002, name: "Anywhere CRM" }));
   }
   if (url.pathname === "/wecom/cgi-bin/department/list" && url.searchParams.get("access_token") === "app-token") {
     return response.end(JSON.stringify({ errcode: 0, errmsg: "ok", department: [
-      { id: 1, name: "GoodJob", parentid: 0, order: 100 },
+      { id: 1, name: "Anywhere", parentid: 0, order: 100 },
       { id: 2, name: "外贸一部", parentid: 1, order: 90 }
     ] }));
   }

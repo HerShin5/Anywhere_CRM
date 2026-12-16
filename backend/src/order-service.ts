@@ -113,14 +113,14 @@ export function sumOrderItems(items: Array<Pick<OrderItem, "amount">>): number {
 /* ------------------------------- 单号 ------------------------------- */
 
 /**
- * `GJ-SO-YYMM-NNNN`。
+ * `AW-SO-YYMM-NNNN`。
  * 在内存数组里同步取号（Node 单线程，中间无 await 即不会重号）；
  * MySQL 唯一索引是最后一道兜底，撞号时由调用方重试。
  */
 export function nextOrderNo(store: Pick<CrmStore, "orders">, now = new Date()): string {
   const year = String(now.getFullYear()).slice(-2);
   const month = String(now.getMonth() + 1).padStart(2, "0");
-  const prefix = `GJ-SO-${year}${month}-`;
+  const prefix = `AW-SO-${year}${month}-`;
   let max = 0;
   for (const order of store.orders) {
     if (!order.orderNo.startsWith(prefix)) continue;

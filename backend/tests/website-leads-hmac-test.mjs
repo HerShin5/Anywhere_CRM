@@ -27,10 +27,10 @@ function signedHeaders(body, overrides = {}) {
   const signature = createHmac("sha256", overrides.secret || currentSecret).update(canonical).digest("hex");
   return {
     "content-type": "application/json",
-    "x-goodjob-key-id": keyId,
-    "x-goodjob-timestamp": timestamp,
-    "x-goodjob-nonce": nonce,
-    "x-goodjob-signature": `v1=${signature}`
+    "x-anywhere-key-id": keyId,
+    "x-anywhere-timestamp": timestamp,
+    "x-anywhere-nonce": nonce,
+    "x-anywhere-signature": `v1=${signature}`
   };
 }
 

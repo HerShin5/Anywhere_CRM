@@ -101,7 +101,7 @@ function makeEmailLog(overrides: Partial<OutboundEmailLog> = {}): OutboundEmailL
     id: `oel_${Math.random().toString(36).slice(2, 8)}`,
     teamId: TEAM,
     ownerId: OWNER,
-    messageId: `<msg_${Math.random().toString(36).slice(2, 8)}@goodjob>`,
+    messageId: `<msg_${Math.random().toString(36).slice(2, 8)}@anywhere>`,
     entityType: "prospect_candidate",
     entityId: "cand_1",
     to: "info@tanaka-scale-vietnam.com",

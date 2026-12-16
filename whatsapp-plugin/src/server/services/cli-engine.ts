@@ -161,17 +161,17 @@ export function sanitizeCliEffort(value: unknown): string {
 
 /**
  * 自动回复依赖的技能名（目录名与 frontmatter `name` 必须逐字一致）。
- * 插件自带这个技能：`<插件>/skills/goodjob-auto-reply/SKILL.md`。
+ * 插件自带这个技能：`<插件>/skills/anywhere-auto-reply/SKILL.md`。
  */
-export const AUTO_REPLY_SKILL = "goodjob-auto-reply";
+export const AUTO_REPLY_SKILL = "anywhere-auto-reply";
 
 /**
- * 资源挑选（资料推荐复排）依赖的技能名。同样自带：`<插件>/skills/goodjob-resource-scout/SKILL.md`。
+ * 资源挑选（资料推荐复排）依赖的技能名。同样自带：`<插件>/skills/anywhere-resource-scout/SKILL.md`。
  *
  * 与自动回复技能是**两个独立技能**：一个管「这句话怎么回」，一个管「这次该发哪几份资料」。
  * 合成一个技能会让提示词里塞两套方法论，反而两边都做不好。
  */
-export const RESOURCE_SCOUT_SKILL = "goodjob-resource-scout";
+export const RESOURCE_SCOUT_SKILL = "anywhere-resource-scout";
 
 /**
  * 提示词**首行**的技能点名。

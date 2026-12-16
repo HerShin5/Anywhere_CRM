@@ -67,7 +67,7 @@ for (const name of ["@electric-sql/pglite", "@tanstack/react-query", "lucide-rea
   delete communicationServerDependencies[name];
 }
 fs.writeFileSync(targetPath, JSON.stringify({
-  name: "goodjob-windows-runtime-dependencies",
+  name: "anywhere-windows-runtime-dependencies",
   version: "1.0.0",
   private: true,
   dependencies: { ...backend.dependencies, ...communicationServerDependencies }
@@ -92,7 +92,7 @@ rm -f "$APP_ROOT/communication/dist-server/server/scripts/migrate-postgres-to-my
 cp "$PROJECT_ROOT/LICENSE" "$PROJECT_ROOT/NOTICE" "$PROJECT_ROOT/THIRD_PARTY_NOTICES.md" "$APP_ROOT/"
 cat > "$APP_ROOT/package.json" <<JSON
 {
-  "name": "goodjob-crm-windows-app",
+  "name": "anywhere-crm-windows-app",
   "version": "$VERSION",
   "platform": "win32",
   "architecture": "x64",

@@ -45,7 +45,7 @@ async function login(email: string) {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   const json = (await response.json().catch(() => ({}))) as Record<string, any>;
   assert.equal(response.status, 200, `登录失败：${email} ${JSON.stringify(json)}`);
@@ -121,7 +121,7 @@ try {
     title: "产品技术资料 Technical Data",
     category: "产品资料",
     sourceType: "external_url" as const,
-    sourceUrl: "https://docs.goodjob.test/technical-data.pdf",
+    sourceUrl: "https://docs.anywhere.test/technical-data.pdf",
     fileType: "word" as const
   });
   const assetDraft = seedAsset({

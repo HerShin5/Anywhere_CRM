@@ -146,7 +146,7 @@ const journeyInput = {
     },
     {
       id: "mail_1", direction: "outbound" as const, sentAt: "2026-10-01T08:00:00.000Z",
-      createdAt: "2026-10-01T08:00:01.000Z", messageId: "<out-1@goodjob-crm.local>",
+      createdAt: "2026-10-01T08:00:01.000Z", messageId: "<out-1@anywhere-crm.local>",
       subject: "Quotation for you", fromAddress: "me@demo-supplier.com", fromName: "Me",
       entityType: "customer" as const,
       bodyText: "Dear Tom,\n\nAttached is our quotation for 500pcs.\n-- \nMe | DEMO SUPPLIER"
@@ -154,7 +154,7 @@ const journeyInput = {
   ],
   outboundLogs: [
     {
-      id: "log_1", messageId: "<out-1@goodjob-crm.local>", subject: "Quotation for you",
+      id: "log_1", messageId: "<out-1@anywhere-crm.local>", subject: "Quotation for you",
       sentAt: "2026-10-01T08:00:00.000Z", dispatchStatus: "sent", to: "buyer@nova.io"
     }
   ],
@@ -162,18 +162,18 @@ const journeyInput = {
     {
       id: "tp_send", direction: "outbound", eventType: "send",
       subject: "Quotation for you", occurredAt: "2026-10-01T08:00:00.000Z",
-      channel: "email", messageId: "<out-1@goodjob-crm.local>"
+      channel: "email", messageId: "<out-1@anywhere-crm.local>"
     },
     {
       id: "tp_open", direction: "outbound", eventType: "open",
       subject: "Quotation for you", occurredAt: "2026-10-01T12:00:00.000Z",
-      channel: "email", messageId: "<out-1@goodjob-crm.local>"
+      channel: "email", messageId: "<out-1@anywhere-crm.local>"
     },
     {
       id: "tp_reply", direction: "inbound", eventType: "reply",
       subject: "Re: quotation", content: "Please quote 500pcs",
       occurredAt: "2026-10-02T09:00:00.000Z", channel: "email",
-      messageId: "<out-1@goodjob-crm.local>", replyClassification: "clear_demand"
+      messageId: "<out-1@anywhere-crm.local>", replyClassification: "clear_demand"
     }
   ],
   activities: [
@@ -188,7 +188,7 @@ const events = mergeJourneyEvents(journeyInput);
 
 check("同一封信的台账与发件触点只保留一条", () => {
   // messageId 在合并时被规范化：去尖括号 + 小写；open 也是 outbound 方向，要按 source 区分
-  const sent = events.filter((event) => event.messageId === "out-1@goodjob-crm.local"
+  const sent = events.filter((event) => event.messageId === "out-1@anywhere-crm.local"
     && event.source === "outbound_log");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].title, "发出开发信");

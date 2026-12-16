@@ -121,7 +121,7 @@ export function hashVisitorId(raw: string): string {
 
 /** 站点默认访问地址（未绑定自定义域名时）。 */
 export function siteDefaultUrl(slug: string): string {
-  return `https://${slug}.sites.goodjob.local`;
+  return `https://${slug}.sites.anywhere.local`;
 }
 
 /** 站点实际访问地址（优先自定义域名）。 */

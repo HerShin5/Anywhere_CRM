@@ -72,8 +72,8 @@ export function browserServiceConfiguration(
   const port = overrides.port ?? portFromEnvironment(environment.SERVICE_CRM_BROWSER_MCP_PORT, DEFAULT_PORT, "SERVICE_CRM_BROWSER_MCP_PORT");
   const cdpPort = overrides.cdpPort ?? portFromEnvironment(environment.SERVICE_CRM_BROWSER_CDP_PORT, DEFAULT_CDP_PORT, "SERVICE_CRM_BROWSER_CDP_PORT");
   if (port === cdpPort) throw new Error("浏览器 MCP 端口和 CDP 端口不能相同");
-  const dataDir = overrides.dataDir || environment.SERVICE_CRM_BROWSER_DATA_DIR || path.join(homedir(), ".goodjob", "browser-profile");
-  const outputDir = overrides.outputDir || environment.SERVICE_CRM_BROWSER_OUTPUT_DIR || path.join(homedir(), ".goodjob", "browser-output");
+  const dataDir = overrides.dataDir || environment.SERVICE_CRM_BROWSER_DATA_DIR || path.join(homedir(), ".anywhere", "browser-profile");
+  const outputDir = overrides.outputDir || environment.SERVICE_CRM_BROWSER_OUTPUT_DIR || path.join(homedir(), ".anywhere", "browser-output");
   return {
     host,
     port,
@@ -141,7 +141,7 @@ export async function isBrowserMcpReady(
         params: {
           protocolVersion: "2025-06-18",
           capabilities: {},
-          clientInfo: { name: "goodjob-runner-health", version: "1" }
+          clientInfo: { name: "anywhere-runner-health", version: "1" }
         }
       })
     });

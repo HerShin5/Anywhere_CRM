@@ -30,7 +30,7 @@ async function login(email: string) {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "goodjob123" }),
+    body: JSON.stringify({ email, password: "anywhere123" }),
   });
   const json = await response.json().catch(() => ({})) as Record<string, unknown>;
   assert.equal(json.mfaRequired, undefined, "未绑定 MFA 的演示账号不应被第二步拦住");
@@ -55,7 +55,7 @@ try {
   assert.ok(String(mfaStatus.json.reason).length > 0);
   const badSetup = await write("/api/auth/mfa/setup", "POST", { password: "wrong-password" });
   assert.equal(badSetup.status, 401);
-  const setup = await write("/api/auth/mfa/setup", "POST", { password: "goodjob123" });
+  const setup = await write("/api/auth/mfa/setup", "POST", { password: "anywhere123" });
   assert.equal(setup.status, 503, "无 MFA 服务时明确 503，不假装能绑");
   const badDisable = await write("/api/auth/mfa/disable", "POST", { password: "wrong-password", code: "123456" });
   assert.equal(badDisable.status, 401);

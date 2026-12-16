@@ -49,7 +49,7 @@ fi
 
 log "检查唯一宿主机端口 127.0.0.1:${SERVICE_CRM_HTTP_PORT}"
 if ss -lntH "sport = :$SERVICE_CRM_HTTP_PORT" | grep -q .; then
-  if ! docker ps --filter label=com.docker.compose.project=goodjobcrm --format '{{.Names}}' \
+  if ! docker ps --filter label=com.docker.compose.project=anywherecrm --format '{{.Names}}' \
     | grep -q '^service-crm-gateway-'; then
     ss -lntp "sport = :$SERVICE_CRM_HTTP_PORT" || true
     die "端口 $SERVICE_CRM_HTTP_PORT 已被非 Service CRM 服务占用"
@@ -58,31 +58,31 @@ if ss -lntH "sport = :$SERVICE_CRM_HTTP_PORT" | grep -q .; then
 fi
 
 log "检查 Compose 项目边界"
-foreign="$(docker ps -a --filter name='^/goodjobcrm-' --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
-  | awk '$2 != "goodjobcrm" {print}')"
+foreign="$(docker ps -a --filter name='^/anywherecrm-' --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
+  | awk '$2 != "anywherecrm" {print}')"
 [[ -z "$foreign" ]] || die "发现名称相近但不属于 Service CRM Compose 的容器：$foreign"
-existing_goodjob_volume=false
+existing_anywhere_volume=false
 for resource in \
-  goodjobcrm_mysql_data \
-  goodjobcrm_postgres_data \
-  goodjobcrm_communication_media \
-  goodjobcrm_uploads_data; do
+  anywherecrm_mysql_data \
+  anywherecrm_postgres_data \
+  anywherecrm_communication_media \
+  anywherecrm_uploads_data; do
   if docker volume inspect "$resource" >/dev/null 2>&1; then
-    existing_goodjob_volume=true
+    existing_anywhere_volume=true
     owner="$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$resource")"
-    [[ "$owner" == "goodjobcrm" ]] \
+    [[ "$owner" == "anywherecrm" ]] \
       || die "数据卷 $resource 已存在但不属于 Service CRM Compose，拒绝复用"
   fi
 done
-if [[ "$existing_goodjob_volume" == true \
+if [[ "$existing_anywhere_volume" == true \
   && ! -s "$STATE_DIR/current-release" \
   && ! -s "$STATE_DIR/install-intent" ]]; then
   die "发现 Service CRM 数据卷但没有当前版本状态。请先核对是否为遗留生产数据，禁止按首次安装继续"
 fi
-if docker network inspect goodjobcrm_private >/dev/null 2>&1; then
-  owner="$(docker network inspect --format '{{index .Labels "com.docker.compose.project"}}' goodjobcrm_private)"
-  [[ "$owner" == "goodjobcrm" ]] \
-    || die "网络 goodjobcrm_private 已存在但不属于 Service CRM Compose，拒绝复用"
+if docker network inspect anywherecrm_private >/dev/null 2>&1; then
+  owner="$(docker network inspect --format '{{index .Labels "com.docker.compose.project"}}' anywherecrm_private)"
+  [[ "$owner" == "anywherecrm" ]] \
+    || die "网络 anywherecrm_private 已存在但不属于 Service CRM Compose，拒绝复用"
 fi
 
 log "校验 Compose 配置"
@@ -91,4 +91,4 @@ compose --profile tools config --quiet
 
 log "检查现有服务状态（只读）"
 docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
-log "预检通过。只会新增 goodjobcrm 项目的容器、网络、卷，以及 127.0.0.1:${SERVICE_CRM_HTTP_PORT} 监听"
+log "预检通过。只会新增 anywherecrm 项目的容器、网络、卷，以及 127.0.0.1:${SERVICE_CRM_HTTP_PORT} 监听"

@@ -60,7 +60,7 @@ const selectedDatabase = (() => {
     return "配置无效";
   }
 })();
-console.log(`GoodJob CRM 启动档位：${profile}；数据库：${selectedDatabase}`);
+console.log(`Anywhere CRM 启动档位：${profile}；数据库：${selectedDatabase}`);
 
 const child = spawn(command[0], command.slice(1), {
   cwd: projectRoot,

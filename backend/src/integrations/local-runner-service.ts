@@ -80,7 +80,7 @@ export class LocalRunnerService {
 
   async createPairing(actor: SessionUser, deviceName: string) {
     const raw = randomBytes(6).toString("hex").toUpperCase();
-    const code = `GJ-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+    const code = `AW-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
     const createdAt = now();
     const expiresAt = future(pairingTtlMilliseconds());
     await this.repository.createPairing({

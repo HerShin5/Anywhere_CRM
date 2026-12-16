@@ -13,7 +13,7 @@ async function req(path: string, opts: RequestInit = {}) {
 }
 try {
   // plugin scope
-  const plugin = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "admin@service-crm.com", password: "goodjob123", client: "plugin" }) });
+  const plugin = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "admin@service-crm.com", password: "anywhere123", client: "plugin" }) });
   check("plugin login", plugin.r.status === 200 && !!plugin.json.token, plugin.r.status);
   const claims = JSON.parse(Buffer.from(plugin.json.token.split(".")[1], "base64url").toString());
   check("plugin scope claim", claims.scope === "plugin", claims.scope);
@@ -29,11 +29,11 @@ try {
   for (const id of ["shirley@service-crm.com", "Shirley", "shirley@service-crm.com", "Shirley", "shirley@service-crm.com"]) {
     await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: id, password: "wrong-password" }) });
   }
-  const locked = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "Shirley", password: "goodjob123" }) });
+  const locked = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "Shirley", password: "anywhere123" }) });
   check("lockout across identifiers 429", locked.r.status === 429, locked.r.status);
 
   // independent site order-sync HMAC (web cookie login as admin)
-  const web = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "admin@service-crm.com", password: "goodjob123" }) });
+  const web = await req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "admin@service-crm.com", password: "anywhere123" }) });
   const cookies = web.r.headers.getSetCookie().map(v => v.split(";")[0]).join("; ");
   const csrf = cookies.split("; ").find(c => c.startsWith("gj_csrf="))?.slice(8) || "";
   const authH = { cookie: cookies, "x-csrf-token": csrf };
