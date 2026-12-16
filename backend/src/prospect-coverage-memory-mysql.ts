@@ -5,6 +5,7 @@ import {
 } from "node:crypto";
 import mysql from "mysql2/promise";
 import { canonicalJsonStringify } from "./canonical-json.js";
+import { legacyCipherLabel } from "./legacy-cipher-compat.js";
 import {
   PROSPECT_COVERAGE_MEMORY_CONTRACT,
   ProspectCoverageMemoryError,
@@ -64,7 +65,9 @@ const PERSISTENCE_SCHEMA_VERSION = "prospect-coverage-mysql-v1";
 const CANONICAL_VERSION = "canonical-json-v1";
 const HKDF_VERSION = "hkdf-sha256-v1";
 const SCHEMA_LOCK = "anywhere_prospect_coverage_schema_v1";
-const HKDF_SALT = Buffer.from("anywhere-prospect-coverage-v1", "utf8");
+const HKDF_SALT_LABEL = "anywhere-prospect-coverage-v1";
+const HKDF_SALT = Buffer.from(HKDF_SALT_LABEL, "utf8");
+const LEGACY_HKDF_SALT = Buffer.from(legacyCipherLabel(HKDF_SALT_LABEL), "utf8");
 const HASH_PATTERN = /^[a-f0-9]{64}$/u;
 const coverageCacheVersions =
   new WeakMap<CrmStore, Map<string, number>>();
@@ -272,17 +275,17 @@ function requireSecret(name: string, value: string | undefined) {
   return value;
 }
 
-function deriveKey(master: string, info: string) {
+function deriveKey(master: string, info: string, legacy = false) {
   return Buffer.from(hkdfSync(
     "sha256",
     Buffer.from(master, "utf8"),
-    HKDF_SALT,
+    legacy ? LEGACY_HKDF_SALT : HKDF_SALT,
     Buffer.from(info, "utf8"),
     32
   ));
 }
 
-function configuredSecrets(required: boolean): CoverageSecrets | null {
+function configuredSecrets(required: boolean, legacy = false): CoverageSecrets | null {
   const configured = process.env.PROSPECT_COVERAGE_MASTER_SECRET
     || process.env.ORGANIZATION_IDENTITY_MASTER_SECRET;
   if (!configured && !required) return null;
@@ -294,15 +297,18 @@ function configuredSecrets(required: boolean): CoverageSecrets | null {
   return {
     stateSecret: deriveKey(
       master,
-      "prospect-coverage-state-hmac-v1"
+      "prospect-coverage-state-hmac-v1",
+      legacy
     ).toString("base64url"),
     rowIntegrityKey: deriveKey(
       master,
-      "prospect-coverage-row-integrity-hmac-v1"
+      "prospect-coverage-row-integrity-hmac-v1",
+      legacy
     ),
     metadataKey: deriveKey(
       master,
-      "prospect-coverage-metadata-hmac-v1"
+      "prospect-coverage-metadata-hmac-v1",
+      legacy
     )
   };
 }
@@ -409,17 +415,31 @@ async function validateMetadata(
   const row = rows[0]!;
   const createdAt = iso(row.created_at);
   const expected = metadataBase(secrets, createdAt);
-  for (const [key, value] of Object.entries(expected)) {
-    const actual = key === "created_at" ? createdAt : row[key];
-    if (String(actual ?? "") !== String(value)) {
-      configurationError("覆盖记忆 Metadata 与当前合同或密钥不一致");
+  const matches = (candidate: CoverageSecrets) => {
+    const base = metadataBase(candidate, createdAt);
+    return Object.entries(base).every(([key, value]) => {
+      const actual = key === "created_at" ? createdAt : row[key];
+      return String(actual ?? "") === String(value);
+    }) && String(row.metadata_mac || "") === metadataMac(base, candidate);
+  };
+  if (matches(secrets)) return true;
+  const legacySecrets = configuredSecrets(true, true);
+  if (legacySecrets && matches(legacySecrets)) {
+    if (await coverageFactCount(source)) {
+      configurationError(
+        "覆盖记忆 Metadata 为改名前旧盐且已有事实，需整表迁移后才能启用新标签"
+      );
     }
+    if (lockForUpdate) {
+      await source.query(
+        `UPDATE prospect_coverage_contract_metadata
+         SET key_fingerprint = ?, metadata_mac = ? WHERE id = 1`,
+        [expected.key_fingerprint, metadataMac(expected, secrets)]
+      );
+    }
+    return true;
   }
-  if (String(row.metadata_mac || "")
-    !== metadataMac(expected, secrets)) {
-    integrityError("覆盖记忆 Metadata MAC 校验失败");
-  }
-  return true;
+  configurationError("覆盖记忆 Metadata 与当前合同或密钥不一致");
 }
 
 async function initializeMetadata(

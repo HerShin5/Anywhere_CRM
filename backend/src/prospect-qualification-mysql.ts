@@ -9,6 +9,10 @@ import {
 import mysql from "mysql2/promise";
 import { canonicalJsonStringify } from "./canonical-json.js";
 import {
+  decryptAesGcmWithFallback,
+  legacyCipherLabel
+} from "./legacy-cipher-compat.js";
+import {
   applyProspectQualificationCommand,
   PROSPECT_QUALIFICATION_ARRAYS,
   PROSPECT_QUALIFICATION_CONTRACT,
@@ -37,12 +41,15 @@ import type {
 
 const PERSISTENCE_SCHEMA_VERSION = "prospect-qualification-mysql-v1";
 const SCHEMA_LOCK = "anywhere_prospect_qualification_schema_v1";
-const HKDF_SALT = Buffer.from("anywhere-prospect-qualification-v1", "utf8");
+const HKDF_SALT_LABEL = "anywhere-prospect-qualification-v1";
+const HKDF_SALT = Buffer.from(HKDF_SALT_LABEL, "utf8");
+const LEGACY_HKDF_SALT = Buffer.from(legacyCipherLabel(HKDF_SALT_LABEL), "utf8");
 
 type QuerySource = Pick<mysql.Pool | mysql.PoolConnection, "query">;
 
 type QualificationSecrets = {
   encryptionKey: Buffer;
+  legacyEncryptionKey: Buffer;
   rowIntegrityKey: Buffer;
   metadataKey: Buffer;
   keyFingerprint: string;
@@ -189,7 +196,7 @@ function integrityError(message: string): never {
   );
 }
 
-function configuredSecrets(required: boolean) {
+function configuredSecrets(required: boolean, legacy = false) {
   const master = process.env.PROSPECT_QUALIFICATION_MASTER_SECRET
     || process.env.PROSPECT_COVERAGE_MASTER_SECRET
     || process.env.ORGANIZATION_IDENTITY_MASTER_SECRET;
@@ -199,16 +206,17 @@ function configuredSecrets(required: boolean) {
       "PROSPECT_QUALIFICATION_MASTER_SECRET 必须至少包含 32 字节"
     );
   }
-  const derive = (info: string) => Buffer.from(hkdfSync(
+  const derive = (info: string, useLegacy = legacy) => Buffer.from(hkdfSync(
     "sha256",
     Buffer.from(master, "utf8"),
-    HKDF_SALT,
+    useLegacy ? LEGACY_HKDF_SALT : HKDF_SALT,
     Buffer.from(info, "utf8"),
     32
   ));
   const fingerprintKey = derive("key-fingerprint-v1");
   return {
     encryptionKey: derive("payload-aes-256-gcm-v1"),
+    legacyEncryptionKey: derive("payload-aes-256-gcm-v1", !legacy),
     rowIntegrityKey: derive("row-integrity-hmac-v1"),
     metadataKey: derive("metadata-hmac-v1"),
     keyFingerprint: sha256({
@@ -251,7 +259,7 @@ function encryptPayload(value: QualificationRecord, key: Buffer) {
   });
 }
 
-function decryptPayload(value: string, key: Buffer) {
+function decryptPayload(value: string, key: Buffer, legacyKey?: Buffer) {
   let envelope: {
     version: string;
     iv: string;
@@ -267,16 +275,14 @@ function decryptPayload(value: string, key: Buffer) {
     integrityError("资格事实密文版本不受支持");
   }
   try {
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      key,
-      Buffer.from(envelope.iv, "base64url")
-    );
-    decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));
-    return JSON.parse(Buffer.concat([
-      decipher.update(Buffer.from(envelope.ciphertext, "base64url")),
-      decipher.final()
-    ]).toString("utf8")) as QualificationRecord;
+    const attempts = [{ key, legacy: false }];
+    if (legacyKey) attempts.push({ key: legacyKey, legacy: true });
+    return JSON.parse(decryptAesGcmWithFallback({
+      iv: Buffer.from(envelope.iv, "base64url"),
+      tag: Buffer.from(envelope.tag, "base64url"),
+      payload: Buffer.from(envelope.ciphertext, "base64url"),
+      attempts
+    }).plaintext.toString("utf8")) as QualificationRecord;
   } catch {
     integrityError("资格事实密文认证失败");
   }
@@ -333,17 +339,31 @@ async function validateMetadata(
   }
   const row = rows[0]!;
   const expected = metadataBase(secrets, iso(row.created_at));
-  for (const [key, value] of Object.entries(expected)) {
-    const actual = key === "created_at" ? iso(row[key]) : row[key];
-    if (String(actual ?? "") !== String(value)) {
-      configurationError("资格事实合同版本或密钥不匹配");
+  const matches = (candidate: QualificationSecrets) => {
+    const base = metadataBase(candidate, iso(row.created_at));
+    return Object.entries(base).every(([key, value]) => {
+      const actual = key === "created_at" ? iso(row[key]) : row[key];
+      return String(actual ?? "") === String(value);
+    }) && String(row.metadata_mac || "") === metadataMac(base, candidate);
+  };
+  if (matches(secrets)) return true;
+  const legacySecrets = configuredSecrets(true, true);
+  if (legacySecrets && matches(legacySecrets)) {
+    if (await factCount(source)) {
+      configurationError(
+        "资格事实 Metadata 为改名前旧盐且已有事实，需整表迁移后才能启用新标签"
+      );
     }
+    if (lockForUpdate) {
+      await source.query(
+        `UPDATE prospect_qualification_contract_metadata
+         SET key_fingerprint = ?, metadata_mac = ? WHERE id = 1`,
+        [expected.key_fingerprint, metadataMac(expected, secrets)]
+      );
+    }
+    return true;
   }
-  if (String(row.metadata_mac || "")
-    !== metadataMac(expected, secrets)) {
-    integrityError("资格事实元数据 MAC 校验失败");
-  }
-  return true;
+  configurationError("资格事实合同版本或密钥不匹配");
 }
 
 async function initializeMetadata(
@@ -557,7 +577,7 @@ export async function loadProspectQualificationState(
     if (!secrets || String(raw.row_mac || "") !== rowMac(row, secrets)) {
       integrityError("资格事实 Row MAC 校验失败");
     }
-    const record = decryptPayload(row.encryptedPayload, secrets.encryptionKey);
+    const record = decryptPayload(row.encryptedPayload, secrets.encryptionKey, secrets.legacyEncryptionKey);
     if (sha256(record) !== row.payloadHash
       || record.id !== row.id
       || record.teamId !== row.teamId

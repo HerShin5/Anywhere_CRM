@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import {
   decryptProviderResponseCachePayload,
-  encryptProviderResponseCachePayload
+  encryptProviderResponseCachePayload,
+  reencryptProviderResponseCacheIfLegacy
 } from "./credential-security.js";
 import { getStore } from "./store.js";
 import type { ProviderResponseCache } from "./types.js";
@@ -79,6 +80,14 @@ export async function readProviderResponseCache<T>(
   if (new Date(entry.expiresAt).getTime() <= now.getTime()) return null;
   try {
     const payload = decryptProviderResponseCachePayload(encryptionContext(entry), entry.payloadEncrypted);
+    const migrated = reencryptProviderResponseCacheIfLegacy(
+      encryptionContext(entry),
+      entry.payloadEncrypted
+    );
+    if (migrated) {
+      entry.payloadEncrypted = migrated;
+      await getStore().persist();
+    }
     assertNeutralPublicPayload(payload);
     if (payloadHash(payload) !== entry.payloadHash) throw new Error("Provider 响应缓存摘要不匹配");
     return {

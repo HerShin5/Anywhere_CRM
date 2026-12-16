@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, randomBytes } from "node:crypto";
+import {
+  decryptAesGcmWithFallback,
+  derivedLabelKey,
+  labelKeyAttempts
+} from "./legacy-cipher-compat.js";
 
 interface AgentJobPayloadContext {
   id: string;
@@ -23,11 +28,9 @@ function masterSecret() {
   return DEVELOPMENT_FALLBACK_SECRET;
 }
 
+const AGENT_JOB_LABEL = "anywhere-agent-job-payload-v1|";
 function encryptionKey() {
-  return createHash("sha256")
-    .update("anywhere-agent-job-payload-v1|")
-    .update(masterSecret())
-    .digest();
+  return derivedLabelKey(AGENT_JOB_LABEL, masterSecret());
 }
 
 export function validateAgentJobSecurity() {
@@ -74,15 +77,45 @@ export function decryptAgentJobPayload(
   if (version !== "v1" || !ivValue || !tagValue || !payloadValue) {
     throw new Error("智能获客任务密文格式无效");
   }
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivValue, "base64url"));
-  decipher.setAAD(additionalData(context, payloadType));
-  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(payloadValue, "base64url")),
-    decipher.final()
-  ]);
+  const decrypted = decryptAesGcmWithFallback({
+    iv: Buffer.from(ivValue, "base64url"),
+    tag: Buffer.from(tagValue, "base64url"),
+    payload: Buffer.from(payloadValue, "base64url"),
+    attempts: labelKeyAttempts(
+      AGENT_JOB_LABEL,
+      masterSecret(),
+      additionalData(context, payloadType)
+    )
+  }).plaintext;
   const parsed = JSON.parse(decrypted.toString("utf8"));
   return parsed && typeof parsed === "object" && !Array.isArray(parsed)
     ? parsed as Record<string, unknown>
     : {};
+}
+
+/** 旧标签任务密文返回新标签重加密结果；新标签返回 null。 */
+export function reencryptAgentJobPayloadIfLegacy(
+  context: AgentJobPayloadContext,
+  payloadType: "input" | "output",
+  encryptedValue: string
+): string | null {
+  if (!encryptedValue) return null;
+  const [, ivValue, tagValue, payloadValue] = encryptedValue.split(".");
+  if (!ivValue || !tagValue || !payloadValue) return null;
+  const result = decryptAesGcmWithFallback({
+    iv: Buffer.from(ivValue, "base64url"),
+    tag: Buffer.from(tagValue, "base64url"),
+    payload: Buffer.from(payloadValue, "base64url"),
+    attempts: labelKeyAttempts(
+      AGENT_JOB_LABEL,
+      masterSecret(),
+      additionalData(context, payloadType)
+    )
+  });
+  if (!result.legacy) return null;
+  return encryptAgentJobPayload(
+    context,
+    payloadType,
+    JSON.parse(result.plaintext.toString("utf8")) as Record<string, unknown>
+  );
 }

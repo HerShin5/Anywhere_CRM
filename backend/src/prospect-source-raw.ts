@@ -1,11 +1,14 @@
 import {
   createCipheriv,
-  createDecipheriv,
   createHash,
   createHmac,
   randomBytes
 } from "node:crypto";
 import { canonicalJsonStringify } from "./canonical-json.js";
+import {
+  decryptAesGcmWithFallback,
+  legacyCipherLabel
+} from "./legacy-cipher-compat.js";
 import type { CrmStore } from "./store.js";
 import type {
   ProspectSourceRawBatch,
@@ -241,9 +244,10 @@ function hmac(secret: string, value: unknown) {
     .digest("hex");
 }
 
-function rawEnvelopeKey(secret: string) {
+const RAW_ENVELOPE_KEY_LABEL = "anywhere-provider-raw-envelope-key-v1\u001f";
+function rawEnvelopeKey(secret: string, label = RAW_ENVELOPE_KEY_LABEL) {
   return createHash("sha256")
-    .update("anywhere-provider-raw-envelope-key-v1\u001f")
+    .update(label)
     .update(secret)
     .digest();
 }
@@ -349,18 +353,19 @@ function decryptRawRecord(
     if (iv.length !== 12 || tag.length !== 16 || !payload.length) {
       throw new Error("invalid envelope component length");
     }
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      rawEnvelopeKey(secret),
+    const plaintext = decryptAesGcmWithFallback({
       iv,
-      { authTagLength: 16 }
-    );
-    decipher.setAAD(rawRecordAad(record));
-    decipher.setAuthTag(tag);
-    const plaintext = Buffer.concat([
-      decipher.update(payload),
-      decipher.final()
-    ]).toString("utf8");
+      tag,
+      payload,
+      attempts: [
+        { key: rawEnvelopeKey(secret), aad: rawRecordAad(record), legacy: false },
+        {
+          key: rawEnvelopeKey(secret, legacyCipherLabel(RAW_ENVELOPE_KEY_LABEL)),
+          aad: rawRecordAad(record),
+          legacy: true
+        }
+      ]
+    }).plaintext.toString("utf8");
     const parsed = JSON.parse(plaintext) as RawRecordPlaintext;
     if (canonical(parsed) !== plaintext) {
       throw new Error("non-canonical plaintext");

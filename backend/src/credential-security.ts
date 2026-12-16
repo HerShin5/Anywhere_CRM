@@ -1,4 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import {
+  decryptAesGcmWithFallback,
+  derivedLabelKey,
+  labelKeyAttempts
+} from "./legacy-cipher-compat.js";
 
 interface ProviderCredentialContext {
   id: string;
@@ -52,25 +57,34 @@ function encryptionKey() {
   return createHash("sha256").update(credentialSecret()).digest();
 }
 
+function decryptLabelled(
+  label: string,
+  aad: Buffer,
+  ivValue: string,
+  tagValue: string,
+  payloadValue: string
+) {
+  return decryptAesGcmWithFallback({
+    iv: Buffer.from(ivValue, "base64url"),
+    tag: Buffer.from(tagValue, "base64url"),
+    payload: Buffer.from(payloadValue, "base64url"),
+    attempts: labelKeyAttempts(label, credentialSecret(), aad)
+  });
+}
+
+const AI_MODEL_LABEL = "anywhere-ai-model-api-key-v1|";
 function aiModelEncryptionKey() {
-  return createHash("sha256")
-    .update("anywhere-ai-model-api-key-v1|")
-    .update(credentialSecret())
-    .digest();
+  return derivedLabelKey(AI_MODEL_LABEL, credentialSecret());
 }
 
+const PROVIDER_RESPONSE_CACHE_LABEL = "anywhere-provider-response-cache-v1|";
 function providerResponseCacheEncryptionKey() {
-  return createHash("sha256")
-    .update("anywhere-provider-response-cache-v1|")
-    .update(credentialSecret())
-    .digest();
+  return derivedLabelKey(PROVIDER_RESPONSE_CACHE_LABEL, credentialSecret());
 }
 
+const MAIL_CREDENTIAL_LABEL = "anywhere-mail-credential-v1|";
 function mailCredentialEncryptionKey() {
-  return createHash("sha256")
-    .update("anywhere-mail-credential-v1|")
-    .update(credentialSecret())
-    .digest();
+  return derivedLabelKey(MAIL_CREDENTIAL_LABEL, credentialSecret());
 }
 
 function mailCredentialAdditionalData(context: MailCredentialContext) {
@@ -83,7 +97,11 @@ export function isEncryptedMailCredential(value: string) {
 
 export function encryptMailCredential(context: MailCredentialContext, value: string) {
   if (!value) return "";
-  if (isEncryptedMailCredential(value)) return value;
+  if (isEncryptedMailCredential(value)) {
+    // 改名迁移：旧标签密文解密后用新标签重加密；新标签原样返回。
+    const migrated = reencryptMailCredentialIfLegacy(context, value);
+    return migrated ?? value;
+  }
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", mailCredentialEncryptionKey(), iv);
   cipher.setAAD(mailCredentialAdditionalData(context));
@@ -102,17 +120,32 @@ export function decryptMailCredential(context: MailCredentialContext, value: str
   if (version !== "mail-v1" || !ivValue || !tagValue || !payloadValue) {
     throw new Error("邮箱授权码密文格式无效");
   }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    mailCredentialEncryptionKey(),
-    Buffer.from(ivValue, "base64url")
+  return decryptLabelled(
+    MAIL_CREDENTIAL_LABEL,
+    mailCredentialAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
+  ).plaintext.toString("utf8");
+}
+
+/** 旧标签密文返回新标签重加密结果；新标签/明文返回 null。 */
+export function reencryptMailCredentialIfLegacy(
+  context: MailCredentialContext,
+  value: string
+): string | null {
+  if (!value || !isEncryptedMailCredential(value)) return null;
+  const [, ivValue, tagValue, payloadValue] = value.split(".");
+  if (!ivValue || !tagValue || !payloadValue) return null;
+  const result = decryptLabelled(
+    MAIL_CREDENTIAL_LABEL,
+    mailCredentialAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
   );
-  decipher.setAAD(mailCredentialAdditionalData(context));
-  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(payloadValue, "base64url")),
-    decipher.final()
-  ]).toString("utf8");
+  if (!result.legacy) return null;
+  return encryptMailCredential(context, result.plaintext.toString("utf8"));
 }
 
 interface StoreSecretContext {
@@ -122,11 +155,9 @@ interface StoreSecretContext {
   kind: string;
 }
 
+const STORE_SECRET_LABEL = "anywhere-store-secret-v1|";
 function storeSecretEncryptionKey() {
-  return createHash("sha256")
-    .update("anywhere-store-secret-v1|")
-    .update(credentialSecret())
-    .digest();
+  return derivedLabelKey(STORE_SECRET_LABEL, credentialSecret());
 }
 
 function storeSecretAdditionalData(context: StoreSecretContext) {
@@ -147,7 +178,10 @@ export function isEncryptedStoreSecret(value: string) {
  */
 export function encryptStoreSecret(context: StoreSecretContext, value: string) {
   if (!value) return "";
-  if (isEncryptedStoreSecret(value)) return value;
+  if (isEncryptedStoreSecret(value)) {
+    const migrated = reencryptStoreSecretIfLegacy(context, value);
+    return migrated ?? value;
+  }
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", storeSecretEncryptionKey(), iv);
   cipher.setAAD(storeSecretAdditionalData(context));
@@ -166,17 +200,31 @@ export function decryptStoreSecret(context: StoreSecretContext, value: string) {
   if (version !== "store-secret-v1" || !ivValue || !tagValue || !payloadValue) {
     throw new Error("落库密钥密文格式无效");
   }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    storeSecretEncryptionKey(),
-    Buffer.from(ivValue, "base64url")
+  return decryptLabelled(
+    STORE_SECRET_LABEL,
+    storeSecretAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
+  ).plaintext.toString("utf8");
+}
+
+export function reencryptStoreSecretIfLegacy(
+  context: StoreSecretContext,
+  value: string
+): string | null {
+  if (!value || !isEncryptedStoreSecret(value)) return null;
+  const [, ivValue, tagValue, payloadValue] = value.split(".");
+  if (!ivValue || !tagValue || !payloadValue) return null;
+  const result = decryptLabelled(
+    STORE_SECRET_LABEL,
+    storeSecretAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
   );
-  decipher.setAAD(storeSecretAdditionalData(context));
-  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(payloadValue, "base64url")),
-    decipher.final()
-  ]).toString("utf8");
+  if (!result.legacy) return null;
+  return encryptStoreSecret(context, result.plaintext.toString("utf8"));
 }
 
 export function validateProviderCredentialSecurity() {
@@ -270,18 +318,35 @@ export function decryptProviderResponseCachePayload(
   if (version !== "cache-v1" || !ivValue || !tagValue || !payloadValue) {
     throw new Error("Provider 响应缓存密文格式无效");
   }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    providerResponseCacheEncryptionKey(),
-    Buffer.from(ivValue, "base64url")
+  const decrypted = decryptLabelled(
+    PROVIDER_RESPONSE_CACHE_LABEL,
+    providerResponseCacheAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
   );
-  decipher.setAAD(providerResponseCacheAdditionalData(context));
-  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(payloadValue, "base64url")),
-    decipher.final()
-  ]);
-  return JSON.parse(decrypted.toString("utf8")) as unknown;
+  return JSON.parse(decrypted.plaintext.toString("utf8")) as unknown;
+}
+
+/** 旧标签缓存密文返回新标签重加密结果；新标签返回 null。 */
+export function reencryptProviderResponseCacheIfLegacy(
+  context: ProviderResponseCacheContext,
+  encryptedValue: string
+): string | null {
+  const [, ivValue, tagValue, payloadValue] = encryptedValue.split(".");
+  if (!ivValue || !tagValue || !payloadValue) return null;
+  const result = decryptLabelled(
+    PROVIDER_RESPONSE_CACHE_LABEL,
+    providerResponseCacheAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
+  );
+  if (!result.legacy) return null;
+  return encryptProviderResponseCachePayload(
+    context,
+    JSON.parse(result.plaintext.toString("utf8")) as unknown
+  );
 }
 
 function aiModelAdditionalData(context: AiModelCredentialContext) {
@@ -318,15 +383,30 @@ export function decryptAiModelApiKey(context: AiModelCredentialContext, encrypte
   if (version !== "ai-v1" || !ivValue || !tagValue || !payloadValue) {
     throw new Error("AI 模型密钥密文格式无效");
   }
-  const decipher = createDecipheriv(
-    "aes-256-gcm",
-    aiModelEncryptionKey(),
-    Buffer.from(ivValue, "base64url")
+  return decryptLabelled(
+    AI_MODEL_LABEL,
+    aiModelAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
+  ).plaintext.toString("utf8");
+}
+
+/** 旧标签 AI 密钥密文返回新标签重加密结果；新标签返回 null。 */
+export function reencryptAiModelApiKeyIfLegacy(
+  context: AiModelCredentialContext,
+  encryptedValue: string
+): string | null {
+  if (!encryptedValue || !isEncryptedAiModelApiKey(encryptedValue)) return null;
+  const [, ivValue, tagValue, payloadValue] = encryptedValue.split(".");
+  if (!ivValue || !tagValue || !payloadValue) return null;
+  const result = decryptLabelled(
+    AI_MODEL_LABEL,
+    aiModelAdditionalData(context),
+    ivValue,
+    tagValue,
+    payloadValue
   );
-  decipher.setAAD(aiModelAdditionalData(context));
-  decipher.setAuthTag(Buffer.from(tagValue, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(payloadValue, "base64url")),
-    decipher.final()
-  ]).toString("utf8");
+  if (!result.legacy) return null;
+  return encryptAiModelApiKey(context, result.plaintext.toString("utf8"));
 }
