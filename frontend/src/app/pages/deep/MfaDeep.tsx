@@ -62,6 +62,14 @@ export function MfaDeep() {
     finally { setBusy(""); }
   }
 
+  // 绑定/解绑成功后后端会作废所有旧登录（防旧令牌绕过第二步），
+  // 这里明确引导回登录页，而不是让下一次请求莫名 401。
+  async function backToLogin() {
+    try { await apiClient("/api/auth/logout", { method: "POST" }); } catch { /* 忽略，直接回登录页 */ }
+    window.location.hash = "#/login";
+    window.location.reload();
+  }
+
   async function confirmBind() {
     setBusy("confirm"); setError(""); setNotice("");
     try {
@@ -69,8 +77,8 @@ export function MfaDeep() {
         method: "POST", body: JSON.stringify({ setupToken, code: code.trim() }),
       });
       setEnrollment(null); setSetupToken(""); setCode("");
-      setNotice("MFA 已启用。下次登录时，输完密码还要输验证器里的 6 位验证码。");
-      await reload();
+      setNotice("MFA 已启用。为安全起见旧登录已失效，正在回登录页，请重新登录（输完密码还要输验证码）。");
+      await backToLogin();
     } catch (e) { setError(errMsg(e, "验证码确认失败")); }
     finally { setBusy(""); }
   }
@@ -84,8 +92,8 @@ export function MfaDeep() {
         body: JSON.stringify({ password: disablePassword, code: disableCode.trim() }),
       });
       setDisablePassword(""); setDisableCode("");
-      setNotice("MFA 已解绑，下次登录不再需要第二步验证。");
-      await reload();
+      setNotice("MFA 已解绑。为安全起见旧登录已失效，正在回登录页，请重新登录。");
+      await backToLogin();
     } catch (e) { setError(errMsg(e, "解绑失败")); }
     finally { setBusy(""); }
   }
@@ -113,7 +121,9 @@ export function MfaDeep() {
               </Badge>
             </div>
             <Kv rows={[
-              ["平台要求", status.required ? "该账号被要求启用（不能自助解绑）" : "未强制，可自愿绑定"],
+              ["平台要求", status.required
+                ? (status.enforced ? "该账号被要求启用，强制开关已开启（不能自助解绑）" : "该账号在要求名单内，但强制开关未开启（可自愿绑定，也可解绑）")
+                : "未强制，可自愿绑定"],
               ["登录强制开关", status.enforced ? "已开启" : "未开启（但已绑定的账号登录仍会验第二步）"],
             ]} />
 
@@ -166,7 +176,7 @@ export function MfaDeep() {
               </div>
             ) : null}
 
-            {status.configured && !status.required ? (
+            {status.configured && !(status.required && status.enforced) ? (
               <div className="deep-grid">
                 <p className="deep-muted" style={{ margin: 0 }}>
                   解绑要同时验当前密码和验证码（或一枚未用过的恢复码），防别人拿到登录态就关掉保护。
@@ -188,9 +198,9 @@ export function MfaDeep() {
                 </RowActions>
               </div>
             ) : null}
-            {status.configured && status.required ? (
+            {status.configured && status.required && status.enforced ? (
               <p className="deep-muted" style={{ margin: 0 }}>
-                该账号被平台要求启用 MFA，不能自助解绑；换设备请联系管理员先调整要求，解绑后立即重新绑定。
+                该账号被要求启用 MFA 且强制开关已开启，不能自助解绑；换设备请联系管理员先调整要求，解绑后立即重新绑定。
               </p>
             ) : null}
           </>

@@ -18,6 +18,32 @@ export function isPlatformOperatorNotFound(error: unknown): boolean {
     && (error as { code?: unknown }).code === PLATFORM_OPERATOR_NOT_FOUND;
 }
 
+/**
+ * MFA 强制策略（2026-12-16 安全深挖补齐，大哥拍板项见部署说明）：
+ * - 总开关 PLATFORM_MFA_ENFORCED：默认关。关时没人被强制绑定，但已绑定的
+ *   账号登录仍必须过第二步（绑定了就不能绕）。
+ * - MFA_REQUIRED_ROLES：总开关打开后，哪些角色必须绑定 MFA，逗号分隔。
+ *   默认 "super_admin,admin"（超管 + 公司管理员）；主管 manager 默认不强制，
+ *   需要时把 manager 加进列表。销售/财务默认不在名单，绝不擅自强制，
+ *   避免把普通账号锁在门外；真要强制须显式写进环境变量。
+ * - platform_operators.mfa_required 仍是单账号级要求，与角色名单取或。
+ */
+export const MFA_ENROLLABLE_ROLES = ["super_admin", "admin", "manager"] as const;
+
+export function mfaEnforced(): boolean {
+  return process.env.PLATFORM_MFA_ENFORCED === "true";
+}
+
+export function mfaRequiredRoles(): string[] {
+  const raw = process.env.MFA_REQUIRED_ROLES?.trim();
+  if (!raw) return ["super_admin", "admin"];
+  return raw.split(",").map((role) => role.trim()).filter(Boolean);
+}
+
+export function isMfaRequiredForRole(role: string): boolean {
+  return mfaRequiredRoles().includes(role);
+}
+
 function encryptionKey() {
   const configured = process.env.PLATFORM_MFA_ENCRYPTION_KEY?.trim();
   if (!configured || configured.length < 32) fail(503, "平台 MFA 加密密钥未配置或长度不足 32 个字符");
@@ -97,12 +123,31 @@ export interface PlatformMfaService {
 
 async function operator(pool: Queryable, actor: SessionUser) {
   const [result] = await pool.query(`SELECT id, mfa_required, status FROM platform_operators WHERE user_id = ? LIMIT 1`, [actor.id]);
-  const row = one<{ id: string; mfa_required: boolean; status: string }>(result);
+  let row = one<{ id: string; mfa_required: boolean; status: string }>(result);
+  if (!row && (MFA_ENROLLABLE_ROLES as readonly string[]).includes(actor.role)) {
+    // 管理员/主管懒登记（2026-12-16）：此前只有 super_admin 在启动种子里登记进
+    // platform_operators，admin/manager 根本没有 MFA 通道、绑不了（登录闸列了
+    // 他们也白列）。现在特权角色首次查 MFA 状态时自动补一行登记，只开 MFA
+    // 通道、不给任何平台权限：平台运维接口认的是角色分配+权限码
+    // （requirePlatformPermission），且启动种子已改为只给 super_admin 分配
+    // platform_owner，懒登记不会把管理员提权成平台运维。
+    // id 与种子同规则（pop_ + sha2(user_id) 前 40 位），并发/重复插入靠
+    // user_id 唯一键收敛；已停用的登记行不会被这里复活（DO UPDATE 不动 status）。
+    await pool.query(`INSERT INTO platform_operators
+      (id, user_id, status, mfa_required, auth_version, created_at, updated_at)
+      VALUES (CONCAT('pop_', LEFT(SHA2(?, 256), 40)), ?, 'active', ?, 1, NOW(3), NOW(3))
+      ON DUPLICATE KEY UPDATE updated_at = NOW(3)`,
+      [actor.id, actor.id, isMfaRequiredForRole(actor.role)]);
+    const [retry] = await pool.query(`SELECT id, mfa_required, status FROM platform_operators WHERE user_id = ? LIMIT 1`, [actor.id]);
+    row = one<{ id: string; mfa_required: boolean; status: string }>(retry);
+  }
   // 无运维登记 ≠ 故障：普通租户账号没有 MFA 通道，带专用码抛出，登录闸据此放行。
   // 已登记但停用是运维账号状态异常，不带此码，登录闸 fail-closed 不发会话。
   if (!row) fail(403, "当前账号不是平台运维账号", PLATFORM_OPERATOR_NOT_FOUND);
   if (row.status !== "active") fail(403, "平台运维账号已停用");
-  return row;
+  // 要求与否动态算：单账号 mfa_required 与角色名单（MFA_REQUIRED_ROLES）取或，
+  // 改环境变量下次登录即生效，不用逐个改库里存量行的 mfa_required。
+  return { ...row, mfa_required: Boolean(row.mfa_required) || isMfaRequiredForRole(actor.role) };
 }
 
 export function createPlatformMfaService(pool: mysql.Pool): PlatformMfaService {
@@ -138,11 +183,23 @@ export function createPlatformMfaService(pool: mysql.Pool): PlatformMfaService {
     },
     async confirmEnrollment(actor, code) {
       const current = await operator(pool, actor);
-      const [result] = await pool.query(`SELECT secret_encrypted FROM platform_operator_mfa WHERE operator_id = ? LIMIT 1`, [current.id]);
-      const row = one<{ secret_encrypted: string }>(result);
+      const [result] = await pool.query(`SELECT secret_encrypted, failed_attempts, locked_until FROM platform_operator_mfa WHERE operator_id = ? LIMIT 1`, [current.id]);
+      const row = one<{ secret_encrypted: string; failed_attempts: number; locked_until: string | null }>(result);
       if (!row) fail(409, "请先获取 MFA 注册密钥");
+      // 确认绑定同样限次（2026-12-16）：此前这里不限尝试次数，拿到 setupToken
+      // （需先过密码）的人能在 10 分钟有效期内对 6 位码反复猜，只靠 IP 限流。
+      // 与登录挑战同口径：错 5 次锁 10 分钟。
+      if (row.locked_until && new Date(row.locked_until).getTime() > Date.now()) fail(429, "MFA 验证暂时锁定，请稍后重试");
       const step = matches(reveal(row.secret_encrypted), code);
-      if (step === null) fail(401, "MFA 验证码错误");
+      if (step === null) {
+        const attempts = Number(row.failed_attempts || 0) + 1;
+        if (attempts >= 5) {
+          await pool.query(`UPDATE platform_operator_mfa SET failed_attempts = ?, locked_until = DATE_ADD(NOW(3), INTERVAL 10 MINUTE), updated_at = NOW(3) WHERE operator_id = ?`, [attempts, current.id]);
+        } else {
+          await pool.query(`UPDATE platform_operator_mfa SET failed_attempts = ?, updated_at = NOW(3) WHERE operator_id = ?`, [attempts, current.id]);
+        }
+        fail(401, "MFA 验证码错误");
+      }
       await pool.query(`UPDATE platform_operator_mfa SET enabled = TRUE, last_used_step = ?, failed_attempts = 0, locked_until = NULL, updated_at = NOW(3) WHERE operator_id = ?`, [step, current.id]);
     },
     async verifyChallenge(actor, challengeId, code) {
@@ -178,7 +235,11 @@ export function createPlatformMfaService(pool: mysql.Pool): PlatformMfaService {
     },
     async disable(actor, code) {
       const current = await operator(pool, actor);
-      if (current.mfa_required) fail(403, "该账号被平台要求启用 MFA，不能自助解绑；请联系平台管理员调整要求后再解绑");
+      // 只有强制开关真打开时才禁止自助解绑（2026-12-16）：此前只看 mfa_required，
+      // 而 super_admin 种子行 mfa_required 恒为真，等于大哥一旦绑定就永远解不了绑、
+      // 只能改库——锁死风险。开关关着时允许凭密码+验证码解绑（路由层双验）；
+      // 开关打开后被要求启用的账号不许自助解绑，防绕过强制策略。
+      if (current.mfa_required && mfaEnforced()) fail(403, "该账号被要求启用 MFA 且强制开关已开启，不能自助解绑；请联系管理员调整要求后再解绑");
       const [result] = await pool.query(`SELECT secret_encrypted, last_used_step, enabled FROM platform_operator_mfa WHERE operator_id = ? LIMIT 1`, [current.id]);
       const mfa = one<{ secret_encrypted: string; last_used_step: number | null; enabled: boolean }>(result);
       if (!mfa?.enabled) fail(409, "MFA 尚未启用，无需解绑");

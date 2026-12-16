@@ -5,6 +5,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  # Weekly vulnerability sweep (Mon 03:17 Asia/Shanghai): new CVEs appear
+  # without any code change, so dependency/image scans must also run on a
+  # clock. Build/test/secret jobs skip schedule runs (see job ifs below).
+  schedule:
+    - cron: "17 19 * * 0"
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ concurrency:
 jobs:
   build-test:
     name: build + passing tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -49,6 +55,10 @@ jobs:
         run: npm run test --workspace @service-crm/integration-connector-sdk
       - name: Test integration-worker
         run: npm run test --workspace integration-worker
+      - name: Test MFA enforcement (login gate, stale-token block, lazy admin enrollment)
+        run: |
+          npm run test:platform-mfa --workspace backend
+          npm run test:mfa-enforcement --workspace backend
       - name: Test whatsapp-plugin security audit (incl. MFA purpose-token rejection)
         working-directory: whatsapp-plugin
         run: npx vitest run tests/security-audit.test.ts
@@ -60,6 +70,7 @@ jobs:
     # every push so new breakage is visible, but do not block until fixed.
     # Remove continue-on-error per suite as each is fixed.
     name: known-failing suites (non-blocking)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     continue-on-error: true
@@ -85,6 +96,7 @@ jobs:
 
   secret-scan:
     name: secret scan (gitleaks)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -96,3 +108,116 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # GITLEAKS_LICENSE only required for organization accounts;
           # this is a personal account, so it is intentionally unset.
+
+  dependency-scan:
+    # Dependency vulnerabilities (trivy fs over both lockfiles).
+    # Baseline 2026-12-16 (trivy 0.77.0, local): 0 CRITICAL, 3 HIGH
+    # (basic-ftp CVE-2026-102990 fix needs major bump; extract-zip
+    # CVE-2026-19693/CVE-2026-56876 no fix yet; both transitive via
+    # whatsapp-web.js -> puppeteer), 10 MEDIUM (dev tooling).
+    # Grading: report everything MEDIUM+ non-blocking so the backlog stays
+    # visible; block only on CRITICAL with a fix available. Blocking on
+    # HIGH today would be permanently red (2 of 3 have no fix) and train
+    # everyone to ignore the job. Ratchet: once basic-ftp is upgraded and
+    # extract-zip is replaced or baselined in .trivyignore with an expiry,
+    # raise the gate step to severity HIGH (keep ignore-unfixed).
+    name: dependency vulnerability scan (trivy fs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: "Report vulnerabilities (MEDIUM and above, non-blocking)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "0"
+          format: table
+          skip-dirs: node_modules,whatsapp-plugin/node_modules
+      - name: "Gate on fixable CRITICAL vulnerabilities (blocking)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          skip-dirs: node_modules,whatsapp-plugin/node_modules
+
+  image-scan:
+    # Container image vulnerabilities for the three production images.
+    # Non-blocking report only: base OS packages (bookworm + LibreOffice in
+    # backend, nginx-alpine in gateway) routinely carry HIGH/CRITICAL CVEs
+    # with no fix or fix pending upstream rebuild; gating on them would be
+    # permanently red. ignore-unfixed keeps the report to actionable items.
+    # Runs on master push / manual / weekly, not on PRs: building three
+    # images (backend apt-installs LibreOffice) is the slowest job here and
+    # PR dependency risk is already covered by dependency-scan. Layer cache
+    # via GitHub Actions cache keeps repeat builds short.
+    # Ratchet: once a clean baseline exists per image, add a blocking step
+    # for fixable CRITICAL like dependency-scan.
+    name: "image vulnerability scan (${{ matrix.image }}, non-blocking)"
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            dockerfile: deploy/docker-compose/Dockerfile.backend
+          - image: communication
+            dockerfile: deploy/docker-compose/Dockerfile.communication
+          - image: gateway
+            dockerfile: deploy/docker-compose/Dockerfile.gateway
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v4
+      - name: "Build image (${{ matrix.image }})"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          load: true
+          tags: anywherecrm-${{ matrix.image }}:ci-scan
+          cache-from: type=gha,scope=image-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.image }}
+      - name: "Scan image (HIGH and CRITICAL, fixable only, non-blocking)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: anywherecrm-${{ matrix.image }}:ci-scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+          format: json
+          output: trivy-image-${{ matrix.image }}.json
+      - name: "Summarize scan results"
+        run: |
+          python3 - <<'PYEOF2'
+          import collections, json
+          with open("trivy-image-${{ matrix.image }}.json") as fh:
+              report = json.load(fh)
+          total = collections.Counter()
+          for result in report.get("Results", []):
+              vulns = result.get("Vulnerabilities") or []
+              counts = collections.Counter(v["Severity"] for v in vulns)
+              total.update(counts)
+              if vulns:
+                  print(result["Target"], dict(counts))
+                  for v in vulns:
+                      print(" ", v["Severity"], v["PkgName"], v["InstalledVersion"],
+                            "->", v.get("FixedVersion") or "-", v["VulnerabilityID"])
+          print("TOTAL fixable HIGH/CRITICAL:", dict(total) or "none")
+          PYEOF2
+      - name: "Upload scan report artifact"
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-image-${{ matrix.image }}
+          path: trivy-image-${{ matrix.image }}.json
+          retention-days: 14

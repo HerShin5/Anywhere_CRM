@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getStore } from "./store.js";
 import type { McpApiKey, SessionUser } from "./types.js";
 import { clampScopesToRoleCeiling, isWithinRoleCeiling, legacyPermissionScope } from "./iam/iam-foundation.js";
+import { isPlatformOperatorNotFound, MFA_ENROLLABLE_ROLES, mfaEnforced } from "./iam/platform-mfa.js";
 
 export {
   assertObjectScope,
@@ -610,12 +611,28 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       req.user.iamRoleNames = snapshot.roleNames;
       req.user.iamSource = snapshot.source;
     }
-    // 运维 MFA（扫码/6 位码）默认关闭：只有显式设置 PLATFORM_MFA_ENFORCED=true 才要求平台身份完成 MFA。
-    if (req.user.iamSource === "platform" && getStore().platformMfa && process.env.PLATFORM_MFA_ENFORCED === "true") {
-      const mfa = await getStore().platformMfa!.status(req.user);
-      if (mfa.required && claims.mfa !== true) {
-        res.status(401).json({ message: "平台运维会话需要完成 MFA 验证" });
-        return;
+    // MFA 会话闸（2026-12-16 补齐）：特权角色（超管/管理员/主管）的令牌若没过
+    // 第二步（claims.mfa !== true），且账号已绑定 MFA、或强制开关已开且该账号
+    // 被要求绑定，一律拒绝。此前只查「平台身份 + 开关已开 + 被要求」，
+    // 已绑定但开关关着时，绑定前签发的旧令牌（记住我 30 天 / 插件 7 天）能
+    // 一直绕过第二步；现在绑定/解绑还会 bump authVersion 双保险。
+    // 例外只留 MFA 状态与本人信息两个只读口，让前端能显示状态、引导重新登录
+    // 完成绑定；其余接口（含改密、成员管理、备份、密钥）都拦。
+    // 无 MFA 登记（普通账号）带专用码放行；其余异常走外层 catch 503 fail-closed。
+    if ((MFA_ENROLLABLE_ROLES as readonly string[]).includes(req.user.role)
+      && getStore().platformMfa && claims.mfa !== true) {
+      const path = (req.originalUrl || req.path || "").split("?")[0].toLowerCase().replace(/\/+$/u, "");
+      if (path !== "/api/auth/mfa/status" && path !== "/api/auth/me") {
+        let mfa: { required: boolean; configured: boolean } | null = null;
+        try {
+          mfa = await getStore().platformMfa!.status(req.user);
+        } catch (error) {
+          if (!isPlatformOperatorNotFound(error)) throw error;
+        }
+        if (mfa && (mfa.configured || (mfaEnforced() && mfa.required))) {
+          res.status(401).json({ message: "该账号已启用两步验证，请重新登录并完成 MFA 验证", code: "MFA_REQUIRED" });
+          return;
+        }
       }
     }
   } catch {

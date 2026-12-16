@@ -12,7 +12,7 @@ import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions,
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
-import { isPlatformOperatorNotFound } from "../iam/platform-mfa.js";
+import { isPlatformOperatorNotFound, mfaEnforced } from "../iam/platform-mfa.js";
 import { appendAuditLog } from "../audit-log.js";
 
 const loginSchema = z.object({
@@ -151,18 +151,17 @@ export function registerAuthRoutes(app: Express) {
       return;
     }
     const sessionUser = publicUser(user);
-    // P2-1 FIX (2026-12-06): Extended MFA to admin and manager roles.
-    // Previously, MFA was only available for super_admin, leaving admin/manager
-    // accounts vulnerable to credential theft. Now admin, manager, and super_admin
-    // can all enroll in MFA. Production should set PLATFORM_MFA_ENFORCED=true
-    // to require MFA for all admin-level accounts.
-    // MFA 登录闸（大修第2件 B批）：已绑定（configured）的账号无论是否强制，
-    // 登录都要过第二步，否则自助绑定形同虚设；被平台要求（required）但还没绑的，
-    // 先走绑定。非平台运维账号 status 抛 PLATFORM_OPERATOR_NOT_FOUND——那类账号
-    // 没有 MFA 通道，直接放行正常登录，绝不能把普通账号锁在门外。
+    // MFA 登录闸（大修第2件 B批 + 2026-12-16 补齐）：已绑定（configured）的账号
+    // 无论角色、无论强制开关，登录都要过第二步，否则绑定形同虚设——此前闸只
+    // 覆盖超管/管理员/主管，销售/财务若有 MFA 登记会被直接放行绕过。
+    // 被要求（required：单账号标记或 MFA_REQUIRED_ROLES 名单）但还没绑的，
+    // 仅当强制开关 PLATFORM_MFA_ENFORCED=true 时先走绑定；开关默认关，
+    // 没人会被突然锁在门外。admin/manager 首次查状态时懒登记开 MFA 通道
+    // （见 platform-mfa.ts operator()），不再是「列了角色却绑不了」。
+    // 无 MFA 登记的普通账号 status 抛 PLATFORM_OPERATOR_NOT_FOUND，直接放行。
     // 其余异常（DB 故障、运维账号停用等）一律 fail-closed：不发会话，503 让用户重试，
     // 绝不能因为查不到 MFA 状态就把已绑定账号当未绑定放行（审计批次B #4）。
-    if (store.platformMfa && ["super_admin", "admin", "manager"].includes(user.role)) {
+    if (store.platformMfa) {
       let mfa: { required: boolean; configured: boolean } | null = null;
       try {
         mfa = await store.platformMfa.status(sessionUser);
@@ -173,14 +172,13 @@ export function registerAuthRoutes(app: Express) {
           return;
         }
       }
-      const enforced = process.env.PLATFORM_MFA_ENFORCED === "true";
-      if (mfa && (mfa.configured || (enforced && mfa.required))) {
+      if (mfa && (mfa.configured || (mfaEnforced() && mfa.required))) {
         if (!mfa.configured) {
           res.status(202).json({ mfaRequired: true, mfaSetupRequired: true, setupToken: signMfaSetupToken(sessionUser) });
           return;
         }
         const challenge = await store.platformMfa.createChallenge(sessionUser);
-        res.status(202).json({ mfaRequired: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt, email: sessionUser.email, remember: body.remember });
+        res.status(202).json({ mfaRequired: true, challengeId: challenge.challengeId, expiresAt: challenge.expiresAt, email: sessionUser.email, remember: body.remember, client: body.client ?? "web" });
         return;
       }
     }
@@ -205,25 +203,44 @@ export function registerAuthRoutes(app: Express) {
   app.post("/api/auth/mfa/confirm", loginLimiter, asyncRoute(async (req, res) => {
     const body = z.object({ setupToken: z.string().min(20).max(4000), code: z.string().trim().min(6).max(64) }).parse(req.body);
     const actor = mfaSetupActor(body.setupToken);
-    const service = getStore().platformMfa;
+    const store = getStore();
+    const service = store.platformMfa;
     if (!actor || !service) { res.status(401).json({ message: "MFA 注册凭证无效或已过期" }); return; }
     await service.confirmEnrollment(actor, body.code);
-    res.json({ configured: true, message: "MFA 已启用，请重新登录" });
+    // 绑定成功立即作废此前签发的所有令牌（2026-12-16）：绑定前拿到的会话/
+    // 记住我/插件令牌都没过第二步，不 bump authVersion 就能继续绕过 MFA
+    // 直到过期。代价是本人也要重新登录一次，前端会引导回登录页。
+    const user = store.users.find((item) => item.id === actor.id);
+    if (user) {
+      user.authVersion = (user.authVersion || 1) + 1;
+      await store.persist();
+    }
+    await appendAuditLog(store, {
+      level: "success", category: "auth", action: "mfa_enrolled",
+      message: `${actor.name} 绑定两步验证（MFA），旧登录已全部失效`,
+      actorId: actor.id, actorName: actor.name, teamId: actor.teamId
+    });
+    res.json({ configured: true, requiresRelogin: true, message: "MFA 已启用，请重新登录" });
   }));
 
   app.post("/api/auth/mfa/verify", loginLimiter, asyncRoute(async (req, res) => {
-    const body = z.object({ email: z.string().trim().email().max(180).transform((value) => value.toLowerCase()), challengeId: z.string().min(20).max(120), code: z.string().trim().min(6).max(64), remember: z.boolean().optional().default(false) }).parse(req.body);
+    const body = z.object({ email: z.string().trim().email().max(180).transform((value) => value.toLowerCase()), challengeId: z.string().min(20).max(120), code: z.string().trim().min(6).max(64), remember: z.boolean().optional().default(false), client: z.enum(["web", "plugin"]).optional() }).parse(req.body);
     const user = getStore().users.find((item) => item.email.toLowerCase() === body.email && item.status === "active");
     const service = getStore().platformMfa;
     if (!user || !service) { res.status(401).json({ message: "MFA 登录挑战无效" }); return; }
+    // 与密码登录同口径：账号已过期不发会话（此前 verify 漏了这一步）。
+    if (userExpired(user)) { res.status(403).json({ message: "账号已过有效期，请联系管理员续期" }); return; }
     const actor = publicUser(user);
     await service.verifyChallenge(actor, body.challengeId, body.code);
     await appendAuditLog(getStore(), {
       level: "success", category: "auth", action: "login_mfa",
-      message: `${actor.name} 通过两步验证登录成功`,
+      message: `${actor.name} 通过两步验证登录成功${body.client === "plugin" ? "（插件）" : ""}`,
       actorId: actor.id, actorName: actor.name, teamId: actor.teamId
     });
-    sendLoginSession(res, actor, true, { remember: body.remember });
+    // 插件客户端完成第二步后拿插件令牌（作用域受限），不再误发网页 cookie
+    // 会话——此前绑了 MFA 的账号插件登录走不通。client 由调用方自报无妨：
+    // 密码+MFA 都已验过，插件令牌权限只比网页会话小、不比它大。
+    sendLoginSession(res, actor, true, { client: body.client, remember: body.remember });
   }));
 
   // —— MFA 自助管理（大修第2件 B批）：状态 / 绑定入口 / 解绑 ——
@@ -232,7 +249,7 @@ export function registerAuthRoutes(app: Express) {
   app.get("/api/auth/mfa/status", requireAuth, asyncRoute(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const service = getStore().platformMfa;
-    const enforced = process.env.PLATFORM_MFA_ENFORCED === "true";
+    const enforced = mfaEnforced();
     if (!service) {
       res.json({ available: false, required: false, configured: false, enforced, reason: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" });
       return;
@@ -242,7 +259,7 @@ export function registerAuthRoutes(app: Express) {
       res.json({ available: true, required: mfa.required, configured: mfa.configured, enforced, reason: "" });
     } catch (error) {
       if (isPlatformOperatorNotFound(error)) {
-        res.json({ available: false, required: false, configured: false, enforced, reason: "当前账号不是平台运维账号，没有 MFA 通道；如需启用，请管理员先把账号登记为平台运维账号" });
+        res.json({ available: false, required: false, configured: false, enforced, reason: "当前账号角色没有 MFA 通道（两步验证面向超管/管理员/主管）；如需启用，请管理员调整账号角色" });
         return;
       }
       console.error("MFA status check failed:", error);
@@ -263,7 +280,7 @@ export function registerAuthRoutes(app: Express) {
     let mfa: { required: boolean; configured: boolean };
     try { mfa = await service.status(req.user!); } catch (error) {
       if (isPlatformOperatorNotFound(error)) {
-        res.status(403).json({ message: "当前账号不是平台运维账号，没有 MFA 通道；请管理员先登记" });
+        res.status(403).json({ message: "当前账号角色没有 MFA 通道（两步验证面向超管/管理员/主管）" });
         return;
       }
       console.error("MFA status check failed during setup:", error);
@@ -286,7 +303,16 @@ export function registerAuthRoutes(app: Express) {
     const service = store.platformMfa;
     if (!service) { res.status(503).json({ message: "当前部署未启用 MFA 服务（需要 MySQL 持久化）" }); return; }
     await service.disable(req.user!, body.code);
-    res.json({ configured: false, message: "MFA 已解绑，下次登录不再需要第二步验证" });
+    // 解绑同样作废所有旧令牌（2026-12-16）：防解绑前签发的长令牌继续当
+    // 「已过 MFA」的会话用；本人重新登录即可，前端引导回登录页。
+    user.authVersion = (user.authVersion || 1) + 1;
+    await store.persist();
+    await appendAuditLog(store, {
+      level: "warning", category: "auth", action: "mfa_disabled",
+      message: `${req.user!.name} 解绑两步验证（MFA），旧登录已全部失效`,
+      actorId: req.user!.id, actorName: req.user!.name, teamId: req.user!.teamId
+    });
+    res.json({ configured: false, requiresRelogin: true, message: "MFA 已解绑，请重新登录；下次登录不再需要第二步验证" });
   }));
 
   app.post("/api/auth/logout", (req, res) => {

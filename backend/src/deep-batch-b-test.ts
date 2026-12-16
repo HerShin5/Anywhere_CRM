@@ -109,7 +109,8 @@ try {
   assert.ok(checkpoints.status >= 400, "不存在的任务查检查点应报错");
 
 
-  // MFA 解绑逻辑（假 pool，不碰真实库）：被要求启用时拒绝、错码拒绝、对码才删
+  // MFA 解绑逻辑（假 pool，不碰真实库）：强制开关开且被要求启用时拒绝、错码拒绝、对码才删
+  // （2026-12-16 策略：开关关时被要求账号也可凭密码+验证码解绑，防超管绑后锁死）
   process.env.PLATFORM_MFA_ENCRYPTION_KEY = "deep-batch-b-test-key-at-least-32-characters";
   const secret = "JBSWY3DPEHPK3PXP";
   const actor = { id: "u_test", email: "test@example.com", role: "admin", teamId: "t1" } as unknown as SessionUser;
@@ -123,10 +124,12 @@ try {
     },
   });
   const deletedRequired: string[] = [];
+  process.env.PLATFORM_MFA_ENFORCED = "true";
   await assert.rejects(
     () => createPlatformMfaService(makePool(true, deletedRequired) as never).disable(actor, "123456"),
     /不能自助解绑/,
   );
+  delete process.env.PLATFORM_MFA_ENFORCED;
   assert.equal(deletedRequired.length, 0);
   const deletedWrong: string[] = [];
   await assert.rejects(

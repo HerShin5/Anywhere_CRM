@@ -119,6 +119,12 @@ services:
       CORS_ORIGINS: ${PUBLIC_ORIGIN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE}
       ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      # MFA 两步验证强制开关（2026-12-16）：默认关，没人被强制绑定，但已绑定
+      # 账号登录仍必须过第二步。打开（true）后 MFA_REQUIRED_ROLES 名单内的
+      # 角色（默认 super_admin,admin）未绑定时登录先走绑定、不能自助解绑。
+      # 打开前务必先让名单内账号在设置页绑好并保存恢复码，避免锁死。
+      PLATFORM_MFA_ENFORCED: ${PLATFORM_MFA_ENFORCED:-false}
+      MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-super_admin,admin}
       INBOUND_MAIL_ENABLED: "true"
       INBOUND_MAIL_POLL_MS: "120000"
       INBOUND_MAIL_LOOKBACK_DAYS: "7"
