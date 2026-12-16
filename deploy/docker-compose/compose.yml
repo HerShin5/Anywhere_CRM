@@ -338,18 +338,18 @@ secrets:
 
 volumes:
   mysql_data:
-    name: goodjobcrm_mysql_data
+    name: anywherecrm_mysql_data
   postgres_data:
-    name: goodjobcrm_postgres_data
+    name: anywherecrm_postgres_data
   communication_media:
-    name: goodjobcrm_communication_media
+    name: anywherecrm_communication_media
   uploads_data:
-    name: goodjobcrm_uploads_data
+    name: anywherecrm_uploads_data
 
 networks:
   private:
-    name: goodjobcrm_private
+    name: anywherecrm_private
     driver: bridge
   edge:
-    name: goodjobcrm_edge
+    name: anywherecrm_edge
     driver: bridge
