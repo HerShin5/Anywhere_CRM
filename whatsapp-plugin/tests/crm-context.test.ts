@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CrmClient, normalizePhone } from "../src/server/services/crm-client";
+import { CrmClient, ensureCrmCustomerForWhatsAppContact, normalizePhone } from "../src/server/services/crm-client";
 import {
   activitiesOf,
   buildCrmContext,
@@ -308,5 +308,31 @@ describe("提示词里的 CRM 段落", () => {
     expect(payload.recentFollowUps).toEqual([{ at: "2026-10-01T08:00:00.000Z", type: "email", content: "客户问过 MOQ" }]);
     expect(payload.quoteHistory[0].amount).toBe("1234.5 USD");
     expect(JSON.stringify(payload)).not.toContain("never");
+  });
+});
+
+describe("ensureCrmCustomerForWhatsAppContact（真建 CRM 客户）", () => {
+  it("已有同号客户直接认领，不重复建", async () => {
+    const { impl, calls } = stubFetch(() => ({ body: CUSTOMERS }));
+    const client = new CrmClient({ baseUrl: "http://crm.local", pluginTokenSecret: SECRET, fetchImpl: impl });
+    const result = await ensureCrmCustomerForWhatsAppContact(client, "u1", { displayName: "Ann", phone: "+49 1234 567890" });
+    expect(result).toMatchObject({ created: false, customer: { id: "cust-1" } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("没有同号客户就 POST 真建", async () => {
+    const seen: string[] = [];
+    const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      seen.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      const body = init?.method === "POST"
+        ? { customer: { id: "cust-new", company: "自己大号", whatsapp: "+85266177189" } }
+        : { customers: [] };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const client = new CrmClient({ baseUrl: "http://crm.local", pluginTokenSecret: SECRET, fetchImpl: impl });
+    const result = await ensureCrmCustomerForWhatsAppContact(client, "u1", { displayName: "自己大号", phone: "+85266177189" });
+    expect(result).toMatchObject({ created: true, customer: { id: "cust-new" } });
+    expect(seen).toEqual(["GET /api/customers", "POST /api/customers"]);
   });
 });

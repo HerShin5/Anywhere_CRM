@@ -366,7 +366,9 @@ describe("WhatsApp CRM Plugin API", () => {
     }
   });
 
-  it("optionally creates a CRM Sandbox record with a manual contact", async () => {
+  it("does not fake a CRM link when CRM is not configured", async () => {
+    // 测试环境没配 PLUGIN_TOKEN_SECRET：真建客户走不通就如实 502，
+    // 不再只写沙盒表假装已关联（CRM 客户/公池找不到的根源）。
     const response = await request(runtime.app)
       .post("/api/v1/contacts")
       .send({
@@ -375,10 +377,10 @@ describe("WhatsApp CRM Plugin API", () => {
         phone: "+61412345678",
         createCrmContact: true
       })
-      .expect(201);
+      .expect(502);
 
-    expect(response.body.crmContact).toMatchObject({ phone: "+61412345678", name: "Manual CRM Contact" });
-    expect(response.body.contact.crmContactId).toBe(response.body.crmContact.id);
+    expect(response.body.code).toBe("CRM_CUSTOMER_CREATE_FAILED");
+    expect(response.body.error).toMatch(/还没关联上/);
   });
 
   it("creates a conversation idempotently for a synchronized contact without history", async () => {

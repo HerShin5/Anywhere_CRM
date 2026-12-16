@@ -1,3 +1,4 @@
+import { isPlaceholderHostname } from "./outbound-security.js";
 import type { ProviderNetworkPolicy } from "./provider-contract.js";
 import {
   assertProviderBaseUrlAllowed,
@@ -13,6 +14,9 @@ function aiNetworkPolicy(rawBaseUrl: string): ProviderNetworkPolicy {
     baseUrl = new URL(rawBaseUrl);
   } catch {
     throw new Error("AI Base URL 格式不正确");
+  }
+  if (isPlaceholderHostname(baseUrl.hostname)) {
+    throw new Error(`AI 模型地址还是占位示例（${baseUrl.hostname}），还没配置真实模型。请填真实 Base URL 和 API Key 后再用。`);
   }
   const basePath = baseUrl.pathname || "/";
   return {
