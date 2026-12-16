@@ -5,7 +5,12 @@ umask 077
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_SOURCE_ROOT="${SERVICE_CRM_SOURCE_ROOT:-/opt/service-crm-src}"
 SOURCE_ROOT="$DEFAULT_SOURCE_ROOT"
-SVN_URL="${SERVICE_CRM_SVN_URL:-svn://gitee.com/sendoh-huang/good-job-private}"
+# 明文 svn:// 无加密无身份校验，拉下来以 root 执行等于中间人 root 代码执行：禁用。
+SVN_URL="${SERVICE_CRM_SVN_URL:-}"
+case "$SVN_URL" in
+  https://*|svn+ssh://*) ;;
+  *) echo "SERVICE_CRM_SVN_URL 必须显式设置且为 https:// 或 svn+ssh://（明文 svn:// 已禁用）" >&2; exit 1 ;;
+esac
 APP_ROOT="${SERVICE_CRM_APP_ROOT:-/opt/service-crm}"
 
 log() { printf '[Service CRM 更新] %s\n' "$*"; }

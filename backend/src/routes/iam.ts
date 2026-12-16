@@ -926,7 +926,8 @@ export function registerIamRoutes(app: Express) {
 
   /** 批量生成带有效期的临时账号：明文密码只在本响应出现一次，库中只存哈希 */
   app.post("/api/accounts/generate", requireAuth, asyncRoute(async (req, res) => {
-    if (!canManageAccounts(req.user)) {
+    // 批量生成直接 active 且回明文密码、绕过待审核：只给管理员/超管，主管不行。
+    if (!canManageAccounts(req.user) || !["admin", "super_admin"].includes(req.user!.role)) {
       res.status(403).json({ message: "只有管理员可以生成临时账号" });
       return;
     }

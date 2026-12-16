@@ -778,6 +778,16 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       response.status(401).json({ error: "CRM login required", code: "CRM_AUTH_REVOKED" });
       return;
     }
+    // 财务角色无 WhatsApp 权限（与 CRM 后端代理层口径一致）：网关直连插件
+    // 不能绕过。查不到角色时不放行财务面以外的判断——仅明确 finance 才拦，
+    // 其余角色的 owner 隔离在各路由内。
+    try {
+      const role = await repository.getCrmUserRole(request.crmIdentity.userId);
+      if (role === "finance") {
+        response.status(403).json({ error: "Finance role has no WhatsApp access", code: "CRM_ROLE_FORBIDDEN" });
+        return;
+      }
+    } catch { /* users 表不可用时保持既有行为 */ }
     next();
   }));
 
