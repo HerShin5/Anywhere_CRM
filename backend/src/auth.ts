@@ -576,7 +576,12 @@ async function resolveAuthenticatedUser(
   options: { pluginService?: boolean; mfaExemptPath?: string; priorDataScope?: SessionUser["iamDataScope"] } = {}
 ): Promise<AuthenticatedUserResult> {
   const user = getStore().users.find((item) => item.id === claims.sub);
-  if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) {
+  // 插件服务令牌是插件用独立密钥现签的 10 分钟白名单令牌，不是用户登录会话：
+  // authVersion 是撤销旧登录会话用的，插件无从知道当前值（写死 ver=1），
+  // 一旦用户 authVersion 递增，插件回 CRM 的全部调用（读客户/建客户/同步）
+  // 都会 401。服务令牌仍查账号状态/过期/财务/IAM，只免 authVersion 与 MFA 闸。
+  if (!user || user.status !== "active"
+    || (!options.pluginService && Number(user.authVersion || 1) !== Number(claims.ver || 1))) {
     return { ok: false, status: 401, message: "登录状态已失效，请重新登录" };
   }
   if (userExpired(user)) {
@@ -602,7 +607,8 @@ async function resolveAuthenticatedUser(
     // 且账号已绑定 MFA、或强制开关已开且被要求绑定，一律拒绝。绑定前签发的
     // 旧令牌（记住我 30 天 / 插件 7 天）不能绕过第二步；绑定/解绑 bump
     // authVersion 双保险。无 MFA 登记带专用码放行；其余异常 503 fail-closed。
-    if ((MFA_ENROLLABLE_ROLES as readonly string[]).includes(sessionUser.role)
+    if (!options.pluginService
+      && (MFA_ENROLLABLE_ROLES as readonly string[]).includes(sessionUser.role)
       && getStore().platformMfa && claims.mfa !== true
       && options.mfaExemptPath !== "/api/auth/mfa/status"
       && options.mfaExemptPath !== "/api/auth/me") {

@@ -76,6 +76,11 @@ try {
   assert.equal(customers.response.status, 200, `service token customers: ${customers.response.status}`);
   const todos = await request("/api/todos", { headers: bearer(svc) });
   assert.equal(todos.response.status, 200, `service token todos: ${todos.response.status}`);
+  // 服务令牌免 authVersion：用户改密码递增 authVersion 后插件写死 ver=1
+  // 不能全线 401（2026-12-16 生产实证：建 CRM 客户被登录失效拦下）。
+  const svcOldVer = serviceToken(adminId, { ver: 999 });
+  const customersOldVer = await request("/api/customers", { headers: bearer(svcOldVer) });
+  assert.equal(customersOldVer.response.status, 200, `service token authVersion exempt: ${customersOldVer.response.status}`);
 
   // 3) 白名单外一律 403：账号/成员不行。POST /api/customers 已放行
   // （WhatsApp 联系人真建客户），空 body 应是 400 校验错而不是 403。
