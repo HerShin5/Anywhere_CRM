@@ -6,6 +6,7 @@ COPY frontend/package.json frontend/package.json
 COPY integration-sdk/package.json integration-sdk/package.json
 COPY integration-worker/package.json integration-worker/package.json
 COPY goodjob-runner/package.json goodjob-runner/package.json
+COPY vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend frontend
