@@ -775,6 +775,14 @@ export function registerIamRoutes(app: Express) {
       res.status(403).json({ message: "无权改为该角色" });
       return;
     }
+    // 自己不能经成员管理改自己的角色/状态（防主管把自己改成财务等横向漂移，
+    // 也防误操作把自己停用锁死）；改名/邮箱等资料仍可。
+    if (user.id === req.user!.id
+      && ((body.role !== undefined && body.role !== user.role)
+        || (body.status !== undefined && body.status !== user.status))) {
+      res.status(403).json({ message: "不能修改自己账号的角色或状态" });
+      return;
+    }
     if (body.role === "admin" && user.role !== "admin"
       && store.users.some((item) => item.role === "admin" && item.teamId === user.teamId && item.id !== user.id)) {
       res.status(409).json({ message: "该团队已存在管理员，每个公测团队只允许一名管理员" });

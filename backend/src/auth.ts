@@ -419,15 +419,27 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   // 账号管理、系统设置、对接密钥、备份、改密等敏感面一律拒绝，
   // 令牌被盗也不能拿去改账号或导出全库。
   if (claims.scope === "plugin") {
-    const path = req.path || "";
+    // Express 路由大小写不敏感、且会解码 %XX：拒绝清单必须按归一化后的路径比，
+    // 否则 /API/ACCOUNTS、/api/%61ccounts、//api/accounts 能绕过清单直达路由。
+    let path = req.path || "";
+    try { path = decodeURIComponent(path); } catch { /* 非法编码按原文比对 */ }
+    path = path.toLowerCase().replace(/\/{2,}/gu, "/").replace(/\/+$/u, "") || "/";
     const denied = [
       "/api/iam", "/api/v1/iam", "/api/v1/members", "/api/v1/roles", "/api/v1/access", "/api/v1/organization-units", "/api/v1/member-temporary-grants", "/api/access-control", "/api/admin", "/api/platform",
       "/api/system", "/api/exchange", "/api/mcp", "/api/integrations",
       "/api/database", "/api/backup", "/api/import-export", "/api/accounts",
       "/api/organizations", "/api/organization-", "/api/profile/password",
-      "/api/auth/password", "/api/auth/mfa", "/api/ai-integration", "/api/email-tracking"
+      "/api/auth/password", "/api/auth/mfa", "/api/ai-integration", "/api/email-tracking",
+      // 密钥/配置/导出/审批类敏感面：插件令牌被盗也不能改 AI 密钥、搜客密钥、
+      // 分享文件、批单据、看日志或进 API 文档。
+      "/api/tools", "/api/lead-finder", "/api/files", "/api/docs", "/api/settings",
+      "/api/audit", "/api/logs", "/api/maintenance", "/api/ui-access", "/api/provider",
+      "/api/ai-agent", "/api/ai-background-research", "/api/prospect", "/api/mail",
+      "/api/email", "/api/share", "/api/export", "/api/import"
     ];
-    if (denied.some((prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(prefix))) {
+    const deniedSuffix = ["/approve", "/reject"];
+    if (denied.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+      || (path.startsWith("/api/trade-documents/") && deniedSuffix.some((suffix) => path.endsWith(suffix)))) {
       res.status(403).json({ message: "插件令牌无权访问此接口" });
       return;
     }
@@ -664,8 +676,13 @@ export function canManageRole(operator: SessionUser, targetRole: string) {
 }
 
 export function canManageAccount(operator: SessionUser, target: SessionUser) {
-  return hasIamPermission(operator, "member.manage")
-    && !(isPlatformIdentity(operator) && !operator.teamId)
-    && target.teamId === operator.teamId
-    && target.role !== "super_admin";
+  if (!hasIamPermission(operator, "member.manage")) return false;
+  if (isPlatformIdentity(operator) && !operator.teamId) return false;
+  if (target.teamId !== operator.teamId) return false;
+  if (operator.id === target.id) return true;
+  // 层级闸：只能管比自己低一级的账号。主管此前能重置管理员密码/停用管理员
+  // 直接接管公司，管理员也能动同级；现在主管只管销售/财务，管理员管主管及以下，
+  // 超管管管理员及以下，超管账号本身谁都不能经此通道动。
+  const rank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
+  return (rank[operator.role] || 0) > (rank[target.role] || 99);
 }

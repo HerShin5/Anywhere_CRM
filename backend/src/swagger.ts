@@ -3153,7 +3153,7 @@ function requireApiDocsAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 const swaggerOptions = {
-  customSiteTitle: "Service CRM CRM API 调试",
+  customSiteTitle: "Anywhere CRM API 调试",
   customRobots: "noindex,nofollow",
   customCss: [
     ".swagger-ui .topbar { display: none; }",
@@ -3192,6 +3192,6 @@ export function registerSwagger(app: Application) {
   app.get("/api/docs/openapi.json", requireApiDocsAdmin, (_req, res) => {
     res.json(document);
   });
+  app.get(["/api/docs", "/api/docs/"], requireApiDocsAdmin, swaggerUi.setup(document, swaggerOptions));
   app.use("/api/docs", requireApiDocsAdmin, uiAssets);
-  app.get("/api/docs", requireApiDocsAdmin, swaggerUi.setup(document, swaggerOptions));
 }

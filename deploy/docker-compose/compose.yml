@@ -106,7 +106,9 @@ services:
       INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-Super Admin}
       BACKEND_HOST: 0.0.0.0
       CONTAINER_NETWORK_BIND: "true"
-      TRUST_PROXY_HOPS: "1"
+      # 外层 TLS nginx + 网关 nginx 两跳；只信 1 跳会让 req.ip 恒为
+      # 127.0.0.1，所有按 IP 限流塌成一个全局桶（攻击者可耗尽全员额度）。
+      TRUST_PROXY_HOPS: "2"
       PORT: "4188"
       LIBREOFFICE_BIN: /usr/bin/soffice
       WHATSAPP_PLUGIN_INTERNAL_URL: http://communication:3100
@@ -191,6 +193,8 @@ services:
       WHATSAPP_OFFICIAL_ONLY: "true"
       AUTO_MIGRATE: "false"
       ALLOW_PRIVATE_AI_ENDPOINTS: "false"
+      # 同 backend：外层 TLS nginx + 网关 nginx 两跳，限流才按真实 IP 分桶。
+      TRUST_PROXY_HOPS: "2"
     secrets: &communication_secrets
       - mysql_password
       - postgres_password

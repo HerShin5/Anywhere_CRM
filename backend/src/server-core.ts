@@ -181,7 +181,7 @@ import "./swagger.js"; // 保持模块加载顺序与拆分前一致
 import { createOpenApiDocument } from "./swagger.js";
 import { agentApiRequestSchema, assertAgentApiToolRisk, classifyAgentApiRequest, deniedAgentApiReason, normalizeAgentApiPath, redactAgentApiData, routeTemplateMatches } from "./agent-api-policy.js";
 import { requestAgentInternalApi } from "./agent-internal-http.js";
-import { resolveBackendHost } from "./server-network.js";
+import { resolveBackendHost, resolveTrustProxy } from "./server-network.js";
 import "./website-lead-ingress-settings.js"; // 保持模块加载顺序与拆分前一致
 import { validateWebsiteLeadIngressSettings } from "./website-lead-ingress-settings.js";
 import "./trade-observation-list.js"; // 保持模块加载顺序与拆分前一致
@@ -314,7 +314,7 @@ export async function synchronizeProspectQueue() {
 }
 
 app.disable("x-powered-by");
-app.set("trust proxy", process.env.TRUST_PROXY_HOPS === "1" ? 1 : "loopback");
+app.set("trust proxy", resolveTrustProxy());
 const allowedOrigins = new Set((process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())

@@ -8,7 +8,7 @@ import {
 } from "./credential-security.js";
 import { assertPublicHttpUrl } from "./outbound-security.js";
 import { setProviderHttpTestTransport } from "./provider-http-client.js";
-import { resolveBackendHost } from "./server-network.js";
+import { resolveBackendHost, resolveTrustProxy } from "./server-network.js";
 import { getStore } from "./store.js";
 import { hashPassword } from "./auth.js";
 
@@ -87,6 +87,19 @@ try {
   }
   if (app.get("trust proxy") !== "loopback") throw new Error("Express must only trust loopback proxies");
   results.productionLoopbackOnly = true;
+  // 双层反代（外层 TLS nginx + 网关 nginx）必须信 2 跳，否则 req.ip 恒为
+  // 127.0.0.1、按 IP 限流塌成全局桶；且不许信无界 XFF 链（可伪造身份）。
+  if (resolveTrustProxy({}) !== "loopback") throw new Error("trust proxy default must stay loopback");
+  if (resolveTrustProxy({ TRUST_PROXY_HOPS: "2" }) !== 2) throw new Error("trust proxy must accept 2 hops for double-proxy topology");
+  for (const bad of ["6", "-1", "true", "1.5", " 2x"]) {
+    try {
+      resolveTrustProxy({ TRUST_PROXY_HOPS: bad });
+      throw new Error(`trust proxy unexpectedly accepted ${bad}`);
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("trust proxy unexpectedly")) throw error;
+    }
+  }
+  results.trustProxyHopsBounded = true;
 
   const aiCredentialContext = {
     id: "ai_security_test",
