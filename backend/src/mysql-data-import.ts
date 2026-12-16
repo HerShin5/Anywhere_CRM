@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
 import { shanghaiWallDateTimeToIso } from "./local-date.js";
+import { schemaEnsureEnabled } from "./schema-ensure.js";
 
 export type MysqlImportConflictMode = "skip" | "overwrite";
 export type MysqlImportValue = string | number | boolean | null | { hex: string };
@@ -98,7 +99,9 @@ export class MysqlDataImportError extends Error {
   }
 }
 
-async function ensureImportSchema(pool: Pool | PoolConnection) {
+/** force=true 供 backend-migrate（迁移账号）无条件建表；运行时受 CRM_SCHEMA_ENSURE 门控。 */
+export async function ensureMysqlDataImportSchema(pool: Pool | PoolConnection, force = false) {
+  if (!force && !schemaEnsureEnabled()) return;
   await pool.query(`CREATE TABLE IF NOT EXISTS anywhere_data_import_jobs (
     id VARCHAR(64) PRIMARY KEY,
     actor_id VARCHAR(64) NOT NULL,
@@ -243,7 +246,7 @@ export async function beginMysqlDataImport(input: {
   }
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     const id = `dbi_${randomUUID()}`;
     const tableRows = Object.fromEntries(Object.entries(input.tableRows || {})
       .filter(([table, rows]) => /^[A-Za-z0-9_]+$/u.test(table) && Number.isInteger(rows) && rows >= 0)
@@ -271,7 +274,7 @@ export async function beginMysqlDataImport(input: {
 export async function listMysqlDataImports(limit = 30, actorId?: string) {
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     // P2-9 FIX (2026-12-06): Filter by actorId to prevent leaking other tenants' import metadata.
     const [rows] = actorId
       ? await pool.query("SELECT * FROM anywhere_data_import_jobs WHERE actor_id=? ORDER BY created_at DESC LIMIT ?", [actorId, Math.max(1, Math.min(100, limit))])
@@ -285,7 +288,7 @@ export async function listMysqlDataImports(limit = 30, actorId?: string) {
 export async function getMysqlDataImport(id: string, actorId: string) {
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     const [rows] = await pool.query(
       "SELECT * FROM anywhere_data_import_jobs WHERE id = ? AND actor_id = ? LIMIT 1",
       [id, actorId]
@@ -366,7 +369,7 @@ export async function importMysqlDataBatch(input: {
   const connection = await pool.getConnection();
   let lockAcquired = false;
   try {
-    await ensureImportSchema(connection);
+    await ensureMysqlDataImportSchema(connection);
     const [lockRows] = await connection.query("SELECT GET_LOCK(?, 30) AS acquired", [IMPORT_LOCK_NAME]);
     lockAcquired = Number((lockRows as Array<{ acquired: number }>)[0]?.acquired || 0) === 1;
     if (!lockAcquired) throw new MysqlDataImportError(409, "另一个数据库迁移任务正在执行");
@@ -478,7 +481,7 @@ export async function importMysqlDataBatch(input: {
 export async function completeMysqlDataImport(jobId: string, actorId: string) {
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     const current = await getMysqlDataImport(jobId, actorId);
     const events = [...current.events, importEvent("completed", `迁移完成：写入 ${current.importedRows}，跳过 ${current.skippedRows}`, { level: "success" })].slice(-500);
     await pool.query(
@@ -496,7 +499,7 @@ export async function completeMysqlDataImport(jobId: string, actorId: string) {
 export async function failMysqlDataImport(jobId: string, actorId: string, message: string) {
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     const current = await getMysqlDataImport(jobId, actorId);
     const events = [...current.events, importEvent("failed", message, { table: current.currentTable, level: "error" })].slice(-500);
     await pool.query(
@@ -513,7 +516,7 @@ export async function failMysqlDataImport(jobId: string, actorId: string, messag
 export async function cancelMysqlDataImport(jobId: string, actorId: string) {
   const pool = createImportPool();
   try {
-    await ensureImportSchema(pool);
+    await ensureMysqlDataImportSchema(pool);
     const current = await getMysqlDataImport(jobId, actorId);
     if (current.status !== "running") return current;
     const events = [...current.events, importEvent("cancelled", "管理员已取消迁移", { level: "warning" })].slice(-500);

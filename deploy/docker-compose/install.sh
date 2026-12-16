@@ -76,6 +76,10 @@ fi
 log "启动统一 MySQL 8"
 compose up -d mysql
 
+# DB 最小权限第一阶段 + 建迁移账号（幂等）：必须在 backend-migrate 前，
+# migrate 容器凭迁移账号 secret 连接。存量升级同样走这里自动收紧运行时账号。
+"$SCRIPT_DIR/db-privileges.sh" apply
+
 log "执行幂等数据库迁移"
 compose --profile tools run --rm backend-migrate
 assert_mysql_binlog_disabled

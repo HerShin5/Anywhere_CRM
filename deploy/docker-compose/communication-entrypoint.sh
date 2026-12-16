@@ -15,7 +15,14 @@ else
   export $(cat /run/secrets/crm_runtime_env | xargs)
 fi
 
-export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"
+# DB 双账号：只有 *-migrate 容器挂了 mysql_migration_password secret，
+# 存在即切到迁移账号（DDL）；常驻容器没有该 secret，继续用运行时账号。
+if [ -f /run/secrets/mysql_migration_password ]; then
+  export DB_USER="${MYSQL_MIGRATION_USER:-anywhere_crm_migrate}"
+  export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_migration_password)"
+else
+  export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"
+fi
 export SESSION_MASTER_KEY="$(read_secret /run/secrets/communication_session_key)"
 export DATABASE_URL="$(node -e '
   const url = new URL("mysql://placeholder/");

@@ -4,6 +4,23 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# 只读根文件系统配套 tmpfs（2026-12-16 安全深挖剩余项）。
+# backend 写路径依据：uploads 与 backend/.data 已是 volume/bind；
+# 临时文件全走 os.tmpdir()（Office 转换 profile、Excel 预览、OCR、备份 GNUPGHOME）；
+# fontconfig 缓存与 auto-updater 配置在 HOME 下；cli-ai 工作区在 /app/.data。
+# tmpfs 用量计入容器 mem_limit，size 只是上限、防写爆内存。
+x-backend-tmpfs: &backend-tmpfs
+  - /tmp:rw,nosuid,nodev,noexec,size=256m
+  - /home/node:rw,nosuid,nodev,noexec,size=128m,uid=1000,gid=1000,mode=0700
+  - /app/.data:rw,nosuid,nodev,noexec,size=64m,uid=1000,gid=1000,mode=0700
+
+# communication 写路径依据：媒体在 /data/media volume；WhatsApp 会话态加密存 DB；
+# cli-engine 工作区在 cwd/.data（不可写时自动退 tmpdir）；其余临时文件走 os.tmpdir()。
+x-communication-tmpfs: &communication-tmpfs
+  - /tmp:rw,nosuid,nodev,noexec,size=128m
+  - /home/node:rw,nosuid,nodev,noexec,size=128m,uid=1000,gid=1000,mode=0700
+  - /app/whatsapp-plugin/.data:rw,nosuid,nodev,noexec,size=64m,uid=1000,gid=1000,mode=0700
+
 services:
   mysql:
     image: mysql:8.4.6
@@ -32,6 +49,13 @@ services:
     secrets:
       - mysql_password
       - mysql_root_password
+    # 只读根：数据在 mysql_data volume；mysqld 还要写 socket/pid 目录与 tmpdir。
+    # /var/lib/mysql-files 是 secure_file_priv 目录，应用不用 INTO OUTFILE，给小 tmpfs 兜底。
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+      - /var/run/mysqld:rw,nosuid,nodev,noexec,size=16m,uid=999,gid=999,mode=0755
+      - /var/lib/mysql-files:rw,nosuid,nodev,noexec,size=16m,uid=999,gid=999,mode=0700
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
@@ -49,6 +73,15 @@ services:
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
+    # 官方镜像入口以 root 启动、chown 数据目录后 gosu 降到 mysql(999)，
+    # 只保留这四项；其余默认能力（NET_RAW/MKNOD/FOWNER 等）全去掉。
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
     pids_limit: 512
 
   postgres:
@@ -102,6 +135,13 @@ services:
       DB_PORT: "3306"
       DB_NAME: ${MYSQL_DATABASE}
       DB_USER: ${MYSQL_USER}
+      # 迁移账号名（仅 backend-migrate 容器凭 mysql_migration_password secret 切换使用，
+      # 见 backend-entrypoint.sh）；常驻 backend 拿不到该 secret，仍用运行时账号。
+      MYSQL_MIGRATION_USER: ${MYSQL_MIGRATION_USER:-anywhere_crm_migrate}
+      # true=启动跑 ensure（运行时账号需 CREATE/ALTER/INDEX/REFERENCES）；
+      # false=运行时零 DDL、表结构归 backend-migrate，运行时账号可收紧到纯 DML。
+      # 翻 false 前必须先跑 db-privileges.sh + backend-migrate，见 db-privileges.sh 说明。
+      CRM_SCHEMA_ENSURE: ${CRM_SCHEMA_ENSURE:-true}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL}
       INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-Super Admin}
       BACKEND_HOST: 0.0.0.0
@@ -147,6 +187,7 @@ services:
       SERVICE_CRM_RELEASE_ID: ${SERVICE_CRM_RELEASE_ID}
     secrets: &backend_secrets
       - mysql_password
+      - mysql_migration_password
       - initial_admin_password
       - admin_credentials
       - crm_runtime_env
@@ -155,6 +196,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    read_only: true
+    tmpfs: *backend-tmpfs
     command: ["node", "backend/dist/migrate-mysql.js"]
     profiles:
       - tools
@@ -183,6 +226,7 @@ services:
       DB_PORT: "3306"
       DB_NAME: ${MYSQL_DATABASE}
       DB_USER: ${MYSQL_USER}
+      MYSQL_MIGRATION_USER: ${MYSQL_MIGRATION_USER:-anywhere_crm_migrate}
       LEGACY_POSTGRES_HOST: postgres
       LEGACY_POSTGRES_PORT: "5432"
       LEGACY_POSTGRES_DB: ${POSTGRES_DATABASE:-anywherecrm_whatsapp_prod}
@@ -197,6 +241,7 @@ services:
       TRUST_PROXY_HOPS: "2"
     secrets: &communication_secrets
       - mysql_password
+      - mysql_migration_password
       - postgres_password
       - communication_session_key
       - communication_runtime_env
@@ -205,6 +250,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    read_only: true
+    tmpfs: *communication-tmpfs
     command: ["node", "dist-server/server/scripts/migrate.js"]
     profiles:
       - tools
@@ -230,6 +277,8 @@ services:
     networks:
       - private
       - edge
+    read_only: true
+    tmpfs: *backend-tmpfs
     volumes:
       - uploads_data:/app/uploads
       - /opt/service-crm/shared/backend-data:/app/backend/.data
@@ -263,6 +312,8 @@ services:
       - mysql_password
       - communication_session_key
       - communication_runtime_env
+    read_only: true
+    tmpfs: *communication-tmpfs
     volumes:
       - communication_media:/data/media
     networks:
@@ -327,6 +378,10 @@ secrets:
     file: ${SERVICE_CRM_SHARED_DIR}/secrets/mysql_password
   mysql_root_password:
     file: ${SERVICE_CRM_SHARED_DIR}/secrets/mysql_root_password
+  # 迁移账号密码：只挂给 *-migrate 容器（tools profile），常驻容器拿不到。
+  # 存量部署首次升级前由 db-privileges.sh apply 自动生成（或 configure.sh 新装生成）。
+  mysql_migration_password:
+    file: ${SERVICE_CRM_SHARED_DIR}/secrets/mysql_migration_password
   postgres_password:
     file: ${SERVICE_CRM_SHARED_DIR}/secrets/postgres_password
   initial_admin_password:

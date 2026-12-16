@@ -9,6 +9,7 @@ import { finished } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import mysql, { type Pool } from "mysql2/promise";
 import { MysqlDataImportError } from "./mysql-data-import.js";
+import { schemaEnsureEnabled } from "./schema-ensure.js";
 import { shanghaiWallDateTimeToIso } from "./local-date.js";
 
 export type DatabaseBackupStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "expired";
@@ -233,7 +234,9 @@ function createPool() {
   return mysql.createPool({ uri: databaseUrl(), connectionLimit: 2 });
 }
 
-async function ensureBackupSchema(pool: Pool) {
+/** force=true 供 backend-migrate（迁移账号）无条件建表；运行时受 CRM_SCHEMA_ENSURE 门控。 */
+export async function ensureDatabaseBackupSchema(pool: Pool, force = false) {
+  if (!force && !schemaEnsureEnabled()) return;
   await pool.query(`CREATE TABLE IF NOT EXISTS anywhere_database_backup_jobs (
     id VARCHAR(64) PRIMARY KEY,
     actor_id VARCHAR(64) NOT NULL,
@@ -309,7 +312,7 @@ function rowToJob(row: Record<string, unknown>): DatabaseBackupJob {
 }
 
 async function getJobRow(pool: Pool, id: string) {
-  await ensureBackupSchema(pool);
+  await ensureDatabaseBackupSchema(pool);
   const [rows] = await pool.query("SELECT * FROM anywhere_database_backup_jobs WHERE id=? LIMIT 1", [id]);
   const row = (rows as Array<Record<string, unknown>>)[0];
   if (!row) throw new MysqlDataImportError(404, "数据库备份任务不存在");
@@ -334,7 +337,7 @@ export async function getDatabaseBackupJob(id: string, actorId?: string) {
 export async function listDatabaseBackupJobs(limit = 30, actorId?: string) {
   const pool = createPool();
   try {
-    await ensureBackupSchema(pool);
+    await ensureDatabaseBackupSchema(pool);
     // P0-1 FIX (2026-12-06): Filter by actorId to prevent listing other tenants' backups.
     const [rows] = actorId
       ? await pool.query(
@@ -550,7 +553,12 @@ async function executeDatabaseBackup(jobId: string, allowedTables?: string[]) {
       "--skip-lock-tables",
       "--hex-blob",
       "--no-tablespaces",
-      "--skip-comments"
+      "--skip-comments",
+      // 备份只含表结构+数据：不导出触发器/存储程序/事件，运行时账号因此
+      // 不需要 TRIGGER/EVENT 等权限（应用本身也不建这些对象）。
+      "--skip-triggers",
+      "--skip-routines",
+      "--skip-events"
     ];
 
     await updateJob(pool, jobId, { phase: "schema" }, maintenanceEvent("schema", "正在导出数据库结构"));
@@ -565,7 +573,7 @@ async function executeDatabaseBackup(jobId: string, allowedTables?: string[]) {
       tableStats[item.table] = { ...tableStats[item.table]!, status: "running" };
       await updateJob(pool, jobId, { phase: "data", currentTable: item.table, tableStats }, maintenanceEvent("table", `开始备份 ${item.table}`, { table: item.table }));
       await writeStream(gzip, `\n-- Service CRM table: ${item.table}\n`);
-      await runDump(jobId, binary, [...common, "--no-create-info", "--skip-triggers", connection.database, item.table], connection.password, gzip);
+      await runDump(jobId, binary, [...common, "--no-create-info", connection.database, item.table], connection.password, gzip);
       const after = await stat(partialPath).catch(() => ({ size: before.size }));
       tableStats[item.table] = { ...tableStats[item.table]!, status: "completed", bytes: Math.max(0, after.size - before.size) };
       await updateJob(pool, jobId, { processedTables: index + 1, currentTable: item.table, tableStats }, maintenanceEvent("table", `${item.table} 备份完成`, { table: item.table, level: "success" }));
@@ -616,7 +624,7 @@ export async function beginDatabaseBackup(input: { actorId: string; allowedTable
   if (!config.enabled) throw new MysqlDataImportError(403, "服务器已禁止本地备份；部署者可通过 MYSQL_LOCAL_BACKUP_ENABLED=true 开启");
   const pool = createPool();
   try {
-    await ensureBackupSchema(pool);
+    await ensureDatabaseBackupSchema(pool);
     const id = `dbb_${randomUUID()}`;
     const events = [maintenanceEvent("queued", "备份任务已进入队列")];
     await pool.query(

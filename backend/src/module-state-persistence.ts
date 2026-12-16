@@ -122,9 +122,12 @@ export function registerModuleStateLoader(
 
 /** createMysqlStore 启动时调用：建表、注入 pool、灌回各模块 Map。 */
 export async function initModuleStatePersistence(
-  pool: Pool | ModuleStateQueryExecutor
+  pool: Pool | ModuleStateQueryExecutor,
+  options: { ensureSchema?: boolean } = {}
 ): Promise<void> {
-  await ensureModuleStateSchema(pool);
+  // CRM_SCHEMA_ENSURE=false（运行时纯 DML 账号）时跳过建表，只注入 pool + 加载；
+  // 表由部署时 backend-migrate（迁移账号）建好。
+  if (options.ensureSchema !== false) await ensureModuleStateSchema(pool);
   poolRef = pool;
   for (const [name, loader] of loaders) {
     try {
