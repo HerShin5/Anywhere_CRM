@@ -710,9 +710,14 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
     SELECT CONCAT('pop_', LEFT(SHA2(u.id, 256), 40)), u.id, 'active', TRUE, 1, NOW(3), NOW(3)
     FROM users u WHERE u.role = 'super_admin'
     ON DUPLICATE KEY UPDATE status='active', updated_at=NOW(3)`);
+  // platform_owner 只分配给 super_admin 的运维登记行（2026-12-16 MFA 补齐）：
+  // admin/manager 现在也会为开 MFA 通道懒登记进 platform_operators，若这里仍
+  // 给所有登记行发 platform_owner，下次重启管理员就被提权成平台运维。
   await pool.query(`INSERT IGNORE INTO platform_operator_role_assignments
     (operator_id, role_id, status, granted_at)
-    SELECT id, 'platform_owner', 'active', NOW(3) FROM platform_operators`);
+    SELECT po.id, 'platform_owner', 'active', NOW(3)
+    FROM platform_operators po JOIN users u ON u.id = po.user_id
+    WHERE u.role = 'super_admin'`);
   for (const permissionCode of PLATFORM_PERMISSION_CODES) {
     await pool.query(`INSERT IGNORE INTO platform_role_permissions (role_id, permission_code, created_at)
       VALUES ('platform_owner', ?, NOW(3))`, [permissionCode]);
