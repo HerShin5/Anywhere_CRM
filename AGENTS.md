@@ -25,6 +25,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-16 | 听澜🌊 | 清零批部署记录 e74c08a | 生产 crm.kiroforge.cloud, AGENTS.md | 迁移前明文备份 /root/backups-pre-rebrand-zero-20261216/db.sql.gz（463K、600、gzip 校验过）；270 表整库迁 anywhere_crm_prod，两张旧任务表改 anywhere_*（备份任务 3 行、导入任务 0 行），数据库用户改 anywhere_crm_app；卷复制为 anywherecrm_*、网络 anywherecrm_private/edge、容器 anywherecrm-*，旧空库/旧用户/旧卷已删；四容器 healthy、首页 200、/api/health ok、users 2/ai_model_configs 3 数据在。compose/docs-only 变更，镜像同 digest 重打 e74c08a 标签。法律归属文件保留，未验收 |
 | 2026-12-16 | 听澜🌊 | 清零批：compose 卷/网络物理名改 anywherecrm_*、历史文档旧名清除（法律归属保留） | deploy/docker-compose/compose.yml, docs/archive/{小组件与动效调研,时钟样式设计}.md, AGENTS.md | 生产迁移先备份，再复制卷、改数据库/用户/旧表名并以 anywherecrm 项目名部署验证；AUTHORS/NOTICE/THIRD_PARTY_NOTICES 法律归属保留 |
 | 2026-12-16 | 听澜🌊 | 部署改名+密文兼容版 1c5af6c（compose 物理名修复 3d9c6ef） | 生产 crm.kiroforge.cloud, AGENTS.md | 部署前明文备份 /root/backups-pre-cipher-compat-20261216/db.sql.gz（600、gzip 校验过）；正式重建三镜像部署。途中两坑：①改名卷/网络名挂空卷致 communication 起不来，已恢复物理旧名（3d9c6ef）并删空卷空网络，旧卷数据完好；②MySQL 重启后 caching_sha2 密码缓存冷、communication 拒 RSA 公钥检索，手动预热缓存后恢复。验证：四容器 healthy、首页 200、/api/health ok、backend 近5分钟无 error/fatal、ai_model_configs 3 行/users 2 行在、2 条 AI 密钥密文哈希较备份已变（旧标签解密后新标签重加密落库）、website 入口 enc 文件 18:18 重写（新 AAD）、镜像只留当前/上一版/回滚三版。旧表两张仍在（未改名，数据保留）。用户需重新登录（JWT 签发者变更）属预期，未验收 |
 | 2026-12-16 | 听澜🌊 | 部署修复：compose 卷/网络物理名恢复既有名称 | deploy/docker-compose/compose.yml, AGENTS.md | 改名把 mysql_data 等卷名与网络名改新名，部署会挂空卷、生产数据看似丢失（旧卷数据完好）；物理卷/网络名是既有基础设施标识必须保留旧名，新装环境沿用同名无碍。部署 1c5af6c 时发现 communication 起不来定位至此 |
