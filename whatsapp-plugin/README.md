@@ -18,6 +18,8 @@
 
 Demo 数据和模拟 Provider 默认关闭。正常启动不会创建 Demo 账号、Mock AI Provider 或样例消息。
 
+通道开关 `WHATSAPP_OFFICIAL_ONLY`：生产未设置时默认 `true`（只走 Meta 官方通道，fail-closed，不会无意开启非官方通道）；显式设为 `false` 则生产也开通 Baileys 扫码通道，同一用户可创建并同时登录多个不同 WhatsApp 账号（每个账号独立 socket、加密 AuthState、联系人与会话；同一手机号不能在两个账号同时在线，第二个会被拦下并提示先退出第一个）。Docker 部署在 `deploy/docker-compose/compose.yml` 中默认 `false`，可在 `deploy.env` 里改回 `true` 关闭。
+
 ## 本地运行
 
 要求 Node.js 20 或更高版本：

@@ -459,26 +459,33 @@ export class BaileysProvider implements ChannelProvider {
     if (update.connection === "open") {
       this.retryAttempts.delete(accountId);
       const phone = socket.user?.id ? phoneFromJid(jidNormalizedUser(socket.user.id)) : null;
-      if (phone) {
-        const activeConflict = await this.repository.findActiveAccountByPhone(phone, accountId);
-        if (this.isConnectionCancelled(accountId) || this.sockets.get(accountId) !== socket) return;
-        if (activeConflict) {
-          this.sockets.delete(accountId);
-          this.connected.delete(accountId);
-          socket.end(new Error("WhatsApp number is active on another channel account"));
-          const blocked = await this.repository.updateAccountStatus(accountId, "degraded", {
-            phone,
-            error: `This WhatsApp number is already active on account “${activeConflict.name}”; pause that account before switching channels`
-          });
-          if (this.isConnectionCancelled(accountId)) return;
-          this.realtime.publish("account.connection.changed", accountId, blocked);
-          return;
+      // 同号认领必须串行：多账号并发扫到同一个号时，第二个要等第一个写完
+      // connected 才能查冲突，否则两个都查不到对方、一起上线（同号双活）。
+      // 不同号码走不同的锁，多账号并发登录互不阻塞、二维码不串号。
+      const claim = async (): Promise<void> => {
+        if (phone) {
+          const activeConflict = await this.repository.findActiveAccountByPhone(phone, accountId);
+          if (this.isConnectionCancelled(accountId) || this.sockets.get(accountId) !== socket) return;
+          if (activeConflict) {
+            this.sockets.delete(accountId);
+            this.connected.delete(accountId);
+            socket.end(new Error("WhatsApp number is active on another channel account"));
+            const blocked = await this.repository.updateAccountStatus(accountId, "degraded", {
+              phone,
+              error: `这个 WhatsApp 号码已经在账号「${activeConflict.name}」上登录，不能两个账号同时用同一个号。先把那个账号退出登录，再用这个账号重新扫码。`
+            });
+            if (this.isConnectionCancelled(accountId)) return;
+            this.realtime.publish("account.connection.changed", accountId, blocked);
+            return;
+          }
         }
-      }
-      this.connected.add(accountId);
-      const connected = await this.repository.updateAccountStatus(accountId, "connected", { phone, qrDataUrl: null });
-      if (this.isConnectionCancelled(accountId) || this.sockets.get(accountId) !== socket) return;
-      this.realtime.publish("account.connection.changed", accountId, connected);
+        this.connected.add(accountId);
+        const connected = await this.repository.updateAccountStatus(accountId, "connected", { phone, qrDataUrl: null });
+        if (this.isConnectionCancelled(accountId) || this.sockets.get(accountId) !== socket) return;
+        this.realtime.publish("account.connection.changed", accountId, connected);
+      };
+      if (phone) await this.repository.withPhoneClaimLock(phone, claim);
+      else await claim();
       return;
     }
     if (update.connection !== "close") return;

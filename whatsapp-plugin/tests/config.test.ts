@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import {
+  assertProductionRuntimeBoundaries,
   loadConfig,
   parseBaileysProxyUrl,
   parseBoolean,
@@ -14,6 +15,7 @@ const productionEnvironment = (overrides: NodeJS.ProcessEnv = {}): NodeJS.Proces
   DATABASE_CLIENT: "mysql",
   DATABASE_URL: "mysql://app:password@db.example.test:3306/anywhere_crm",
   SESSION_MASTER_KEY: Buffer.alloc(32, 7).toString("base64"),
+  PLUGIN_TOKEN_SECRET: "x".repeat(40),
   WEB_ORIGIN: "https://crm.example.test",
   ...overrides
 });
@@ -97,9 +99,32 @@ describe("server configuration", () => {
     );
     expect(() => loadConfig(productionEnvironment({ ALLOW_DEMO_PROVIDER: "true" }))).toThrow(/ALLOW_DEMO_PROVIDER/u);
     expect(() => loadConfig(productionEnvironment({ AUTO_MIGRATE: "true" }))).toThrow(/AUTO_MIGRATE/u);
-    expect(() => loadConfig(productionEnvironment({ WHATSAPP_OFFICIAL_ONLY: "false" }))).toThrow(/WHATSAPP_OFFICIAL_ONLY/u);
     expect(() => loadConfig(productionEnvironment({ META_GRAPH_BASE_URL: "https://graph-proxy.example.test" }))).toThrow(
       /graph\.facebook\.com/u
     );
+  });
+
+  it("allows production to explicitly enable Baileys while unset stays fail-closed", () => {
+    // 未设置：生产默认只走官方通道，不会无意开启非官方通道。
+    expect(loadConfig(productionEnvironment()).officialOnly).toBe(true);
+    // 显式 false：运维主动开通 Baileys 多账号，生产允许启动。
+    const enabled = loadConfig(productionEnvironment({ WHATSAPP_OFFICIAL_ONLY: "false" }));
+    expect(enabled.officialOnly).toBe(false);
+    expect(() =>
+      assertProductionRuntimeBoundaries(enabled, { demoProviderEnabled: false, autoMigrate: false })
+    ).not.toThrow();
+    // 显式 true 照常只走官方通道；写错值仍拒绝，不猜。
+    expect(loadConfig(productionEnvironment({ WHATSAPP_OFFICIAL_ONLY: "true" })).officialOnly).toBe(true);
+    expect(() => loadConfig(productionEnvironment({ WHATSAPP_OFFICIAL_ONLY: "yes" }))).toThrow(/true or false/u);
+    // 其余生产边界不因开通 Baileys 放宽。
+    expect(() =>
+      assertProductionRuntimeBoundaries(
+        { ...enabled, databaseClient: "pglite" },
+        { demoProviderEnabled: false, autoMigrate: false }
+      )
+    ).toThrow(/mysql in production/u);
+    expect(() =>
+      assertProductionRuntimeBoundaries(enabled, { demoProviderEnabled: true, autoMigrate: false })
+    ).toThrow(/Demo/u);
   });
 });

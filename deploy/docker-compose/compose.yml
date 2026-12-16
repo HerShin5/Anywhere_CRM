@@ -243,7 +243,9 @@ services:
       MEDIA_STORAGE_PATH: /data/media
       SEED_DEMO: "false"
       ALLOW_DEMO_PROVIDER: "false"
-      WHATSAPP_OFFICIAL_ONLY: "true"
+      # false=开通 Baileys 免费扫码通道（同一用户可登录多个不同 WhatsApp 账号）；
+      # 本部署默认开通。设 true 则只允许 Meta 官方通道。deploy.env 可覆盖。
+      WHATSAPP_OFFICIAL_ONLY: "${WHATSAPP_OFFICIAL_ONLY:-false}"
       AUTO_MIGRATE: "false"
       # 插件回调用后端的内网地址（服务令牌走白名单接口）；PLUGIN_TOKEN_SECRET
       # 由 communication_runtime_env 注入（只含这一把独立密钥，不含 JWT_SECRET）。

@@ -8,7 +8,7 @@ import rateLimit from "express-rate-limit";
 import pino from "pino";
 import { z, ZodError } from "zod";
 import { E164_PHONE_PATTERN, isE164PhoneNumber, type ChatMessage, type CommercialReadinessCheck, type ContactOrigin, type CrmSandboxContact, type TrainingLibraryKind } from "../shared/types.js";
-import type { AppConfig } from "./config.js";
+import { assertProductionRuntimeBoundaries, type AppConfig } from "./config.js";
 import { createDatabase, type Database } from "./db/database.js";
 import { migrate } from "./db/migrate.js";
 import { Repository } from "./db/repository.js";
@@ -441,21 +441,10 @@ const beginHttpClose = (server: HttpServer): Promise<void> => {
 export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   const demoProviderEnabled = config.enableDemoProvider ?? config.nodeEnv !== "production";
   const autoMigrate = config.autoMigrate ?? config.nodeEnv !== "production";
+  // 未显式设置时生产默认只走官方通道（fail-closed）；显式 false 则开通 Baileys 多账号。
   const officialOnly = config.officialOnly ?? config.nodeEnv === "production";
   if (config.seedDemo && !demoProviderEnabled) throw new Error("Demo seed requires the Demo Provider to be enabled");
-  if (config.nodeEnv === "production") {
-    if (config.databaseClient !== "mysql") throw new Error("DATABASE_CLIENT must be mysql in production");
-    if (!config.sessionMasterKey || Buffer.from(config.sessionMasterKey, "base64").length !== 32) {
-      throw new Error("SESSION_MASTER_KEY must decode to exactly 32 bytes in production");
-    }
-    if (config.seedDemo || demoProviderEnabled) throw new Error("Demo features must be disabled in production");
-    if (autoMigrate) throw new Error("AUTO_MIGRATE must be false in production");
-    if (!officialOnly) throw new Error("WHATSAPP_OFFICIAL_ONLY must be true in production");
-    const graphBaseUrl = config.metaGraphBaseUrl?.replace(/\/+$/u, "");
-    if (graphBaseUrl && graphBaseUrl !== "https://graph.facebook.com") {
-      throw new Error("META_GRAPH_BASE_URL must use https://graph.facebook.com in production");
-    }
-  }
+  assertProductionRuntimeBoundaries(config, { demoProviderEnabled, autoMigrate });
 
   // Meta Graph 与媒体 CDN 在受限网络下需要显式代理；未配置 META_PROXY_URL 时是空操作。
   configureOutboundProxy(config.metaProxyUrl);
@@ -1053,7 +1042,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
         throw new DomainError(
           "UNOFFICIAL_PROVIDER_DISABLED",
           403,
-          "This runtime accepts official WhatsApp channels only; use Meta as the default provider"
+          "免费扫码通道（Baileys）未开通，当前只能用 Meta 官方通道，不能把默认通道设为免费通道。"
         );
       }
       const preference = await repository.updateIntegrationPreference(input, request.crmIdentity!.userId);
@@ -1116,7 +1105,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
         throw new DomainError(
           "UNOFFICIAL_PROVIDER_DISABLED",
           403,
-          "Baileys account creation is disabled because this runtime accepts official WhatsApp channels only"
+          "免费扫码通道（Baileys）未开通，当前只能创建 Meta 官方通道账号。"
         );
       }
       if (input.provider === "baileys" && !input.riskAccepted) {

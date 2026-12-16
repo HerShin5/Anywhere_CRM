@@ -38,12 +38,33 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   const [showCreate, setShowCreate] = useState(false);
   const [deleteCandidate, setDeleteCandidate] = useState<ChannelAccount | null>(null);
   const [qrAccountId, setQrAccountId] = useState<string | null>(null);
-  const [dismissedQrAccountId, setDismissedQrAccountId] = useState<string | null>(null);
+  // 多个账号可同时等扫码：已关闭二维码的账号记一组，关掉一个不会让另一个
+  // 反复自动弹回（旧版只记一个 id，两个账号等扫码时会轮流弹窗）。
+  const [dismissedQrAccountIds, setDismissedQrAccountIds] = useState<ReadonlySet<string>>(new Set());
+  // 每账号独立的进行中状态：一个账号连接/登出/删除时，只禁用它自己的按钮，
+  // 不再用 mutation 全局 isPending 把所有账号一起禁用（多账号并发登录的前提）。
+  const [pendingAccountIds, setPendingAccountIds] = useState<ReadonlySet<string>>(new Set());
   const [loginSuccess, setLoginSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retentionMode, setRetentionMode] = useState<"immediate" | "days">("immediate");
   const [retentionDays, setRetentionDays] = useState(30);
 
+  const markAccountPending = (accountId: string, pending: boolean) => {
+    setPendingAccountIds((current) => {
+      if (current.has(accountId) === pending) return current;
+      const next = new Set(current);
+      if (pending) next.add(accountId);
+      else next.delete(accountId);
+      return next;
+    });
+  };
+  const accountMutationCallbacks: {
+    onMutate: (accountId: string) => void;
+    onSettled: (data: unknown, error: Error | null, accountId: string) => void;
+  } = {
+    onMutate: (accountId) => markAccountPending(accountId, true),
+    onSettled: (_data, _error, accountId) => markAccountPending(accountId, false)
+  };
   const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
   const updateAccountCache = (account: ChannelAccount) => {
     queryClient.setQueryData<ChannelAccount[]>(queryKeys.accounts, (current = []) => current.some((item) => item.id === account.id)
@@ -52,6 +73,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   };
   const connect = useMutation({
     mutationFn: api.connectAccount,
+    ...accountMutationCallbacks,
     onSuccess: (account) => {
       setError(null);
       onSelectAccount(account.id);
@@ -69,6 +91,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
       await api.logoutAccount(accountId);
       return api.connectAccount(accountId);
     },
+    ...accountMutationCallbacks,
     onSuccess: (account) => {
       setError(null);
       onSelectAccount(account.id);
@@ -80,11 +103,13 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   });
   const logout = useMutation({
     mutationFn: api.logoutAccount,
+    ...accountMutationCallbacks,
     onSuccess: refresh,
     onError: (reason) => setError(reason.message)
   });
   const remove = useMutation({
     mutationFn: api.deleteAccount,
+    ...accountMutationCallbacks,
     onSuccess: () => {
       setDeleteCandidate(null);
       setError(null);
@@ -119,21 +144,23 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   }, [mediaRetentionQuery.data]);
 
   useEffect(() => {
-    if (dismissedQrAccountId) {
-      const dismissedAccount = accounts.find((account) => account.id === dismissedQrAccountId);
-      if (!dismissedAccount || dismissedAccount.status !== "waiting_qr" || !dismissedAccount.qrDataUrl) {
-        setDismissedQrAccountId(null);
-      }
-    }
+    // 账号不再等扫码后清掉它的「已关闭」记录，下次重新扫码能正常弹出。
+    setDismissedQrAccountIds((current) => {
+      const next = new Set([...current].filter((id) => {
+        const account = accounts.find((item) => item.id === id);
+        return account?.status === "waiting_qr" && Boolean(account.qrDataUrl);
+      }));
+      return next.size === current.size ? current : next;
+    });
     if (!qrAccountId) {
       const waitingAccount = accounts.find((account) =>
         account.status === "waiting_qr"
         && Boolean(account.qrDataUrl)
-        && account.id !== dismissedQrAccountId
+        && !dismissedQrAccountIds.has(account.id)
       );
       if (waitingAccount) setQrAccountId(waitingAccount.id);
     }
-  }, [accounts, dismissedQrAccountId, qrAccountId]);
+  }, [accounts, dismissedQrAccountIds, qrAccountId]);
 
   useEffect(() => {
     if (!qrAccountId) return;
@@ -158,21 +185,32 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
     return () => window.clearInterval(timer);
   }, [qrAccountId, queryClient, selectedQrAccount]);
 
+  const undismissQr = (accountId: string) => {
+    setDismissedQrAccountIds((current) => {
+      if (!current.has(accountId)) return current;
+      const next = new Set(current);
+      next.delete(accountId);
+      return next;
+    });
+  };
+
   const openQr = (accountId: string) => {
     setLoginSuccess(null);
-    setDismissedQrAccountId(null);
+    undismissQr(accountId);
     setQrAccountId(accountId);
   };
 
   const closeQr = () => {
-    setDismissedQrAccountId(qrAccountId);
+    if (qrAccountId) {
+      setDismissedQrAccountIds((current) => new Set(current).add(qrAccountId));
+    }
     setQrAccountId(null);
   };
 
   const startQrLogin = (account: ChannelAccount) => {
     setLoginSuccess(null);
     setError(null);
-    setDismissedQrAccountId(null);
+    undismissQr(account.id);
     setQrAccountId(account.id);
     if (["connecting", "reconnecting", "degraded"].includes(account.status)) {
       reconnectForQr.mutate(account.id);
@@ -238,7 +276,9 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
               <tr><th>账号</th><th>通道</th><th>用途与地区</th><th>状态</th><th>最近事件</th><th className="align-right">操作</th></tr>
             </thead>
             <tbody>
-              {accounts.map((account) => (
+              {accounts.map((account) => {
+                const accountPending = pendingAccountIds.has(account.id);
+                return (
                 <tr key={account.id} className={selectedAccountId === account.id ? "is-selected" : ""}>
                   <td data-label="账号">
                     <button className="account-identity" onClick={() => onSelectAccount(account.id)}>
@@ -255,29 +295,30 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
                       {account.status === "waiting_qr" && account.qrDataUrl && <button className="icon-button" title="查看登录二维码" onClick={() => openQr(account.id)}><QrCode size={17} /></button>}
                       {account.provider === "meta" && <button className="icon-button" title="配置 Meta 官方 API" onClick={() => { onSelectAccount(account.id); onOpenAccessSettings(); }}><Settings2 size={17} /></button>}
                       {account.provider === "baileys" && account.status !== "connected" && account.status !== "waiting_qr" && (
-                        <button className="button compact" disabled={connect.isPending || reconnectForQr.isPending} onClick={() => startQrLogin(account)}>
-                          {connect.isPending || reconnectForQr.isPending ? <Spinner /> : <QrCode size={15} />} {["connecting", "reconnecting", "degraded"].includes(account.status) ? "重新扫码" : "扫码登录"}
+                        <button className="button compact" disabled={accountPending} onClick={() => startQrLogin(account)}>
+                          {accountPending ? <Spinner /> : <QrCode size={15} />} {["connecting", "reconnecting", "degraded"].includes(account.status) ? "重新扫码" : "扫码登录"}
                         </button>
                       )}
                       {account.provider !== "baileys" && !(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status !== "connected" && account.status !== "waiting_qr" && (
-                        <button className="button compact" disabled={connect.isPending} onClick={() => connect.mutate(account.id)}>
-                          {connect.isPending ? <Spinner /> : account.provider === "meta" ? <Cloud size={15} /> : <QrCode size={15} />} {account.provider === "demo" ? "连接" : "验证连接"}
+                        <button className="button compact" disabled={accountPending} onClick={() => connect.mutate(account.id)}>
+                          {accountPending ? <Spinner /> : account.provider === "meta" ? <Cloud size={15} /> : <QrCode size={15} />} {account.provider === "demo" ? "连接" : "验证连接"}
                         </button>
                       )}
                       {!(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status === "waiting_qr" && account.qrDataUrl && <button className="button compact" onClick={() => openQr(account.id)}><QrCode size={15} /> 扫码</button>}
                       {!(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status === "connected" && <button className="icon-button" title="打开会话" onClick={() => { onSelectAccount(account.id); onOpenWorkspace(); }}><MessageSquareText size={17} /></button>}
-                      {!["unconfigured", "logged_out"].includes(account.status) && <button className="icon-button" title={account.provider === "meta" ? "停用本地连接" : "退出登录"} onClick={() => logout.mutate(account.id)}><LogOut size={17} /></button>}
-                      <button className="icon-button danger" title="删除账号" aria-label={`删除账号 ${account.name}`} disabled={remove.isPending} onClick={() => { remove.reset(); setDeleteCandidate(account); }}><Trash2 size={17} /></button>
+                      {!["unconfigured", "logged_out"].includes(account.status) && <button className="icon-button" title={account.provider === "meta" ? "停用本地连接" : "退出登录"} disabled={accountPending} onClick={() => logout.mutate(account.id)}><LogOut size={17} /></button>}
+                      <button className="icon-button danger" title="删除账号" aria-label={`删除账号 ${account.name}`} disabled={accountPending} onClick={() => { remove.reset(); setDeleteCandidate(account); }}><Trash2 size={17} /></button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {showCreate && <CreateAccountModal demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} defaultProvider={integrationPreferenceQuery.data?.defaultProvider ?? "baileys"} onClose={() => setShowCreate(false)} onCreated={(account) => {
+      {showCreate && <CreateAccountModal demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} officialOnly={capabilitiesQuery.data?.officialOnly === true} defaultProvider={integrationPreferenceQuery.data?.defaultProvider ?? "baileys"} onClose={() => setShowCreate(false)} onCreated={(account) => {
         setShowCreate(false);
         onSelectAccount(account.id);
         updateAccountCache(account);
@@ -290,7 +331,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
         message={`将删除账号“${deleteCandidate.name}”及保存在本机的测试数据。`}
         consequences={["本机账号配置和授权信息会被移除", "本机会话、消息和附件记录会被清理", "WhatsApp 或 Meta 平台上的原始数据不会受影响"]}
         confirmLabel="删除账号"
-        pending={remove.isPending}
+        pending={pendingAccountIds.has(deleteCandidate.id)}
         onClose={() => setDeleteCandidate(null)}
         onConfirm={() => remove.mutate(deleteCandidate.id)}
       />}
@@ -299,10 +340,10 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
           <div className="qr-login">
             {qrAccount.status === "waiting_qr" && qrAccount.qrDataUrl ? (
               <><img src={qrAccount.qrDataUrl} alt={`${qrAccount.name} WhatsApp 登录二维码`} /><ol><li>手机打开 WhatsApp</li><li>进入“设置 → 已关联的设备”</li><li>选择“关联设备”并扫描此二维码</li></ol><div className="notice subtle-notice"><AlertTriangle size={16} /><span>二维码只用于当前授权弹窗，请勿截图或转发。</span></div></>
-            ) : connect.isPending || reconnectForQr.isPending || ["connecting", "reconnecting", "waiting_qr"].includes(qrAccount.status) ? (
+            ) : pendingAccountIds.has(qrAccount.id) || ["connecting", "reconnecting", "waiting_qr"].includes(qrAccount.status) ? (
               <div className="qr-result-state"><Spinner /><strong>正在生成登录二维码</strong><span>二维码生成后会自动显示，请保持此窗口打开。</span></div>
             ) : (
-              <div className="qr-result-state is-error"><AlertTriangle size={24} /><strong>登录尚未完成</strong><span>{qrAccount.lastError ?? `当前状态：${accountStatusLabel(qrAccount.status)}`}</span><div className="modal-actions"><button className="button secondary" onClick={closeQr}>关闭</button><button className="button primary" disabled={connect.isPending || reconnectForQr.isPending} onClick={() => startQrLogin(qrAccount)}>{connect.isPending || reconnectForQr.isPending ? <Spinner /> : <RefreshCw size={16} />} 重新扫码</button></div></div>
+              <div className="qr-result-state is-error"><AlertTriangle size={24} /><strong>登录尚未完成</strong><span>{qrAccount.lastError ?? `当前状态：${accountStatusLabel(qrAccount.status)}`}</span><div className="modal-actions"><button className="button secondary" onClick={closeQr}>关闭</button><button className="button primary" disabled={pendingAccountIds.has(qrAccount.id)} onClick={() => startQrLogin(qrAccount)}>{pendingAccountIds.has(qrAccount.id) ? <Spinner /> : <RefreshCw size={16} />} 重新扫码</button></div></div>
             )}
           </div>
         </Modal>
@@ -311,8 +352,8 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   );
 }
 
-function CreateAccountModal({ demoProviderEnabled, defaultProvider, onClose, onCreated }: { demoProviderEnabled: boolean; defaultProvider: "baileys" | "meta"; onClose(): void; onCreated(account: ChannelAccount): void }) {
-  const [provider, setProvider] = useState<ProviderKind>(defaultProvider);
+function CreateAccountModal({ demoProviderEnabled, officialOnly, defaultProvider, onClose, onCreated }: { demoProviderEnabled: boolean; officialOnly: boolean; defaultProvider: "baileys" | "meta"; onClose(): void; onCreated(account: ChannelAccount): void }) {
+  const [provider, setProvider] = useState<ProviderKind>(officialOnly ? "meta" : defaultProvider);
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({ mutationFn: api.createAccount, onSuccess: onCreated, onError: (reason) => setError(reason.message) });
@@ -331,7 +372,7 @@ function CreateAccountModal({ demoProviderEnabled, defaultProvider, onClose, onC
   return (
     <Modal title="添加 WhatsApp 账号" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>通道</span><select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys">Baileys 免费非官方通道</option><option value="meta">Meta Cloud API 官方通道</option>{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</select></label>
+        <label><span>通道</span><select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys" disabled={officialOnly}>Baileys 免费非官方通道{officialOnly ? "（未开通）" : ""}</option><option value="meta">Meta Cloud API 官方通道</option>{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</select></label>
         <div className="form-grid two"><label><span>账号名称</span><input name="name" required placeholder="例如：北美销售" /></label><label><span>号码（可选）</span><input name="phone" placeholder="登录后可自动获取" /></label></div>
         <div className="form-grid two"><label><span>用途标签</span><input name="purposeLabel" placeholder="例如：批发询盘" /></label><label><span>地区</span><input name="region" placeholder="例如：北美" /></label></div>
         <label><span>线索类型</span><input name="leadTypes" placeholder="批发，经销商，样品" /><small>使用逗号分隔，用于后续账号路由。</small></label>
