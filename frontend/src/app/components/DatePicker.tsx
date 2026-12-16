@@ -11,6 +11,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./DatePicker.css";
+import { isPlainEnter } from "./ui";
 
 interface DatePickerProps {
   value: string;
@@ -276,7 +277,7 @@ export function DateTimePicker({ value, onChange, placeholder = "年/月/日 时
               <input
                 type="time" className="input dp-time" value={draftTime}
                 onChange={(e) => setDraftTime(e.target.value || "09:00")} aria-label="时间"
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(draftDate || today, draftTime); } }}
+                onKeyDown={(e) => { if (isPlainEnter(e)) { e.preventDefault(); confirm(draftDate || today, draftTime); } }}
               />
             </label>
           </div>

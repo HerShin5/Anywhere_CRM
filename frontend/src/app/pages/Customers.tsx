@@ -7,7 +7,7 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Table, TableSkeleton, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { CustomerDetailView } from "../components/CustomerDetail";
@@ -130,6 +130,7 @@ export function Customers() {
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -187,7 +188,11 @@ export function Customers() {
     setKeyword(typeof filters.keyword === "string" ? filters.keyword : "");
   };
 
-  const resetForm = () => setForm({ company: "", country: "", contact: "", contactMethod: "whatsapp", contactValue: "", source: "", sourceCustom: "", customerNumber: "", stage: "询盘", grade: "C", tags: [], tagInput: "" });
+  const resetForm = () => {
+    const initialForm = { company: "", country: "", contact: "", contactMethod: "whatsapp" as CustomerContactMethod, contactValue: "", source: "", sourceCustom: "", customerNumber: "", stage: "询盘", grade: "C" as "S" | "A" | "B" | "C" | "D", tags: [] as string[], tagInput: "" };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
+  };
 
   const openCreate = () => {
     resetForm();
@@ -211,7 +216,7 @@ export function Customers() {
     const rawSource = (c.source || "").trim();
     const isPreset = (CUSTOMER_SOURCES as readonly string[]).includes(rawSource);
     const customNote = rawSource.startsWith("其他：") ? rawSource.slice(3) : rawSource.startsWith("其他:") ? rawSource.slice(3) : !isPreset && rawSource ? rawSource : "";
-    setForm({
+    const initialForm = {
       company: c.company,
       country: c.country,
       contact: c.contact,
@@ -224,7 +229,9 @@ export function Customers() {
       grade: (c.grade || "C") as "S" | "A" | "B" | "C" | "D",
       tags: [...(c.tags || [])],
       tagInput: "",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(c);
   };
@@ -464,7 +471,7 @@ export function Customers() {
       )}
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建客户" : `编辑客户：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建客户" : `编辑客户：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div className="field">
             <label>公司 *</label>
             <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="公司名" />
@@ -552,7 +559,7 @@ export function Customers() {
               value={form.tagInput}
               onChange={(e) => setForm({ ...form, tagInput: e.target.value })}
               onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
+                if (!isPlainEnter(e)) return;
                 e.preventDefault();
                 const v = form.tagInput.trim();
                 if (!v || form.tags.includes(v) || form.tags.length >= 20) return;
@@ -563,9 +570,7 @@ export function Customers() {
           </div>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 12 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <Button variant="subtle" onClick={() => { setShowCreate(false); setEditing(null); }}>
-              取消
-            </Button>
+            <ModalCancelButton disabled={saving} />
             <Button onClick={create} disabled={saving}>
               {saving ? "保存中…" : "保存"}
             </Button>
@@ -574,7 +579,7 @@ export function Customers() {
       )}
 
       {showRelease && releaseTarget && (
-        <Modal title={`把「${releaseTarget.company}」放入公池`} onClose={() => setShowRelease(false)}>
+        <Modal title={`把「${releaseTarget.company}」放入公池`} onClose={() => setShowRelease(false)} dirty={releaseReason.trim() !== "释放回公池"} busy={releasing}>
           <div className="field">
             <label>原因（会记录在案）</label>
             <Input
@@ -584,9 +589,7 @@ export function Customers() {
             />
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-            <Button variant="subtle" onClick={() => setShowRelease(false)}>
-              取消
-            </Button>
+            <ModalCancelButton disabled={releasing} />
             <Button
               disabled={releasing}
               onClick={async () => {

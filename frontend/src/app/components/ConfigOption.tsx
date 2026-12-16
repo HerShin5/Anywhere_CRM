@@ -5,6 +5,7 @@
  * 样式全在 pages/ModuleConfig.css（mc- 前缀），不碰 app.css。
  */
 import type { ReactNode } from "react";
+import { isImeComposing, isPlainEnter } from "./ui";
 
 /** 一个分类区块：标题 + 说明 + 内容区（一般是一组 ConfigOptionCard）。 */
 export function ConfigSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -44,7 +45,7 @@ export function ConfigOptionCard({
       aria-pressed={selected}
       onClick={onSelect}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (isPlainEnter(e) || (e.key === " " && !isImeComposing(e))) {
           e.preventDefault();
           onSelect();
         }

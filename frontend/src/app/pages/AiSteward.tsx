@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { api } from "../api";
 import type { StewardMessage } from "../api";
-import { Button, Card, Input, Typewriter } from "../components/ui";
+import { Button, Card, Input, Typewriter, isPlainEnter } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { navigate } from "../router";
 
@@ -97,7 +97,7 @@ export function AiSteward() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") send();
+                if (isPlainEnter(e)) void send();
               }}
               disabled={busy}
             />

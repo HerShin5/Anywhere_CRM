@@ -5,8 +5,8 @@
  * 回款（4B-1）：POST /api/orders/:id/payments、GET /api/orders/:id/payments、
  * PATCH / DELETE /api/payments/:id（backend/src/routes/payments.ts）；只有财务
  * 能记/改/删，行内「记回款」按钮只对财务显示（销售只能看自己单子的回款）。
- * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内「删除」按钮会明说这一点，
- * 等后端补了删除接口再接线，不要静默失败。
+ * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内只放「删除说明」，
+ * 点开先说清删不了，不让用户先确认删除、最后才被告知。
  * 注意：已发货及之后的订单只能改单号与备注（后端 PATCH 会 409 拦截条款类字段）。
  */
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { DatePicker } from "../components/DatePicker";
@@ -263,6 +263,9 @@ export function Orders() {
   /** 记回款弹窗：paying 是正在记账的订单，null 表示没打开。 */
   const [paying, setPaying] = useState<Order | null>(null);
   const [payForm, setPayForm] = useState<PaymentForm>(EMPTY_PAYMENT);
+  const [createBaseline, setCreateBaseline] = useState<string | null>(null);
+  const [editBaseline, setEditBaseline] = useState<string | null>(null);
+  const [payBaseline, setPayBaseline] = useState<string | null>(null);
 
   /** 推进到下一步里程碑：milestoneIndex +1，上限 7。 */
   const advanceMilestone = async (o: Order) => {
@@ -350,12 +353,13 @@ export function Orders() {
 
   const openCreate = () => {
     setCreateForm(EMPTY_CREATE);
+    setCreateBaseline(formSnapshot(EMPTY_CREATE));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (o: Order) => {
-    setEditForm({
+    const initialForm: EditForm = {
       companyOrderNo: o.companyOrderNo || "",
       buyerPoNo: o.buyerPoNo || "",
       erpOrderNo: o.erpOrderNo || "",
@@ -365,7 +369,9 @@ export function Orders() {
       portDischarge: o.portDischarge || "",
       expectedShipAt: (o.expectedShipAt || "").slice(0, 10),
       remark: o.remark || "",
-    });
+    };
+    setEditForm(initialForm);
+    setEditBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(o);
   };
@@ -453,16 +459,17 @@ export function Orders() {
     }
   };
 
-  // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮保留、但点开就明说缺接口，
-  // 而不是假装删了或静默失败。
-  const remove = async (o: Order) => {
-    if (!await confirmDialog(`要删除订单「${o.companyOrderNo || o.orderNo}」吗？`, { danger: true })) return;
-    toast.error("删不了：后端暂无删除订单接口。如需删除，请联系后端补齐接口，或先把订单状态改为「已取消」。");
+  // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮就叫「删除说明」，
+  // 点开立刻说清删不了，不先弹删除确认骗用户点完才知道。
+  const showDeleteUnavailable = (o: Order) => {
+    toast.error(`订单「${o.companyOrderNo || o.orderNo}」现在不能删除。建错了先点「编辑」改对；确实不要了也先保留，避免履约和回款记录对不上。`);
   };
 
   /** 打开记回款弹窗：币种默认取订单币种（记账人可改），到账日期默认今天。 */
   const openPay = (o: Order) => {
-    setPayForm({ amount: "", currency: o.currency || "USD", receivedAt: shanghaiToday(), kind: "deposit", note: "" });
+    const initialForm: PaymentForm = { amount: "", currency: o.currency || "USD", receivedAt: shanghaiToday(), kind: "deposit", note: "" };
+    setPayForm(initialForm);
+    setPayBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setPaying(o);
   };
@@ -589,7 +596,7 @@ export function Orders() {
                     {isFinance && r.status !== "cancelled" && (
                       <button className="btn btn-ghost" onClick={() => openPay(r)}>记回款</button>
                     )}
-                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                    <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
                   </span>
                 ),
               },
@@ -603,7 +610,7 @@ export function Orders() {
       </Card>
 
       {showCreate && (
-        <Modal title="新建订单" onClose={() => setShowCreate(false)}>
+        <Modal title="新建订单" onClose={() => setShowCreate(false)} dirty={isFormDirty(createForm, createBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               客户 *
@@ -651,7 +658,7 @@ export function Orders() {
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => setShowCreate(false)}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
@@ -659,7 +666,7 @@ export function Orders() {
       )}
 
       {editing && (
-        <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)}>
+        <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)} dirty={isFormDirty(editForm, editBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               状态：{STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。
@@ -774,7 +781,7 @@ export function Orders() {
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => setEditing(null)}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
@@ -784,7 +791,7 @@ export function Orders() {
       {/* 4B-1 回款：记一笔回款（只财务能打开）。金额与种类手填，订金比例不写死； */}
       {/* 币种默认取订单币种、可改；到账日期是银行到账日（不是登记日）。 */}
       {paying && (
-        <Modal title={`记回款：${paying.companyOrderNo || paying.orderNo}`} onClose={() => setPaying(null)}>
+        <Modal title={`记回款：${paying.companyOrderNo || paying.orderNo}`} onClose={() => setPaying(null)} dirty={isFormDirty(payForm, payBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
               订单总额 {paying.currency} {Number(paying.amount || 0).toLocaleString()} · 客户 {paying.customerName}。订金不是固定 30%，每单不一样，金额与种类按实际到账手填。
@@ -819,7 +826,7 @@ export function Orders() {
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => setPaying(null)}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={savePayment} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

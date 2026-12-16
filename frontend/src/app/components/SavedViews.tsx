@@ -8,7 +8,7 @@ import { apiClient, ApiError } from "../api";
 import type { SavedView, SavedViewFilters } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "./Toast";
-import { Button, Input, Modal } from "./ui";
+import { Button, Input, Modal, ModalCancelButton, isPlainEnter } from "./ui";
 import { confirmDialog } from "./Confirm";
 
 export function SavedViewsBar({
@@ -41,6 +41,7 @@ export function SavedViewsBar({
   };
 
   const save = async () => {
+    if (saving) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setSaveError("先给视图起个名字。");
@@ -122,13 +123,13 @@ export function SavedViewsBar({
       </Button>
 
       {showSave && (
-        <Modal title="保存当前筛选为视图" onClose={() => setShowSave(false)}>
+        <Modal title="保存当前筛选为视图" onClose={() => setShowSave(false)} dirty={Boolean(name.trim())} busy={saving}>
           <div className="field">
             <label>视图名字 *</label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
+              onKeyDown={(e) => { if (isPlainEnter(e)) void save(); }}
               placeholder="例如：我的待联系客户"
               maxLength={40}
               autoFocus
@@ -139,7 +140,7 @@ export function SavedViewsBar({
           </p>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-            <Button variant="subtle" onClick={() => setShowSave(false)}>取消</Button>
+            <ModalCancelButton disabled={saving} />
             <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存视图"}</Button>
           </div>
         </Modal>

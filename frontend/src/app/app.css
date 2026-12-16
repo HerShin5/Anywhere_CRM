@@ -2208,3 +2208,22 @@ select.input {
   .dash-grid { transition: none; }
   .dash-grid.dash-switching .dash-cell { animation: none; }
 }
+
+/* dirty 弹窗守卫：扁平确认条贴在弹窗底部，不再叠一层弹窗。 */
+.modal-discard {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2, var(--surface));
+}
+.modal-discard-text { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.modal-discard-text strong { color: var(--text); font-size: 14px; }
+.modal-discard-actions { display: flex; gap: 8px; flex: none; }
+@media (max-width: 560px) {
+  .modal-discard { align-items: stretch; flex-direction: column; }
+  .modal-discard-actions { justify-content: flex-end; }
+}

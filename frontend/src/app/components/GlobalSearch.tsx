@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import type { GlobalSearchItem, GlobalSearchResult } from "../api";
 import { navigate } from "../router";
-import { useDebouncedValue } from "./ui";
+import { isImeComposing, isPlainEnter, useDebouncedValue } from "./ui";
 import { ICONS } from "./icons";
 
 const GROUPS: { key: keyof Omit<GlobalSearchResult, "q">; label: string; icon: string }[] = [
@@ -98,6 +98,8 @@ export function GlobalSearch() {
   };
 
   const onInputKey = (e: React.KeyboardEvent) => {
+    // 输入法组词中：回车是选词、上下是选候选、Esc 是取消组词，都不操作搜索结果。
+    if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       e.preventDefault(); e.stopPropagation();
       setOpen(false);
@@ -107,7 +109,7 @@ export function GlobalSearch() {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((v) => (flat.length ? (v - 1 + flat.length) % flat.length : 0));
-    } else if (e.key === "Enter") {
+    } else if (isPlainEnter(e)) {
       e.preventDefault();
       const hit = flat[active];
       if (hit) go(hit.item);

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, RefreshButton, isPlainEnter } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { formatShanghaiDateTime } from "../local-date";
 
@@ -100,7 +100,7 @@ export function Logs() {
         <div style={{ position: "relative" }}>
           <Input placeholder="搜索内容、操作人、动作…" value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { setApplied(keyword); setLimit(200); } }} style={{ width: 260, paddingRight: 30 }} />
+            onKeyDown={(e) => { if (isPlainEnter(e)) { setApplied(keyword); setLimit(200); } }} style={{ width: 260, paddingRight: 30 }} />
           {keyword && <button type="button" aria-label="清除搜索" title="清除搜索"
             onClick={() => { setKeyword(""); setApplied(""); setLimit(200); }}
             style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", border: 0, background: "none", cursor: "pointer", color: "var(--muted)", fontSize: 16 }}>×</button>}

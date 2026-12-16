@@ -5,15 +5,15 @@
  * POST /api/v1/roles（新建）、PATCH /api/v1/roles/:id（改名/改描述）、
  * PUT /api/v1/roles/:id/permissions（替换权限绑定）、
  * POST /api/v1/roles/:id/disable（停用）。
- * 注意：后端暂无真正删除角色的接口，「删除」改为停用角色（见 remove）；
+ * 注意：后端暂无真正删除角色的接口，按钮就叫「停用角色」，不写删除；
  * 角色写入接口只在 MySQL 持久化模式可用，内存模式下后端返回 503；
- * 系统预设角色（id 以 legacy_ 开头）不可编辑/删除，只能在界面开通页调整权限。
+ * 系统预设角色（id 以 legacy_ 开头）不可编辑/停用，只能在界面开通页调整权限。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { PermissionModule } from "../components/PermissionModule";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -66,6 +66,7 @@ export function Roles() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   // 权限嵌套折叠（改版 V2 第 5 批）：21 个模块默认收起，点模块头展开/收起；
@@ -96,6 +97,7 @@ export function Roles() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setOpenModules(new Set());
     setPermSearch("");
@@ -104,12 +106,14 @@ export function Roles() {
 
   const openEdit = (r: RoleOverview) => {
     const granted = permissions.filter((p) => (p.grants?.[r.id] || "none") !== "none").map((p) => p.code);
-    setForm({
+    const initialForm: FormState = {
       name: r.name,
       code: r.code || "",
       description: r.description || r.summary || "",
       permissions: granted,
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     // 含已选权限的模块自动展开，否则已选了什么都看不见
     setOpenModules(new Set(permissions.filter((p) => granted.includes(p.code)).map((p) => p.module)));
@@ -248,13 +252,13 @@ export function Roles() {
     }
   };
 
-  // 后端暂无 DELETE /api/v1/roles/:id：删除改为停用角色，并明确告诉用户。
-  const remove = async (r: RoleOverview) => {
+  // 后端暂无 DELETE /api/v1/roles/:id：这里只停用，不删除，按钮和确认框都说停用。
+  const disableRole = async (r: RoleOverview) => {
     if (r.memberCount && r.memberCount > 0) {
       toast.error(`角色「${r.name}」下还有 ${r.memberCount} 名成员，请先把成员移到其他角色再停用。`);
       return;
     }
-    if (!await confirmDialog(`后端暂无删除角色的接口，确定停用角色「${r.name}」吗？停用后该角色不再可分配给新成员。`, { danger: true })) return;
+    if (!await confirmDialog(`确定停用角色「${r.name}」吗？停用后不能再分配给新成员；这不是删除，角色记录还在。`, { danger: true, confirmLabel: "停用角色" })) return;
     setBusyId(r.id);
     setActionError("");
     try {
@@ -352,13 +356,17 @@ export function Roles() {
                 label: "操作",
                 render: (r) =>
                   isLegacyRole(r) ? (
-                    <span style={{ fontSize: 12, color: "var(--muted)" }} title="系统预设角色不可编辑/删除，权限请到界面开通页调整">
+                    <span style={{ fontSize: 12, color: "var(--muted)" }} title="系统预设角色不可编辑/停用，权限请到界面开通页调整">
                       系统预设
                     </span>
                   ) : (
                     <span style={{ display: "inline-flex", gap: 8 }}>
                       <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => openEdit(r)}>编辑</button>
-                      <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => remove(r)}>删除</button>
+                      {r.status && r.status !== "active" ? (
+                        <span style={{ fontSize: 12, color: "var(--muted)" }}>已停用</span>
+                      ) : (
+                        <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void disableRole(r)}>停用角色</button>
+                      )}
                     </span>
                   ),
               },
@@ -369,7 +377,7 @@ export function Roles() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建角色" : `编辑角色：${editing?.name}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建角色" : `编辑角色：${editing?.name}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色名 *
@@ -432,7 +440,7 @@ export function Roles() {
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

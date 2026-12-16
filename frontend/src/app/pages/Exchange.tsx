@@ -6,10 +6,10 @@
  *       GET /api/exchange/messages（报文台账）。
  * 安全：创建 / 更新时后端校验 URL，拦截内网地址与云元数据（P0-3 修复）。
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -83,6 +83,9 @@ export function Exchange() {
   const [msgDirection, setMsgDirection] = useState("all");
   const [onlyFailed, setOnlyFailed] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -122,13 +125,14 @@ export function Exchange() {
 
   function openCreate() {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setFormError("");
     setNotice("");
     setShowCreate(true);
   }
 
   function openEdit(ep: Endpoint) {
-    setForm({
+    const initialForm = {
       name: ep.name,
       direction: ep.direction,
       baseUrl: ep.baseUrl || "",
@@ -139,7 +143,9 @@ export function Exchange() {
       authSecret: "",
       onReceive: ep.onReceive,
       description: ep.description || "",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setFormError("");
     setNotice("");
     setEditing(ep);
@@ -149,9 +155,12 @@ export function Exchange() {
     setShowCreate(false);
     setEditing(null);
     setForm(EMPTY_FORM);
+    setFormBaseline(null);
   }
 
   async function save() {
+    // 防重复提交：连点/回车连发只认第一次，按钮禁用之外函数层也加锁。
+    if (savingRef.current) return;
     if (!form.name.trim()) {
       setFieldError({ field: "name", message: "请填写「名称」。" });
       setFormError("请填写「名称」。");
@@ -165,6 +174,8 @@ export function Exchange() {
     }
     setFieldError(null);
     setFormError("");
+    savingRef.current = true;
+    setSaving(true);
     try {
       const body = {
         name: form.name.trim(),
@@ -194,6 +205,9 @@ export function Exchange() {
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -380,7 +394,7 @@ export function Exchange() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建对接方" : `编辑对接方：${editing?.name}`} onClose={closeForm}>
+        <Modal title={showCreate ? "新建对接方" : `编辑对接方：${editing?.name}`} onClose={closeForm} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ flex: 1, minWidth: 180, display: "grid", gap: 4, fontSize: 13 }}>
@@ -468,8 +482,8 @@ export function Exchange() {
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={closeForm}>取消</Button>
-              <Button onClick={() => void save()} disabled={!form.name.trim()}>保存</Button>
+              <ModalCancelButton disabled={saving} />
+              <Button onClick={() => void save()} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

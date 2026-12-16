@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, isPlainEnter } from "../components/ui";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
 import { safeUrl } from "../../utils/safe-url";
@@ -47,6 +47,7 @@ export function Competitors() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   // Agent-Reach 社交平台搜索（2026-12-07）：在 Twitter / Reddit / YouTube /
   // B站 / 小红书 / GitHub 上搜竞品动态，不用 API 费。
   const [arPlatform, setArPlatform] = useState("youtube");
@@ -78,6 +79,7 @@ export function Competitors() {
   }
 
   async function searchSocial() {
+    if (arBusy) return;
     if (!arQuery.trim()) {
       setArError("请先填搜索关键词（竞品公司名、产品名等）");
       return;
@@ -105,13 +107,16 @@ export function Competitors() {
 
   function openCreate() {
     setForm(emptyForm);
+    setFormBaseline(formSnapshot(emptyForm));
     setFormError("");
     setShowCreate(true);
   }
 
   function openEdit(c: Competitor) {
     setEditing(c);
-    setForm({ company: c.company, country: c.country || "", segment: c.segment || "", threatLevel: c.threatLevel, website: c.website || "", strengths: c.strengths || "", weaknesses: c.weaknesses || "", competingProducts: c.competingProducts || "", ourStrategy: c.ourStrategy || "" });
+    const initialForm = { company: c.company, country: c.country || "", segment: c.segment || "", threatLevel: c.threatLevel, website: c.website || "", strengths: c.strengths || "", weaknesses: c.weaknesses || "", competingProducts: c.competingProducts || "", ourStrategy: c.ourStrategy || "" };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setFormError("");
     setShowCreate(true);
   }
@@ -221,7 +226,7 @@ export function Competitors() {
                 placeholder="例如：竞品公司名、产品名…"
                 value={arQuery}
                 onChange={(e) => setArQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") searchSocial(); }}
+                onKeyDown={(e) => { if (isPlainEnter(e)) void searchSocial(); }}
               />
             </label>
             <Button magnetic onClick={searchSocial} disabled={arBusy}>{arBusy ? "搜索中…" : "搜索"}</Button>
@@ -302,7 +307,7 @@ export function Competitors() {
       </p>
 
       {showCreate && (
-        <Modal title={editing ? `编辑竞争公司：${editing.company}` : "新建竞争公司"} onClose={closeModal}>
+        <Modal title={editing ? `编辑竞争公司：${editing.company}` : "新建竞争公司"} onClose={closeModal} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -348,7 +353,7 @@ export function Competitors() {
             </label>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={create} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

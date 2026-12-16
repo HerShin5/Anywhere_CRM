@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, RefreshButton, isPlainEnter } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { formatShanghaiDateTime } from "../local-date";
 
@@ -198,7 +198,7 @@ export function WhatsApp() {
 
   async function send() {
     const content = draft.trim();
-    if (!content || !selectedId) return;
+    if (!content || !selectedId || sending) return;
     setSending(true);
     setFormError("");
     setNotice("");
@@ -370,7 +370,7 @@ export function WhatsApp() {
                   disabled={!canManage}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") void send();
+                    if (isPlainEnter(e)) void send();
                   }}
                   style={{ flex: 1 }}
                 />

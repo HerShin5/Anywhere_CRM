@@ -10,7 +10,7 @@ import { DEPARTMENTS, MEMBER_ROLES, api, assignMemberRole, baseRoleCode, fetchRo
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { roleLabel } from "../labels";
@@ -62,6 +62,7 @@ export function OrgStructure() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("org-accounts", () => api.members.list());
   const members = q.data?.accounts ?? [];
   // 自定义角色动态并入下拉（本页只有管理员/超级管理员能进，总览可拉；拉不到就只显示基础角色+当前值补位）。
@@ -122,13 +123,14 @@ export function OrgStructure() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (m: Member) => {
     const custom = currentCustomRole(m.id);
-    setForm({
+    const initialForm: FormState = {
       name: m.name,
       username: m.username || "",
       email: m.email || "",
@@ -137,7 +139,9 @@ export function OrgStructure() {
       department: m.department || "销售",
       managerId: m.managerId || "",
       status: m.status,
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(m);
   };
@@ -363,7 +367,7 @@ export function OrgStructure() {
       )}
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建成员" : `编辑成员：${editing?.name}`} onClose={closeModal}>
+        <Modal title={showCreate ? "新建成员" : `编辑成员：${editing?.name}`} onClose={closeModal} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               姓名（真实姓名）*
@@ -457,7 +461,7 @@ export function OrgStructure() {
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={closeModal}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

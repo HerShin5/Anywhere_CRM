@@ -14,7 +14,7 @@ import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
@@ -143,6 +143,7 @@ export function Deals() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [stageChangingId, setStageChangingId] = useState<string | null>(null);
   const routeQ = route.query.get("q") || "";
   const [keyword, setKeyword] = useState(routeQ);
@@ -151,6 +152,7 @@ export function Deals() {
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);
   const [stageError, setStageError] = useState("");
+  const [stageBaseline, setStageBaseline] = useState<string | null>(null);
   const q = useQuery("deals", () => api.deals.list());
   // 新建/编辑商机要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
@@ -168,12 +170,13 @@ export function Deals() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (d: Deal) => {
-    setForm({
+    const initialForm: FormState = {
       customerId: d.customerId,
       title: d.title,
       product: d.product || "",
@@ -183,7 +186,9 @@ export function Deals() {
       nextAction: d.nextAction || "",
       nextActionAt: (d.nextActionAt || "").slice(0, 10),
       expectedCloseAt: (d.expectedCloseAt || "").slice(0, 10),
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(d);
   };
@@ -250,14 +255,16 @@ export function Deals() {
     if (d.stage === "成交" || d.stage === "丢单") { toast.error("已关闭的商机不能继续推进阶段。"); return; }
     if (stage === "丢单") { toast.error("丢单请走丢单复盘，不能直接拖到丢单列。"); return; }
     setStageError("");
-    setStageForm({
+    const initialStageForm = {
       deal: d, stage,
       result: `推进到「${stage}」`,
       nextAction: d.nextAction || "继续跟进",
       nextActionAt: (d.nextActionAt || "").slice(0, 10),
       expectedCloseAt: (d.expectedCloseAt || "").slice(0, 10),
       transitionReason: "", wonReason: "",
-    });
+    };
+    setStageForm(initialStageForm);
+    setStageBaseline(formSnapshot(initialStageForm));
   };
 
   const submitStage = async () => {
@@ -393,7 +400,7 @@ export function Deals() {
       )}
 
       {stageForm && (
-        <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)}>
+        <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)} dirty={isFormDirty(stageForm, stageBaseline)} busy={stageChangingId === stageForm.deal.id}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>推进结果 *
               <Input value={stageForm.result} onChange={(e) => setStageForm({ ...stageForm, result: e.target.value })} placeholder="例如：客户确认报价，进入样品" />
@@ -421,14 +428,14 @@ export function Deals() {
             )}
             {stageError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{stageError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => setStageForm(null)}>取消</Button>
+              <ModalCancelButton disabled={stageChangingId === stageForm.deal.id} />
               <Button onClick={submitStage} disabled={stageChangingId === stageForm.deal.id}>{stageChangingId ? "推进中…" : `确认推进到「${stageForm.stage}」`}</Button>
             </div>
           </div>
         </Modal>
       )}
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建商机" : `编辑商机：${editing?.title}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建商机" : `编辑商机：${editing?.title}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               客户 *
@@ -479,7 +486,7 @@ export function Deals() {
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
