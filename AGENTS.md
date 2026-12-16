@@ -439,6 +439,8 @@
 | 2026-12-16 | 听澜🌊 | 入口包版本自检：旧文档/bfcache 不重请求服务器时启动自查 index.html 入口包名，对不上整页刷新一次 | frontend/src/app/chunk-reload.ts, frontend/src/self-test.ts | 根源实测：8813a85 部署后硬刷新仍见坐标标签，服务器容器/公网已是新包（Dashboard-BIOoi7rc.js 无标签、index no-store、无 SW），外层 nginx 日志显示浏览器 14:53 加载旧包后 15:20 只有 API 请求、没重新请求文档，旧 SPA 在内存/bfcache。启动+pageshow(persisted) 拉 /index.html(no-store) 对入口包名，冷却 60s 防循环，只启动查不打断填表 |
 | 2026-12-16 | 听澜🌊 | 部署记录：入口包版本自检 b0165e9 正式部署（仅网关） | AGENTS.md | 服务器 /root/service-crm-b0165e9 git archive 干净源码（sha256 489783c2… 本地/服务器一致）重建 gateway:b0165e9，backend/communication 同 digest 重打标签未重启；四容器 healthy，公网首页 200 入口 index-TssDV9qO.js、Dashboard-DmmyO2Tx.js 无坐标标签、index Cache-Control no-store、/api/health ok；镜像只留当前 b0165e9/上一版 8813a85/回滚，磁盘 69% 剩 19G。旧标签页需真刷新一次拿到新入口，之后启动自检防旧文档 |
 
+| 2026-12-16 | 听澜🌊 | 修 CI YAML 引号 + 冻结 ensure 新增（分支 fix/ci-yaml-ensure-guard-20261216） | .github/workflows/ci.yml, scripts/check-ensure-baseline.mjs, scripts/check-ensure-baseline.test.mjs, scripts/ensure-baseline.json, docs/schema-migrations.md, AGENTS.md | ci.yml 第69/71/74行 step name 含未引号冒号致 YAML 解析失败、workflow 0 jobs，三处 name 全部加引号并本地 YAML 校验通过（3 jobs）；新增 docs/schema-migrations.md：冻结 ensure 新增（基线 27 定义/60 调用点/431 DDL helper 调用/230 CREATE/60 ALTER），新表新列走正式版本化迁移规范（命名、可重入、expand-only、台账、回滚、例外流程），并说明本批不拆 mysql-store 业务逻辑的原因与下一候选（ensure 注册表清单合一）；CI build-test 装依赖前加 ensure 基线守卫（纯计数逻辑与 IO 分离、6 个单元测试、反向验证加一处调用即红）；仅 CI/文档/脚本，未改业务代码、未部署生产 |
+
 **记录格式：**
 - 日期：YYYY-MM-DD
 - Agent：你的名字 + 表情（如：清辉 🌙、象成 🐘、静言 🍃）
