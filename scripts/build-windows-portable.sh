@@ -153,10 +153,10 @@ find "$RUNTIME_ROOT/mariadb/bin" -maxdepth 1 -type f \
 
 log "7/9 安装启动、停止、诊断与事务更新脚本"
 cp "$PROJECT_ROOT/scripts/windows/"*.ps1 "$PROJECT_ROOT/scripts/windows/"*.psm1 "$PROJECT_ROOT/scripts/windows/"*.mjs "$RUNTIME_ROOT/"
-cp "$PROJECT_ROOT/scripts/windows/Service CRM-CRM.cmd" "$PACKAGE_ROOT/START-SERVICE-CRM.cmd"
-cp "$PROJECT_ROOT/scripts/windows/Service CRM-CRM-Stop.cmd" "$PACKAGE_ROOT/STOP-SERVICE-CRM.cmd"
-cp "$PROJECT_ROOT/scripts/windows/Service CRM-CRM-Diagnose.cmd" "$PACKAGE_ROOT/DIAGNOSE-SERVICE-CRM.cmd"
-cp "$PROJECT_ROOT/scripts/windows/Service CRM-CRM-Update.cmd" "$PACKAGE_ROOT/UPDATE-GOODJOB.cmd"
+cp "$PROJECT_ROOT/scripts/windows/Service-CRM.cmd" "$PACKAGE_ROOT/START-SERVICE-CRM.cmd"
+cp "$PROJECT_ROOT/scripts/windows/Service-CRM-Stop.cmd" "$PACKAGE_ROOT/STOP-SERVICE-CRM.cmd"
+cp "$PROJECT_ROOT/scripts/windows/Service-CRM-Diagnose.cmd" "$PACKAGE_ROOT/DIAGNOSE-SERVICE-CRM.cmd"
+cp "$PROJECT_ROOT/scripts/windows/Service-CRM-Update.cmd" "$PACKAGE_ROOT/UPDATE-SERVICE-CRM.cmd"
 PUBLIC_KEY_PATH="${SERVICE_CRM_UPDATE_PUBLIC_KEY:-$PROJECT_ROOT/scripts/windows/update-public-key.pem}"
 if [[ -f "$PUBLIC_KEY_PATH" ]]; then
   cp "$PUBLIC_KEY_PATH" "$RUNTIME_ROOT/update-public-key.pem"

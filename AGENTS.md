@@ -74,6 +74,7 @@
 
 | 2026-12-16 | 听澜🌊 | 修 CI YAML 引号 + 冻结 ensure 新增（分支 fix/ci-yaml-ensure-guard-20261216） | .github/workflows/ci.yml, scripts/check-ensure-baseline.mjs, scripts/check-ensure-baseline.test.mjs, scripts/ensure-baseline.json, docs/schema-migrations.md, AGENTS.md | ci.yml 第69/71/74行 step name 含未引号冒号致 YAML 解析失败、workflow 0 jobs，三处 name 全部加引号并本地 YAML 校验通过（3 jobs）；新增 docs/schema-migrations.md：冻结 ensure 新增（基线 27 定义/60 调用点/431 DDL helper 调用/230 CREATE/60 ALTER），新表新列走正式版本化迁移规范（命名、可重入、expand-only、台账、回滚、例外流程），并说明本批不拆 mysql-store 业务逻辑的原因与下一候选（ensure 注册表清单合一）；CI build-test 装依赖前加 ensure 基线守卫（纯计数逻辑与 IO 分离、6 个单元测试、反向验证加一处调用即红）；仅 CI/文档/脚本，未改业务代码、未部署生产 |
 | 2026-12-16 | 听澜🌊 | 仓库整理1+2+3：根目录归档、AGENTS瘦身 | docs/archive/、docs/changelog/、AGENTS.md | 17个一次性文件移docs/archive；12-06至13共369条记录归档，AGENTS 468K降至60K |
+| 2026-12-16 | 听澜🌊 | 仓库整理4+5：旧命名脚本去重、大文件拆一块 | scripts/windows/、scripts/build-windows-portable.sh、scripts/remove-commission-data.mjs（删）、backend/src/prospect-execution-helpers.ts、backend/src/prospect-execution-kernel.ts、AGENTS.md | Windows 脚本 GoodJob/Service-CRM 两套逐字重复，只留 Service-CRM 套并把内部引用（Runtime 模块、Start/Stop/Update/Diagnose 文件名）改指 Service-CRM 套，删 GoodJob 套 9 文件；build-windows-portable.sh 原引用不存在的 Service CRM-CRM.cmd 等文件名一并修对；提成已彻底删除，remove-commission-data.mjs 无引用退役删除。prospect-execution-kernel 拆出纯函数小块 prospect-execution-helpers.ts（错误类+时间/hash/安全文案 48 行），kernel 6044→6008 行、错误类 re-export 保持兼容。验证：backend tsc 过、prospect-execution-kernel-test 过、mysql-binlog-guard 过（引用 Start-Service-CRM.ps1）。未部署生产（脚本与纯重构，待随下批部署） |
 
 **记录格式：**
 - 日期：YYYY-MM-DD

@@ -6,7 +6,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-Import-Module (Join-Path $PSScriptRoot "GoodJob.Runtime.psm1") -Force
+Import-Module (Join-Path $PSScriptRoot "Service-CRM.Runtime.psm1") -Force
 $context = New-GoodJobContext -PackageRoot $PackageRoot -DataRoot $DataRoot
 $log = Start-GoodJobLog -Context $context -Prefix "launcher"
 $stage = "启动前检查"

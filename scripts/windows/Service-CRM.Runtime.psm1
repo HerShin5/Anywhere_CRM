@@ -469,7 +469,7 @@ function Set-GoodJobRuntimeEnvironment {
         AGENT_KNOWLEDGE_DIR = (Join-Path $AppDirectory "agent-knowledge")
         SERVICE_CRM_DATA_DIR = $Context.DataRoot; SERVICE_CRM_APP_DIR = $AppDirectory
         SERVICE_CRM_PACKAGE_ROOT = $Context.PackageRoot; SERVICE_CRM_UPLOADS_DIR = $Context.UploadsRoot
-        SERVICE_CRM_UPDATER_SCRIPT = (Join-Path $Context.PackageRoot "runtime\Update-GoodJob.ps1")
+        SERVICE_CRM_UPDATER_SCRIPT = (Join-Path $Context.PackageRoot "runtime\Update-Service-CRM.ps1")
         SERVICE_CRM_UPDATE_CONFIG_FILE = $Context.UpdateConfigFile
         SERVICE_CRM_UPDATE_PROGRESS_FILE = $Context.UpdateProgressFile
         SERVICE_CRM_UPDATE_PUBLIC_KEY = (Join-Path $Context.PackageRoot "runtime\update-public-key.pem")
