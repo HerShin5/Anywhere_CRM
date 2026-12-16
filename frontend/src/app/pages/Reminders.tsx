@@ -3,13 +3,12 @@
  * 后端是“规则”不是单条提醒：每条规则按条件匹配客户，命中后在待办中心生成待办。
  * 后端：GET/POST /api/reminders、PATCH /api/reminders/:id、
  * POST /api/reminders/:id/toggle（注册在 backend/src/routes/workspace.ts）。
- * 注意：后端暂无删除提醒规则的接口，页面的「删除」改为停用该规则（见 remove）。
+ * 注意：后端暂无删除提醒规则的接口，所以页面不放删除按钮；不用了就点「停用」，随时可再启用。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
-import { confirmDialog } from "../components/Confirm";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 
 export interface Reminder {
   id: string;
@@ -80,6 +79,7 @@ export function Reminders() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("reminders", () => apiClient<{ reminders: Reminder[] }>("/api/reminders"));
   const rows = useMemo(() => {
     const list = q.data?.reminders ?? [];
@@ -110,12 +110,13 @@ export function Reminders() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (r: Reminder) => {
-    setForm({
+    const initialForm: FormState = {
       title: r.title,
       ruleType: r.ruleType || "quote_no_reply",
       targetStage: r.targetStage || "已报价",
@@ -125,7 +126,9 @@ export function Reminders() {
       priority: r.priority || "medium",
       generateTodo: r.generateTodo || false,
       enabled: r.enabled !== false && r.status !== "disabled",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(r);
   };
@@ -170,30 +173,6 @@ export function Reminders() {
       setSaveError(e instanceof Error ? e.message : "保存失败");
     } finally {
       setSaving(false);
-    }
-  };
-
-  // 后端暂无 DELETE /api/reminders/:id：删除改为停用规则，并明确告诉用户，
-  // 而不是静默失败或假装删掉了。
-  const remove = async (r: Reminder) => {
-    if (
-      !await confirmDialog(
-        `后端暂无删除提醒规则的接口，确定改为停用规则「${r.title}」吗？停用后不再生成新的跟进提醒，已生成的待办不受影响。`,
-      )
-    )
-      return;
-    setBusyId(r.id);
-    setActionError("");
-    try {
-      await apiClient(`/api/reminders/${encodeURIComponent(r.id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ enabled: false }),
-      });
-      await refresh();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "停用失败");
-    } finally {
-      setBusyId("");
     }
   };
 
@@ -262,9 +241,6 @@ export function Reminders() {
                     <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => toggle(r.id)}>
                       {r.enabled === false || r.status === "disabled" ? "启用" : "停用"}
                     </button>
-                    <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => remove(r)}>
-                      删除
-                    </button>
                   </span>
                 ),
               },
@@ -275,7 +251,7 @@ export function Reminders() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建提醒规则" : `编辑提醒：${editing?.title}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建提醒规则" : `编辑提醒：${editing?.title}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               提醒标题（留空按规则自动生成）
@@ -347,7 +323,7 @@ export function Reminders() {
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

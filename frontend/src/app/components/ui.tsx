@@ -2,8 +2,57 @@
  * 基础组件库（仿 Twenty 的 twenty-ui 定位：全应用共用的小组件）。
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+/** 中文输入法组词中按回车是选词，不是发送/搜索/跳转。
+ * React 事件看 nativeEvent.isComposing；keyCode 229 是老浏览器/部分输入法的组词标记，一并挡住。 */
+export interface ImeKeyboardEventLike {
+  key?: string;
+  keyCode?: number;
+  isComposing?: boolean;
+  nativeEvent?: { isComposing?: boolean; keyCode?: number };
+}
+export function isImeComposing(event: ImeKeyboardEventLike | null | undefined): boolean {
+  return Boolean(
+    event?.isComposing ||
+    event?.nativeEvent?.isComposing ||
+    event?.keyCode === 229 ||
+    event?.nativeEvent?.keyCode === 229,
+  );
+}
+/** 只有非组词状态的回车才算用户真的要提交/发送/打开。 */
+export function isPlainEnter(event: ImeKeyboardEventLike | null | undefined): boolean {
+  return event?.key === "Enter" && !isImeComposing(event);
+}
+
+/** 长表单 dirty 判断：打开弹窗时存一份快照，当前值与快照不同就是改过没保存。
+ * 只用于普通表单对象（字符串/数字/布尔/数组），不存函数和循环引用。 */
+function canonicalFormValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    // 标签/权限这类集合只看选了什么，不看勾选顺序：取消再勾回不应误报未保存。
+    return value
+      .map(canonicalFormValue)
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, canonicalFormValue(v)]),
+    );
+  }
+  return value;
+}
+export function formSnapshot(value: unknown): string {
+  return JSON.stringify(canonicalFormValue(value)) ?? "";
+}
+export function isFormDirty(current: unknown, initialSnapshot: string | null | undefined): boolean {
+  return initialSnapshot !== null && initialSnapshot !== undefined && formSnapshot(current) !== initialSnapshot;
+}
+export function shouldConfirmModalClose(dirty: boolean | undefined, confirmClose = true): boolean {
+  return Boolean(dirty && confirmClose);
+}
 
 /** 视频1 原则：系统开了减动效时，所有数字动画/打字机直接出最终结果。 */
 export function prefersReducedMotion(): boolean {
@@ -391,32 +440,81 @@ const modalStack: symbol[] = [];
 const FOCUSABLE_SELECTOR = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 /**
- * Modal（无障碍行为层，2026-12-09 补齐）：
+ * Modal（无障碍行为层，2026-12-09 补齐；2026-12-16 加 dirty 守卫）：
  * - 按 Esc 关闭；Tab 焦点锁在弹窗内，不跑到弹窗后面的页面上；
  * - role="dialog" + aria-modal + aria-labelledby；打开时焦点进弹窗，关闭后焦点还原到打开前的位置；
  * - 离场：点关闭/Esc/遮罩先加 is-closing 跑 150ms 离场动画，再调 onClose 让调用方卸载；
  *   减动效时 0ms 直接关；快速连点只认第一次，卸载时清定时器。
- * 调用方 API 不变（title/onClose/children），47 处调用点一个都不动。
+ * - dirty=true 时，遮罩/Esc/✕/弹窗内「取消」（ModalCancelButton）都不直接关，
+ *   先在弹窗底部问「放弃未保存修改吗」；选继续编辑就留在表单里，内容不丢。
+ * - busy=true（保存中）时不许关：请求已经发出，关掉会让人以为放弃了、其实可能已保存。
+ * 没传 dirty/busy 的旧调用点行为不变。
  */
+const ModalCloseContext = createContext<(() => void) | null>(null);
+
+/** 弹窗内自定义按钮想走同一套 dirty 守卫时用；普通取消按钮直接用 ModalCancelButton。 */
+export function useModalRequestClose(): (() => void) | null {
+  return useContext(ModalCloseContext);
+}
+
+/** 长表单的「取消」按钮：和遮罩/Esc/✕ 走同一条守卫，改过没保存会先确认放弃。 */
+export function ModalCancelButton({
+  children = "取消",
+  disabled,
+}: {
+  children?: ReactNode;
+  disabled?: boolean;
+}) {
+  const requestClose = useModalRequestClose();
+  return (
+    <Button variant="subtle" disabled={disabled} onClick={() => requestClose?.()}>
+      {children}
+    </Button>
+  );
+}
+
 export function Modal({
   title,
   onClose,
   children,
+  dirty = false,
+  confirmClose = true,
+  confirmCloseMessage = "有未保存的修改，确定放弃吗？放弃后刚才填的内容会丢掉。",
+  busy = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** 表单改过还没保存：关弹窗前先确认放弃。 */
+  dirty?: boolean;
+  /** dirty 时是否确认；默认确认，特殊只读弹窗可关。 */
+  confirmClose?: boolean;
+  confirmCloseMessage?: string;
+  /** 保存中：暂时不许关，避免「以为放弃、其实已保存」。 */
+  busy?: boolean;
 }) {
   const [closing, setClosing] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const closingRef = useRef(false);
+  const confirmingDiscardRef = useRef(false);
   const closeTimer = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
+  const focusBeforeDiscardRef = useRef<HTMLElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const confirmCloseRef = useRef(confirmClose);
+  confirmCloseRef.current = confirmClose;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const titleId = useId();
+  const discardTitleId = useId();
+  const discardDescId = useId();
 
-  const requestClose = useCallback(() => {
+  const forceClose = useCallback(() => {
     if (closingRef.current) return;
     if (prefersReducedMotion()) {
       onCloseRef.current();
@@ -426,6 +524,37 @@ export function Modal({
     setClosing(true);
     closeTimer.current = window.setTimeout(() => onCloseRef.current(), 150);
   }, []);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current || confirmingDiscardRef.current || busyRef.current) return;
+    if (shouldConfirmModalClose(dirtyRef.current, confirmCloseRef.current)) {
+      focusBeforeDiscardRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      confirmingDiscardRef.current = true;
+      setConfirmingDiscard(true);
+      return;
+    }
+    forceClose();
+  }, [forceClose]);
+
+  const cancelDiscard = useCallback(() => {
+    confirmingDiscardRef.current = false;
+    setConfirmingDiscard(false);
+    const prev = focusBeforeDiscardRef.current;
+    if (prev && document.contains(prev)) prev.focus();
+  }, []);
+
+  useEffect(() => {
+    if (confirmingDiscard) continueButtonRef.current?.focus();
+  }, [confirmingDiscard]);
+
+  // 保存开始后把「放弃确认」收起：这时已经不能放弃了，留着会误导。
+  useEffect(() => {
+    if (busy && confirmingDiscardRef.current) {
+      confirmingDiscardRef.current = false;
+      setConfirmingDiscard(false);
+    }
+  }, [busy]);
 
   useEffect(() => {
     const stackId = Symbol("modal");
@@ -440,11 +569,15 @@ export function Modal({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // 输入法组词中按 Esc 是取消选词，不是关弹窗。
+        if (isImeComposing(e)) return;
         // 浮层栈：只有栈顶弹窗响应 Esc，底下表单不跟着关丢内容
         if (modalStack[modalStack.length - 1] !== stackId) return;
         e.preventDefault();
         e.stopPropagation();
-        requestClose();
+        // 正在问「放弃吗」时按 Esc = 继续编辑，不直接丢表单。
+        if (confirmingDiscardRef.current) cancelDiscard();
+        else requestClose();
         return;
       }
       if (e.key !== "Tab" || !dialogRef.current) return;
@@ -474,7 +607,7 @@ export function Modal({
       const prev = previouslyFocusedRef.current;
       if (prev && document.contains(prev)) prev.focus();
     };
-  }, [requestClose]);
+  }, [requestClose, cancelDiscard]);
 
   return (
     <div className={`modal-backdrop${closing ? " is-closing" : ""}`} onClick={requestClose}>
@@ -489,11 +622,53 @@ export function Modal({
       >
         <header className="modal-head">
           <h3 id={titleId}>{title}</h3>
-          <button className="btn btn-ghost" onClick={requestClose} aria-label="关闭">
+          <button
+            className="btn btn-ghost"
+            onClick={requestClose}
+            disabled={busy}
+            aria-label="关闭"
+            title={busy ? "保存中，暂时不能关闭" : undefined}
+          >
             ✕
           </button>
         </header>
-        <div className="modal-body">{children}</div>
+        <ModalCloseContext.Provider value={requestClose}>
+          <div className="modal-body">{children}</div>
+        </ModalCloseContext.Provider>
+        {confirmingDiscard && (
+          <div
+            className="modal-discard"
+            role="alertdialog"
+            aria-labelledby={discardTitleId}
+            aria-describedby={discardDescId}
+          >
+            <div className="modal-discard-text">
+              <strong id={discardTitleId}>放弃未保存的修改吗？</strong>
+              <span id={discardDescId}>{confirmCloseMessage}</span>
+            </div>
+            <div className="modal-discard-actions">
+              <button
+                ref={continueButtonRef}
+                type="button"
+                className="btn btn-subtle"
+                onClick={cancelDiscard}
+              >
+                继续编辑
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  confirmingDiscardRef.current = false;
+                  setConfirmingDiscard(false);
+                  forceClose();
+                }}
+              >
+                放弃修改
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

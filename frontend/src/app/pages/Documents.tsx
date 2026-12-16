@@ -6,16 +6,15 @@
  * 编辑走 PATCH /api/trade-documents/:id（须发完整单据体；已审批/已导出的单据后端会 409 拒绝，
  * 请另存新版本）。新建走 POST /api/trade-documents（标题、单据号、出单日期、至少一行明细必填；
  * 卖方公司由单据默认配置补齐，未配置时后端会 400 提示）。
- * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内「删除」按钮会明说这一点，
- * 等后端补了删除接口再接线，不要静默失败。
+ * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内只放「删除说明」，
+ * 点开先说清删不了，不让用户先确认删除、最后才被告知。
  */
 import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
-import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiDateKey, shanghaiToday } from "../local-date";
 import { useRoute } from "../router";
@@ -126,6 +125,7 @@ export function Documents() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("trade-documents", () => apiClient<{ documents: TradeDocument[] }>("/api/trade-documents"));
 
   const rows = useMemo(() => {
@@ -138,14 +138,17 @@ export function Documents() {
   }, [q.data, keyword]);
 
   const openCreate = () => {
-    setForm(EMPTY_FORM);
+    // 出单日期默认今天：打开时现算，不用模块加载时那份旧日期。
+    const initialForm = { ...EMPTY_FORM, issueDate: shanghaiToday() };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (d: TradeDocument) => {
     const firstItem = d.items?.[0];
-    setForm({
+    const initialForm: FormState = {
       type: d.type,
       title: d.title || `${TYPE_LABEL[d.type]} ${d.number}`,
       number: d.number,
@@ -158,7 +161,9 @@ export function Documents() {
       itemProduct: firstItem?.product || "",
       itemQty: String(firstItem?.quantity ?? 1),
       itemUnitPrice: String(firstItem?.unitPrice ?? ""),
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(d);
   };
@@ -249,11 +254,10 @@ export function Documents() {
     }
   };
 
-  // BACKEND GAP：后端没有 DELETE /api/trade-documents/:id。按钮保留、但点开就明说缺接口，
-  // 而不是假装删了或静默失败。
-  const remove = async (d: TradeDocument) => {
-    if (!await confirmDialog(`要删除单据「${d.number}」吗？`, { danger: true })) return;
-    toast.error("删不了：后端暂无删除单据接口。如需删除，请联系后端补齐接口。");
+  // BACKEND GAP：后端没有 DELETE /api/trade-documents/:id。按钮就叫「删除说明」，
+  // 点开立刻说清删不了，不先弹删除确认骗用户点完才知道。
+  const showDeleteUnavailable = (d: TradeDocument) => {
+    toast.error(`单据「${d.number}」现在不能删除。填错了先点「编辑」改对；已审批或已导出的单据不要覆盖，请另存新版本。`);
   };
 
   return (
@@ -319,7 +323,7 @@ export function Documents() {
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                    <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
                   </span>
                 ),
               },
@@ -331,7 +335,7 @@ export function Documents() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建单据" : `编辑单据：${editing?.number}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建单据" : `编辑单据：${editing?.number}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             {editing && (editing.status === "approved" || editing.status === "exported") && (
               <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>
@@ -401,7 +405,7 @@ export function Documents() {
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

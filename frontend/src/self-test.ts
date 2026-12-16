@@ -14,7 +14,7 @@ import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
-import { errorStateText } from "./app/components/ui.js";
+import { errorStateText, formSnapshot, isFormDirty, isImeComposing, isPlainEnter, shouldConfirmModalClose } from "./app/components/ui.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -234,4 +234,90 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     );
   }
 }
+
+// 前端止血批（2026-12-16）：IME 回车、MFA 独立表单、Exchange 防重复、
+// 删除按钮后果一致、长表单 dirty 守卫、登录小屏与 Radix 运行时依赖。
+{
+  // 中文输入法组词中按回车是选词，绝不能发送/搜索/跳转/加标签。
+  check(isPlainEnter({ key: "Enter" }), "普通回车应被认作提交");
+  check(!isPlainEnter({ key: "Enter", nativeEvent: { isComposing: true } }), "组词中回车不得提交");
+  check(!isPlainEnter({ key: "Enter", isComposing: true }), "isComposing 回车不得提交");
+  check(!isPlainEnter({ key: "Enter", keyCode: 229 }), "keyCode 229 组词回车不得提交");
+  check(!isPlainEnter({ key: "a" }), "非回车不得提交");
+  check(isImeComposing({ nativeEvent: { keyCode: 229 } }), "nativeEvent 229 应认作组词中");
+  for (const rel of [
+    "./app/components/GlobalSearch.tsx",
+    "./app/components/SavedViews.tsx",
+    "./app/components/DatePicker.tsx",
+    "./app/pages/WhatsApp.tsx",
+    "./app/pages/AiSteward.tsx",
+    "./app/pages/Customers.tsx",
+    "./app/pages/Competitors.tsx",
+    "./app/pages/Logs.tsx",
+  ]) {
+    const src = read(rel);
+    check(src.includes("isPlainEnter"), `${rel} 回车处理必须走 isPlainEnter（IME 守卫）`);
+    check(!src.includes('e.key === "Enter"') && !src.includes('e.key !== "Enter"'), `${rel} 不得裸判 Enter 绕过 IME 守卫`);
+  }
+  check(read("./app/components/GlobalSearch.tsx").includes("isImeComposing(e)"), "全局搜索组词中上下/Esc 不得操作结果");
+  check(read("./app/components/ui.tsx").includes("输入法组词中按 Esc 是取消选词"), "弹窗组词中 Esc 不得关弹窗");
+
+  // dirty 快照：没改不拦、改了才拦、关掉 confirmClose 不拦。
+  const initial = { company: "甲公司", tags: ["VIP"], qty: "1" };
+  const snap = formSnapshot(initial);
+  check(!isFormDirty({ ...initial, tags: ["VIP"] }, snap), "表单没改不应算 dirty");
+  check(isFormDirty({ ...initial, company: "乙公司" }, snap), "表单改过应算 dirty");
+  check(isFormDirty({ ...initial, tags: ["VIP", "新标签"] }, snap), "标签增减应算 dirty");
+  check(!isFormDirty({ qty: "1", tags: ["VIP"], company: "甲公司" }, snap), "字段顺序不同不应误报 dirty");
+  check(!isFormDirty(initial, null), "没有基线快照时不误拦");
+  check(shouldConfirmModalClose(true), "dirty 弹窗关闭前应确认放弃");
+  check(!shouldConfirmModalClose(false), "未改弹窗应直接关");
+  check(!shouldConfirmModalClose(true, false), "confirmClose=false 时不确认");
+  const uiSrc = read("./app/components/ui.tsx");
+  check(uiSrc.includes("继续编辑") && uiSrc.includes("放弃修改"), "dirty 弹窗应给继续编辑/放弃修改两个明确后果");
+  check(uiSrc.includes("ModalCancelButton") && uiSrc.includes("busyRef"), "弹窗取消与保存中关闭应走同一守卫");
+  for (const page of ["Customers", "Deals", "Orders", "Members", "OrgStructure", "Documents", "Leads", "Competitors", "Roles", "Reminders", "Exchange"]) {
+    const src = read(`./app/pages/${page}.tsx`);
+    check(src.includes("dirty={isFormDirty("), `${page} 长表单应接 dirty 守卫`);
+    check(src.includes("ModalCancelButton"), `${page} 取消按钮应走 dirty 守卫，不能直关丢表单`);
+  }
+
+  // 登录：MFA 独立表单 + label/aria/autoComplete + 小屏可滚动不裁切。
+  const login = read("./app/pages/Login.tsx");
+  check(login.includes('autoComplete="username"'), "登录用户名应允许浏览器自动填充");
+  check(login.includes('autoComplete="current-password"'), "登录密码应标 current-password");
+  check(!login.includes('autoComplete="off"'), "登录页不应关掉自动填充");
+  check(login.includes('htmlFor="mfa-code"') && login.includes('id="mfa-code"'), "MFA 验证码框必须有 label 关联");
+  check(login.includes('aria-describedby="mfa-code-hint"'), "MFA 验证码框应有 aria 说明");
+  check(login.includes('autoComplete="one-time-code"'), "MFA 验证码应标 one-time-code");
+  check(login.includes("submitMfaCode() : confirmMfaEnroll()") && login.includes('type="submit"'), "MFA 回车应提交验证码表单");
+  check(login.includes("min-h-dvh") && login.includes("overflow-y-auto"), "登录页小屏应可滚动");
+  check(!login.includes("max-h-screen overflow-hidden"), "登录页小屏不得裁切表单");
+
+  // Exchange 保存防重复：函数层加锁 + 按钮禁用/保存中文案。
+  const exchange = read("./app/pages/Exchange.tsx");
+  check(exchange.includes("savingRef.current"), "Exchange 保存应有函数层防重复锁");
+  check(exchange.includes("disabled={saving || !form.name.trim()}"), "Exchange 保存中按钮应禁用");
+  check(exchange.includes('saving ? "保存中…" : "保存"'), "Exchange 保存中应明示状态");
+
+  // 删除按钮名与后果一致：删不了先说清，实际停用就写停用。
+  const orders = read("./app/pages/Orders.tsx");
+  check(orders.includes("删除说明") && orders.includes("showDeleteUnavailable"), "订单删不了应先说明，不能先确认删除");
+  check(!orders.includes("要删除订单"), "订单不得先弹删除确认再说删不了");
+  const documents = read("./app/pages/Documents.tsx");
+  check(documents.includes("删除说明") && documents.includes("showDeleteUnavailable"), "单据删不了应先说明，不能先确认删除");
+  check(!documents.includes("要删除单据"), "单据不得先弹删除确认再说删不了");
+  const roles = read("./app/pages/Roles.tsx");
+  check(roles.includes("停用角色") && roles.includes("disableRole"), "角色实际停用，按钮应写停用角色");
+  check(!roles.includes(">删除</button>"), "角色页不得再有写删除实际停用的按钮");
+  const reminders = read("./app/pages/Reminders.tsx");
+  check(!reminders.includes(">删除<") && !reminders.includes("const remove"), "提醒规则删不了就不放删除按钮，只留停用/启用");
+
+  // Radix 是登录页运行时包，必须在 dependencies，不能只在 devDependencies。
+  for (const dep of ["@radix-ui/react-checkbox", "@radix-ui/react-label", "@radix-ui/react-slot"]) {
+    check(dep in (frontendPkg.dependencies ?? {}), `${dep} 应是前端运行时依赖`);
+    check(!(dep in (frontendPkg.devDependencies ?? {})), `${dep} 不应只放在 devDependencies`);
+  }
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

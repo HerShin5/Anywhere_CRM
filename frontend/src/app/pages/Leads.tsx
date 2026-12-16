@@ -11,7 +11,7 @@ import type { Lead, SavedViewFilters } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { SavedViewsBar } from "../components/SavedViews";
 import { useRoute } from "../router";
@@ -59,6 +59,7 @@ export function Leads() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState("");
   const [page, setPage] = useState(1);
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -78,12 +79,13 @@ export function Leads() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (l: Lead) => {
-    setForm({
+    const initialForm: FormState = {
       company: l.company,
       country: l.country || "",
       contact: l.contact || "",
@@ -92,7 +94,9 @@ export function Leads() {
       source: l.source || "手动录入",
       intent: (["高", "中", "低"].includes((l.intent || "").replace(/意向$/, "")) ? (l.intent || "").replace(/意向$/, "") : "中") as FormState["intent"],
       status: l.status || "new",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(l);
   };
@@ -264,7 +268,7 @@ export function Leads() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建线索" : `编辑线索：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建线索" : `编辑线索：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               公司 *
@@ -334,7 +338,7 @@ export function Leads() {
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

@@ -10,7 +10,7 @@ import { DEPARTMENTS, MEMBER_ROLES, api, assignMemberRole, baseRoleCode, fetchRo
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -60,6 +60,7 @@ export function Members() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const q = useQuery("members", () => api.members.list());
   const members = q.data?.accounts ?? [];
@@ -116,13 +117,14 @@ export function Members() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (m: Member) => {
     const custom = currentCustomRole(m.id);
-    setForm({
+    const initialForm: FormState = {
       name: m.name,
       username: m.username || "",
       email: m.email,
@@ -132,7 +134,9 @@ export function Members() {
       department: m.department || "销售",
       managerId: m.managerId || "",
       status: m.status,
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(m);
   };
@@ -427,7 +431,7 @@ export function Members() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新增成员" : `编辑成员：${editing?.name}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新增成员" : `编辑成员：${editing?.name}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               姓名（真实姓名）*
@@ -518,7 +522,7 @@ export function Members() {
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
