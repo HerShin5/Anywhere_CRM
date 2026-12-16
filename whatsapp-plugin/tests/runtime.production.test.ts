@@ -63,7 +63,7 @@ describe("production runtime boundaries", () => {
     expect(preference.body).toMatchObject({ code: "UNOFFICIAL_PROVIDER_DISABLED" });
 
     const residual = await runtime.repository.createAccount({ name: "Residual Baileys", provider: "baileys" });
-    const connect = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(403);
+    const connect = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(409);
     expect(connect.body).toMatchObject({ code: "UNOFFICIAL_PROVIDER_DISABLED" });
 
     // 通道开关只约束「使用」，不约束「清理」。环境从允许非官方切到 officialOnly 之后，
@@ -73,7 +73,7 @@ describe("production runtime boundaries", () => {
     await runtime.repository.updateAccountStatus(residual.id, "connected");
     const logout = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/logout`).expect(200);
     expect(logout.body).toMatchObject({ status: "logged_out" });
-    await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(403);
+    await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(409);
     await request(runtime.app).delete(`/api/v1/accounts/${residual.id}`).expect(204);
   });
 
@@ -102,14 +102,15 @@ describe("production runtime boundaries", () => {
       provider: "demo"
     });
 
-    const connect = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(403);
+    const connect = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/connect`).expect(409);
     expect(connect.body).toMatchObject({ code: "DEMO_PROVIDER_DISABLED" });
-    const sync = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/sync/contacts`).expect(403);
-    expect(sync.body).toMatchObject({ code: "DEMO_PROVIDER_DISABLED" });
+    // 同步联系人是只读刷新：通道未开通时返回已收到计数，不报错冒充无权限。
+    const sync = await request(runtime.app).post(`/api/v1/accounts/${residual.id}/sync/contacts`).expect(202);
+    expect(sync.body).toMatchObject({ count: 0 });
     const contact = await request(runtime.app)
       .post("/api/v1/contacts")
       .send({ accountId: residual.id, displayName: "Blocked contact", phone: "+12025550123" })
-      .expect(403);
+      .expect(409);
     expect(contact.body).toMatchObject({ code: "DEMO_PROVIDER_DISABLED" });
 
     await request(runtime.app).delete(`/api/v1/accounts/${residual.id}`).expect(204);

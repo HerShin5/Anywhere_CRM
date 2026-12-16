@@ -700,6 +700,35 @@ export class Repository {
   constructor(private readonly database: Database) {}
 
   /**
+   * 同一手机号的「认领」串行锁（进程内）。
+   *
+   * 多账号并发登录时，两个账号可能同时扫到同一个号：若各自先查
+   * findActiveAccountByPhone 再写 connected，中间没有串行化就会双双查不到
+   * 对方、双双上线（同号双活）。把「查冲突 + 写 connected」放进这把按号码
+   * 分片的锁里，第二个必然能看到第一个已写好的 connected 并被拦下。
+   * communication 是单容器单进程，这把锁覆盖 Baileys 与 Meta 两条通道；
+   * 不同号码互不阻塞，多账号并发登录不受影响。
+   */
+  private readonly phoneClaimQueues = new Map<string, Promise<void>>();
+
+  async withPhoneClaimLock<T>(phone: string, claim: () => Promise<T>): Promise<T> {
+    const previous = this.phoneClaimQueues.get(phone) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const queued = previous.catch(() => undefined).then(() => current);
+    this.phoneClaimQueues.set(phone, queued);
+    await previous.catch(() => undefined);
+    try {
+      return await claim();
+    } finally {
+      release();
+      if (this.phoneClaimQueues.get(phone) === queued) this.phoneClaimQueues.delete(phone);
+    }
+  }
+
+  /**
    * 读 CRM 共享库 users 表的 role（插件与 CRM 共用同一个 MySQL 库，用户的 id
    * 就是 CRM 登录用户的 id）。独立部署/测试环境没有 users 表时会抛错，
    * 由调用方兜底成 sales。只读，不写库。

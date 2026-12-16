@@ -186,27 +186,33 @@ export class MetaProvider implements ChannelProvider {
         throw new DomainError("META_WABA_MISMATCH", 422, "Meta Phone Number ID does not belong to the configured WABA");
       }
       const phone = normalizeDisplayPhone(payload.display_phone_number);
-      if (phone) {
-        const activeConflict = await this.repository.findActiveAccountByPhone(phone, accountId);
-        if (activeConflict) {
-          throw new DomainError(
-            "PHONE_ACTIVE_ON_OTHER_ACCOUNT",
-            409,
-            `This WhatsApp number is already active on account “${activeConflict.name}”; pause that account before switching channels`
-          );
+      // 与 Baileys 共用同一把同号认领锁：查冲突+写 connected 串行，
+      // 避免官方/免费两通道同时认领同一个号。
+      const claim = async (): Promise<void> => {
+        if (phone) {
+          const activeConflict = await this.repository.findActiveAccountByPhone(phone, accountId);
+          if (activeConflict) {
+            throw new DomainError(
+              "PHONE_ACTIVE_ON_OTHER_ACCOUNT",
+              409,
+              `这个 WhatsApp 号码已经在账号「${activeConflict.name}」上登录，不能两个账号同时用同一个号。先把那个账号退出登录，再连接这个账号。`
+            );
+          }
         }
-      }
-      if (this.connectionEpochs.get(accountId) !== connectionEpoch) return;
-      await this.repository.updateMetaVerification({
-        accountId,
-        enabled: true,
-        displayPhoneNumber: payload.display_phone_number ?? null,
-        verifiedName: payload.verified_name ?? null,
-        qualityRating: payload.quality_rating ?? null
-      });
-      this.connected.add(accountId);
-      const connected = await this.repository.updateAccountStatus(accountId, "connected", { phone, error: null });
-      this.realtime.publish("account.connection.changed", accountId, connected);
+        if (this.connectionEpochs.get(accountId) !== connectionEpoch) return;
+        await this.repository.updateMetaVerification({
+          accountId,
+          enabled: true,
+          displayPhoneNumber: payload.display_phone_number ?? null,
+          verifiedName: payload.verified_name ?? null,
+          qualityRating: payload.quality_rating ?? null
+        });
+        this.connected.add(accountId);
+        const connected = await this.repository.updateAccountStatus(accountId, "connected", { phone, error: null });
+        this.realtime.publish("account.connection.changed", accountId, connected);
+      };
+      if (phone) await this.repository.withPhoneClaimLock(phone, claim);
+      else await claim();
     } catch (error) {
       if (this.connectionEpochs.get(accountId) !== connectionEpoch) return;
       this.connected.delete(accountId);

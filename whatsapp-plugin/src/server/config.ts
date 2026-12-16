@@ -17,6 +17,12 @@ export interface AppConfig {
   seedDemo: boolean;
   enableDemoProvider?: boolean;
   autoMigrate?: boolean;
+  /**
+   * true=只允许 Meta 官方通道（Baileys 扫码通道未开通）。
+   * 生产未显式设置时默认 true（fail-closed，不会无意开启非官方通道）；
+   * 显式 WHATSAPP_OFFICIAL_ONLY=false 则生产也开通 Baileys（2026-12-16 大哥拍板），
+   * 同一用户可登录多个不同 WhatsApp 账号。
+   */
   officialOnly?: boolean;
   allowPrivateAiEndpoints: boolean;
   baileysProxyUrl?: string;
@@ -237,7 +243,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     if (seedDemo) throw new Error("SEED_DEMO must be false in production");
     if (enableDemoProvider) throw new Error("ALLOW_DEMO_PROVIDER must be false in production");
     if (autoMigrate) throw new Error("AUTO_MIGRATE must be false in production");
-    if (!officialOnly) throw new Error("WHATSAPP_OFFICIAL_ONLY must be true in production");
+    // WHATSAPP_OFFICIAL_ONLY 未设置时上面已默认 true（fail-closed）；
+    // 显式 false 是运维主动开通 Baileys，生产允许，不再拒绝启动。
     if ((environment.PLUGIN_TOKEN_SECRET?.trim().length || 0) < 32) {
       throw new Error("PLUGIN_TOKEN_SECRET (at least 32 characters) is required in production");
     }
@@ -285,4 +292,27 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     allowTestAuth,
     trustProxyHops
   };
+}
+
+/**
+ * 运行时生产边界（app.ts 启动时调用，与 loadConfig 的 env 校验同口径）。
+ * 抽出来是为了能单测：生产显式 officialOnly=false（开通 Baileys）必须能启动，
+ * 而 officialOnly 未设置时由调用方先按 nodeEnv 默认成 true（fail-closed）。
+ */
+export function assertProductionRuntimeBoundaries(
+  config: AppConfig,
+  resolved: { demoProviderEnabled: boolean; autoMigrate: boolean }
+): void {
+  if (config.nodeEnv !== "production") return;
+  if (config.databaseClient !== "mysql") throw new Error("DATABASE_CLIENT must be mysql in production");
+  if (!config.sessionMasterKey || Buffer.from(config.sessionMasterKey, "base64").length !== 32) {
+    throw new Error("SESSION_MASTER_KEY must decode to exactly 32 bytes in production");
+  }
+  if (config.seedDemo || resolved.demoProviderEnabled) throw new Error("Demo features must be disabled in production");
+  if (resolved.autoMigrate) throw new Error("AUTO_MIGRATE must be false in production");
+  // officialOnly=false 是显式开通 Baileys，生产允许；未设置时已在调用方默认 true。
+  const graphBaseUrl = config.metaGraphBaseUrl?.replace(/\/+$/u, "");
+  if (graphBaseUrl && graphBaseUrl !== "https://graph.facebook.com") {
+    throw new Error("META_GRAPH_BASE_URL must use https://graph.facebook.com in production");
+  }
 }
