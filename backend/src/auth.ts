@@ -421,7 +421,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   if (claims.scope === "plugin") {
     // Express 路由大小写不敏感、且会解码 %XX：拒绝清单必须按归一化后的路径比，
     // 否则 /API/ACCOUNTS、/api/%61ccounts、//api/accounts 能绕过清单直达路由。
-    let path = req.path || "";
+    // 子路由挂载后 req.path 会剥掉前缀（如 /api/integrations），必须用 originalUrl 全路径。
+    let path = (req.originalUrl || req.path || "").split("?")[0];
     try { path = decodeURIComponent(path); } catch { /* 非法编码按原文比对 */ }
     path = path.toLowerCase().replace(/\/{2,}/gu, "/").replace(/\/+$/u, "") || "/";
     const denied = [

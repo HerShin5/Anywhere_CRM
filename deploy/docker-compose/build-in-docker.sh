@@ -28,7 +28,7 @@ else
     --env PUPPETEER_SKIP_DOWNLOAD=1 \
     --env PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=1 \
     node:22-bookworm-slim \
-    sh -ec 'npm ci --no-audit --no-fund && npm --prefix whatsapp-plugin ci --no-audit --no-fund && npm run build'
+    sh -ec 'npm ci --ignore-scripts --no-audit --no-fund && npm --prefix whatsapp-plugin ci --no-audit --no-fund && npm run build'
 fi
 
 for required in \

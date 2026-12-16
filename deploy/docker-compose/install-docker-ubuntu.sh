@@ -30,5 +30,5 @@ systemctl enable --now docker
 docker version
 docker compose version
 printf '\nDocker、Compose、SVN 已安装。下一步执行：\n'
-printf '  svn checkout svn://gitee.com/sendoh-huang/good-job-private /opt/service-crm-src\n'
+printf '  # 用 https/ssh 拉源码到 /opt/service-crm-src（明文 svn:// 已禁用）\n'
 printf '  cd /opt/service-crm-src && ./update-docker.sh\n'
