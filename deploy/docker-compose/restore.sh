@@ -85,10 +85,13 @@ restore_volume() {
 }
 
 log "恢复 Service CRM MySQL"
+# 不再 GRANT ALL：DROP DATABASE 会清掉该库的库级授权，导入后由
+# db-privileges.sh apply 按最小权限清单重授运行时+迁移两个账号。
 compose exec -T mysql sh -ec \
-  'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" mysql -u root -e "DROP DATABASE IF EXISTS \`$MYSQL_DATABASE\`; CREATE DATABASE \`$MYSQL_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL PRIVILEGES ON \`$MYSQL_DATABASE\`.* TO '\''$MYSQL_USER'\''@'\''%'\''; FLUSH PRIVILEGES;"'
+  'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" mysql -u root -e "DROP DATABASE IF EXISTS \`$MYSQL_DATABASE\`; CREATE DATABASE \`$MYSQL_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"'
 gzip -dc "$target/mysql.sql.gz" | compose exec -T mysql sh -ec \
   'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" exec mysql -u root'
+"$SCRIPT_DIR/db-privileges.sh" apply
 
 log "恢复上传文件与 Communication 媒体"
 restore_volume anywherecrm_uploads_data uploads.tar.gz

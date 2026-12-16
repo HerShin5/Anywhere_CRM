@@ -67,7 +67,10 @@ import {
   persistMemoryCollection,
   seedMemoryCollectionBaseline
 } from "./memory-collections-persistence.js";
-import { initModuleStatePersistence } from "./module-state-persistence.js";
+import { ensureModuleStateSchema, initModuleStatePersistence } from "./module-state-persistence.js";
+import { ensureDatabaseBackupSchema } from "./database-backup.js";
+import { ensureMysqlDataImportSchema } from "./mysql-data-import.js";
+import { schemaEnsureEnabled } from "./schema-ensure.js";
 import { IncrementalPersistence } from "./incremental-persistence.js";
 import {
   createPersistGuard,
@@ -768,32 +771,40 @@ export async function createMysqlStore(
     process.env.NODE_ENV === "production"
       ? await acquireProductionInstanceLock(pool, processRole)
       : null;
-  await ensureSchema(pool);
+  // CRM_SCHEMA_ENSURE=false 时运行时不跑任何 DDL（纯 DML 账号），
+  // 表结构由部署时 backend-migrate（迁移账号）保证；默认开启保持旧行为。
+  const ensureEnabled = schemaEnsureEnabled();
+  if (!ensureEnabled) {
+    console.log("CRM_SCHEMA_ENSURE=false：跳过运行时 schema ensure，表结构以 backend-migrate 为准");
+  }
+  if (ensureEnabled) await ensureSchema(pool);
   // 止血第 1 件：13 类原只存内存集合的专表 + 三个 Map 模块的状态表。
-  await ensureMemoryCollectionsSchema(pool);
-  await initModuleStatePersistence(pool);
-  await ensureIamFoundationSchema(pool);
-  await ensureApprovalSchema(pool);
-  await ensureApprovalIndexes(pool);
-  await ensureIamBusinessTenantProjection(pool);
-  await ensureOrganizationIdentitySchema(pool);
-  await ensureOrganizationIdentityConflictReviewSchema(pool);
-  await ensureOrganizationRelationSchema(pool);
-  await ensureProspectCoverageSchema(pool);
-  await ensureProspectQualificationSchema(pool);
-  await ensureIntegrationSchema(pool);
-  await ensureExchangeSchema(pool);
-  await ensureKbTrainingSchema(pool);
-  await ensureOutreachJourneySchema(pool);
-  await ensureSenderMailboxSchema(pool);
-  await ensureSupplierSchema(pool);
-  await ensureMailCenterSchema(pool);
-  await ensureFileStorageSchema(pool);
-  await ensureResourceHubSchema(pool);
-  await ensureKnowledgeGovernanceSchema(pool);
-  await ensureAppSettingsSchema(pool);
-  await ensureAiEngineSchema(pool);
-  await ensureTelegramSchema(pool);
+  if (ensureEnabled) await ensureMemoryCollectionsSchema(pool);
+  await initModuleStatePersistence(pool, { ensureSchema: ensureEnabled });
+  if (ensureEnabled) {
+    await ensureIamFoundationSchema(pool);
+    await ensureApprovalSchema(pool);
+    await ensureApprovalIndexes(pool);
+    await ensureIamBusinessTenantProjection(pool);
+    await ensureOrganizationIdentitySchema(pool);
+    await ensureOrganizationIdentityConflictReviewSchema(pool);
+    await ensureOrganizationRelationSchema(pool);
+    await ensureProspectCoverageSchema(pool);
+    await ensureProspectQualificationSchema(pool);
+    await ensureIntegrationSchema(pool);
+    await ensureExchangeSchema(pool);
+    await ensureKbTrainingSchema(pool);
+    await ensureOutreachJourneySchema(pool);
+    await ensureSenderMailboxSchema(pool);
+    await ensureSupplierSchema(pool);
+    await ensureMailCenterSchema(pool);
+    await ensureFileStorageSchema(pool);
+    await ensureResourceHubSchema(pool);
+    await ensureKnowledgeGovernanceSchema(pool);
+    await ensureAppSettingsSchema(pool);
+    await ensureAiEngineSchema(pool);
+    await ensureTelegramSchema(pool);
+  }
   // P0-1 FIX: Removed ensureBuiltInSuperAdmin() call - hardcoded super admin removed.
   // Admin accounts must now be created via the first-time initialization flow (bootstrap-init.ts).
   setAppSettingsPool(pool);
@@ -2500,6 +2511,12 @@ export async function migrateMysqlSchema(input: {
     await ensureAppSettingsSchema(pool);
     await ensureAiEngineSchema(pool);
     await ensureTelegramSchema(pool);
+    // 以下四组此前只在运行时启动 ensure 里建，迁移入口漏了；
+    // CRM_SCHEMA_ENSURE=false 后运行时不再建表，必须由迁移账号在这里补齐。
+    await ensureMemoryCollectionsSchema(pool);
+    await ensureModuleStateSchema(pool);
+    await ensureDatabaseBackupSchema(pool, true);
+    await ensureMysqlDataImportSchema(pool, true);
     const prospectRunSnapshotRepair =
       await repairProspectRunExecutionSnapshotIntegrity(pool);
     const attemptsBloatRepair =

@@ -76,6 +76,8 @@ unset INITIAL_ADMIN_PASSWORD
   done
 } > "$SECRETS_DIR/admin_credentials.tsv"
 openssl rand -hex 32 > "$SECRETS_DIR/mysql_password"
+# 迁移账号密码：只挂 *-migrate 容器，见 db-privileges.sh。
+openssl rand -hex 32 > "$SECRETS_DIR/mysql_migration_password"
 openssl rand -hex 32 > "$SECRETS_DIR/mysql_root_password"
 openssl rand -hex 32 > "$SECRETS_DIR/postgres_password"
 openssl rand -base64 32 | tr -d '\n' > "$SECRETS_DIR/communication_session_key"
@@ -124,6 +126,8 @@ INITIAL_ADMIN_EMAIL=$INITIAL_ADMIN_EMAIL
 INITIAL_ADMIN_NAME=$INITIAL_ADMIN_NAME
 MYSQL_DATABASE=anywhere_crm_prod
 MYSQL_USER=anywhere_crm_app
+MYSQL_MIGRATION_USER=anywhere_crm_migrate
+CRM_SCHEMA_ENSURE=true
 ENABLE_API_DOCS=false
 SERVICE_CRM_BACKUP_RETENTION_COUNT=10
 MYSQL_MEMORY_LIMIT=768m
