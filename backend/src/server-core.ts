@@ -4,6 +4,7 @@
  */
 import cors from "cors";
 import { randomIdSuffix } from "./ids.js";
+import { flushModuleStateWrites } from "./module-state-persistence.js";
 import {
   emptySourceFilterStats,
   filterCountryMismatched,
@@ -7426,6 +7427,9 @@ export async function startServer() {
           else resolve();
         });
       });
+      // 关停前等 module-state write-through 队列写完，否则 ai-steward/auto-search/file-center
+      // 刚变更还没落库的记录会随进程退出丢失（flush 此前已定义但 shutdown 从未调用）。
+      await flushModuleStateWrites();
       await store.close?.();
       process.exit(0);
     } catch (error) {

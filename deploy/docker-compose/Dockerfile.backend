@@ -8,6 +8,7 @@ COPY frontend/package.json frontend/package.json
 COPY integration-sdk/package.json integration-sdk/package.json
 COPY integration-worker/package.json integration-worker/package.json
 COPY goodjob-runner/package.json goodjob-runner/package.json
+COPY vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --ignore-scripts --no-audit --no-fund
 COPY backend/tsconfig.json backend/tsconfig.json
@@ -58,6 +59,7 @@ COPY --chown=node:node frontend/package.json frontend/package.json
 COPY --chown=node:node integration-sdk/package.json integration-sdk/package.json
 COPY --chown=node:node integration-worker/package.json integration-worker/package.json
 COPY --chown=node:node goodjob-runner/package.json goodjob-runner/package.json
+COPY --chown=node:node vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
     && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
       --workspace backend --include-workspace-root=false \

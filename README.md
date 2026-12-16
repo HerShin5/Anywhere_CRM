@@ -2,6 +2,8 @@
 
 面向外贸销售团队的自托管 CRM：把客户、商机、跟进和 WhatsApp 沟通收在一个工作台里，每天打开就知道先跟谁。
 
+> Based on GoodJob (Apache 2.0) — 二次开发版本，上游归属与许可证声明保留，见文末「开源许可证」。
+
 ## 核心功能
 
 - **客户管理**：客户列表按跟进优先级排序（逾期 → 今天 → 无下一步 → 未来），闲置天数变色提醒；客户公池领取。
@@ -23,14 +25,14 @@ npm run dev
 
 ## 技术栈
 
-- 前端：React + TypeScript + Vite + Tailwind CSS，ECharts 图表
+- 前端：React + TypeScript + Vite + Tailwind CSS，图表为自研 SVG/CSS 组件（TrendChart），不引图表库
 - 后端：Node.js + Express + TypeScript，MySQL 存储，BullMQ / Redis 可选队列
 - WhatsApp 服务：Baileys / Meta Provider，Socket.IO 实时会话
 - 部署：Docker Compose
 
 ## 许可证
 
-Apache-2.0。Anywhere_CRM LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
+Apache-2.0。Anywhere_CRM 基于 GoodJob 二次开发，上游归属、LICENSE、NOTICE 与第三方组件声明（`THIRD_PARTY_NOTICES.md`）均保留，详见文末「开源许可证」。
 
 ---
 
@@ -448,7 +450,7 @@ npm run test:e2e
 
 - React / Vue 均可，推荐 Vue 3 + TypeScript + Element Plus 或 React + TypeScript + Ant Design Pro。
 - 状态管理：Pinia/Zustand。
-- 图表：ECharts。
+- 图表：自研 SVG/CSS 组件（TrendChart 柱状/折线），不引第三方图表库。
 - 表格：支持列配置、固定列、批量操作、虚拟滚动。
 
 后端：

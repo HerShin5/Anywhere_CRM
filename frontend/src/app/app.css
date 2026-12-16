@@ -1351,16 +1351,6 @@ html[data-bar-style="horizontal"] .funnel-track { height: 14px; }
 /* G1：世界时间卡上置灰的预设档位 hover 也不高亮 */
 .clock-card .dash-edit-size-btn:disabled:hover { background: transparent; border-color: rgb(255 255 255 / 0.28); }
 
-/* 编辑态坐标小标签：左下角等宽小字，真实 x/y/w/h 一眼可见，不挡操作 */
-.dash-rect-label {
-  position: absolute; left: 6px; bottom: 6px; z-index: 5;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px; line-height: 1.4; color: var(--muted);
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: 6px; padding: 1px 6px; white-space: nowrap;
-  pointer-events: none; user-select: none; -webkit-user-select: none;
-}
-
 /* 改大小手柄：卡片右下角，20×20 点击区（视觉只有右下角 10px 琥珀折角），cursor nwse-resize */
 .dash-edit-resize {
   position: absolute; right: 0; bottom: 0; z-index: 5;

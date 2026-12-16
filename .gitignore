@@ -48,3 +48,6 @@ deploy.env
 .mcp.json
 admin_credentials.tsv
 secrets/
+
+# SheetJS vendored tarball must be tracked (see vendor/README.md)
+!vendor/*.tgz
