@@ -5,7 +5,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Continue"
-Import-Module (Join-Path $PSScriptRoot "GoodJob.Runtime.psm1") -Force
+Import-Module (Join-Path $PSScriptRoot "Service-CRM.Runtime.psm1") -Force
 $context = New-GoodJobContext -PackageRoot $PackageRoot -DataRoot $DataRoot
 $report = Start-GoodJobLog -Context $context -Prefix "diagnosis"
 Initialize-GoodJobDirectories -Context $context

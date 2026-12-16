@@ -8,7 +8,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-Import-Module (Join-Path $PSScriptRoot "GoodJob.Runtime.psm1") -Force
+Import-Module (Join-Path $PSScriptRoot "Service-CRM.Runtime.psm1") -Force
 $context = New-GoodJobContext -PackageRoot $PackageRoot -DataRoot $DataRoot
 $log = Start-GoodJobLog -Context $context -Prefix "update"
 $lockStream = $null
@@ -225,7 +225,7 @@ try {
     $stage = "停止应用服务"
     Invoke-ExternalProcess -FilePath "powershell.exe" -Arguments @(
         "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-        (Join-Path $context.RuntimeRoot "Stop-GoodJob.ps1"), "-PackageRoot", $context.PackageRoot,
+        (Join-Path $context.RuntimeRoot "Stop-Service-CRM.ps1"), "-PackageRoot", $context.PackageRoot,
         "-DataRoot", $context.DataRoot, "-KeepDatabase"
     ) -LogPath $log | Out-Null
     $servicesStopped = $true
@@ -244,7 +244,7 @@ try {
     if (-not $NoRestart) {
         Invoke-ExternalProcess -FilePath "powershell.exe" -Arguments @(
             "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-            (Join-Path $context.RuntimeRoot "Start-GoodJob.ps1"), "-PackageRoot", $context.PackageRoot,
+            (Join-Path $context.RuntimeRoot "Start-Service-CRM.ps1"), "-PackageRoot", $context.PackageRoot,
             "-DataRoot", $context.DataRoot, "-NoBrowser"
         ) -LogPath $log | Out-Null
         if (-not (Wait-HttpReady -Url "http://127.0.0.1:$($context.ApiPort)/api/health" -TimeoutSeconds 90)) { throw "新版本健康检查未通过" }
@@ -267,7 +267,7 @@ try {
             if (-not $NoRestart) {
                 Invoke-ExternalProcess -FilePath "powershell.exe" -Arguments @(
                     "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                    (Join-Path $context.RuntimeRoot "Start-GoodJob.ps1"), "-PackageRoot", $context.PackageRoot,
+                    (Join-Path $context.RuntimeRoot "Start-Service-CRM.ps1"), "-PackageRoot", $context.PackageRoot,
                     "-DataRoot", $context.DataRoot, "-NoBrowser"
                 ) -LogPath $log | Out-Null
             }
