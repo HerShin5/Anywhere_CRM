@@ -149,8 +149,8 @@ export function workbuddyProcessEnvironment(): NodeJS.ProcessEnv {
  * 根因（2026-10-10 实测定位）：CLI（CodeBuddy Code）自己只扫描
  * `<cwd>/.codebuddy/skills/`、`~/.codebuddy/skills/` 与 connector 目录，
  * **不认 WorkBuddy 桌面版约定的 `.workbuddy/skills/`**。同仓对照实验：
- * 同时放 `.codebuddy/skills/goodjob-alpha` 与 `.workbuddy/skills/goodjob-beta`，
- * CLI 自报 alpha 已注册、beta MISSING。也就是说四个 goodjob 技能包虽然
+ * 同时放 `.codebuddy/skills/anywhere-alpha` 与 `.workbuddy/skills/anywhere-beta`，
+ * CLI 自报 alpha 已注册、beta MISSING。也就是说四个 anywhere 技能包虽然
  * 放在仓库里并进了版本控制，**在 CLI 任务中从未被加载过**（此前所有
  * 「技能评分/重写」都作用不到真实任务上）。
  *

@@ -4605,7 +4605,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
-  /** CRM 系统编号（`GJ-SO-YYMM-NNNN`），自动生成、不可改，只用于系统内定位。 */
+  /** CRM 系统编号（`AW-SO-YYMM-NNNN`），自动生成、不可改，只用于系统内定位。 */
   orderNo: string;
   /**
    * 公司自己的订单号（合同号 / 生产单号 / 财务单号一类），业务员手工录入。

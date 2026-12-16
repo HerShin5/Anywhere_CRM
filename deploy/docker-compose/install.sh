@@ -69,7 +69,7 @@ else
 fi
 
 legacy_postgres_volume=false
-if docker volume inspect goodjobcrm_postgres_data >/dev/null 2>&1; then
+if docker volume inspect anywherecrm_postgres_data >/dev/null 2>&1; then
   legacy_postgres_volume=true
 fi
 
@@ -115,7 +115,7 @@ if [[ "$legacy_postgres_volume" == true ]]; then
   fi
   cleanup_legacy_postgres
   legacy_postgres_started=false
-  warn "旧 PostgreSQL 数据卷 goodjobcrm_postgres_data 已停用但未删除，可用于人工回滚"
+  warn "旧 PostgreSQL 数据卷 anywherecrm_postgres_data 已停用但未删除，可用于人工回滚"
 fi
 
 log "启动应用容器"

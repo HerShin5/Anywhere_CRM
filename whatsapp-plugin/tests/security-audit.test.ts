@@ -18,8 +18,8 @@ function token(userId: string): string {
   const payload = encode({
     sub: userId,
     ver: 1,
-    iss: "goodjob-crm",
-    aud: "goodjob-crm-web",
+    iss: "anywhere-crm",
+    aud: "anywhere-crm-web",
     exp: Math.floor(Date.now() / 1000) + 3600
   });
   const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
@@ -33,8 +33,8 @@ function purposeToken(userId: string, purpose: string): string {
     sub: userId,
     ver: 1,
     purpose,
-    iss: "goodjob-crm",
-    aud: "goodjob-crm-web",
+    iss: "anywhere-crm",
+    aud: "anywhere-crm-web",
     exp: Math.floor(Date.now() / 1000) + 3600
   });
   const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");

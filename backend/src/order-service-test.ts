@@ -72,7 +72,7 @@ assert.equal(created.order.status, "pending");
 assert.equal(created.order.amount, 12505);
 assert.equal(created.order.incoterm, "FOB");
 assert.equal(created.order.paymentTerm, "30% T/T");
-assert.match(created.order.orderNo, /^GJ-SO-\d{4}-\d{4}$/u);
+assert.match(created.order.orderNo, /^AW-SO-\d{4}-\d{4}$/u);
 // 成交自动建单拿不到公司自己的单号：必须留空，不能把系统编号抄进去充数
 assert.equal(created.order.companyOrderNo, "");
 assert.notEqual(created.order.companyOrderNo, created.order.orderNo);

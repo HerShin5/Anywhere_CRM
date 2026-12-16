@@ -55,7 +55,7 @@ jobs:
 
   known-failures:
     # Honest signal, not fake-green: these suites have pre-existing failures
-    # (backend ai-agent-test, goodjob-runner runner-test, whatsapp-plugin
+    # (backend ai-agent-test, anywhere-runner runner-test, whatsapp-plugin
     # runtime.production 2 cases; verified locally 2026-12-16). They run on
     # every push so new breakage is visible, but do not block until fixed.
     # Remove continue-on-error per suite as each is fixed.
@@ -76,7 +76,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix whatsapp-plugin
       - name: "Test backend (known failure: ai-agent-test)"
         run: npm run test --workspace backend
-      - name: "Test goodjob-runner (known failure: runner-test)"
+      - name: "Test anywhere-runner (known failure: runner-test)"
         if: always()
         run: npm run test --workspace @service-crm/local-runner
       - name: "Test whatsapp-plugin full (known failure: runtime.production)"

@@ -17,7 +17,7 @@ async function request(path: string, options: RequestInit = {}) {
 async function login(email: string) {
   const result = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   if (!result.response.ok) throw new Error(`login failed: ${email}`);
   return result.json.token as string;

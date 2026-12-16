@@ -374,14 +374,14 @@ curl --fail --silent --show-error http://127.0.0.1:3100/api/health/ready
 ```bash
 umask 077
 mysqldump \
-  --defaults-extra-file=/run/secrets/goodjob-mysql-client.cnf \
+  --defaults-extra-file=/run/secrets/anywhere-mysql-client.cnf \
   --single-transaction \
   --routines \
   --triggers \
-  --databases goodjob_crm \
-  | gzip -c > "goodjob-crm-backup.sql.gz"
-sha256sum "goodjob-crm-backup.sql.gz"
-gzip -t "goodjob-crm-backup.sql.gz"
+  --databases anywhere_crm \
+  | gzip -c > "anywhere-crm-backup.sql.gz"
+sha256sum "anywhere-crm-backup.sql.gz"
+gzip -t "anywhere-crm-backup.sql.gz"
 ```
 
 备份文件包含业务和密文数据，仍然属于敏感资产。必须加密存储、限制访问、设置保留期，并定期执行恢复演练。
@@ -393,13 +393,13 @@ gzip -t "goodjob-crm-backup.sql.gz"
 3. 校验并恢复：
 
 ```bash
-gzip -t "goodjob-crm-backup.sql.gz"
-gzip -dc "goodjob-crm-backup.sql.gz" \
-  | mysql --defaults-extra-file=/run/secrets/goodjob-mysql-client.cnf
+gzip -t "anywhere-crm-backup.sql.gz"
+gzip -dc "anywhere-crm-backup.sql.gz" \
+  | mysql --defaults-extra-file=/run/secrets/anywhere-mysql-client.cnf
 ```
 
 4. 使用备份对应的 `SESSION_MASTER_KEY` 启动隔离实例。
-5. 检查 `goodjob_schema_migrations`、`communication_schema_migrations`、readiness、账号/联系人/会话/消息计数和加密凭据可解密性，不输出具体业务内容。
+5. 检查 `anywhere_schema_migrations`、`communication_schema_migrations`、readiness、账号/联系人/会话/消息计数和加密凭据可解密性，不输出具体业务内容。
 6. 在隔离环境禁止真实出站，完成只读检查。
 7. 正式恢复时切换数据库连接，启动唯一实例，再逐个恢复渠道流量。
 

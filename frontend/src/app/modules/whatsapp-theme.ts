@@ -5,7 +5,7 @@
  * 改名会断插件换肤。CSS 自定义属性不穿 iframe 边界，所以把宿主算好的
  * 最终取值显式送进去：首次装载走 URL 参数，装载后换肤走 postMessage。
  */
-export const WHATSAPP_THEME_MESSAGE = "goodjob:theme";
+export const WHATSAPP_THEME_MESSAGE = "anywhere:theme";
 
 export function readHostThemeTokens(): Record<string, string> {
   const computed = getComputedStyle(document.documentElement);

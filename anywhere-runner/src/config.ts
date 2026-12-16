@@ -4,7 +4,7 @@ import path from "node:path";
 import type { RunnerConfig } from "./types.js";
 
 export function runnerConfigPath() {
-  return process.env.SERVICE_CRM_RUNNER_CONFIG || path.join(homedir(), ".goodjob", "runner.json");
+  return process.env.SERVICE_CRM_RUNNER_CONFIG || path.join(homedir(), ".anywhere", "runner.json");
 }
 
 export function normalizeServerUrl(raw: string) {
@@ -39,7 +39,7 @@ export async function loadConfig() {
   try {
     parsed = JSON.parse(await readFile(runnerConfigPath(), "utf8"));
   } catch {
-    throw new Error("尚未配对，请先在 CRM 创建配对码并执行 goodjob-runner pair");
+    throw new Error("尚未配对，请先在 CRM 创建配对码并执行 anywhere-runner pair");
   }
   const value = parsed as Partial<RunnerConfig>;
   if (!value.serverUrl || !value.runnerId || !value.token || !Array.isArray(value.workspaces) || !value.workspaces.length) {

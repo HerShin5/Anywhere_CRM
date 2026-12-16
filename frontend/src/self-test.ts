@@ -67,7 +67,7 @@ for (const route of [
 }
 
 // WhatsApp 插件主题常量：与插件侧 HOST_THEME_MESSAGE 必须一致，改名断换肤。
-check(WHATSAPP_THEME_MESSAGE === "goodjob:theme", "WhatsApp 主题消息常量名不得改");
+check(WHATSAPP_THEME_MESSAGE === "anywhere:theme", "WhatsApp 主题消息常量名不得改");
 const pluginTheme = read("../../whatsapp-plugin/src/web/theme.ts");
 check(pluginTheme.includes(`HOST_THEME_MESSAGE = "${WHATSAPP_THEME_MESSAGE}"`), "插件侧主题常量与宿主不一致");
 const whatsAppPluginPage = read("./app/pages/WhatsAppPlugin.tsx");

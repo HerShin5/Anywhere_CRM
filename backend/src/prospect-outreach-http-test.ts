@@ -51,7 +51,7 @@ try {
     method: "POST",
     body: JSON.stringify({
       email: "shirley@service-crm.com",
-      password: "goodjob123"
+      password: "anywhere123"
     })
   });
   assert.equal(login.response.ok, true);
@@ -66,7 +66,7 @@ try {
     Object.assign(companyProfile, {
       companyName: "Service CRM Test Exporter",
       productSummary: "Industrial test products",
-      website: "https://goodjob.example.test"
+      website: "https://anywhere.example.test"
     });
   } else {
     insertedCompanyProfile = true;
@@ -74,7 +74,7 @@ try {
       teamId: owner.teamId,
       companyName: "Service CRM Test Exporter",
       productSummary: "Industrial test products",
-      website: "https://goodjob.example.test",
+      website: "https://anywhere.example.test",
       address: "",
       phone: "",
       email: "",
@@ -111,9 +111,9 @@ try {
     smtpSecure: owner.smtpSecure
   };
   Object.assign(owner, {
-    outboundEmail: owner.outboundEmail || "sales@goodjob.example.test",
-    smtpHost: owner.smtpHost || "smtp.goodjob.example.test",
-    smtpUser: owner.smtpUser || "sales@goodjob.example.test",
+    outboundEmail: owner.outboundEmail || "sales@anywhere.example.test",
+    smtpHost: owner.smtpHost || "smtp.anywhere.example.test",
+    smtpUser: owner.smtpUser || "sales@anywhere.example.test",
     smtpPassword: owner.smtpPassword || "test-password",
     smtpPort: owner.smtpPort ?? 465,
     smtpSecure: owner.smtpSecure ?? true

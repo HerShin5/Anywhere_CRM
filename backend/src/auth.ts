@@ -15,8 +15,8 @@ export {
 } from "./authorization.js";
 
 const scrypt = promisify(scryptCallback);
-const TOKEN_ISSUER = "goodjob-crm";
-const TOKEN_AUDIENCE = "goodjob-crm-web";
+const TOKEN_ISSUER = "anywhere-crm";
+const TOKEN_AUDIENCE = "anywhere-crm-web";
 const TOKEN_TTL_SECONDS = 8 * 60 * 60;
 
 /** 网页端勾选「记住我 30 天」时的会话时长；不勾仍是上面的 8 小时。 */
@@ -581,7 +581,7 @@ export async function verifyPassword(stored: string, supplied: string) {
 // response time. This runs one scrypt with the same cost (default params,
 // 64-byte output) against a fixed dummy salt and always fails, so both
 // paths cost the same.
-const DUMMY_PASSWORD_SALT = Buffer.from("goodjob-dummy-salt-v1", "utf8");
+const DUMMY_PASSWORD_SALT = Buffer.from("anywhere-dummy-salt-v1", "utf8");
 export async function dummyPasswordCheck(password: string): Promise<{ valid: false; needsUpgrade: false }> {
   await scrypt(password, DUMMY_PASSWORD_SALT, 64);
   return { valid: false, needsUpgrade: false };

@@ -43,7 +43,7 @@ test("daily report and internal message collaboration flow", async ({ page }) =>
   const managerComment = `主管反馈 ${marker}`;
   const salespersonReply = `业务回复 ${marker}`;
 
-  await login(page, "shirley@goodjob.com", "Shirley");
+  await login(page, "shirley@anywhere.com", "Shirley");
   await openView(page, "daily-reports");
   await page.locator("#newDailyReportButton").click();
   await page.locator("#dailyReportCompletedInput").fill(completedWork);
@@ -70,7 +70,7 @@ test("daily report and internal message collaboration flow", async ({ page }) =>
   await expect(page.locator("#inboxMessageList")).toContainText(directSubject);
 
   await logout(page);
-  await login(page, "alex@goodjob.com", "Alex");
+  await login(page, "alex@anywhere.com", "Alex");
   await openView(page, "daily-reports");
   await expect(page.locator("#dailyReportDetail")).toContainText(updatedWork);
   await page.locator("#dailyReportCommentInput").fill(managerComment);
@@ -78,7 +78,7 @@ test("daily report and internal message collaboration flow", async ({ page }) =>
   await expect(page.locator("#dailyReportDetail")).toContainText(managerComment);
 
   await logout(page);
-  await login(page, "shirley@goodjob.com", "Shirley");
+  await login(page, "shirley@anywhere.com", "Shirley");
   await expect(page.locator("#internalMessageNavBadge")).toHaveText(/[1-9]\d*/);
   await expect(page.locator("#internalMessageNavBadge")).not.toHaveAttribute("hidden", "");
   await openView(page, "inbox");
@@ -97,7 +97,7 @@ test("daily report and internal message collaboration flow", async ({ page }) =>
   await expect(page.locator("#dailyReportDetail")).toContainText(salespersonReply);
 
   await logout(page);
-  await login(page, "alex@goodjob.com", "Alex");
+  await login(page, "alex@anywhere.com", "Alex");
   await openView(page, "inbox");
   const replyNotification = page.locator("#inboxMessageList .inbox-message-row", {
     hasText: "回复了你的日报评论"
@@ -109,7 +109,7 @@ test("daily report and internal message collaboration flow", async ({ page }) =>
 
 test("collaboration pages fit a mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await login(page, "shirley@goodjob.com", "Shirley");
+  await login(page, "shirley@anywhere.com", "Shirley");
 
   for (const view of ["daily-reports", "inbox"]) {
     await openView(page, view);

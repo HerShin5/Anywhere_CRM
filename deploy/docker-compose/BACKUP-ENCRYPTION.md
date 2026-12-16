@@ -23,7 +23,7 @@
   - `BACKUP_GPG_PUBLIC_KEY`：armored 公钥内容直接放 env（换行可写成字面 `\n`）。
   - `BACKUP_GPG_BIN`：gpg 可执行文件路径（默认 `gpg`，后端镜像已装 gnupg）。
 - 行为：配置了公钥 → mysqldump 流经 gzip 后**流式**喂给 `gpg --encrypt`，
-  产物 `goodjob-<库>-<时间>.sql.gz.gpg`，明文不落盘；公钥/gpg 出问题任务直接失败，
+  产物 `anywhere-<库>-<时间>.sql.gz.gpg`，明文不落盘；公钥/gpg 出问题任务直接失败，
   **绝不退回明文**。未配置公钥 → 旧行为明文 `.sql.gz`，但 job 与维护页明示「未加密」。
 - job 记录：`encrypted` + `encryptionRecipient`（指纹）落库，下载接口直接下加密文件。
 
@@ -51,12 +51,12 @@
 export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
 gpg --batch --import private-backup-key.asc
 # 2. 解密（无口令，不会弹密码框）
-gpg --batch --decrypt goodjob-xxx.sql.gz.gpg > goodjob-xxx.sql.gz
-gzip -t goodjob-xxx.sql.gz
+gpg --batch --decrypt anywhere-xxx.sql.gz.gpg > anywhere-xxx.sql.gz
+gzip -t anywhere-xxx.sql.gz
 # 3. 导入（或用 CRM 的数据库导入功能上传 .sql.gz）
-gzip -dc goodjob-xxx.sql.gz | mysql -u root -p <数据库名>
+gzip -dc anywhere-xxx.sql.gz | mysql -u root -p <数据库名>
 # 4. 用完删临时 keyring 与明文
-rm -rf "$GNUPGHOME" goodjob-xxx.sql.gz
+rm -rf "$GNUPGHOME" anywhere-xxx.sql.gz
 ```
 
 整包备份手动解密（不用 restore.sh 时）：

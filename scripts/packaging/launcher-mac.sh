@@ -10,7 +10,7 @@ set -euo pipefail
 # ── 路径定位 ──────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="Service CRM CRM"
-DATA_DIR="${SERVICE_CRM_DATA_DIR:-$HOME/.goodjob-crm}"
+DATA_DIR="${SERVICE_CRM_DATA_DIR:-$HOME/.anywhere-crm}"
 LOG_FILE="$DATA_DIR/launcher.log"
 
 # 端口配置
@@ -149,9 +149,9 @@ start_mariadb() {
 
 # ── 数据库初始化 ──────────────────────────────────────────────────
 init_database() {
-  local DB_NAME="goodjob_crm"
-  local DB_USER="goodjob"
-  local DB_PASS="goodjob_local"
+  local DB_NAME="anywhere_crm"
+  local DB_USER="anywhere"
+  local DB_PASS="anywhere_local"
 
   # 检查数据库是否已存在
   local db_exists
@@ -182,10 +182,10 @@ EOF
     fi
 
     # 导入种子数据
-    if [ -f "$SCRIPT_DIR/backend/goodjob_crm.full.sql" ]; then
+    if [ -f "$SCRIPT_DIR/backend/anywhere_crm.full.sql" ]; then
       log "导入种子数据..."
       "$MYSQL_CLIENT" --socket="$DATA_DIR/mysql.sock" -u root "$DB_NAME" \
-        < "$SCRIPT_DIR/backend/goodjob_crm.full.sql" 2>&1 | tee -a "$LOG_FILE"
+        < "$SCRIPT_DIR/backend/anywhere_crm.full.sql" 2>&1 | tee -a "$LOG_FILE"
     fi
 
     log "数据库初始化完成"
@@ -238,10 +238,10 @@ EOF
   export PROSPECT_WORKER_ENABLED=false
   export PROSPECT_QUEUE_REQUIRED=false
   export REDIS_URL=""
-  export DATABASE_URL="mysql://goodjob:goodjob_local@127.0.0.1:$MYSQL_PORT/goodjob_crm"
+  export DATABASE_URL="mysql://anywhere:anywhere_local@127.0.0.1:$MYSQL_PORT/anywhere_crm"
   export FRONTEND_DIST="$SCRIPT_DIR/frontend/dist"
   export AGENT_SKILLS_DIR="$SCRIPT_DIR/agent-skills"
-  export INITIAL_ADMIN_EMAIL="admin@goodjob.local"
+  export INITIAL_ADMIN_EMAIL="admin@anywhere.local"
   export INITIAL_ADMIN_PASSWORD="admin123456"
   export INITIAL_ADMIN_NAME="Admin"
 
@@ -303,7 +303,7 @@ log ""
 log "═══════════════════════════════════════════"
 log "  $APP_NAME 已启动!"
 log "  访问地址: http://127.0.0.1:$API_PORT"
-log "  默认账号: admin@goodjob.local"
+log "  默认账号: admin@anywhere.local"
 log "  默认密码: admin123456"
 log "  数据目录: $DATA_DIR"
 log "  日志目录: $DATA_DIR/logs/"

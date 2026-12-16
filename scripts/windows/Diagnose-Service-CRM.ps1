@@ -6,10 +6,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Continue"
 Import-Module (Join-Path $PSScriptRoot "Service-CRM.Runtime.psm1") -Force
-$context = New-GoodJobContext -PackageRoot $PackageRoot -DataRoot $DataRoot
-$report = Start-GoodJobLog -Context $context -Prefix "diagnosis"
-Initialize-GoodJobDirectories -Context $context
-Write-GoodJobLog -Message "GoodJob CRM 诊断开始"
+$context = New-AnywhereContext -PackageRoot $PackageRoot -DataRoot $DataRoot
+$report = Start-AnywhereLog -Context $context -Prefix "diagnosis"
+Initialize-AnywhereDirectories -Context $context
+Write-AnywhereLog -Message "Anywhere CRM 诊断开始"
 
 $checks = [ordered]@{
     windowsX64 = ((Test-IsWindowsPlatform) -and [Environment]::Is64BitOperatingSystem)
@@ -18,7 +18,7 @@ $checks = [ordered]@{
     configuration = (Test-Path -LiteralPath $context.SecretsFile)
     databaseData = (Test-Path -LiteralPath (Join-Path $context.DatabaseRoot "mysql"))
 }
-$state = Read-GoodJobState -Context $context
+$state = Read-AnywhereState -Context $context
 if ($state) {
     $nodePath = [string](Get-StateValue -State $state -Name "nodePath")
     $crmPid = Get-StateValue -State $state -Name "crmPid"
@@ -33,10 +33,10 @@ if ($state) {
     $checks.communicationHealth = Wait-HttpReady -Url "http://127.0.0.1:$communicationPort/api/health/ready" -TimeoutSeconds 2
 }
 foreach ($entry in $checks.GetEnumerator()) {
-    Write-GoodJobLog -Level $(if ($entry.Value) { "OK" } else { "ERROR" }) -Message "$($entry.Key)：$($entry.Value)"
+    Write-AnywhereLog -Level $(if ($entry.Value) { "OK" } else { "ERROR" }) -Message "$($entry.Key)：$($entry.Value)"
 }
 
-Write-GoodJobLog -Message "最近日志尾部"
+Write-AnywhereLog -Message "最近日志尾部"
 Get-ChildItem -LiteralPath $context.LogsRoot -File -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 6 | ForEach-Object {
         Add-Content -LiteralPath $report -Value "`r`n===== $($_.FullName) =====" -Encoding UTF8

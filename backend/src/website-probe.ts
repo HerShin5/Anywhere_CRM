@@ -1139,7 +1139,7 @@ async function executeAttempt(
     }
     const html = await bodyResponse.text();
     const responseBytes = Buffer.byteLength(html);
-    const bodyTruncated = bodyResponse.headers.get("x-goodjob-response-truncated") === "true";
+    const bodyTruncated = bodyResponse.headers.get("x-anywhere-response-truncated") === "true";
     const observedAt = nowIso();
     const homeEvidence = extractEvidence(
       html,
@@ -1190,7 +1190,7 @@ async function executeAttempt(
             const contactHtml = await contactResponse.text();
             contactHtmlForAi = contactHtml;
             contactBytes = Buffer.byteLength(contactHtml);
-            const contactTruncated = contactResponse.headers.get("x-goodjob-response-truncated") === "true";
+            const contactTruncated = contactResponse.headers.get("x-anywhere-response-truncated") === "true";
             contactEvidence = extractEvidence(
               contactHtml,
               contactResponse.url || selectedContactUrl,

@@ -54,21 +54,21 @@ function encryptionKey() {
 
 function aiModelEncryptionKey() {
   return createHash("sha256")
-    .update("goodjob-ai-model-api-key-v1|")
+    .update("anywhere-ai-model-api-key-v1|")
     .update(credentialSecret())
     .digest();
 }
 
 function providerResponseCacheEncryptionKey() {
   return createHash("sha256")
-    .update("goodjob-provider-response-cache-v1|")
+    .update("anywhere-provider-response-cache-v1|")
     .update(credentialSecret())
     .digest();
 }
 
 function mailCredentialEncryptionKey() {
   return createHash("sha256")
-    .update("goodjob-mail-credential-v1|")
+    .update("anywhere-mail-credential-v1|")
     .update(credentialSecret())
     .digest();
 }
@@ -124,7 +124,7 @@ interface StoreSecretContext {
 
 function storeSecretEncryptionKey() {
   return createHash("sha256")
-    .update("goodjob-store-secret-v1|")
+    .update("anywhere-store-secret-v1|")
     .update(credentialSecret())
     .digest();
 }

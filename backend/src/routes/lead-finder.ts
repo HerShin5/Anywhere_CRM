@@ -359,7 +359,7 @@ const lfindSearchReportSchema = z.object({
 }).passthrough();
 
 export const lfindResultSchema = z.object({
-  version: z.literal("goodjob-lfind-v1").default("goodjob-lfind-v1"),
+  version: z.literal("anywhere-lfind-v1").default("anywhere-lfind-v1"),
   summary: z.object({
     target: z.string().trim().max(500).default(""),
     markets: z.array(z.string().trim().max(100)).max(30).default([]),
@@ -441,10 +441,10 @@ function lfindPrompt(input: z.infer<typeof leadSearchSchema>, user: SessionUser)
   return [
     "Use $lfind.",
     "Run a Service CRM Lfind public-source overseas B2B prospect discovery task.",
-    "Return only the final JSON object following goodjob-lfind-v1. No markdown fences, no explanations after JSON.",
+    "Return only the final JSON object following anywhere-lfind-v1. No markdown fences, no explanations after JSON.",
     "",
     "Execution discipline (important):",
-    "- This environment has no built-in web search. Use the goodjob_browser controlled browser (Playwright tools) for ALL public web lookups; it is the only search channel.",
+    "- This environment has no built-in web search. Use the anywhere_browser controlled browser (Playwright tools) for ALL public web lookups; it is the only search channel.",
     "- If a search engine blocks you (reCAPTCHA, consent wall, 429), do NOT investigate or repair the browser. Immediately switch to a different engine or query (e.g. Bing, DuckDuckGo, Google with different wording) and continue.",
     "- Spend at most 2 minutes total on browser troubleshooting of any kind. Guard the total budget: finish within 25 minutes and start writing the final JSON by minute 22 at the latest.",
     "- If time runs short, return fewer candidates (even zero) with a valid JSON object and explain in summary/failures. An empty opportunities array with valid schema is a successful outcome; a timeout with no output is not.",
@@ -486,7 +486,7 @@ async function lfindRunnerPlan(user: SessionUser, preferredAdapter: "workbuddy" 
   try {
     const runners = await service.runners(user);
     // 引擎无关：codex（旧 Codex CLI）与 workbuddy（WorkBuddy CLI）都按同一份
-    // goodjob-lfind-v1 JSON 契约执行，任务派发只看 prompt + workspace。
+    // anywhere-lfind-v1 JSON 契约执行，任务派发只看 prompt + workspace。
     // 优先挑具备团队首选 CLI 的 Runner；没有再退到具备另一个 CLI 的 Runner
     const candidates = runners.filter((item) =>
       item.online
@@ -552,7 +552,7 @@ function lfindEvidenceSnapshot(
     evidenceSummary: source.evidence || source.title || "Lfind public source evidence",
     matchedFields,
     adapterVersion: "lfind-skill-v1",
-    catalogPolicyVersion: "goodjob-lfind-v1",
+    catalogPolicyVersion: "anywhere-lfind-v1",
     sourceLevel: "assisted",
     fieldAuthority: Object.fromEntries(matchedFields.map((field) => [
       field,
@@ -1392,7 +1392,7 @@ export function registerLeadFinderRoutes(app: Express) {
       res.status(value.status || 422).json({
         message: value.message || "Lfind 任务结果无法同步",
         errorCode: value.code || "LFIND_RESULT_INVALID",
-        suggestion: value.suggestion || "请在集成中心查看任务最终回复，确认返回的是 goodjob-lfind-v1 JSON。"
+        suggestion: value.suggestion || "请在集成中心查看任务最终回复，确认返回的是 anywhere-lfind-v1 JSON。"
       });
     }
   }));

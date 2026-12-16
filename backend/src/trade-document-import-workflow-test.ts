@@ -34,7 +34,7 @@ async function request(apiPath: string, token = "", init: RequestInit = {}) {
 }
 
 async function login(email: string) {
-  const response = await request("/api/auth/login", "", { method: "POST", body: JSON.stringify({ email, password: "goodjob123" }) });
+  const response = await request("/api/auth/login", "", { method: "POST", body: JSON.stringify({ email, password: "anywhere123" }) });
   assert.equal(response.status, 200, `login failed: ${email}`);
   await response.json().catch(() => ({}));
   // 网页登录令牌只在 HttpOnly cookie 里（P2-3 起不回 JSON body），从 cookie 取会话令牌
@@ -147,7 +147,7 @@ try {
     id: "u_import_other_admin",
     name: "Import Other Admin",
     email: "import-other-admin@service-crm.com",
-    password: await hashPassword("goodjob123"),
+    password: await hashPassword("anywhere123"),
     role: "admin",
     teamId: "import-other-team",
     avatar: "IO",

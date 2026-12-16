@@ -927,7 +927,7 @@ export function registerIamRoutes(app: Express) {
       expiresInDays: z.number().int().min(1).max(3650).default(TRIAL_ACCOUNT_DAYS),
       namePrefix: z.string().min(1).max(30).default("临时账号"),
       emailPrefix: z.string().min(1).max(30).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).default("trial"),
-      emailDomain: z.string().min(3).max(100).regex(/^[A-Za-z0-9.-]+$/).default("goodjob.com")
+      emailDomain: z.string().min(3).max(100).regex(/^[A-Za-z0-9.-]+$/).default("anywhere.com")
       // N1 FIX: Removed teamId from schema - team is now forced to req.user.teamId
     });
     const body = schema.parse(req.body ?? {});

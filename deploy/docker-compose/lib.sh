@@ -30,7 +30,7 @@ load_env() {
 }
 
 compose() {
-  docker compose --project-name goodjobcrm --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker compose --project-name anywherecrm --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
 # 本项目要求 MySQL 关闭 binlog：读取运行中 mysql 容器的 @@log_bin，未关闭则中止安装/升级。

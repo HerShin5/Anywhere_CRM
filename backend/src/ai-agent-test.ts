@@ -169,13 +169,13 @@ async function main() {
   assert.equal(naturalCustomerFollowupDone.status, "running");
   assert.equal((naturalCustomerFollowupDone.steps.at(-1)?.input.body as { company?: string })?.company, "Followup Add Ltd");
 
-  const generatedCustomerIntent = await createAgentPlan(fixture.store, admin, "生成个客户，名叫goodjob01，其它你编", { conversationId: "agc_generated_customer_test" });
+  const generatedCustomerIntent = await createAgentPlan(fixture.store, admin, "生成个客户，名叫anywhere01，其它你编", { conversationId: "agc_generated_customer_test" });
   assert.equal(generatedCustomerIntent.status, "running");
   assert.equal(generatedCustomerIntent.steps[0]?.tool, "api.write");
   assert.equal(generatedCustomerIntent.steps[0]?.status, "ready");
   assert.deepEqual(generatedCustomerIntent.steps[0]?.input.body, {
-    company: "goodjob01", country: "未知", contact: "待维护", whatsapp: "", stage: "询盘", amount: 0,
-    health: 72, grade: "C", billingName: "goodjob01", billingAddress: "", documentContact: "待维护",
+    company: "anywhere01", country: "未知", contact: "待维护", whatsapp: "", stage: "询盘", amount: 0,
+    health: 72, grade: "C", billingName: "anywhere01", billingAddress: "", documentContact: "待维护",
     phone: "", email: "", website: "",
     defaultPortDischarge: "", defaultIncoterm: "", defaultPaymentTerm: ""
   });

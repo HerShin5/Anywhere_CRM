@@ -127,7 +127,7 @@ webRouter.post("/local-runners/pairings", handle(async (req, res) => {
   const publicBase = String(process.env.SERVICE_CRM_PUBLIC_URL || `${req.protocol}://${req.get("host") || "localhost:4188"}`).replace(/\/$/u, "");
   envelope(req, res, {
     ...pairing,
-    command: `goodjob-runner pair --server ${JSON.stringify(publicBase)} --code ${JSON.stringify(pairing.pairingCode)} --workspace ${JSON.stringify("/path/to/workspace")}`
+    command: `anywhere-runner pair --server ${JSON.stringify(publicBase)} --code ${JSON.stringify(pairing.pairingCode)} --workspace ${JSON.stringify("/path/to/workspace")}`
   }, 201);
 }));
 

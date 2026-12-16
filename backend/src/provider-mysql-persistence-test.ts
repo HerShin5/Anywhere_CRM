@@ -39,7 +39,7 @@ async function main() {
   }
 
   const adminUrl = new URL(configuredUrl);
-  const databaseName = `goodjob_provider_test_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+  const databaseName = `anywhere_provider_test_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
   const admin = await mysql.createConnection(connectionOptions(adminUrl));
   let exitCode = 1;
   let databaseCreated = false;

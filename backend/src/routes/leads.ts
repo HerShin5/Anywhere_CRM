@@ -73,10 +73,10 @@ function pruneWebsiteLeadReplayCache(nowSeconds: number) {
 function websiteLeadSignatureStatus(req: Request): WebsiteLeadSignatureStatus {
   const keys = websiteLeadSigningKeys();
   if (!keys.length) return "unconfigured";
-  const keyId = String(req.headers["x-goodjob-key-id"] || "").trim();
-  const timestampText = String(req.headers["x-goodjob-timestamp"] || "").trim();
-  const nonce = String(req.headers["x-goodjob-nonce"] || "").trim();
-  const signatureHeader = String(req.headers["x-goodjob-signature"] || "").trim();
+  const keyId = String(req.headers["x-anywhere-key-id"] || "").trim();
+  const timestampText = String(req.headers["x-anywhere-timestamp"] || "").trim();
+  const nonce = String(req.headers["x-anywhere-nonce"] || "").trim();
+  const signatureHeader = String(req.headers["x-anywhere-signature"] || "").trim();
   if (!/^[A-Za-z0-9_-]{2,80}$/u.test(keyId)
     || !/^\d{10}$/u.test(timestampText)
     || !/^[A-Za-z0-9_-]{20,64}$/u.test(nonce)

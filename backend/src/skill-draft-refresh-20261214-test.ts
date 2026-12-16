@@ -60,7 +60,7 @@ async function login(email: string) {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   const cookies = response.headers.getSetCookie();
   const pick = (name: string) => {

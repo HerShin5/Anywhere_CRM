@@ -66,7 +66,7 @@ let inMemoryProgress: UpdateProgress = { stage: "idle", message: "", percent: 0 
 let lastCheckResult: UpdateStatus | null = null;
 
 function getDataDir() {
-  return process.env.SERVICE_CRM_DATA_DIR?.trim() || path.join(homedir(), ".goodjob-crm");
+  return process.env.SERVICE_CRM_DATA_DIR?.trim() || path.join(homedir(), ".anywhere-crm");
 }
 
 function updateConfigPath() {

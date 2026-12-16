@@ -96,7 +96,7 @@ npm run db:cleanup-demo -- --apply --plan-digest=<本次 dry-run 摘要>
 ```dotenv
 NODE_ENV=production
 DATABASE_CLIENT=mysql
-DATABASE_URL=mysql://app@database.example/goodjob_crm
+DATABASE_URL=mysql://app@database.example/anywhere_crm
 SESSION_MASTER_KEY=<Base64 编码的 32 字节密钥>
 SEED_DEMO=false
 ALLOW_DEMO_PROVIDER=false

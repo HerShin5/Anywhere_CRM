@@ -70,7 +70,7 @@ try {
   // 3. 流式加密 -> 私钥解密 -> gunzip 内容一致，密文不含明文标记
   const sql = `-- test backup\nINSERT INTO t VALUES ('PLAINTEXT-MARKER-${"x".repeat(5000)}');\n`;
   const gz = gzipSync(sql);
-  const encryptedPath = join(dir, "goodjob-test.sql.gz.gpg");
+  const encryptedPath = join(dir, "anywhere-test.sql.gz.gpg");
   const recipient = await encryptBackupStream(envConfig, Readable.from(gz), encryptedPath);
   assert.equal(recipient, fingerprint.toUpperCase());
   const ciphertext = readFileSync(encryptedPath);

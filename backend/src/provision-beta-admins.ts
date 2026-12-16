@@ -58,7 +58,7 @@ function generateCredentials(): BetaCredential[] {
     return {
       sequence,
       name,
-      email: `beta-admin-${number}@goodjob-crm.com`,
+      email: `beta-admin-${number}@anywhere-crm.com`,
       teamId: `beta-${String(sequence).padStart(3, "0")}`,
       password: generatePassword()
     };
@@ -149,7 +149,7 @@ async function provision(credentials: BetaCredential[], removePrimaryAdmin: bool
               SUM(status = 'active') AS active_count
        FROM users
        WHERE role = 'admin'
-         AND email REGEXP '^beta-admin-[0-9]{2}@goodjob-crm\\.com$'
+         AND email REGEXP '^beta-admin-[0-9]{2}@anywhere-crm\\.com$'
          AND team_id REGEXP '^beta-[0-9]{3}$'`
     );
     const betaSummary = betaRows[0] || {};

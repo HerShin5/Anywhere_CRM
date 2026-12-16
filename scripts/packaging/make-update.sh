@@ -17,7 +17,7 @@ PRIVATE_KEY="${SERVICE_CRM_UPDATE_PRIVATE_KEY:-}"
 mkdir -p "$MIRROR_DIR"
 MIRROR_DIR="$(cd "$MIRROR_DIR" && pwd)"
 mkdir -p "$MIRROR_DIR/releases/$VERSION"
-ASSET_NAME="goodjob-app-$VERSION-win-x64.zip"
+ASSET_NAME="anywhere-app-$VERSION-win-x64.zip"
 ASSET_PATH="$MIRROR_DIR/releases/$VERSION/$ASSET_NAME"
 TEMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TEMP_ROOT"' EXIT

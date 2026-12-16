@@ -78,7 +78,7 @@ const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 try {
   /* ---------- 1. 网页端登录：仍是 8 小时，且照常下发会话 cookie ---------- */
-  const web = await login({ email: "admin@service-crm.com", password: "goodjob123" });
+  const web = await login({ email: "admin@service-crm.com", password: "anywhere123" });
   check("网页端登录成功", web.status === 200 && Boolean(web.token), `${web.status}`);
   check("网页端令牌 TTL = 8 小时", ttlSeconds(web.token) === EIGHT_HOURS, ttlSeconds(web.token));
   check("网页端照常写 gj_session cookie", web.cookies.includes("gj_session="), web.cookies);
@@ -87,19 +87,19 @@ try {
   check("网页端令牌不回 JSON body", web.bodyToken === "", web.bodyToken ? "present" : "absent");
 
   /* ---------- 1b. 网页端 remember=true：JWT 与两个 cookie 同为 30 天 ---------- */
-  const remembered = await login({ email: "admin@service-crm.com", password: "goodjob123", remember: true });
+  const remembered = await login({ email: "admin@service-crm.com", password: "anywhere123", remember: true });
   check("remember 登录成功", remembered.status === 200 && Boolean(remembered.token), `${remembered.status}`);
   check("remember 令牌 TTL = 30 天", ttlSeconds(remembered.token) === THIRTY_DAYS, ttlSeconds(remembered.token));
   check("remember session cookie Max-Age = 30 天", remembered.sessionMaxAge === THIRTY_DAYS, remembered.sessionMaxAge);
   check("remember csrf cookie Max-Age = 30 天", remembered.csrfMaxAge === THIRTY_DAYS, remembered.csrfMaxAge);
   check("remember 令牌不回 JSON body", remembered.bodyToken === "", remembered.bodyToken ? "present" : "absent");
-  const notRemembered = await login({ email: "admin@service-crm.com", password: "goodjob123", remember: false });
+  const notRemembered = await login({ email: "admin@service-crm.com", password: "anywhere123", remember: false });
   check("remember=false 令牌 TTL = 8 小时", ttlSeconds(notRemembered.token) === EIGHT_HOURS, ttlSeconds(notRemembered.token));
   check("remember=false session cookie Max-Age = 8 小时", notRemembered.sessionMaxAge === EIGHT_HOURS, notRemembered.sessionMaxAge);
   check("remember=false csrf cookie Max-Age = 8 小时", notRemembered.csrfMaxAge === EIGHT_HOURS, notRemembered.csrfMaxAge);
 
   /* ---------- 2. 插件登录：7 天，且不写 cookie（remember 对插件无作用） ---------- */
-  const plugin = await login({ email: "admin@service-crm.com", password: "goodjob123", client: "plugin", remember: true });
+  const plugin = await login({ email: "admin@service-crm.com", password: "anywhere123", client: "plugin", remember: true });
   check("插件登录成功", plugin.status === 200 && Boolean(plugin.token), `${plugin.status}`);
   check("插件令牌 TTL = 7 天（remember 不影响插件）", ttlSeconds(plugin.token) === SEVEN_DAYS, ttlSeconds(plugin.token));
   check("插件令牌仍绑定同一个用户", claimsOf(plugin.token).sub === claimsOf(web.token).sub, {
@@ -117,9 +117,9 @@ try {
   check("取回的就是登录者本人", meBody.user?.id === plugin.user?.id, { me: meBody.user?.id, login: plugin.user?.id });
 
   /* ---------- 4. 显式 web / 未知取值 ---------- */
-  const explicitWeb = await login({ email: "admin@service-crm.com", password: "goodjob123", client: "web" });
+  const explicitWeb = await login({ email: "admin@service-crm.com", password: "anywhere123", client: "web" });
   check("显式 client=web 仍是 8 小时", ttlSeconds(explicitWeb.token) === EIGHT_HOURS, ttlSeconds(explicitWeb.token));
-  const bogus = await login({ email: "admin@service-crm.com", password: "goodjob123", client: "plugin-longer" });
+  const bogus = await login({ email: "admin@service-crm.com", password: "anywhere123", client: "plugin-longer" });
   check("非法 client 取值被拒（不允许客户端自选任意时长）", bogus.status === 400, `${bogus.status}`);
 
   /* ---------- 5. 密码错时不该因为 client 字段就绕过校验 ---------- */

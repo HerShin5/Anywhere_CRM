@@ -10,9 +10,9 @@
  * - gj_cli_acquire_jobs_v1：CLI 获客在途任务
  * - gj_agent_conversation_<userId>：Agent 会话 id
  * - gj_workspace_view（sessionStorage 按账号记页签，键带 :<userId> 后缀）
- * - goodjob:memo-draft:<userId>:<memoId>：备忘草稿
+ * - anywhere:memo-draft:<userId>:<memoId>：备忘草稿
  *
- * 因此按前缀清 gj_ / gj- / gj. 与 goodjob:memo-draft:，新加的 gj_* 键
+ * 因此按前缀清 gj_ / gj- / gj. 与 anywhere:memo-draft:，新加的 gj_* 键
  * 自动覆盖。仅保留纯偏好键 gj-theme（主题，不含账号数据），
  * anywhere-*（布局/模块配置/侧边栏）同理不在清理范围。
  */
@@ -25,7 +25,7 @@ function isSensitiveKey(key: string): boolean {
     key.startsWith("gj_") ||
     key.startsWith("gj-") ||
     key.startsWith("gj.") ||
-    key.startsWith("goodjob:memo-draft:")
+    key.startsWith("anywhere:memo-draft:")
   );
 }
 

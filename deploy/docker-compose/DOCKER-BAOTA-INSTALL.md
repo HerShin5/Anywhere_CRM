@@ -53,7 +53,7 @@ crpi-f1g4pi9vyexdaer5.cn-hongkong.personal.cr.aliyuncs.com/service-crm/gateway:1
 50 个团队管理员凭据：/opt/service-crm/shared/secrets/admin_credentials.tsv
 ```
 
-50 个团队管理员账号为 `beta-admin-01@goodjob-crm.com` 到 `beta-admin-50@goodjob-crm.com`，分别对应 `beta-001` 到 `beta-050` 团队。密码由服务器首次配置时随机生成，不写入镜像、SVN 或部署包。首次登录后立即修改密码；已有数据库更新时，脚本只会补齐缺失账号，不会覆盖已有密码。
+50 个团队管理员账号为 `beta-admin-01@anywhere-crm.com` 到 `beta-admin-50@anywhere-crm.com`，分别对应 `beta-001` 到 `beta-050` 团队。密码由服务器首次配置时随机生成，不写入镜像、SVN 或部署包。首次登录后立即修改密码；已有数据库更新时，脚本只会补齐缺失账号，不会覆盖已有密码。
 
 ## 2. 安装前检查
 

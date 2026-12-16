@@ -464,7 +464,7 @@ function addDrawingImage(
   const drawing = loadXml(files, drawingPath);
   const rels = loadXml(files, relsPath);
   const relationshipId = nextRelationshipId(rels.$);
-  const mediaName = `goodjob-${drawingNumber}-${anchor.name.replace(/[^A-Za-z0-9_-]/g, "-")}.${image.extension}`;
+  const mediaName = `anywhere-${drawingNumber}-${anchor.name.replace(/[^A-Za-z0-9_-]/g, "-")}.${image.extension}`;
   files[`xl/media/${mediaName}`] = image.data;
   const relationshipTag = xmlNode(rels.$, "Relationship");
   rels.$(xmlTag("Relationships")).append(rels.$(`<${relationshipTag}></${relationshipTag}>`)

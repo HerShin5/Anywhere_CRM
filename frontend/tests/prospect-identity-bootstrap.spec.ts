@@ -5,7 +5,7 @@ const E2E_TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
 
 async function loginAsSales(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await page.locator("#loginEmail").fill("shirley@goodjob.com");
+  await page.locator("#loginEmail").fill("shirley@anywhere.com");
   await page.locator("#loginPassword").fill(E2E_TEST_PASSWORD);
   await page.locator("#loginButton").click();
   await expect(page.locator("body")).toHaveClass(/is-authenticated/);

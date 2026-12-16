@@ -24,7 +24,7 @@ async function request(path: string, token = "", init: RequestInit = {}) {
 async function login(email: string) {
   const result = await request("/api/auth/login", "", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   assert.equal(result.response.status, 200, `login failed: ${email}`);
   return String(result.json.token || "");
@@ -69,7 +69,7 @@ try {
     id: "u_quote_other_team",
     name: "Quote Other Team",
     email: "quote-other-team@service-crm.com",
-    password: "goodjob123",
+    password: "anywhere123",
     role: "admin",
     teamId: "quote-other-team",
     avatar: "QT",

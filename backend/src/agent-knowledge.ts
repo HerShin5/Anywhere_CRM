@@ -444,7 +444,7 @@ export function retrieveAgentKnowledge(store: CrmStore, actor: AgentActor, query
 export function compileAgentKnowledgeEnvelope(store: CrmStore, actor: AgentActor, goal: string, context: AgentPlanContext = {}) {
   const hits = retrieveAgentKnowledge(store, actor, goal, { activeView: context.activeView, limit: 8 });
   return {
-    protocol: "goodjob-agent-context/v1",
+    protocol: "anywhere-agent-context/v1",
     knowledgeVersion: hashKnowledge(hits.map((hit) => [hit.document.id, hit.document.version, hit.document.checksum])).slice(0, 16),
     retrievalMode: "structured+weighted-lexical+semantic-expansion",
     vectorEnabled: false,

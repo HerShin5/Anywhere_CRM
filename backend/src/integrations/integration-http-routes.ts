@@ -125,10 +125,10 @@ router.post("/webhooks/:connectorCode/:connectionPublicId", webhookLimiter, asyn
       webhookPublicId: params.connectionPublicId,
       body: req.body,
       rawBody,
-      signatureHeader: String(req.headers["x-goodjob-signature"] || ""),
-      nonce: String(req.headers["x-goodjob-nonce"] || ""),
-      eventId: String(req.headers["x-goodjob-event-id"] || ""),
-      eventType: String(req.headers["x-goodjob-event-type"] || "")
+      signatureHeader: String(req.headers["x-anywhere-signature"] || ""),
+      nonce: String(req.headers["x-anywhere-nonce"] || ""),
+      eventId: String(req.headers["x-anywhere-event-id"] || ""),
+      eventType: String(req.headers["x-anywhere-event-type"] || "")
     });
     res.status(202).json({ received: true, ...result });
   } catch (cause) {

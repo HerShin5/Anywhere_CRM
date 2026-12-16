@@ -231,7 +231,7 @@ function parseAttachments(input: Record<string, unknown>) {
 }
 
 function fixedRequestId(value = "") {
-  const hex = createHash("sha256").update(value || "goodjob-integration-call").digest("hex").slice(0, 32);
+  const hex = createHash("sha256").update(value || "anywhere-integration-call").digest("hex").slice(0, 32);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
 
@@ -285,7 +285,7 @@ export class MicrosoftGraphConnectorDriver extends OfficialApiConnectorDriver {
     const headers = new Headers(init.headers);
     headers.set("authorization", `Bearer ${context.accessToken}`);
     headers.set("accept", "application/json");
-    headers.set("user-agent", "GoodJob-Integration-Worker/1.0");
+    headers.set("user-agent", "Anywhere-Integration-Worker/1.0");
     if (context.requestId) {
       headers.set("client-request-id", fixedRequestId(context.requestId));
       headers.set("return-client-request-id", "true");
@@ -387,7 +387,7 @@ export class MicrosoftGraphConnectorDriver extends OfficialApiConnectorDriver {
         toRecipients: graphRecipients(to),
         ccRecipients: graphRecipients(cc),
         attachments: parseAttachments(input),
-        internetMessageHeaders: [{ name: "X-GoodJob-Request-Id", value: fixedRequestId(context.requestId) }]
+        internetMessageHeaders: [{ name: "X-Anywhere-Request-Id", value: fixedRequestId(context.requestId) }]
       }
     };
   }

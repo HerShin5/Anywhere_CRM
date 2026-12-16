@@ -36,8 +36,8 @@ import type {
 } from "./types.js";
 
 const PERSISTENCE_SCHEMA_VERSION = "prospect-qualification-mysql-v1";
-const SCHEMA_LOCK = "goodjob_prospect_qualification_schema_v1";
-const HKDF_SALT = Buffer.from("goodjob-prospect-qualification-v1", "utf8");
+const SCHEMA_LOCK = "anywhere_prospect_qualification_schema_v1";
+const HKDF_SALT = Buffer.from("anywhere-prospect-qualification-v1", "utf8");
 
 type QuerySource = Pick<mysql.Pool | mysql.PoolConnection, "query">;
 

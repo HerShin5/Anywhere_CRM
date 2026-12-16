@@ -63,7 +63,7 @@ check("密码哈希：正确通过、错误拒绝、不存明文", () => {
   assert.ok(stored.startsWith("scrypt$"));
   assert.ok(!stored.includes("Service CRM-2026"), "哈希里不能出现明文密码");
   assert.equal(verifySharePassword("Service CRM-2026", stored), true);
-  assert.equal(verifySharePassword("goodjob-2026", stored), false);
+  assert.equal(verifySharePassword("anywhere-2026", stored), false);
   assert.equal(verifySharePassword("", stored), false);
   // 空哈希 = 没设密码，谁拿到链接都能看
   assert.equal(verifySharePassword("随便", ""), true);

@@ -36,7 +36,7 @@ async function request(path: string, token = "", init: RequestInit = {}) {
 async function login(email: string) {
   const response = await request("/api/auth/login", "", {
     method: "POST",
-    body: JSON.stringify({ email, password: "goodjob123" })
+    body: JSON.stringify({ email, password: "anywhere123" })
   });
   assert.equal(response.status, 200, `login failed: ${email}`);
   await response.json().catch(() => ({}));
@@ -216,7 +216,7 @@ try {
     id: "u_excel_other_admin",
     name: "Excel Other Admin",
     email: "excel-other-admin@service-crm.com",
-    password: await hashPassword("goodjob123"),
+    password: await hashPassword("anywhere123"),
     role: "admin",
     teamId: "excel-other-team",
     avatar: "EO",

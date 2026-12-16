@@ -165,7 +165,7 @@ async function resolveCustomerIntakeDir(workspace: string) {
 }
 
 /**
- * CLI 快速模式标记（Runner 侧解析，见 goodjob-runner/src/workbuddy-adapter.ts）。
+ * CLI 快速模式标记（Runner 侧解析，见 anywhere-runner/src/workbuddy-adapter.ts）。
  *
  * 为什么要它：本机 CLI 是「编码 Agent」，默认参数下会为了理解字段含义去探索整个工作目录。
  * 2026-10-10 实测同一条提示词：默认参数 178 秒 / 53 次工具调用（还用了 Agent、WebFetch、Write），
