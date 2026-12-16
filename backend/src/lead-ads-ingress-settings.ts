@@ -8,7 +8,6 @@
  */
 import {
   createCipheriv,
-  createDecipheriv,
   createHash,
   randomBytes,
   timingSafeEqual
@@ -24,6 +23,11 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  decryptAesGcmWithFallback,
+  legacyCipherLabel
+} from "./legacy-cipher-compat.js";
 
 export interface LeadAdsIngressSettings {
   schemaVersion: 1;
@@ -109,14 +113,28 @@ function decrypt(envelope: Record<string, unknown>) {
   if (envelope.version !== 1 || envelope.algorithm !== "aes-256-gcm") {
     throw new Error("Unsupported Lead Ads ingress settings format.");
   }
-  const decipher = createDecipheriv("aes-256-gcm", privateKey(), Buffer.from(String(envelope.iv || ""), "base64"));
-  decipher.setAAD(AAD);
-  decipher.setAuthTag(Buffer.from(String(envelope.tag || ""), "base64"));
-  const plaintext = Buffer.concat([
-    decipher.update(Buffer.from(String(envelope.ciphertext || ""), "base64")),
-    decipher.final()
-  ]);
-  return normalizeSettings(JSON.parse(plaintext.toString("utf8")));
+  const { plaintext, legacy } = decryptAesGcmWithFallback({
+    iv: Buffer.from(String(envelope.iv || ""), "base64"),
+    tag: Buffer.from(String(envelope.tag || ""), "base64"),
+    payload: Buffer.from(String(envelope.ciphertext || ""), "base64"),
+    attempts: [
+      { key: privateKey(), aad: AAD, legacy: false },
+      {
+        key: privateKey(),
+        aad: Buffer.from(legacyCipherLabel(AAD.toString("utf8")), "utf8"),
+        legacy: true
+      }
+    ]
+  });
+  const settings = normalizeSettings(JSON.parse(plaintext.toString("utf8")));
+  if (legacy) {
+    // 改名迁移：旧 AAD 解密成功后立刻用新 AAD 重加密落盘。
+    atomicPrivateWrite(
+      SETTINGS_PATH,
+      `${JSON.stringify(encrypt(settings), null, 2)}\n`
+    );
+  }
+  return settings;
 }
 
 export function readLeadAdsIngressSettings(): LeadAdsIngressSettings {

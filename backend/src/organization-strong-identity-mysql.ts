@@ -9,6 +9,10 @@ import {
 import mysql from "mysql2/promise";
 import { canonicalJsonStringify } from "./canonical-json.js";
 import {
+  decryptAesGcmWithFallback,
+  legacyCipherLabel
+} from "./legacy-cipher-compat.js";
+import {
   ORGANIZATION_STRONG_IDENTITY_CONTRACT,
   OrganizationStrongIdentityError,
   normalizeOrganizationIdentityAuthorityProfile,
@@ -48,7 +52,10 @@ const HKDF_VERSION = "hkdf-sha256-v1";
 const KEY_VERSION = "v1";
 const SCHEMA_LOCK = "anywhere_organization_identity_schema_v1";
 const FROZEN_TABLE_ENGINE = "InnoDB";
-const HKDF_SALT = Buffer.from("anywhere-organization-identity-v1", "utf8");
+const HKDF_SALT_LABEL = "anywhere-organization-identity-v1";
+const HKDF_SALT = Buffer.from(HKDF_SALT_LABEL, "utf8");
+const LEGACY_HKDF_SALT = Buffer.from(legacyCipherLabel(HKDF_SALT_LABEL), "utf8");
+let legacyFieldEncryptionKey: Buffer | null = null;
 const IDENTITY_TABLES = [
   "organizations",
   "organization_identity_claims",
@@ -1353,17 +1360,17 @@ function requireSecret(name: string, value: string | undefined) {
   return value;
 }
 
-function deriveKey(master: string, info: string) {
+function deriveKey(master: string, info: string, legacy = false) {
   return Buffer.from(hkdfSync(
     "sha256",
     Buffer.from(master, "utf8"),
-    HKDF_SALT,
+    legacy ? LEGACY_HKDF_SALT : HKDF_SALT,
     Buffer.from(info, "utf8"),
     32
   ));
 }
 
-function configuredSecrets(required: boolean): IdentitySecrets | null {
+function configuredSecrets(required: boolean, legacy = false): IdentitySecrets | null {
   const master = process.env.ORGANIZATION_IDENTITY_MASTER_SECRET;
   const raw = process.env.PROSPECT_SOURCE_RAW_ENVELOPE_SECRET;
   if (!master && !raw && !required) return null;
@@ -1375,23 +1382,34 @@ function configuredSecrets(required: boolean): IdentitySecrets | null {
     "PROSPECT_SOURCE_RAW_ENVELOPE_SECRET",
     raw
   );
-  const processing = deriveKey(checkedMaster, "processing-key-hmac-v1");
+  const processing = deriveKey(checkedMaster, "processing-key-hmac-v1", legacy);
   const deterministic = deriveKey(
     checkedMaster,
-    "deterministic-id-hmac-v1"
+    "deterministic-id-hmac-v1",
+    legacy
   );
   const lookup = deriveKey(
     checkedMaster,
-    "identifier-lookup-hmac-v1"
+    "identifier-lookup-hmac-v1",
+    legacy
   );
   const encryption = deriveKey(
     checkedMaster,
-    "field-encryption-aes256gcm-v1"
+    "field-encryption-aes256gcm-v1",
+    legacy
   );
   const integrity = deriveKey(
     checkedMaster,
-    "fact-integrity-hmac-v1"
+    "fact-integrity-hmac-v1",
+    legacy
   );
+  if (!legacy) {
+    legacyFieldEncryptionKey = deriveKey(
+      checkedMaster,
+      "field-encryption-aes256gcm-v1",
+      true
+    );
+  }
   return {
     rawEnvelopeSecret: checkedRaw,
     processingSecret: processing.toString("base64url"),
@@ -1541,13 +1559,22 @@ function decryptField(
     const iv = Buffer.from(parsed.iv, "base64url");
     const tag = Buffer.from(parsed.tag, "base64url");
     if (iv.length !== 12 || tag.length !== 16) throw new Error("length");
-    const decipher = createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAAD(Buffer.from(canonical(aad), "utf8"));
-    decipher.setAuthTag(tag);
-    return Buffer.concat([
-      decipher.update(Buffer.from(parsed.ciphertext, "base64url")),
-      decipher.final()
-    ]).toString("utf8");
+    const attempts = [
+      { key, aad: Buffer.from(canonical(aad), "utf8"), legacy: false }
+    ];
+    if (legacyFieldEncryptionKey) {
+      attempts.push({
+        key: legacyFieldEncryptionKey,
+        aad: Buffer.from(canonical(aad), "utf8"),
+        legacy: true
+      });
+    }
+    return decryptAesGcmWithFallback({
+      iv,
+      tag,
+      payload: Buffer.from(parsed.ciphertext, "base64url"),
+      attempts
+    }).plaintext.toString("utf8");
   } catch {
     integrityError("企业身份字段密文或 AAD 完整性校验失败");
   }
@@ -2131,16 +2158,33 @@ async function validateMetadata(
   const row = rows[0]!;
   const createdAt = iso(row.created_at);
   const expected = metadataBase(secrets, createdAt);
-  for (const [key, value] of Object.entries(expected)) {
-    const actual = key === "created_at" ? createdAt : row[key];
-    if (String(actual ?? "") !== String(value)) {
-      configurationError("身份 Metadata 与当前合同或密钥指纹不一致");
+  const matches = (candidate: IdentitySecrets) => {
+    const base = metadataBase(candidate, createdAt);
+    return Object.entries(base).every(([key, value]) => {
+      const actual = key === "created_at" ? createdAt : row[key];
+      return String(actual ?? "") === String(value);
+    }) && String(row.metadata_mac || "") === metadataMac(base, candidate);
+  };
+  if (matches(secrets)) return true;
+  const legacySecrets = configuredSecrets(true, true);
+  if (legacySecrets && matches(legacySecrets)) {
+    // 改名迁移：无身份事实时把旧盐 Metadata 重写为新盐指纹/MAC；
+    // 有事实时拒绝静默迁移（行 MAC/确定性 ID 需整表迁移）。
+    if (await factRowCount(source)) {
+      configurationError(
+        "身份 Metadata 为改名前旧盐且已有身份事实，需整表迁移后才能启用新标签"
+      );
     }
+    if (lockForUpdate) {
+      await source.query(
+        `UPDATE organization_identity_contract_metadata
+         SET key_fingerprints_json = ?, metadata_mac = ? WHERE id = 1`,
+        [expected.key_fingerprints_json, metadataMac(expected, secrets)]
+      );
+    }
+    return true;
   }
-  if (String(row.metadata_mac || "") !== metadataMac(expected, secrets)) {
-    integrityError("身份 Contract Metadata MAC 校验失败");
-  }
-  return true;
+  configurationError("身份 Metadata 与当前合同或密钥指纹不一致");
 }
 
 async function initializeMetadata(

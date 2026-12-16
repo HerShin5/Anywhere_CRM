@@ -9,6 +9,7 @@ import {
 import {
   decryptAgentJobPayload,
   encryptAgentJobPayload,
+  reencryptAgentJobPayloadIfLegacy,
   validateAgentJobSecurity
 } from "./agent-job-security.js";
 import { hashPassword, passwordStrengthError } from "./auth.js";
@@ -144,6 +145,7 @@ import {
   encryptProviderConfiguration,
   isEncryptedMailCredential,
   isEncryptedAiModelApiKey,
+  reencryptAiModelApiKeyIfLegacy,
   validateProviderCredentialSecurity
 } from "./credential-security.js";
 import { agentJobIdempotencyAliases, agentJobs, aiModelConfigs, caseStudies, competitors, customerActivities, customerIntelligenceSuggestions, customers, dailyReportComments, dailyReports, dealEvents, deals, documentLetterheads, documentStamps, examAssignments, examAttempts, examQuestionLinks, examQuestions, examSnapshots, exams, importExportJobs, internalMessages, knowledgeAssets, leadActivities, leadSourceConfigs, leadSourceEvents, leads, marketOpportunityBatches, marketOpportunityCalculationEvents, marketOpportunitySnapshots, marketTradeObservations, memos, ocrJobs, planTasks, planTemplates, problems, prospectCampaignEvents, prospectCampaigns, prospectCampaignVersions, prospectRunQueueChildBindings, prospectRunQueueParentBindings, prospectTouchpoints, providerCatalog as defaultProviderCatalog, providerConnections, providerRequestLogs, providerResponseCache, reminders, skillResources, todos, tradeDocuments, users, wecomCommandEndpoints, wecomCommandReceipts, wecomMemberBindings, wecomMessages, websiteOpportunities, whatsappBindings, whatsappMessages } from "./data.js";
@@ -7877,6 +7879,15 @@ async function loadAiModelConfigs(
         "UPDATE ai_model_configs SET api_key = ? WHERE id = ?",
         [encryptAiModelApiKey(context, storedApiKey), row.id]
       );
+    } else if (storedApiKey) {
+      // 改名迁移：旧标签密文解密成功后用新标签重加密落库。
+      const migrated = reencryptAiModelApiKeyIfLegacy(context, storedApiKey);
+      if (migrated) {
+        await pool.query(
+          "UPDATE ai_model_configs SET api_key = ? WHERE id = ?",
+          [migrated, row.id]
+        );
+      }
     }
     configs.push({
       id: row.id,
@@ -12260,7 +12271,7 @@ async function loadSalesPlaybookActivations(pool: MysqlQuerySource): Promise<Sal
 }
 
 async function loadAgentJobs(pool: MysqlQuerySource): Promise<AgentJob[]> {
-  return (await rows<Record<string, any>>(pool, "SELECT * FROM agent_jobs ORDER BY created_at DESC")).map((row) => ({
+  const loaded = (await rows<Record<string, any>>(pool, "SELECT * FROM agent_jobs ORDER BY created_at DESC")).map((row) => ({
     id: row.id,
     teamId: row.team_id,
     ownerId: row.owner_id,
@@ -12284,6 +12295,30 @@ async function loadAgentJobs(pool: MysqlQuerySource): Promise<AgentJob[]> {
     finishedAt: row.finished_at instanceof Date ? row.finished_at.toISOString() : row.finished_at || "",
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at
   }));
+  // 改名迁移：旧标签任务密文解密后用新标签重加密落库。
+  for (const job of loaded) {
+    const context = {
+      id: job.id,
+      teamId: job.teamId,
+      ownerId: job.ownerId,
+      jobType: job.jobType
+    };
+    const migratedInput = job.inputJsonEncrypted
+      ? reencryptAgentJobPayloadIfLegacy(context, "input", job.inputJsonEncrypted)
+      : null;
+    const migratedOutput = job.outputJsonEncrypted
+      ? reencryptAgentJobPayloadIfLegacy(context, "output", job.outputJsonEncrypted)
+      : null;
+    if (migratedInput || migratedOutput) {
+      if (migratedInput) job.inputJsonEncrypted = migratedInput;
+      if (migratedOutput) job.outputJsonEncrypted = migratedOutput;
+      await pool.query(
+        "UPDATE agent_jobs SET input_json_encrypted = ?, output_json_encrypted = ? WHERE id = ?",
+        [job.inputJsonEncrypted, job.outputJsonEncrypted, job.id]
+      );
+    }
+  }
+  return loaded;
 }
 
 async function loadAgentJobIdempotencyAliases(

@@ -17,6 +17,10 @@ import {
 } from "./prospect-run-queue-bridge.js";
 import { canonicalJsonStringify } from "./canonical-json.js";
 import {
+  decryptAesGcmWithFallback,
+  legacyCipherLabel
+} from "./legacy-cipher-compat.js";
+import {
   PROSPECT_PROVIDER_REQUEST_LEDGER_CONTRACT,
   prospectProviderAccountingEvidenceHash,
   prospectProviderAccountingEvidenceRef,
@@ -599,7 +603,9 @@ export class ProspectExecutionKernel {
   private readonly cursorKey: Buffer;
   private readonly providerRequestIdempotencySecret: string;
   private readonly providerRequestEnvelopeKey: Buffer;
+  private readonly legacyProviderRequestEnvelopeKey: Buffer;
   private readonly providerResponseEnvelopeKey: Buffer;
+  private readonly legacyProviderResponseEnvelopeKey: Buffer;
   private readonly providerRawEnvelopeSecret: string;
   private readonly providerRawIdentitySecret: string;
   private readonly providerRawPolicies:
@@ -697,6 +703,21 @@ export class ProspectExecutionKernel {
         "测试执行内核 Provider 原始记录身份密钥至少需要 32 字节"
       );
     }
+    const legacyEnvelopeSecret = (
+      explicit: string | undefined,
+      label: string
+    ) => explicit
+      || createHmac("sha256", options.claimSecret)
+        .update(legacyCipherLabel(label))
+        .digest("hex");
+    const legacyProviderRequestEnvelopeSecret = legacyEnvelopeSecret(
+      options.providerRequestEnvelopeSecret,
+      "anywhere-provider-request-envelope-v1"
+    );
+    const legacyProviderResponseEnvelopeSecret = legacyEnvelopeSecret(
+      options.providerResponseEnvelopeSecret,
+      "anywhere-provider-response-envelope-v1"
+    );
     const providerRawPolicies = new Map<
       string,
       ProspectProviderRawPolicy
@@ -746,6 +767,14 @@ export class ProspectExecutionKernel {
     this.providerResponseEnvelopeKey = createHash("sha256")
       .update("anywhere-provider-response-envelope-key-v1\u001f")
       .update(providerResponseEnvelopeSecret)
+      .digest();
+    this.legacyProviderRequestEnvelopeKey = createHash("sha256")
+      .update(legacyCipherLabel("anywhere-provider-request-envelope-key-v1\u001f"))
+      .update(legacyProviderRequestEnvelopeSecret)
+      .digest();
+    this.legacyProviderResponseEnvelopeKey = createHash("sha256")
+      .update(legacyCipherLabel("anywhere-provider-response-envelope-key-v1\u001f"))
+      .update(legacyProviderResponseEnvelopeSecret)
       .digest();
     this.providerRawEnvelopeSecret = providerRawEnvelopeSecret;
     this.providerRawIdentitySecret = providerRawIdentitySecret;
@@ -971,18 +1000,23 @@ export class ProspectExecutionKernel {
         || payload.toString("base64url") !== payloadText) {
         throw new Error("invalid envelope encoding");
       }
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        this.providerRequestEnvelopeKey,
+      const plaintext = decryptAesGcmWithFallback({
         iv,
-        { authTagLength: 16 }
-      );
-      decipher.setAAD(this.providerRequestEnvelopeAad(ledger));
-      decipher.setAuthTag(tag);
-      const plaintext = Buffer.concat([
-        decipher.update(payload),
-        decipher.final()
-      ]);
+        tag,
+        payload,
+        attempts: [
+          {
+            key: this.providerRequestEnvelopeKey,
+            aad: this.providerRequestEnvelopeAad(ledger),
+            legacy: false
+          },
+          {
+            key: this.legacyProviderRequestEnvelopeKey,
+            aad: this.providerRequestEnvelopeAad(ledger),
+            legacy: true
+          }
+        ]
+      }).plaintext;
       return JSON.parse(plaintext.toString("utf8")) as {
         providerPayload: unknown;
         dispatchRequest: FakeProspectProviderDispatchRequest;
@@ -1079,18 +1113,23 @@ export class ProspectExecutionKernel {
         || payload.toString("base64url") !== payloadText) {
         throw new Error("invalid envelope encoding");
       }
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        this.providerResponseEnvelopeKey,
+      const plaintext = decryptAesGcmWithFallback({
         iv,
-        { authTagLength: 16 }
-      );
-      decipher.setAAD(this.providerResponseEnvelopeAad(ledger, dispatch));
-      decipher.setAuthTag(tag);
-      const plaintext = Buffer.concat([
-        decipher.update(payload),
-        decipher.final()
-      ]);
+        tag,
+        payload,
+        attempts: [
+          {
+            key: this.providerResponseEnvelopeKey,
+            aad: this.providerResponseEnvelopeAad(ledger, dispatch),
+            legacy: false
+          },
+          {
+            key: this.legacyProviderResponseEnvelopeKey,
+            aad: this.providerResponseEnvelopeAad(ledger, dispatch),
+            legacy: true
+          }
+        ]
+      }).plaintext;
       return JSON.parse(plaintext.toString("utf8")) as Omit<
         FakeProspectProviderResponse,
         "replayed"
@@ -1548,12 +1587,19 @@ export class ProspectExecutionKernel {
     }
   }
 
-  private sourcePositionAad(position: Pick<
-    ProspectStrategySourcePosition,
-    "id" | "identityHash" | "teamId" | "ownerId" | "providerCode"
-  >) {
+  private sourcePositionAad(
+    position: Pick<
+      ProspectStrategySourcePosition,
+      "id" | "identityHash" | "teamId" | "ownerId" | "providerCode"
+    >,
+    legacy = false
+  ) {
     return Buffer.from([
-      "anywhere-prospect-strategy-source-position-cursor-v1",
+      legacy
+        ? legacyCipherLabel(
+            "anywhere-prospect-strategy-source-position-cursor-v1"
+          )
+        : "anywhere-prospect-strategy-source-position-cursor-v1",
       position.id,
       position.identityHash,
       position.teamId,
@@ -1623,18 +1669,19 @@ export class ProspectExecutionKernel {
       if (iv.length !== 12 || tag.length !== 16 || !ciphertext.length) {
         throw new Error("invalid aes-gcm component length");
       }
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        this.cursorKey,
+      const plaintext = decryptAesGcmWithFallback({
         iv,
-        { authTagLength: 16 }
-      );
-      decipher.setAAD(this.sourcePositionAad(position));
-      decipher.setAuthTag(tag);
-      const plaintext = Buffer.concat([
-        decipher.update(ciphertext),
-        decipher.final()
-      ]);
+        tag,
+        payload: ciphertext,
+        attempts: [
+          { key: this.cursorKey, aad: this.sourcePositionAad(position), legacy: false },
+          {
+            key: this.cursorKey,
+            aad: this.sourcePositionAad(position, true),
+            legacy: true
+          }
+        ]
+      }).plaintext;
       const cursor = plaintext.toString("utf8");
       const actualHash = createHash("sha256").update(plaintext).digest();
       const expectedHash = Buffer.from(position.cursorHash, "hex");
