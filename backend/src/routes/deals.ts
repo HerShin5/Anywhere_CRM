@@ -16,7 +16,7 @@ import { dismissDealRecommendation, linkRecommendationToDeal, resolveRecommendat
 import { recordAcquisitionOutcomeFeedback } from "../prospect-outcome-feedback.js";
 import { ensureOrderForWonDeal } from "../order-service.js";
 import { asyncRoute, createDealEvent, customerWithPipeline, dealProductSummary, findWritableCustomer } from "../server-core.js";
-import { shanghaiToday } from "../local-date.js";
+import { shanghaiDateKeyPlusDays, shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { auditOp } from "../audit-log.js";
 
@@ -324,7 +324,7 @@ export function registerDealsRoutes(app: Express) {
       ...parsed,
       result: parsed.result || `阶段推进到「${parsed.stage}」`,
       nextAction: parsed.nextAction || deal.nextAction || "继续跟进",
-      nextActionAt: parsed.nextActionAt || deal.nextActionAt || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      nextActionAt: parsed.nextActionAt || deal.nextActionAt || shanghaiDateKeyPlusDays(1),
       expectedCloseAt: parsed.expectedCloseAt || deal.expectedCloseAt || "",
     };
     if (!ensureDealCustomerWritable(req.user!, deal, res)) return;

@@ -14,6 +14,7 @@ import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
 import { isPlatformOperatorNotFound, mfaEnforced } from "../iam/platform-mfa.js";
 import { appendAuditLog } from "../audit-log.js";
+import { LoginLockout } from "../login-lockout.js";
 
 const loginSchema = z.object({
   // 登录标识：邮箱或用户名（二开改动 2026-12-06：放宽 .email() 校验，允许用户名登录）。
@@ -74,24 +75,11 @@ function mfaSetupActor(token: string) {
 // Tracked by normalized email for every attempt, including unknown emails, so
 // the lock check itself does not reveal whether an account exists.
 const MAX_LOGIN_FAILURES = 5;
-const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
-const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+// 锁过期/失败时间窗过期后计数清零（login-lockout.ts）：此前 count 不随锁
+// 过期重置，5 次失败后账号永久锁死、正确密码也进不来（2026-12-16 深挖）。
+const loginLockout = new LoginLockout({ maxFailures: MAX_LOGIN_FAILURES });
 /** 并发预占：密码校验是 await，并行请求会在锁定生效前全部通过查锁；校验前先占名额。 */
 const loginPending = new Map<string, number>();
-
-function recordLoginFailure(email: string) {
-  const entry = loginFailures.get(email) || { count: 0, lockedUntil: 0 };
-  entry.count += 1;
-  if (entry.count >= MAX_LOGIN_FAILURES) entry.lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
-  loginFailures.set(email, entry);
-  // Bound memory against attacker-controlled email enumeration: sweep expired locks.
-  if (loginFailures.size > 10_000) {
-    const now = Date.now();
-    for (const [key, value] of loginFailures) {
-      if (value.lockedUntil <= now && value.count < MAX_LOGIN_FAILURES) loginFailures.delete(key);
-    }
-  }
-}
 
 export function registerAuthRoutes(app: Express) {
   // 二开改动 2026-12-07：不允许外部注册。CRM 没有公开注册入口，任何注册请求一律拒绝；
@@ -112,9 +100,8 @@ export function registerAuthRoutes(app: Express) {
     // 三种标识登录，按字符串计数等于给攻击者三倍猜测额度。查不到用户时
     // 按标识计数（防枚举爆破），且标识先做与姓名查法一致的归一化。
     const lockKey = user ? `user:${user.id}` : `id:${body.email.replace(/[.。\s]+$/u, "")}`;
-    const lock = loginFailures.get(lockKey);
-    if ((lock && lock.lockedUntil > Date.now())
-      || (lock?.count || 0) + (loginPending.get(lockKey) || 0) >= MAX_LOGIN_FAILURES) {
+    if (loginLockout.isLocked(lockKey)
+      || loginLockout.failureCount(lockKey) + (loginPending.get(lockKey) || 0) >= MAX_LOGIN_FAILURES) {
       res.status(429).json({ message: "账号已锁定，请 15 分钟后再试" });
       return;
     }
@@ -129,7 +116,7 @@ export function registerAuthRoutes(app: Express) {
       if (pending > 0) loginPending.set(lockKey, pending); else loginPending.delete(lockKey);
     }
     if (!user || !passwordCheck.valid) {
-      recordLoginFailure(lockKey);
+      loginLockout.recordFailure(lockKey);
       // 登录失败留痕：只记标识与结果，绝不记密码。查不到账号时
       // teamId 为空，不会出现在任何团队的日志页（防枚举信息泄露）。
       await appendAuditLog(store, {
@@ -140,7 +127,7 @@ export function registerAuthRoutes(app: Express) {
       res.status(401).json({ message: "账号或密码错误" });
       return;
     }
-    loginFailures.delete(lockKey);
+    loginLockout.clear(lockKey);
     if (passwordCheck.needsUpgrade) {
       user.password = await hashPassword(body.password);
       user.authVersion = user.authVersion || 1;

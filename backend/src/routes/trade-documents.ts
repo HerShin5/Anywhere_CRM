@@ -35,6 +35,7 @@ import {
   uploadsDir
 } from "../server-core.js";
 import { addDaysToDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { castTripleApprovalVote, sanitizeTripleApprovalVotes, tripleApprovalProgress, tripleApprovalTeamAllowed, TRIPLE_APPROVAL_ROLE_LABELS } from "../triple-approval.js";
 
 // 单据审批已改为三方投票（财务/主管/老板，见 triple-approval.ts），不再用 approval.task.act 权限码把门。
@@ -1330,11 +1331,18 @@ export function registerTradeDocumentsRoutes(app: Express) {
     await restoreLegacyImportedDocumentImages(req.user!);
     const { tradeDocuments } = getStore();
     const orderId = String(req.query.orderId || "");
-    const documents = tradeDocuments
+    // 服务端关键词 + opt-in 分页 + total（2026-12-16 深挖）：此前静默截断 100 条，
+    // 第 101 张起前端永远看不到、搜也搜不到。不带 page/pageSize 的老调用方
+    // （Documents 页/审批中心）拿全量不再截断；带分页参数只回一页 + total。
+    const keyword = String(req.query.q || req.query.keyword || "").trim().toLowerCase();
+    const filtered = tradeDocuments
       .filter((document) => canSeeOwner(req.user!, document.ownerId, document.teamId))
       .filter((document) => !orderId || document.orderId === orderId)
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-      .slice(0, 100)
+      .filter((document) => !keyword || [document.number, document.buyer, document.title, document.type, document.status]
+        .some((value) => (value || "").toLowerCase().includes(keyword)))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    const page = paginate(filtered, parsePagination(req.query as Record<string, unknown>, { defaultPageSize: 50, maxPageSize: 200 }));
+    const documents = page.items
       // 存量单据卖方为空时，读取时用默认抬头/公司资料回填显示（不改库）。
       .map((document) => {
         if (document.seller?.trim()) return document;
@@ -1342,7 +1350,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
         if (!profile.seller) return document;
         return { ...document, seller: profile.seller, sellerAddress: document.sellerAddress || profile.sellerAddress, sellerContact: document.sellerContact || profile.sellerContact, sellerPhone: document.sellerPhone || profile.sellerPhone, sellerEmail: document.sellerEmail || profile.sellerEmail, sellerWebsite: document.sellerWebsite || profile.sellerWebsite, sellerTaxNo: document.sellerTaxNo || profile.sellerTaxNo };
       });
-    res.json({ documents });
+    res.json({ documents, ...pageMeta(page) });
   }));
 
   app.get("/api/trade-document-templates", requireAuth, (req, res) => {

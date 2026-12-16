@@ -1,4 +1,5 @@
 import type { Pool } from "mysql2/promise";
+import { createHash } from "node:crypto";
 
 /**
  * 止血修复第 1 件（续）：三个「模块级 Map 存业务数据」的 write-through 落库。
@@ -52,11 +53,9 @@ let writeTail: Promise<unknown> = Promise.resolve();
 const lastWrittenHash = new Map<string, string>();
 
 function payloadHash(payloadJson: string): string {
-  let hash = 5381;
-  for (let i = 0; i < payloadJson.length; i += 1) {
-    hash = ((hash << 5) + hash + payloadJson.charCodeAt(i)) | 0;
-  }
-  return `${payloadJson.length}:${hash}`;
+  // SHA-256（2026-12-16 深挖）：djb2 32 位碰撞会让已变更记录被误判未变更
+  // 而跳写、静默丢更新；跳写缓存只在本进程内，换算法无需迁移存量。
+  return createHash("sha256").update(payloadJson).digest("hex");
 }
 
 function enqueueWrite(operation: () => Promise<void>): Promise<void> {

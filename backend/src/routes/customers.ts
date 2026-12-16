@@ -1503,13 +1503,19 @@ export function registerCustomersRoutes(app: Express) {
     let created = 0;
     let updated = 0;
     const imported: Customer[] = [];
+    // 预建查重索引（2026-12-16 深挖）：此前每行都对存量客户全表 find 且每条
+    // 重算 entityDuplicateKey，2000 行 × 大客户库实测 102 秒。Map 后 O(n+m)；
+    // 同 key 多条时保留第一条，与原 find 语义一致。
+    const customerById = new Map(scopedCustomers.map((customer) => [customer.id, customer]));
+    const customerByKey = new Map<string, Customer>();
+    for (const customer of scopedCustomers) {
+      const key = entityDuplicateKey(customer.company, countryForKey(customer.country));
+      if (!customerByKey.has(key)) customerByKey.set(key, customer);
+    }
     for (const row of body.rows) {
       const rowKey = entityDuplicateKey(row.company, countryForKey(row.country));
-      const existing = (row.customerId
-        ? scopedCustomers.find((customer) => customer.id === row.customerId)
-        : undefined)
-        || scopedCustomers.find((customer) =>
-          entityDuplicateKey(customer.company, countryForKey(customer.country)) === rowKey);
+      const existing = (row.customerId ? customerById.get(row.customerId) : undefined)
+        || customerByKey.get(rowKey);
       if (existing) {
         // 只合并实际出现的键：没出现在导入行里的字段一律保留存量值。
         const importedFields: Partial<Customer> = { company: row.company };
@@ -1544,7 +1550,13 @@ export function registerCustomersRoutes(app: Express) {
             importedFields.contactMethod = inferContactMethod(merged);
           }
         }
+        const previousKey = entityDuplicateKey(existing.company, countryForKey(existing.country));
         Object.assign(existing, importedFields);
+        const nextKey = entityDuplicateKey(existing.company, countryForKey(existing.country));
+        if (previousKey !== nextKey) {
+          if (customerByKey.get(previousKey) === existing) customerByKey.delete(previousKey);
+          if (!customerByKey.has(nextKey)) customerByKey.set(nextKey, existing);
+        }
         imported.push(existing);
         updated += 1;
       } else {
@@ -1582,6 +1594,8 @@ export function registerCustomersRoutes(app: Express) {
         };
         store.customers.unshift(customer);
         scopedCustomers.push(customer);
+        customerById.set(customer.id, customer);
+        if (!customerByKey.has(rowKey)) customerByKey.set(rowKey, customer);
         imported.push(customer);
         created += 1;
       }
@@ -1597,14 +1611,12 @@ export function registerCustomersRoutes(app: Express) {
     };
     store.importExportJobs.unshift(job);
     await store.persist();
-    const customers = store.customers
-      .filter((customer) => canSeeOwner(req.user!, customer.ownerId, customer.teamId))
-      .map((customer) => customerWithPipeline(customer, req.user!));
     auditOp(store, req.user!, "客户导入", `导入客户 ${body.rows.length} 行（新建 ${created}、更新 ${updated}，文件「${body.fileName}」）`, { objectLabel: body.fileName, count: body.rows.length });
+    // 响应只回本批 imported，不回全量客户（大库时响应体与序列化都爆，2026-12-16 深挖）；
+    // 前端导入后本就失效缓存重拉列表，不依赖全量字段。
     res.json({
       result: { created, updated, skipped: 0, total: body.rows.length },
       job,
-      customers,
       imported: imported.map((customer) => customerWithPipeline(customer, req.user!))
     });
   }));

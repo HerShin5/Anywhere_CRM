@@ -7436,11 +7436,20 @@ export async function startServer() {
       setIntegrationControlPlaneService(null);
       await activeIntegrationControlPlane?.close();
       activeIntegrationControlPlane = null;
-      await new Promise<void>((resolve, reject) => {
-        httpServer.close((error) => {
-          if (error) reject(error);
-          else resolve();
+      // SSE/WS 长连接会让 httpServer.close() 永远等不到回调（2026-12-16 深挖）：
+      // 先关空闲连接，给在途请求 5 秒收尾，超时强制断开全部连接；
+      // 无论 close 成败都必须走到下面的 flush，不能被长连接堵死丢数据。
+      await new Promise<void>((resolve) => {
+        const forceTimer = setTimeout(() => {
+          httpServer.closeAllConnections?.();
+          resolve();
+        }, 5_000);
+        forceTimer.unref?.();
+        httpServer.close(() => {
+          clearTimeout(forceTimer);
+          resolve();
         });
+        httpServer.closeIdleConnections?.();
       });
       // 关停前等 module-state write-through 队列写完，否则 ai-steward/auto-search/file-center
       // 刚变更还没落库的记录会随进程退出丢失（flush 此前已定义但 shutdown 从未调用）。

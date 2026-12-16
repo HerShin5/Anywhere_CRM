@@ -186,10 +186,15 @@ const OBJECT_ROUTE: Record<BusinessCategory, string> = {
   document: "#/documents", approval: "#/approvals", shipment: "#/shipments", backup: "#/db-maintenance", integration: "#/exchange",
   file: "#/files", export: "#/logs", prospect: "#/lead-finder", skill: "#/agent-skills", system: "#/logs",
 };
+/** 敏感动作判定（enrich 前的廉价过滤与 enrichLog 共用同一口径）。 */
+export function isSensitiveLog(e: LogEntry): boolean {
+  return SENSITIVE_RE.test(`${e.action} ${e.message}`) || e.level === "error";
+}
+
 export function enrichLog(e: LogEntry) {
   const meta = (e.meta || {}) as Record<string, unknown>;
   const bc = businessCategoryOf(e);
-  const sensitive = SENSITIVE_RE.test(`${e.action} ${e.message}`) || e.level === "error";
+  const sensitive = isSensitiveLog(e);
   const quoted = /「([^」]+)」/u.exec(e.message || "")?.[1] || "";
   // 存量 iam_* 日志对象不能露技术名，给人话（新日志带 objectLabel=角色/成员名）。
   const IAM_ACTION_LABEL: Record<string, string> = {
