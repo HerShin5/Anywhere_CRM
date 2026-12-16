@@ -42,6 +42,18 @@ function canEditKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getSt
   return canManageTraining(user) && canSeeOwner(user, asset.ownerId, teamId);
 }
 
+/**
+ * 资料对外视图（2026-12-16 深挖）：sourceUrl/shareCode 是访问凭证本身，
+ * 列表/创建/编辑等响应一律剔除，只经 POST /:id/access 按权限发放并记
+ * accessCount/revealed。此前列表直接回全量，任何能看列表的人都能绕过
+ * access 拿到百度分享链接+提取码。sourceConfigured 只告诉前端「有没有链接」。
+ */
+function publicKnowledgeAsset<T extends { sourceUrl?: string; shareCode?: string }>(asset: T) {
+  const { sourceUrl, shareCode, ...rest } = asset;
+  void shareCode;
+  return { ...rest, sourceConfigured: Boolean(sourceUrl) };
+}
+
 const knowledgeFileTypes = ["pdf", "word", "excel", "image", "video", "archive", "link", "other"] as const;
 
 const knowledgeAssetInputSchema = z.object({
@@ -329,7 +341,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
             return order ? { id: order.id, orderNo: order.orderNo, companyOrderNo: order.companyOrderNo || "", status: order.status, kind: file.kind } : null;
           })
           .filter((order): order is { id: string; orderNo: string; companyOrderNo: string; status: Order["status"]; kind: OrderFile["kind"] } => Boolean(order));
-        return { ...asset, linkedOrders, linkedOrderCount: linkedOrders.length };
+        return { ...publicKnowledgeAsset(asset), linkedOrders, linkedOrderCount: linkedOrders.length };
       });
     res.json({ assets });
   });
@@ -415,7 +427,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     await store.persist();
     await tagRepository.bumpUsage(req.user!.teamId, "category", [asset.category]);
     if (tags.length) await tagRepository.bumpUsage(req.user!.teamId, "tag", tags);
-    res.json({ asset, qualityFlags: knowledgeQualityFlags(asset), warnings });
+    res.json({ asset: publicKnowledgeAsset(asset), qualityFlags: knowledgeQualityFlags(asset), warnings });
   }));
 
   app.patch("/api/knowledge/assets/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -511,7 +523,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     });
     await store.persist();
     if (body.tags !== undefined && nextTags.length) await tagRepository.bumpUsage(req.user!.teamId, "tag", nextTags);
-    res.json({ asset, qualityFlags: knowledgeQualityFlags(asset), warnings });
+    res.json({ asset: publicKnowledgeAsset(asset), qualityFlags: knowledgeQualityFlags(asset), warnings });
   }));
 
   app.patch("/api/knowledge/assets/:id/publish", requireAuth, asyncRoute(async (req, res) => {
@@ -545,7 +557,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     asset.updatedAt = now;
     await store.persist();
     res.json({
-      asset,
+      asset: publicKnowledgeAsset(asset),
       qualityFlags: knowledgeQualityFlags(asset),
       archivedSuperseded: superseded.map((item) => ({ id: item.id, title: item.title, version: item.version }))
     });
@@ -583,7 +595,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       channel: "crm-access"
     }]).catch((error) => console.error("[knowledge-exams] recordResourceHubEvents 后台任务失败:", error));
     res.json({
-      asset,
+      asset: publicKnowledgeAsset(asset),
       access: {
         url: asset.sourceUrl,
         sourceType: asset.sourceType,
@@ -601,7 +613,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     }
     const [asset] = store.knowledgeAssets.splice(index, 1);
     await store.persist();
-    res.json({ asset, deleted: true });
+    res.json({ asset: publicKnowledgeAsset(asset), deleted: true });
   }));
 
   app.get("/api/knowledge/vocabulary", requireAuth, asyncRoute(async (req, res) => {
@@ -694,7 +706,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     asset.updatedAt = new Date().toISOString();
     asset.archivedReason = body.reason;
     await store.persist();
-    res.json({ asset, qualityFlags: knowledgeQualityFlags(asset) });
+    res.json({ asset: publicKnowledgeAsset(asset), qualityFlags: knowledgeQualityFlags(asset) });
   }));
 
   app.post("/api/knowledge/assets/batch", requireAuth, asyncRoute(async (req, res) => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { getAppSetting, setAppSetting } from "./app-settings.js";
 import { assertPublicHttpUrl } from "./outbound-security.js";
+import { safePythonPath } from "./executable-allowlist.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -84,7 +85,7 @@ export async function getScraplingConfig(teamId: string): Promise<ScraplingConfi
     const parsed = JSON.parse(raw) as Partial<ScraplingConfig>;
     return {
       enabled: parsed.enabled !== false,
-      pythonPath: typeof parsed.pythonPath === "string" && parsed.pythonPath.trim() ? parsed.pythonPath.trim() : "python3",
+      pythonPath: safePythonPath(parsed.pythonPath),
       useStealth: parsed.useStealth === true,
       maxItems: Number.isFinite(parsed.maxItems) ? Math.min(100, Math.max(1, Math.floor(parsed.maxItems as number))) : 20
     };
@@ -94,7 +95,7 @@ export async function getScraplingConfig(teamId: string): Promise<ScraplingConfi
 }
 
 export async function saveScraplingConfig(teamId: string, config: ScraplingConfig): Promise<void> {
-  await setAppSetting(scraplingConfigKey(teamId), JSON.stringify(config));
+  await setAppSetting(scraplingConfigKey(teamId), JSON.stringify({ ...config, pythonPath: safePythonPath(config.pythonPath) }));
 }
 
 export class ScraplingNotAvailableError extends Error {
@@ -107,7 +108,7 @@ export class ScraplingNotAvailableError extends Error {
 /** 探活：python 里能否 import scrapling。 */
 export async function checkScraplingAvailable(pythonPath = "python3"): Promise<boolean> {
   try {
-    await execFileAsync(pythonPath, ["-c", "import scrapling"], { timeout: 15_000 });
+    await execFileAsync(safePythonPath(pythonPath), ["-c", "import scrapling"], { timeout: 15_000 });
     return true;
   } catch {
     return false;
@@ -299,7 +300,7 @@ export async function scrapeUrl(teamId: string, input: ScrapeInput): Promise<Scr
   try {
     await writeFile(configPath, JSON.stringify({ url, selectors, useStealth, limit }), "utf-8");
     await writeFile(driverPath, DRIVER_SCRIPT, "utf-8");
-    const { stdout } = await execFileAsync(config.pythonPath, [driverPath, configPath], {
+    const { stdout } = await execFileAsync(safePythonPath(config.pythonPath), [driverPath, configPath], {
       timeout: 120_000,
       maxBuffer: 10 * 1024 * 1024
     });

@@ -14,6 +14,7 @@ import {
   type AgentReachConfig,
   type AgentReachPlatform
 } from "../agent-reach.js";
+import { isAllowedAgentReachPath } from "../executable-allowlist.js";
 
 // ---------------------------------------------------------------------------
 // Agent-Reach 路由（2026-12-07，大哥要求：Agent-Reach 装进 CRM，
@@ -29,7 +30,7 @@ import {
 
 const agentReachConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  binaryPath: z.string().trim().min(1).max(200).default("agent-reach")
+  binaryPath: z.string().trim().refine(isAllowedAgentReachPath, "CLI 路径不在白名单内（仅 agent-reach / /usr/bin/agent-reach / /usr/local/bin/agent-reach）").default("agent-reach")
 });
 
 const searchSchema = z.object({

@@ -256,10 +256,22 @@ export function verifyPluginServiceToken(token: string): { userId: string; authV
  * 白名单外一律 403 —— 插件密钥泄露也摸不到账号、密钥、导出、审批、系统设置。
  * 路径先归一化（解码/小写/合并斜杠）再比对，防 /API/Customers、%63ustomers 绕过。
  */
-export function isPluginServiceAllowedPath(method: string, rawPath: string): boolean {
+/** 路径归一化：解码/小写/合并斜杠/去尾斜杠，防 /API/Customers、%63ustomers、//api 绕过白名单。 */
+export function normalizeAuthPath(rawPath: string): string {
   let path = rawPath.split("?")[0];
   try { path = decodeURIComponent(path); } catch { /* 非法编码按原文比对 */ }
-  path = path.toLowerCase().replace(/\/{2,}/gu, "/").replace(/\/+$/u, "") || "/";
+  // 解码后可能出现 ../ 段（%2e%2e%2f）：按段折叠，避免 /api/customers/../scrapling 冒充白名单前缀。
+  const segments: string[] = [];
+  for (const segment of path.toLowerCase().split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `/${segments.join("/")}`;
+}
+
+export function isPluginServiceAllowedPath(method: string, rawPath: string): boolean {
+  const path = normalizeAuthPath(rawPath);
   const verb = method.toUpperCase();
   const read = verb === "GET" || verb === "HEAD";
   if (read && (path === "/api/customers" || path === "/api/quote-history"
@@ -267,6 +279,45 @@ export function isPluginServiceAllowedPath(method: string, rawPath: string): boo
   if (verb === "POST" && (path === "/api/todos" || path === "/api/internal-messages/system"
     || path === "/api/whatsapp/followup-sync" || path === "/api/whatsapp/followup-sync/preview")) return true;
   // 资源中心：列表/统计/目录只读，recommend/feedback/reveal 是 POST。
+  if (path === "/api/agent/resources" || path.startsWith("/api/agent/resources/")) {
+    return read || verb === "POST";
+  }
+  return false;
+}
+
+/**
+ * 扩展长令牌（scope=plugin，7 天）可调用路径白名单（2026-12-16 深挖改严格白名单）。
+ *
+ * 此前是黑名单：漏了配置面（/api/scrapling、/api/agent-reach 等不在清单里），
+ * 且 "/api/organization-" 这类连字符前缀写法与 startsWith(`${prefix}/`) 拼不出
+ * 真实路径、形同虚设 —— 超管的插件令牌被盗即可改 pythonPath 再 execFile 任意
+ * 命令（RCE）。黑名单永远漏新路由，改白名单：只保留扩展/插件控制台真正用到的
+ * 客户、待办、WhatsApp、站内信读口与少量写口（逐项对应 whatsapp-plugin
+ * web/api.ts 与扩展调用面），其余一律 403，新路由默认不开放。
+ */
+export function isPluginTokenAllowedPath(method: string, rawPath: string): boolean {
+  const path = normalizeAuthPath(rawPath);
+  const verb = method.toUpperCase();
+  const read = verb === "GET" || verb === "HEAD";
+  if (read && path === "/api/auth/me") return true;
+  // 客户：列表/详情/活动/情报只读；活动录入是扩展回写跟进的入口。
+  if (read && (path === "/api/customers" || /^\/api\/customers\/[^/]+(\/(detail|activities|intelligence))?$/u.test(path))) return true;
+  if (verb === "POST" && /^\/api\/customers\/[^/]+\/activities$/u.test(path)) return true;
+  // 待办：列表读、新建、编辑、完成、删除（插件控制台待办面）。
+  if (path === "/api/todos") return read || verb === "POST";
+  if (/^\/api\/todos\/[^/]+$/u.test(path)) return verb === "PATCH" || verb === "DELETE";
+  if (verb === "POST" && /^\/api\/todos\/[^/]+\/complete$/u.test(path)) return true;
+  // WhatsApp：会话/消息只读 + 标已读 + 跟进同步（不含绑定改号/手动录入/删除）。
+  if (read && (path === "/api/whatsapp/threads"
+    || /^\/api\/whatsapp\/customers\/[^/]+\/(messages|binding)$/u.test(path))) return true;
+  if (verb === "POST" && (/^\/api\/whatsapp\/customers\/[^/]+\/read$/u.test(path)
+    || path === "/api/whatsapp/followup-sync" || path === "/api/whatsapp/followup-sync/preview")) return true;
+  // 站内信：列表/未读数只读 + 标已读。
+  if (read && (path === "/api/internal-messages" || path === "/api/internal-messages/unread-count")) return true;
+  if (verb === "POST" && (path === "/api/internal-messages/read-all"
+    || /^\/api\/internal-messages\/[^/]+\/read$/u.test(path))) return true;
+  // 报价历史/知识检索/资源推荐：扩展侧只读与推荐（与插件服务令牌同口径）。
+  if (read && (path === "/api/quote-history" || path === "/api/agent/knowledge/search")) return true;
   if (path === "/api/agent/resources" || path.startsWith("/api/agent/resources/")) {
     return read || verb === "POST";
   }
@@ -349,7 +400,8 @@ function checkRestApiKeyRateLimit(keyId: string): boolean {
 /**
  * API 密钥可调用的 REST 路径白名单（业务数据读写）。
  * 不在白名单里的路径（如 /api/auth、/api/iam、/api/mcp/keys、发消息、系统设置）
- * 一律拒绝密钥，必须用网页登录。
+ * 一律拒绝密钥，必须用网页登录。抓取/Agent/文件/导入导出等高危面不在此列，
+ * 且 isRestApiKeyAllowedPath 另有按段硬拒绝，双保险。
  */
 const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/customers",
@@ -376,8 +428,6 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/quote-history",
   "/api/tools/products",
   "/api/tools/product-categories",
-  "/api/tools/website-scrape",
-  "/api/tools/website-opportunities",
   "/api/tools/ocr",
   "/api/reminders",
   // n8n 跟进待办：创建/完成待办是跟进流程的一部分，API 密钥可调（仍受 crm:write + 本人权限约束）。
@@ -394,12 +444,9 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/prospect-strategy-suggestions",
   "/api/lead-finder",
   "/api/lead-ads",
-  "/api/scrapling",
-  "/api/agent-reach",
   "/api/organization-relations",
   "/api/organization-identity-conflicts",
   "/api/organizations",
-  "/api/agent",
   "/api/knowledge",
   "/api/exams",
   "/api/exam-questions",
@@ -408,10 +455,6 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/products",
   "/api/shipments",
   "/api/orders",
-  "/api/files",
-  "/api/file-center",
-  "/api/storage",
-  "/api/import-export",
   "/api/customs-documents",
   "/api/v1/approval-workflows",
   "/api/v1/approval-instances",
@@ -423,7 +466,25 @@ const REST_API_KEY_ALLOWED_PREFIXES = [
   "/api/independent-sites",
 ];
 
-function isRestApiKeyAllowedPath(pathName: string): boolean {
+/**
+ * API 密钥高危面硬拒绝（2026-12-16 深挖）：此前白名单含 /api/scrapling、
+ * /api/agent-reach、/api/agent、/api/files、/api/import-export，写密钥可改
+ * pythonPath/binaryPath 后 execFile 任意命令（RCE）、批量导出全库、走 Agent
+ * 工具面。现从白名单移除并在此按段硬拒绝（防前缀拼接/连字符变体绕过）：
+ * 抓取与 CLI 配置、Agent、文件/存储、导入导出，以及任意路径下的
+ * export/send/share/approve/reject 动作段（发送与导出、审批一律网页登录）。
+ * 只读密钥（crm:read）的既有业务读口不受影响。
+ */
+const REST_API_KEY_DENIED_SEGMENTS = new Set([
+  "scrapling", "agent-reach", "agent", "files", "file-center", "storage",
+  "import-export", "export", "export-xlsx", "send", "share", "approve", "reject"
+]);
+
+export function isRestApiKeyAllowedPath(method: string, rawPath: string): boolean {
+  void method; // 读写由 crm:read/crm:write scope 分档，这里只管路径面
+  const pathName = normalizeAuthPath(rawPath);
+  const segments = pathName.split("/").filter(Boolean);
+  if (segments.some((segment) => REST_API_KEY_DENIED_SEGMENTS.has(segment))) return false;
   return REST_API_KEY_ALLOWED_PREFIXES.some(
     (prefix) => pathName === prefix || pathName.startsWith(`${prefix}/`),
   );
@@ -461,7 +522,7 @@ async function authenticateApiKey(req: Request, credential: string): Promise<Api
     return { ok: false, status: 401, message: "账号已过有效期，请联系管理员续期" };
   }
   const pathName = req.originalUrl.split("?")[0];
-  if (!isRestApiKeyAllowedPath(pathName)) {
+  if (!isRestApiKeyAllowedPath(req.method, pathName)) {
     return { ok: false, status: 403, message: "该接口不支持 API 密钥调用，请使用网页登录" };
   }
   const isRead = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
@@ -497,6 +558,68 @@ function peekTokenAudience(token: string): string {
   } catch {
     return "";
   }
+}
+
+type AuthenticatedUserResult =
+  | { ok: true; user: SessionUser }
+  | { ok: false; status: number; message: string; code?: string };
+
+/**
+ * HTTP（requireAuth）与 WS upgrade（verifySessionToken）共用的身份校验：
+ * 账号状态/authVersion/过期、插件服务财务拦截、IAM 会话与能力快照、MFA 闸。
+ * 此前 WS 只验 JWT+账号状态，scope/MFA/IAM 全缺（2026-12-16 深挖）——
+ * 未过 MFA 的特权令牌、IAM 已失效的成员仍能开 WhatsApp 实时通道。
+ * mfaExemptPath 只给 HTTP 的两个只读口（MFA 状态/本人信息）用，WS 不传。
+ */
+async function resolveAuthenticatedUser(
+  claims: TokenClaims,
+  options: { pluginService?: boolean; mfaExemptPath?: string; priorDataScope?: SessionUser["iamDataScope"] } = {}
+): Promise<AuthenticatedUserResult> {
+  const user = getStore().users.find((item) => item.id === claims.sub);
+  if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) {
+    return { ok: false, status: 401, message: "登录状态已失效，请重新登录" };
+  }
+  if (userExpired(user)) {
+    return { ok: false, status: 401, message: "账号已过有效期，请联系管理员续期" };
+  }
+  if (options.pluginService && user.role === "finance") {
+    return { ok: false, status: 403, message: "当前账号角色无权访问该功能" };
+  }
+  const sessionUser = publicUser(user);
+  sessionUser.iamDataScope = options.priorDataScope;
+  try {
+    const iamSession = await getStore().validateIamSession?.(sessionUser);
+    if (iamSession && !iamSession.valid) {
+      return { ok: false, status: 403, message: iamSession.message || "当前成员身份已失效" };
+    }
+    const snapshot = await getStore().getIamCapabilitySnapshot?.(sessionUser);
+    if (snapshot) {
+      sessionUser.iamPermissions = snapshot.permissions;
+      sessionUser.iamRoleNames = snapshot.roleNames;
+      sessionUser.iamSource = snapshot.source;
+    }
+    // MFA 会话闸（2026-12-16 补齐）：特权角色令牌没过第二步（claims.mfa !== true）
+    // 且账号已绑定 MFA、或强制开关已开且被要求绑定，一律拒绝。绑定前签发的
+    // 旧令牌（记住我 30 天 / 插件 7 天）不能绕过第二步；绑定/解绑 bump
+    // authVersion 双保险。无 MFA 登记带专用码放行；其余异常 503 fail-closed。
+    if ((MFA_ENROLLABLE_ROLES as readonly string[]).includes(sessionUser.role)
+      && getStore().platformMfa && claims.mfa !== true
+      && options.mfaExemptPath !== "/api/auth/mfa/status"
+      && options.mfaExemptPath !== "/api/auth/me") {
+      let mfa: { required: boolean; configured: boolean } | null = null;
+      try {
+        mfa = await getStore().platformMfa!.status(sessionUser);
+      } catch (error) {
+        if (!isPlatformOperatorNotFound(error)) throw error;
+      }
+      if (mfa && (mfa.configured || (mfaEnforced() && mfa.required))) {
+        return { ok: false, status: 401, message: "该账号已启用两步验证，请重新登录并完成 MFA 验证", code: "MFA_REQUIRED" };
+      }
+    }
+  } catch {
+    return { ok: false, status: 503, message: "身份状态校验暂不可用，请稍后重试" };
+  }
+  return { ok: true, user: sessionUser };
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
@@ -553,92 +676,29 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     res.status(401).json({ message: "该临时凭证不能用于访问系统" });
     return;
   }
-  // 插件长令牌（7 天）作用域：扩展只需要读客户/待办/WhatsApp 相关接口，
-  // 账号管理、系统设置、对接密钥、备份、改密等敏感面一律拒绝，
-  // 令牌被盗也不能拿去改账号或导出全库。
-  if (claims.scope === "plugin") {
-    // Express 路由大小写不敏感、且会解码 %XX：拒绝清单必须按归一化后的路径比，
-    // 否则 /API/ACCOUNTS、/api/%61ccounts、//api/accounts 能绕过清单直达路由。
-    // 子路由挂载后 req.path 会剥掉前缀（如 /api/integrations），必须用 originalUrl 全路径。
-    let path = (req.originalUrl || req.path || "").split("?")[0];
-    try { path = decodeURIComponent(path); } catch { /* 非法编码按原文比对 */ }
-    path = path.toLowerCase().replace(/\/{2,}/gu, "/").replace(/\/+$/u, "") || "/";
-    const denied = [
-      "/api/iam", "/api/v1/iam", "/api/v1/members", "/api/v1/roles", "/api/v1/access", "/api/v1/organization-units", "/api/v1/member-temporary-grants", "/api/access-control", "/api/admin", "/api/platform",
-      "/api/system", "/api/exchange", "/api/mcp", "/api/integrations",
-      "/api/database", "/api/backup", "/api/import-export", "/api/accounts",
-      "/api/organizations", "/api/organization-", "/api/profile/password",
-      "/api/auth/password", "/api/auth/mfa", "/api/ai-integration", "/api/email-tracking",
-      // 密钥/配置/导出/审批类敏感面：插件令牌被盗也不能改 AI 密钥、搜客密钥、
-      // 分享文件、批单据、看日志或进 API 文档。
-      "/api/tools", "/api/lead-finder", "/api/files", "/api/docs", "/api/settings",
-      "/api/audit", "/api/logs", "/api/maintenance", "/api/ui-access", "/api/provider",
-      "/api/ai-agent", "/api/ai-background-research", "/api/prospect", "/api/mail",
-      "/api/email", "/api/share", "/api/export", "/api/import"
-    ];
-    const deniedSuffix = ["/approve", "/reject"];
-    if (denied.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
-      || (path.startsWith("/api/trade-documents/") && deniedSuffix.some((suffix) => path.endsWith(suffix)))) {
-      res.status(403).json({ message: "插件令牌无权访问此接口" });
-      return;
-    }
+  // 插件长令牌（7 天）严格白名单（isPluginTokenAllowedPath）：黑名单漏配置面
+  // 且连字符前缀形同虚设，超管插件令牌曾可达 /api/scrapling 改 pythonPath
+  // 后 RCE（2026-12-16 深挖）。子路由挂载后 req.path 会剥前缀，必须用
+  // originalUrl 全路径比对。
+  if (claims.scope === "plugin"
+    && !isPluginTokenAllowedPath(req.method, req.originalUrl || req.path || "")) {
+    res.status(403).json({ message: "插件令牌无权访问此接口" });
+    return;
   }
-  const user = getStore().users.find((item) => item.id === claims.sub);
-  if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) {
+  if (claims.scope && claims.scope !== "plugin" && claims.scope !== "whatsapp-plugin-service") {
     res.status(401).json({ message: "登录状态已失效，请重新登录" });
     return;
   }
-  if (userExpired(user)) {
-    res.status(401).json({ message: "账号已过有效期，请联系管理员续期" });
+  const resolved = await resolveAuthenticatedUser(claims, {
+    pluginService,
+    mfaExemptPath: normalizeAuthPath(req.originalUrl || req.path || ""),
+    priorDataScope: req.user?.id === claims.sub ? req.user.iamDataScope : undefined
+  });
+  if (!resolved.ok) {
+    res.status(resolved.status).json({ message: resolved.message, ...(resolved.code ? { code: resolved.code } : {}) });
     return;
   }
-  if (pluginService && user.role === "finance") {
-    res.status(403).json({ message: "当前账号角色无权访问该功能" });
-    return;
-  }
-  const resolvedDataScope = req.user?.id === user.id ? req.user.iamDataScope : undefined;
-  req.user = publicUser(user);
-  req.user.iamDataScope = resolvedDataScope;
-  try {
-    const iamSession = await getStore().validateIamSession?.(req.user);
-    if (iamSession && !iamSession.valid) {
-      res.status(403).json({ message: iamSession.message || "当前成员身份已失效" });
-      return;
-    }
-    const snapshot = await getStore().getIamCapabilitySnapshot?.(req.user);
-    if (snapshot) {
-      req.user.iamPermissions = snapshot.permissions;
-      req.user.iamRoleNames = snapshot.roleNames;
-      req.user.iamSource = snapshot.source;
-    }
-    // MFA 会话闸（2026-12-16 补齐）：特权角色（超管/管理员/主管）的令牌若没过
-    // 第二步（claims.mfa !== true），且账号已绑定 MFA、或强制开关已开且该账号
-    // 被要求绑定，一律拒绝。此前只查「平台身份 + 开关已开 + 被要求」，
-    // 已绑定但开关关着时，绑定前签发的旧令牌（记住我 30 天 / 插件 7 天）能
-    // 一直绕过第二步；现在绑定/解绑还会 bump authVersion 双保险。
-    // 例外只留 MFA 状态与本人信息两个只读口，让前端能显示状态、引导重新登录
-    // 完成绑定；其余接口（含改密、成员管理、备份、密钥）都拦。
-    // 无 MFA 登记（普通账号）带专用码放行；其余异常走外层 catch 503 fail-closed。
-    if ((MFA_ENROLLABLE_ROLES as readonly string[]).includes(req.user.role)
-      && getStore().platformMfa && claims.mfa !== true) {
-      const path = (req.originalUrl || req.path || "").split("?")[0].toLowerCase().replace(/\/+$/u, "");
-      if (path !== "/api/auth/mfa/status" && path !== "/api/auth/me") {
-        let mfa: { required: boolean; configured: boolean } | null = null;
-        try {
-          mfa = await getStore().platformMfa!.status(req.user);
-        } catch (error) {
-          if (!isPlatformOperatorNotFound(error)) throw error;
-        }
-        if (mfa && (mfa.configured || (mfaEnforced() && mfa.required))) {
-          res.status(401).json({ message: "该账号已启用两步验证，请重新登录并完成 MFA 验证", code: "MFA_REQUIRED" });
-          return;
-        }
-      }
-    }
-  } catch {
-    res.status(503).json({ message: "身份状态校验暂不可用，请稍后重试" });
-    return;
-  }
+  req.user = resolved.user;
   if (source === "cookie" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const cookies = parseCookies(req.headers.cookie);
     const csrfCookie = cookies[CSRF_COOKIE_NAME] || "";
@@ -653,12 +713,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 }
 
 /**
- * P3-10b FIX (2026-12-06): Verify a CRM session token outside Express middleware.
- * Used by the raw WebSocket upgrade handler for the WhatsApp plugin proxy, where
- * requireAuth (req/res/next) cannot run. Mirrors the core identity checks of
- * requireAuth (JWT validity, active user, authVersion, expiry) without the
- * IAM/CSRF steps, which do not apply to an upgrade handshake. The plugin
- * re-verifies the token itself; this is defense in depth at the CRM edge.
+ * Verify a CRM session token outside Express middleware (WebSocket upgrade
+ * for the WhatsApp plugin proxy). Shares resolveAuthenticatedUser with
+ * requireAuth so scope/MFA/IAM checks cannot drift weaker than HTTP
+ * (2026-12-16 deep audit). Only web sessions and the plugin-scoped
+ * extension token may open the WhatsApp realtime channel; any other
+ * scope/purpose is rejected. CSRF does not apply to an upgrade handshake.
  */
 export async function verifySessionToken(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
@@ -673,10 +733,9 @@ export async function verifySessionToken(token: string | undefined): Promise<Ses
     return null;
   }
   if (claims.purpose) return null;
-  const user = getStore().users.find((item) => item.id === claims.sub);
-  if (!user || user.status !== "active" || Number(user.authVersion || 1) !== Number(claims.ver || 1)) return null;
-  if (userExpired(user)) return null;
-  return publicUser(user);
+  if (claims.scope && claims.scope !== "plugin") return null;
+  const resolved = await resolveAuthenticatedUser(claims);
+  return resolved.ok ? resolved.user : null;
 }
 
 export function hasIamPermission(user: IamActor | undefined, permissionCode: string) {

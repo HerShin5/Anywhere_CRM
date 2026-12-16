@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getAppSetting, setAppSetting } from "./app-settings.js";
 import { assertPublicHttpUrl } from "./outbound-security.js";
+import { safeAgentReachPath } from "./executable-allowlist.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -80,7 +81,7 @@ export async function getAgentReachConfig(teamId: string): Promise<AgentReachCon
     const parsed = JSON.parse(raw) as Partial<AgentReachConfig>;
     return {
       enabled: parsed.enabled !== false,
-      binaryPath: typeof parsed.binaryPath === "string" && parsed.binaryPath.trim() ? parsed.binaryPath.trim() : "agent-reach"
+      binaryPath: safeAgentReachPath(parsed.binaryPath)
     };
   } catch {
     return fallback;
@@ -88,7 +89,7 @@ export async function getAgentReachConfig(teamId: string): Promise<AgentReachCon
 }
 
 export async function saveAgentReachConfig(teamId: string, config: AgentReachConfig): Promise<void> {
-  await setAppSetting(agentReachConfigKey(teamId), JSON.stringify(config));
+  await setAppSetting(agentReachConfigKey(teamId), JSON.stringify({ ...config, binaryPath: safeAgentReachPath(config.binaryPath) }));
 }
 
 export class AgentReachNotAvailableError extends Error {
@@ -101,7 +102,7 @@ export class AgentReachNotAvailableError extends Error {
 /** 探活：agent-reach channels 能跑通即为已安装。 */
 export async function checkAgentReachAvailable(binaryPath = "agent-reach"): Promise<boolean> {
   try {
-    await execFileAsync(binaryPath, ["channels"], { timeout: 15_000, maxBuffer: 2 * 1024 * 1024 });
+    await execFileAsync(safeAgentReachPath(binaryPath), ["channels"], { timeout: 15_000, maxBuffer: 2 * 1024 * 1024 });
     return true;
   } catch {
     return false;
@@ -194,7 +195,7 @@ export async function searchAgentReach(
 
   const startTime = Date.now();
   try {
-    const { stdout } = await execFileAsync(config.binaryPath, [platform, "search", cleanQuery], {
+    const { stdout } = await execFileAsync(safeAgentReachPath(config.binaryPath), [platform, "search", cleanQuery], {
       timeout: 60_000,
       maxBuffer: 5 * 1024 * 1024
     });
@@ -217,7 +218,7 @@ export async function readAgentReachUrl(teamId: string, url: string): Promise<{ 
   if (!(await checkAgentReachAvailable(config.binaryPath))) throw new AgentReachNotAvailableError();
   const startTime = Date.now();
   try {
-    const { stdout } = await execFileAsync(config.binaryPath, ["read", cleanUrl], {
+    const { stdout } = await execFileAsync(safeAgentReachPath(config.binaryPath), ["read", cleanUrl], {
       timeout: 60_000,
       maxBuffer: 5 * 1024 * 1024
     });

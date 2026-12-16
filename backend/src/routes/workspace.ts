@@ -1421,12 +1421,17 @@ export function registerWorkspaceRoutes(app: Express) {
     const seenInBatch = new Set<string>();
     const created: unknown[] = [];
     const skipped: Array<{ company: string; reason: string }> = [];
+    // 预建查重索引（同客户导入，2026-12-16 深挖）：避免每行全表 find 重算 key。
+    const peerByKey = new Map<string, (typeof store.peers)[number]>();
+    for (const item of store.peers) {
+      if (item.teamId !== req.user!.teamId) continue;
+      const itemKey = entityDuplicateKey(item.company, item.country);
+      if (!peerByKey.has(itemKey)) peerByKey.set(itemKey, item);
+    }
     for (const row of body.peers) {
       const key = entityDuplicateKey(row.company, row.country);
-      const duplicate = store.peers.find((item) =>
-        item.teamId === req.user!.teamId
-        && entityDuplicateKey(item.company, item.country) === key
-      ) || (seenInBatch.has(key) ? { company: row.company } : null);
+      const duplicate = peerByKey.get(key)
+        || (seenInBatch.has(key) ? { company: row.company } : null);
       if (duplicate) {
         if (body.skipDuplicates) {
           skipped.push({ company: row.company, reason: "与已有同行重复（公司名+国家相同）" });
@@ -1452,13 +1457,15 @@ export function registerWorkspaceRoutes(app: Express) {
         relations: [...new Set(row.relations)] as PeerRelation[]
       };
       store.peers.unshift(peer);
+      peerByKey.set(key, peer);
       created.push(peer);
     }
     if (created.length) await store.persist();
+    // peers 只回本批新建，不回全量同行列表（同客户导入口径）。
     res.json({
       created: created.length,
       skipped,
-      peers: store.peers.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId))
+      peers: created
     });
   }));
 

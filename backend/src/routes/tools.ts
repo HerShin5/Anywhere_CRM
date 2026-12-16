@@ -21,7 +21,7 @@ import { type AiModelConfig, type LogEntry, type OcrJob, type Order, type Produc
 import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { providerErrorFromUnknown } from "../provider-contract.js";
 import { syncOrderFulfillment } from "../order-service.js";
-import { auditOp, enrichLog } from "../audit-log.js";
+import { auditOp, businessCategoryOf, enrichLog, isSensitiveLog } from "../audit-log.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { recognizeTrackingCode } from "../shipment-ocr.js";
 import {
@@ -703,10 +703,11 @@ export function registerToolsRoutes(app: Express) {
       return;
     }
     store.aiModelConfigs.splice(index, 1);
+    // 先 persist 再响应（2026-12-16 深挖）：此前先 res.json 后 await persist，
+    // persist 失败时响应已发出、前端以为删成功，重启后配置复活（假成功）。
+    await store.persist();
     const config = getAiConfig(req.user!);
     res.json({ config: config ? publicAiConfig(config) : null, configs: getAiConfigs(req.user!).map(publicAiConfig) });
-    // 持久化在后台进行，不阻塞删除响应（全量快照写入较慢）
-    await store.persist(); // P3-7 FIX (2026-12-06): await 删除写入，失败返回 500 而不是假成功
   }));
 
   app.get("/api/tools/products", requireAuth, (req, res) => {
@@ -1266,6 +1267,8 @@ export function registerToolsRoutes(app: Express) {
     const toDate = typeof req.query.to === "string" ? req.query.to : "";
     const limitRaw = Number(req.query.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200;
+    const offsetRaw = Number(req.query.offset);
+    const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
     const u = req.user!;
     // 2026-12-08 修：原来 isPlatformIdentity(u) 把带 team 的 super_admin 也拦了（他 teamId="all"，
     // 但 isPlatformIdentity 只看 role+iamSource）。纯平台操作员才是不带 team 的那一种，按既定写法
@@ -1305,12 +1308,17 @@ export function registerToolsRoutes(app: Express) {
     const toTs = /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? Date.parse(`${toDate}T23:59:59.999+08:00`) : NaN;
     if (Number.isFinite(fromTs)) logs = logs.filter((i) => Date.parse(i.createdAt) >= fromTs);
     if (Number.isFinite(toTs)) logs = logs.filter((i) => Date.parse(i.createdAt) <= toTs);
-    let enriched = logs.map(enrichLog);
-    if (businessCategory) enriched = enriched.filter((i) => i.businessCategory === businessCategory);
-    if (sensitiveOnly) enriched = enriched.filter((i) => i.sensitive);
-    const total = enriched.length;
-    enriched = enriched.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, limit);
-    res.json({ logs: enriched, total, refreshedAt: new Date().toISOString() });
+    // 先廉价过滤+排序+切片、最后才 enrich（2026-12-16 深挖）：此前全量日志
+    // 先 map(enrichLog) 再切 200 条，日志越多越慢。businessCategory/sensitive
+    // 用与 enrichLog 同源的廉价判定，口径不变；offset 支持翻页。
+    if (businessCategory) logs = logs.filter((i) => businessCategoryOf(i) === businessCategory);
+    if (sensitiveOnly) logs = logs.filter((i) => isSensitiveLog(i));
+    const total = logs.length;
+    const enriched = logs.slice()
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(offset, offset + limit)
+      .map(enrichLog);
+    res.json({ logs: enriched, total, limit, offset, refreshedAt: new Date().toISOString() });
   }));
 
   app.post("/api/tools/logs", requireAuth, asyncRoute(async (req, res) => {

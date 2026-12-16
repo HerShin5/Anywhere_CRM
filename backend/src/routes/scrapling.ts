@@ -12,6 +12,7 @@ import {
   validateSelectors,
   type ScraplingConfig
 } from "../scrapling.js";
+import { isAllowedPythonPath } from "../executable-allowlist.js";
 
 // ---------------------------------------------------------------------------
 // Scrapling 路由（2026-12-07，大哥要求：Scrapling 装进 CRM，搜客页面直接抓网页，
@@ -29,7 +30,7 @@ import {
 
 const scraplingConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  pythonPath: z.string().trim().min(1).max(200).default("python3"),
+  pythonPath: z.string().trim().refine(isAllowedPythonPath, "Python 路径不在白名单内（仅 python3 / /usr/bin/python3 / /usr/local/bin/python3）").default("python3"),
   useStealth: z.boolean().default(false),
   maxItems: z.number().int().min(1).max(100).default(20)
 });
