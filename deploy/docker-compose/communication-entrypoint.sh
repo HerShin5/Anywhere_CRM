@@ -7,12 +7,24 @@ read_secret() {
   printf '%s' "$value"
 }
 
-# 最小权限：communication 只需要 JWT_SECRET，优先读拆分后的 communication_runtime_env；
-# 旧部署未拆分时回落到完整 crm_runtime_env，避免升级即锁死。
-if [ -f /run/secrets/communication_runtime_env ]; then
-  export $(cat /run/secrets/communication_runtime_env | xargs)
-else
-  export $(cat /run/secrets/crm_runtime_env | xargs)
+# 最小权限（2026-12-16 独立服务密钥）：communication 只需要 PLUGIN_TOKEN_SECRET，
+# 只读拆分后的 communication_runtime_env。刻意不再回落到完整 crm_runtime_env——
+# 那会把 JWT_SECRET 等全部后端密钥交给插件，插件被攻陷即可伪造任意用户会话。
+# 文件里若还留着 JWT_SECRET/CRM_JWT_SECRET（旧部署），直接拒绝启动并提示替换，
+# 避免「以为已隔离、其实密钥还在容器里」。
+if [ ! -f /run/secrets/communication_runtime_env ]; then
+  echo "communication_runtime_env is required (must contain only PLUGIN_TOKEN_SECRET)" >&2
+  exit 1
+fi
+if grep -Eq '^(JWT_SECRET|CRM_JWT_SECRET)=' /run/secrets/communication_runtime_env; then
+  echo "communication_runtime_env must not contain JWT_SECRET/CRM_JWT_SECRET; replace it with PLUGIN_TOKEN_SECRET only" >&2
+  exit 1
+fi
+export $(cat /run/secrets/communication_runtime_env | xargs)
+unset JWT_SECRET CRM_JWT_SECRET
+if [ -z "${PLUGIN_TOKEN_SECRET:-}" ] || [ "${#PLUGIN_TOKEN_SECRET}" -lt 32 ]; then
+  echo "PLUGIN_TOKEN_SECRET (at least 32 characters) is required in communication_runtime_env" >&2
+  exit 1
 fi
 
 export DB_APP_PASSWORD="$(read_secret /run/secrets/mysql_password)"

@@ -298,7 +298,13 @@ class ApiClient {
     });
     const response = await fetch(`${pluginBasePath}/api/v1/conversations/${conversationId}/media?${query.toString()}`, {
       method: "POST",
-      headers: { "content-type": input.file.type || "application/octet-stream" },
+      // 经后端代理转发（cookie 在后端验、换插件令牌）：写请求必须带 CSRF 头，
+      // 与 request() 同口径，缺头会被代理层 403 拦在插件外。
+      credentials: "include",
+      headers: {
+        "content-type": input.file.type || "application/octet-stream",
+        "x-csrf-token": document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("gj_csrf="))?.slice("gj_csrf=".length) || ""
+      },
       body: input.file
     });
     if (!response.ok) {

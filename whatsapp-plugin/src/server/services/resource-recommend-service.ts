@@ -436,7 +436,7 @@ export class ResourceRecommendService {
   /**
    * 取真实地址（或内联正文）。**整个系统里唯一一次把外链交出去的地方。**
    *
-   * 扩展不能自己连 CRM（它没有 `CRM_JWT_SECRET`，也不该有），所以必须由插件代取。
+   * 扩展不能自己连 CRM（它没有 `PLUGIN_TOKEN_SECRET`，也不该有），所以必须由插件代取。
    * 这里**故意不吞错**：面板要区分「暂时取不到，重试一下」与「这份资料没有外链」，
    * 所以返回 `{ ok: false, reason }` 而不是抛异常，也不需要调用方去 catch。
    */

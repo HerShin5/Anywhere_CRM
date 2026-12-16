@@ -113,6 +113,9 @@ services:
       LIBREOFFICE_BIN: /usr/bin/soffice
       WHATSAPP_PLUGIN_INTERNAL_URL: http://communication:3100
       WHATSAPP_PLUGIN_PORT: "3100"
+      # 后端代理 /whatsapp-plugin/api 与 socket.io 的转发目标（网关不再直连插件，
+      # 浏览器 cookie 在后端验完后换 aud=whatsapp-plugin 令牌注入，见 server-core）。
+      COMMUNICATION_API_ORIGIN: http://communication:3100
       CORS_ORIGINS: ${PUBLIC_ORIGIN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE}
       ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
@@ -192,6 +195,9 @@ services:
       ALLOW_DEMO_PROVIDER: "false"
       WHATSAPP_OFFICIAL_ONLY: "true"
       AUTO_MIGRATE: "false"
+      # 插件回调用后端的内网地址（服务令牌走白名单接口）；PLUGIN_TOKEN_SECRET
+      # 由 communication_runtime_env 注入（只含这一把独立密钥，不含 JWT_SECRET）。
+      CRM_BASE_URL: http://backend:4188
       ALLOW_PRIVATE_AI_ENDPOINTS: "false"
       # 同 backend：外层 TLS nginx + 网关 nginx 两跳，限流才按真实 IP 分桶。
       TRUST_PROXY_HOPS: "2"

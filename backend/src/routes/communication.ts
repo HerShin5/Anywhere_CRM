@@ -11,7 +11,7 @@ import rateLimit from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { canSeeOwner, hasIamPermission, publicUser, requireAuth, signToken } from "../auth.js";
+import { canSeeOwner, hasIamPermission, publicUser, requireAuth, signPluginToken } from "../auth.js";
 import { callAiModel } from "../ai-model-runtime.js";
 import { cleanTranslatedText } from "../translation-plugin.js";
 import { followupPreviewPayloadSchema, followupSyncPayloadSchema, previewWhatsappFollowupSync, runWhatsappFollowupSync } from "../whatsapp-followup-sync.js";
@@ -282,7 +282,7 @@ const webScanEnabled = process.env.NODE_ENV !== "production" && process.env.WHAT
  * 匹配客户、生成结论（CRM 自己配置的 AI 模型，带 `getAiConfig` 的用例无关首选）、
  * 直写跟进/线索、站内信全部在这里完成 —— 插件时代的 CLI 档不搬（CRM 的 CLI 走
  * Runner 重通道，逐会话摘要用它既慢又绕），模型不可用时降级口径与插件一致。
- * 插件用自签 owner 身份 JWT 调用（与 GET /api/customers 同一套鉴权）。
+ * 插件用独立服务密钥自签 aud=anywhere-crm-plugin-service 令牌调用（requireAuth 白名单放行，仍按 owner 本人权限）。
  */
 /**
  * WhatsApp 插件 ↔ CRM 这条链路也走「对接中心」留痕：自动登记一个内置对接方，
@@ -404,7 +404,7 @@ function pluginBaseUrl(): string {
 }
 
 function pluginAuthHeaders(user: SessionUser): Record<string, string> {
-  return { authorization: `Bearer ${signToken(user)}` };
+  return { authorization: `Bearer ${signPluginToken(user)}` };
 }
 
 /** 手机号归一化：只留数字，用于 CRM 客户与插件联系人比对。 */
@@ -1491,7 +1491,7 @@ export function registerCommunicationRoutes(app: Express) {
     const upstreamUrl = `${pluginBase}/api/v1/automation/followup-sync/transcript/activity/${activityId}`;
     try {
       const upstream = await fetch(upstreamUrl, {
-        headers: { authorization: `Bearer ${signToken(req.user!)}` },
+        headers: { authorization: `Bearer ${signPluginToken(req.user!)}` },
         signal: AbortSignal.timeout(8_000)
       });
       const body = await upstream.json().catch(() => ({}));

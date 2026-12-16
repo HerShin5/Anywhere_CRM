@@ -135,13 +135,13 @@ export class FollowupSyncService {
   constructor(
     private readonly repository: Repository,
     private readonly crmBaseUrl: string,
-    private readonly crmJwtSecret?: string,
+    private readonly pluginTokenSecret?: string,
     private readonly clock: () => Date = () => new Date(),
     private readonly options: FollowupSyncOptions = {}
   ) {}
 
   get configured(): boolean {
-    return Boolean(this.crmJwtSecret);
+    return Boolean(this.pluginTokenSecret);
   }
 
   /** 读设置（含跟进同步那几列）。 */
@@ -288,13 +288,13 @@ export class FollowupSyncService {
     runDate: string,
     items: FollowupSyncPreviewItem[]
   ): Promise<{ items: FollowupSyncPreviewItem[]; crmNote: string }> {
-    if (!this.crmJwtSecret) {
-      return { items: items.map((item) => ({ ...item, note: "CRM 未配置签名密钥，无法预判" })), crmNote: "CRM 服务签名密钥未配置，无法预判客户/线索" };
+    if (!this.pluginTokenSecret) {
+      return { items: items.map((item) => ({ ...item, note: "CRM 未配置签名密钥，无法预判" })), crmNote: "插件服务密钥未配置，无法预判客户/线索" };
     }
     try {
       const response = await fetch(`${this.crmBaseUrl}/api/whatsapp/followup-sync/preview`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` },
+        headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` },
         body: JSON.stringify({
           runDate,
           conversations: items.map((item) => ({
@@ -556,10 +556,10 @@ export class FollowupSyncService {
   /** 默认的推送实现：自签 owner 身份 JWT，与插件其它 CRM 调用同一套口径。 */
   private async dispatch(ownerUserId: string, payload: Parameters<FollowupSyncDispatcher>[0]): Promise<FollowupSyncDispatchResult> {
     if (this.options.dispatch) return this.options.dispatch(payload);
-    if (!this.crmJwtSecret) throw new Error("CRM 服务签名密钥尚未配置");
+    if (!this.pluginTokenSecret) throw new Error("插件服务密钥尚未配置");
     const response = await fetch(`${this.crmBaseUrl}/api/whatsapp/followup-sync`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(DISPATCH_TIMEOUT_MS)
     });

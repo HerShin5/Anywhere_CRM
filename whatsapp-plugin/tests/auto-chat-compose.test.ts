@@ -87,16 +87,16 @@ describe("POST /api/v1/auto-chat/compose", () => {
   /** 每次 CRM 请求的 path 与它带来的身份，断言用。 */
   const crmCalls: Array<{ path: string; subject: string; authorized: boolean }> = [];
 
-  const ownerToken = jwt.sign({ ver: 1 }, SECRET, {
+  const ownerToken = jwt.sign({ ver: 1, scope: "whatsapp-plugin" }, SECRET, {
     subject: OWNER,
     issuer: "anywhere-crm",
-    audience: "anywhere-crm-web",
+    audience: "whatsapp-plugin",
     expiresIn: "2h",
     algorithm: "HS256"
   });
 
   /**
-   * 每个请求都要带上 CRM 会话 —— 这份 config 里配了 `crmJwtSecret`，所以插件的 `/api/v1`
+   * 每个请求都要带上 CRM 会话 —— 这份 config 里配了 `pluginTokenSecret`，所以插件的 `/api/v1`
    * 全段都要求真实身份（不像"没配密钥"的老回测会放行一个 test-user）。
    * 这也正是生产里的形态：扩展先用 CRM 账号换一枚 Bearer，再拿它调插件。
    */
@@ -167,7 +167,7 @@ process.stdin.on("end", () => {
       let subject = "";
       let authorized = false;
       try {
-        const payload = jwt.verify(token, SECRET, { issuer: "anywhere-crm", audience: "anywhere-crm-web" });
+        const payload = jwt.verify(token, SECRET, { issuer: "anywhere-crm", audience: "anywhere-crm-plugin-service" });
         subject = String((payload as { sub?: string }).sub ?? "");
         authorized = Boolean(subject);
       } catch {
@@ -217,7 +217,7 @@ process.stdin.on("end", () => {
       cliWorkspacePath: path.join(directory, "cli-ws"),
       autoChatSweep: false,
       crmBaseUrl: `http://127.0.0.1:${crmPort}`,
-      crmJwtSecret: SECRET
+      pluginTokenSecret: SECRET
     } as const;
     const fixtureDatabase = await createDatabase(config);
     await migrate(fixtureDatabase);

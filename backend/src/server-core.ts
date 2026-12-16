@@ -31,7 +31,7 @@ import "./trade-document-recognition-template.js"; // 保持模块加载顺序�
 import "node:events"; // 保持模块加载顺序与拆分前一致
 import { resolveTxt } from "node:dns/promises";
 import "./auth.js"; // 保持模块加载顺序与拆分前一致
-import { AUTH_COOKIE_NAME, canSeeOwner, hasIamPermission, isPlatformIdentity, publicUser, requireAuth, signToken, userExpired, validateAuthSecurity, verifySessionToken } from "./auth.js";
+import { AUTH_COOKIE_NAME, canSeeOwner, hasIamPermission, isPlatformIdentity, publicUser, requireAuth, signPluginToken, signToken, userExpired, validateAuthSecurity, verifySessionToken } from "./auth.js";
 import { clampScopesToRoleCeiling } from "./iam/iam-foundation.js";
 import "./access-control-overview.js"; // 保持模块加载顺序与拆分前一致
 import "./ai-http-security.js"; // 保持模块加载顺序与拆分前一致
@@ -281,7 +281,7 @@ export async function synchronizeWhatsAppFollowup(todo: Todo, user: SessionUser,
   try {
     const response = await fetch(`${communicationTarget}/api/v1/followups/${encodeURIComponent(match[1])}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", authorization: `Bearer ${signToken(user)}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${signPluginToken(user)}` },
       body: JSON.stringify({ status }),
       signal: AbortSignal.timeout(5_000)
     });
@@ -372,6 +372,12 @@ app.use("/whatsapp-plugin/api", requireAuth, (req, res) => {
     res.status(403).json({ message: "当前账号角色无权访问该功能" });
     return;
   }
+  // 独立服务密钥（2026-12-16）：浏览器 cookie 只在后端验，转发给插件时换成
+  // aud=whatsapp-plugin 的 10 分钟令牌并剥掉 cookie —— 插件永远见不到网页会话 JWT，
+  // 它自己也不再持有 JWT_SECRET，伪造不了用户会话。
+  delete req.headers.cookie;
+  delete req.headers["x-csrf-token"];
+  req.headers.authorization = `Bearer ${signPluginToken(req.user!)}`;
   req.url = `/api${req.url}`;
   communicationProxy.web(req, res);
 });
@@ -4035,7 +4041,7 @@ async function communicationRequest<T>(session: SessionUser, path: string, init:
   const response = await fetch(new URL(`/api/v1${path}`, `${internalUrl.toString().replace(/\/+$/u, "")}/`), {
     ...init,
     headers: {
-      authorization: `Bearer ${signToken(session)}`,
+      authorization: `Bearer ${signPluginToken(session)}`,
       ...(init.body ? { "content-type": "application/json" } : {}),
       ...(init.headers || {})
     },
@@ -7364,6 +7370,15 @@ export async function startServer() {
         socket.destroy();
         return;
       }
+      // 财务角色无 WhatsApp 权限（与 HTTP 代理同口径，此前 WS 通道漏了这一拦）。
+      if (sessionUser.role === "finance") {
+        socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      // 同 HTTP 代理：cookie 只在后端验，转发时换插件专用令牌并剥掉 cookie。
+      delete request.headers.cookie;
+      request.headers.authorization = `Bearer ${signPluginToken(sessionUser)}`;
       request.url = requestUrl.replace(/^\/whatsapp-plugin\/socket\.io/u, "/socket.io");
       communicationProxy.ws(request, socket, head);
     }).catch(() => {

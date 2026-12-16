@@ -9,9 +9,9 @@
  *   GET /whatsapp-plugin/api/v1/conversations。
  * - 主应用后端（backend/src/server-core.ts 约 358 行）把
  *   /whatsapp-plugin/api 挂在 requireAuth 后面、经 http-proxy 转给插件
- *   服务端（req.url 前补 /api），Cookie 原样透传；插件服务端
- *   /api/v1 也挂 requireCrmAuth（whatsapp-plugin/src/server/app.ts 约 689 行），
- *   两道都认同一个 gj_session 会话 Cookie。
+ *   服务端（req.url 前补 /api）；2026-12-16 独立服务密钥后 Cookie 只在后端验，
+ *   转发时换 aud=whatsapp-plugin 短期令牌并剥掉 Cookie，插件只认该令牌
+ *   （whatsapp-plugin/src/server/crm-auth.ts），不再持有主 JWT 密钥。
  * - 主应用 apiClient 用 credentials: "same-origin"（frontend/src/app/api.ts），
  *   同源请求会带上该 Cookie，与插件 iframe 内请求同一身份。
  * - 服务端按登录人过滤：app.ts 的 /api/v1/conversations 调

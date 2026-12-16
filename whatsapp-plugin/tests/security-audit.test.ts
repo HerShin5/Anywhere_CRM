@@ -12,39 +12,80 @@ import { inMemoryDatabasePaths } from "./helpers/test-database";
 
 const secret = "security-audit-test-secret-at-least-32-chars";
 
+/** 后端用 PLUGIN_TOKEN_SECRET 签发的插件专用令牌（aud=whatsapp-plugin）。 */
 function token(userId: string): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "HS256", typ: "JWT" });
-  const payload = encode({
+  return signClaims(secret, {
     sub: userId,
     ver: 1,
     iss: "anywhere-crm",
-    aud: "anywhere-crm-web",
+    aud: "whatsapp-plugin",
+    scope: "whatsapp-plugin",
     exp: Math.floor(Date.now() / 1000) + 3600
   });
-  const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
+}
+
+function signClaims(signingSecret: string, claims: Record<string, unknown>): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode(claims);
+  const signature = createHmac("sha256", signingSecret).update(`${header}.${payload}`).digest("base64url");
   return `${header}.${payload}.${signature}`;
 }
 
 function purposeToken(userId: string, purpose: string): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "HS256", typ: "JWT" });
-  const payload = encode({
+  return signClaims(secret, {
     sub: userId,
     ver: 1,
     purpose,
     iss: "anywhere-crm",
-    aud: "anywhere-crm-web",
+    aud: "whatsapp-plugin",
+    scope: "whatsapp-plugin",
     exp: Math.floor(Date.now() / 1000) + 3600
   });
-  const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
-  return `${header}.${payload}.${signature}`;
 }
 
 describe("test-auth bypass gates", () => {
   it("rejects purpose-bearing MFA setup tokens as CRM sessions", () => {
     expect(verifyCrmToken(secret, token("user-normal"))?.userId).toBe("user-normal");
     expect(verifyCrmToken(secret, purposeToken("user-mfa", "platform_mfa_setup"))).toBeNull();
+  });
+
+  // 独立服务密钥（2026-12-16）：插件只认 aud=whatsapp-plugin 的专用令牌。
+  it("accepts only plugin-audience tokens; web JWTs and service tokens are rejected", () => {
+    const now = Math.floor(Date.now() / 1000);
+    // 普通网页会话 JWT：哪怕用插件密钥签（aud 不对）也拒；用主 JWT 密钥签更拒。
+    const webAud = { sub: "user-web", ver: 1, iss: "anywhere-crm", aud: "anywhere-crm-web", exp: now + 3600 };
+    expect(verifyCrmToken(secret, signClaims(secret, webAud))).toBeNull();
+    expect(verifyCrmToken(secret, signClaims("main-jwt-secret-at-least-32-characters-long", webAud))).toBeNull();
+    // 扩展的 CRM 作用域令牌（scope=plugin、aud=web）直连插件也拒，必须用 pluginToken。
+    expect(verifyCrmToken(secret, signClaims(secret, { ...webAud, scope: "plugin" }))).toBeNull();
+    // 插件自签的服务令牌（aud=anywhere-crm-plugin-service）不能冒充入站令牌。
+    expect(verifyCrmToken(secret, signClaims(secret, {
+      sub: "user-svc", ver: 1, iss: "anywhere-crm", aud: "anywhere-crm-plugin-service",
+      scope: "whatsapp-plugin-service", exp: now + 3600
+    }))).toBeNull();
+    // 缺 scope 的插件 aud 令牌拒。
+    expect(verifyCrmToken(secret, signClaims(secret, {
+      sub: "user-noscope", ver: 1, iss: "anywhere-crm", aud: "whatsapp-plugin", exp: now + 3600
+    }))).toBeNull();
+  });
+
+  it("rejects forged, expired and wrong-secret plugin tokens", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const good = token("user-good");
+    expect(verifyCrmToken(secret, `${good}x`)).toBeNull();
+    expect(verifyCrmToken("another-secret-at-least-32-characters-xx", good)).toBeNull();
+    expect(verifyCrmToken(secret, signClaims(secret, {
+      sub: "user-expired", ver: 1, iss: "anywhere-crm", aud: "whatsapp-plugin",
+      scope: "whatsapp-plugin", exp: now - 60
+    }))).toBeNull();
+    expect(verifyCrmToken(undefined, good)).toBeNull();
+  });
+
+  it("config reads PLUGIN_TOKEN_SECRET only, never JWT_SECRET", () => {
+    expect(loadConfig({ PLUGIN_TOKEN_SECRET: secret }).pluginTokenSecret).toBe(secret);
+    expect(loadConfig({ JWT_SECRET: secret }).pluginTokenSecret).toBeUndefined();
+    expect(loadConfig({ PLUGIN_TOKEN_SECRET: "should-not-pass" }).pluginTokenSecret).toBe("should-not-pass");
   });
 
   const run = (remoteAddress: string, allowTestAuth: boolean) => {
@@ -97,14 +138,15 @@ describe("CLI subprocess environment whitelist", () => {
       HOME: "/home/someone",
       LANG: "zh_CN.UTF-8",
       DATABASE_URL: "mysql://example.invalid/db",
-      CRM_JWT_SECRET: "should-not-pass",
+      PLUGIN_TOKEN_SECRET: "should-not-pass",
+      JWT_SECRET: "should-not-pass",
       SESSION_MASTER_KEY: "should-not-pass",
       SERVER__HOST: "127.0.0.1",
       CODEBUDDY_CONFIG_DIR: "/tmp/host",
       SOME_API_KEY: "should-not-pass"
     });
     expect(environment).toMatchObject({ PATH: "/usr/bin", HOME: "/home/someone", LANG: "zh_CN.UTF-8" });
-    for (const key of ["DATABASE_URL", "CRM_JWT_SECRET", "SESSION_MASTER_KEY", "SERVER__HOST", "CODEBUDDY_CONFIG_DIR", "SOME_API_KEY"]) {
+    for (const key of ["DATABASE_URL", "PLUGIN_TOKEN_SECRET", "JWT_SECRET", "SESSION_MASTER_KEY", "SERVER__HOST", "CODEBUDDY_CONFIG_DIR", "SOME_API_KEY"]) {
       expect(environment[key], key).toBeUndefined();
     }
     expect(CLI_DISALLOWED_TOOLS).toContain("Bash");
@@ -166,7 +208,7 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
       sessionMasterKey: randomBytes(32).toString("base64"),
       seedDemo: false,
       allowPrivateAiEndpoints: false,
-      crmJwtSecret: secret
+      pluginTokenSecret: secret
     });
     await runtime.database.query("CREATE TABLE users (id text PRIMARY KEY, role text)");
     await runtime.database.query(

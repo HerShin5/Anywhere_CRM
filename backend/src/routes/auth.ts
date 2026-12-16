@@ -8,7 +8,7 @@ import type { Express } from "express";
 import { type Response } from "express";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, dummyPasswordCheck, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, REMEMBER_TOKEN_TTL_SECONDS, requireAuth, sessionCookieOptions, signMfaSetupToken, signToken, strongPasswordSchema, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
+import { AUTH_COOKIE_NAME, createCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions, dummyPasswordCheck, hashPassword, PLUGIN_TOKEN_TTL_SECONDS, publicUser, REMEMBER_TOKEN_TTL_SECONDS, requireAuth, sessionCookieOptions, signMfaSetupToken, signPluginToken, signToken, strongPasswordSchema, userExpired, verifyMfaSetupToken, verifyPassword } from "../auth.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { accountUser, asyncRoute, loginLimiter } from "../server-core.js";
@@ -41,7 +41,13 @@ function sendLoginSession(res: Response, sessionUser: SessionUser, mfaVerified =
   if (pluginClient) {
     // 不种 cookie：扩展从 web.whatsapp.com 调 CRM，跨源 cookie 本来也带不过去、拿不到，
     // 种下去只会让「网页登录态」和「插件登录态」隐式共用一个 8 小时的开关。
-    res.json({ token, user: sessionUser, client: "plugin" });
+    // pluginToken 是给 WhatsApp 插件服务的专用令牌（独立密钥、aud=whatsapp-plugin）：
+    // 扩展直连插件时用它；token 仍是调 CRM API 的作用域受限令牌。两者不能互换使用。
+    // 财务角色无 WhatsApp 权限，不发 pluginToken。
+    const pluginToken = sessionUser.role === "finance"
+      ? undefined
+      : signPluginToken(sessionUser, PLUGIN_TOKEN_TTL_SECONDS);
+    res.json({ token, pluginToken, user: sessionUser, client: "plugin" });
     return;
   }
   const csrfToken = createCsrfToken();

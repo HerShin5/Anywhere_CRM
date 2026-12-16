@@ -83,6 +83,7 @@ openssl rand -base64 32 | tr -d '\n' > "$SECRETS_DIR/communication_session_key"
 generate_hex() { openssl rand -hex 32; }
 cat > "$SECRETS_DIR/crm_runtime_env" <<EOF
 JWT_SECRET=$(generate_hex)
+PLUGIN_TOKEN_SECRET=$(generate_hex)
 PLATFORM_MFA_ENCRYPTION_KEY=$(generate_hex)
 PROVIDER_CREDENTIAL_KEY=$(generate_hex)
 EMAIL_TRACKING_SECRET=$(generate_hex)
@@ -98,8 +99,9 @@ MYSQL_DATA_IMPORT_TOKEN=$(generate_hex)
 TRACKING_PROVIDER=17track
 TRACKING_17TRACK_TOKEN=$TRACKING_17TRACK_TOKEN
 EOF
-# 最小权限拆分：communication 只需要 JWT_SECRET，不给它完整 crm_runtime_env。
-grep '^JWT_SECRET=' "$SECRETS_DIR/crm_runtime_env" > "$SECRETS_DIR/communication_runtime_env"
+# 最小权限拆分（2026-12-16 独立服务密钥）：communication 只需要 PLUGIN_TOKEN_SECRET，
+# 不给它 JWT_SECRET，更不给完整 crm_runtime_env——插件持有主 JWT 密钥即可伪造任意用户会话。
+grep '^PLUGIN_TOKEN_SECRET=' "$SECRETS_DIR/crm_runtime_env" > "$SECRETS_DIR/communication_runtime_env"
 
 # Official Node images run as uid/gid 1000. Keep secrets root-owned while
 # granting the application containers group-read access to bind-mounted files.

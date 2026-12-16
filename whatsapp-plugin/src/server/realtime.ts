@@ -16,11 +16,11 @@ export class RealtimeHub {
       cors: { origin: config.webOrigin, credentials: true }
     });
     this.socket.use(async (socket, next) => {
+      // 只认 Bearer 插件令牌（后端 WS 代理验完 cookie 后注入，见 server-core upgrade）。
       const header = socket.handshake.headers.authorization;
-      const cookie = String(socket.handshake.headers.cookie || "").split(";").find((item) => item.trim().startsWith("gj_session="))?.split("=").slice(1).join("=") || "";
-      let token = header?.startsWith("Bearer ") ? header.slice(7) : cookie;
+      let token = header?.startsWith("Bearer ") ? header.slice(7) : "";
       try { token = decodeURIComponent(token); } catch { token = ""; }
-      const identity = verifyCrmToken(config.crmJwtSecret, token);
+      const identity = verifyCrmToken(config.pluginTokenSecret, token);
       if (!identity) {
         next(new Error("CRM login required"));
         return;

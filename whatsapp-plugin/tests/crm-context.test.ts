@@ -152,7 +152,7 @@ describe("buildCrmContext：取到三路依据", () => {
       }
       return { status: 404, body: { message: "nope" } };
     });
-    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", jwtSecret: SECRET, fetchImpl: impl });
+    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", pluginTokenSecret: SECRET, fetchImpl: impl });
 
     const context = await buildCrmContext(client, "user-1", {
       phone: "+49 1234 567890",
@@ -179,13 +179,13 @@ describe("buildCrmContext：取到三路依据", () => {
       authorization = String((init?.headers as Record<string, string> | undefined)?.authorization ?? "");
       return new Response(JSON.stringify(CUSTOMERS), { status: 200, headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
-    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", jwtSecret: SECRET, fetchImpl: impl });
+    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", pluginTokenSecret: SECRET, fetchImpl: impl });
     await client.getJson("user-1", "/api/customers");
 
     const { default: jwt } = await import("jsonwebtoken");
     const payload = jwt.verify(authorization.replace(/^Bearer /u, ""), SECRET, {
       issuer: "anywhere-crm",
-      audience: "anywhere-crm-web"
+      audience: "anywhere-crm-plugin-service"
     }) as { sub?: string };
     expect(payload.sub).toBe("user-1");
   });
@@ -199,7 +199,7 @@ describe("buildCrmContext：坏掉的数据源不许拖垮回复链", () => {
 
     expect(context.matchedBy).toBe("none");
     expect(context.customer).toBeNull();
-    expect(context.errors.join()).toContain("CRM_JWT_SECRET");
+    expect(context.errors.join()).toContain("PLUGIN_TOKEN_SECRET");
     expect(calls).toEqual([]);
   });
 
@@ -209,7 +209,7 @@ describe("buildCrmContext：坏掉的数据源不许拖垮回复链", () => {
         ? { throws: true }
         : { body: { hits: [{ document: { title: "MOQ 政策", summary: "500 起订" }, score: 8 }] } }
     );
-    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", jwtSecret: SECRET, fetchImpl: impl });
+    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", pluginTokenSecret: SECRET, fetchImpl: impl });
     const context = await buildCrmContext(client, "user-1", { phone: "+491234567890", query: "起订量" });
 
     expect(context.customer).toBeNull();
@@ -223,7 +223,7 @@ describe("buildCrmContext：坏掉的数据源不许拖垮回复链", () => {
       if (url.pathname === "/api/quote-history") return { status: 500, body: { message: "boom" } };
       return { body: { hits: [] } };
     });
-    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", jwtSecret: SECRET, fetchImpl: impl });
+    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", pluginTokenSecret: SECRET, fetchImpl: impl });
     const context = await buildCrmContext(client, "user-1", { phone: "+491234567890", query: "报价" });
 
     expect(context.customer?.company).toBe("Acme Trading GmbH");
@@ -237,7 +237,7 @@ describe("buildCrmContext：坏掉的数据源不许拖垮回复链", () => {
     const { impl } = stubFetch((url) =>
       url.pathname === "/api/customers" ? { body: CUSTOMERS } : { body: { hits: [] } }
     );
-    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", jwtSecret: SECRET, fetchImpl: impl });
+    const client = new CrmClient({ baseUrl: "http://127.0.0.1:4188", pluginTokenSecret: SECRET, fetchImpl: impl });
     const context = await buildCrmContext(client, "user-1", { phone: "+490000000000", displayName: "未知客户", query: "hi" });
 
     expect(context.matchedBy).toBe("none");

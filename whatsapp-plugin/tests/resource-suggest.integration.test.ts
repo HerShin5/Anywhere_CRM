@@ -190,10 +190,10 @@ describe("资源推荐：插件 ↔ CRM ↔ CLI 的闭环", () => {
     }
   };
 
-  const ownerToken = jwt.sign({ ver: 1 }, SECRET, {
+  const ownerToken = jwt.sign({ ver: 1, scope: "whatsapp-plugin" }, SECRET, {
     subject: OWNER,
     issuer: "anywhere-crm",
-    audience: "anywhere-crm-web",
+    audience: "whatsapp-plugin",
     expiresIn: "2h",
     algorithm: "HS256"
   });
@@ -277,7 +277,7 @@ process.stdin.on("end", () => {
       let subject = "";
       let authorized = false;
       try {
-        const payload = jwt.verify(token, SECRET, { issuer: "anywhere-crm", audience: "anywhere-crm-web" });
+        const payload = jwt.verify(token, SECRET, { issuer: "anywhere-crm", audience: "anywhere-crm-plugin-service" });
         subject = String((payload as { sub?: string }).sub ?? "");
         authorized = Boolean(subject);
       } catch {
@@ -379,7 +379,7 @@ process.stdin.on("end", () => {
       cliWorkspacePath: path.join(directory, "cli-ws"),
       autoChatSweep: false,
       crmBaseUrl: `http://127.0.0.1:${crmPort}`,
-      crmJwtSecret: SECRET
+      pluginTokenSecret: SECRET
     } as const;
     const fixtureDatabase = await createDatabase(config);
     await migrate(fixtureDatabase);

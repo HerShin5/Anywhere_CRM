@@ -12,7 +12,7 @@ const secret = "ownership-test-secret-at-least-32-characters";
 function token(userId: string): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const header = encode({ alg: "HS256", typ: "JWT" });
-  const payload = encode({ sub: userId, ver: 1, iss: "anywhere-crm", aud: "anywhere-crm-web", exp: Math.floor(Date.now() / 1000) + 3600 });
+  const payload = encode({ sub: userId, ver: 1, iss: "anywhere-crm", aud: "whatsapp-plugin", scope: "whatsapp-plugin", exp: Math.floor(Date.now() / 1000) + 3600 });
   const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
   return `${header}.${payload}.${signature}`;
 }
@@ -34,7 +34,7 @@ describe("personal WhatsApp ownership", () => {
       sessionMasterKey: randomBytes(32).toString("base64"),
       seedDemo: false,
       allowPrivateAiEndpoints: false,
-      crmJwtSecret: secret
+      pluginTokenSecret: secret
     });
     const created = await request(runtime.app)
       .post("/api/v1/accounts")

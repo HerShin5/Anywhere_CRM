@@ -34,7 +34,7 @@ export class AutomationRhythmService {
     private readonly repository: Repository,
     private readonly intelligence: ConversationIntelligenceService,
     private readonly crmBaseUrl: string,
-    private readonly crmJwtSecret?: string,
+    private readonly pluginTokenSecret?: string,
     private readonly clock: () => Date = () => new Date()
   ) {}
 
@@ -91,9 +91,9 @@ export class AutomationRhythmService {
   }
 
   async checkCrm(ownerUserId: string): Promise<{ ok: boolean; error: string | null }> {
-    if (!this.crmJwtSecret) return { ok: false, error: "CRM 服务签名密钥尚未配置" };
+    if (!this.pluginTokenSecret) return { ok: false, error: "插件服务密钥尚未配置" };
     try {
-      const response = await fetch(`${this.crmBaseUrl}/api/customers`, { headers: { authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` }, signal: AbortSignal.timeout(5_000) });
+      const response = await fetch(`${this.crmBaseUrl}/api/customers`, { headers: { authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` }, signal: AbortSignal.timeout(5_000) });
       return response.ok ? { ok: true, error: null } : { ok: false, error: `CRM 返回 HTTP ${response.status}` };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "CRM 连接失败" };
@@ -168,10 +168,10 @@ export class AutomationRhythmService {
   }
 
   private async reconcileCrmTodos(ownerUserId: string): Promise<void> {
-    if (!this.crmJwtSecret) return;
+    if (!this.pluginTokenSecret) return;
     try {
       const response = await fetch(`${this.crmBaseUrl}/api/todos`, {
-        headers: { authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` },
+        headers: { authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` },
         signal: AbortSignal.timeout(10_000)
       });
       if (!response.ok) return;
@@ -278,9 +278,9 @@ export class AutomationRhythmService {
   }
 
   private async crmCustomers(ownerUserId: string): Promise<{ ok: true; data: CrmCustomer[]; error: null } | { ok: false; data: []; error: string }> {
-    if (!this.crmJwtSecret) return { ok: false, data: [], error: "CRM 服务签名密钥尚未配置" };
+    if (!this.pluginTokenSecret) return { ok: false, data: [], error: "插件服务密钥尚未配置" };
     try {
-      const response = await fetch(`${this.crmBaseUrl}/api/customers`, { headers: { authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` }, signal: AbortSignal.timeout(10_000) });
+      const response = await fetch(`${this.crmBaseUrl}/api/customers`, { headers: { authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` }, signal: AbortSignal.timeout(10_000) });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({})) as { message?: string; error?: string };
         return { ok: false, data: [], error: payload.message ?? payload.error ?? `HTTP ${response.status}` };
@@ -293,9 +293,9 @@ export class AutomationRhythmService {
   }
 
   private async crmWrite(ownerUserId: string, path: string, body: Record<string, unknown>): Promise<{ ok: boolean; error: string | null; deduplicated: boolean; externalId: string | null }> {
-    if (!this.crmJwtSecret) return { ok: false, error: "CRM 服务签名密钥尚未配置", deduplicated: false, externalId: null };
+    if (!this.pluginTokenSecret) return { ok: false, error: "插件服务密钥尚未配置", deduplicated: false, externalId: null };
     try {
-      const response = await fetch(`${this.crmBaseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.crmJwtSecret, ownerUserId)}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+      const response = await fetch(`${this.crmBaseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${crmIdentityToken(this.pluginTokenSecret, ownerUserId)}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
       if (response.ok) {
         const payload = await response.json().catch(() => ({})) as { deduplicated?: boolean; todo?: { id?: string }; message?: { id?: string } };
         return { ok: true, error: null, deduplicated: payload.deduplicated === true, externalId: payload.todo?.id ?? payload.message?.id ?? null };

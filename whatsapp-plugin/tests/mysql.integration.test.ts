@@ -180,7 +180,7 @@ describeMysql("MySQL Communication persistence", () => {
       webOrigin: "https://crm.example.test",
       autoMigrate: false,
       enableDemoProvider: false,
-      crmJwtSecret: "mysql-runtime-test-secret-at-least-32-characters"
+      pluginTokenSecret: "mysql-runtime-test-secret-at-least-32-characters"
     });
     try {
       const ready = await request(runtime.app).get("/api/health/ready").expect(200);

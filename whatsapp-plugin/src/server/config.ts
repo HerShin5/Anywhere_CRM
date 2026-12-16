@@ -23,7 +23,13 @@ export interface AppConfig {
   metaProxyUrl?: string;
   mediaStoragePath?: string;
   metaGraphBaseUrl?: string;
-  crmJwtSecret?: string;
+  /**
+   * WhatsApp 插件独立服务密钥（PLUGIN_TOKEN_SECRET，2026-12-16）。
+   * 只用于验后端签发的 aud=whatsapp-plugin 令牌 + 自签 aud=anywhere-crm-plugin-service
+   * 服务令牌回调用后端白名单接口。刻意不再读 JWT_SECRET/CRM_JWT_SECRET：
+   * 插件持有主 JWT 密钥就能伪造任意用户网页会话，这是本次要消除的风险。
+   */
+  pluginTokenSecret?: string;
   crmBaseUrl?: string;
   /**
    * 读 CRM 的单次请求上限（毫秒）。
@@ -232,6 +238,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     if (enableDemoProvider) throw new Error("ALLOW_DEMO_PROVIDER must be false in production");
     if (autoMigrate) throw new Error("AUTO_MIGRATE must be false in production");
     if (!officialOnly) throw new Error("WHATSAPP_OFFICIAL_ONLY must be true in production");
+    if ((environment.PLUGIN_TOKEN_SECRET?.trim().length || 0) < 32) {
+      throw new Error("PLUGIN_TOKEN_SECRET (at least 32 characters) is required in production");
+    }
     if (metaGraphBaseUrl && metaGraphBaseUrl !== "https://graph.facebook.com") {
       throw new Error("META_GRAPH_BASE_URL must use https://graph.facebook.com in production");
     }
@@ -262,7 +271,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     metaProxyUrl: parseMetaProxyUrl(environment.META_PROXY_URL),
     mediaStoragePath: path.resolve(process.cwd(), environment.MEDIA_STORAGE_PATH?.trim() || ".data/media"),
     metaGraphBaseUrl,
-    crmJwtSecret: environment.CRM_JWT_SECRET?.trim() || environment.JWT_SECRET?.trim(),
+    pluginTokenSecret: environment.PLUGIN_TOKEN_SECRET?.trim() || undefined,
     crmBaseUrl: (environment.CRM_BASE_URL?.trim() || "http://127.0.0.1:4188").replace(/\/+$/u, ""),
     crmTimeoutMs: parseInteger("CRM_TIMEOUT_MS", environment.CRM_TIMEOUT_MS, 6_000, 500, 60_000),
     cliBinary: environment.SERVICE_CRM_WORKBUDDY_BIN?.trim() || undefined,

@@ -134,7 +134,7 @@ function fakeCli(respond: (prompt: string) => { text?: string; model?: string; t
 }
 
 function service(fetchImpl: typeof fetch, cli?: CliEngine) {
-  const hub = new ResourceHubClient({ baseUrl: BASE, jwtSecret: SECRET, fetchImpl });
+  const hub = new ResourceHubClient({ baseUrl: BASE, pluginTokenSecret: SECRET, fetchImpl });
   return new ResourceRecommendService(hub, cli);
 }
 
@@ -286,7 +286,7 @@ describe("检索：坏掉的一端不许拖垮另一端", () => {
     const hub = new ResourceHubClient({ baseUrl: BASE, fetchImpl: impl });
     const result = await new ResourceRecommendService(hub).search("user-1", { messages: MESSAGES });
     expect(calls).toEqual([]);
-    expect(result.warnings.join()).toContain("CRM_JWT_SECRET");
+    expect(result.warnings.join()).toContain("PLUGIN_TOKEN_SECRET");
   });
 
   it("压根没接 CRM 时也只报一句，不炸", async () => {
@@ -629,7 +629,7 @@ describe("资料库目录快照透传（/api/agent/resources/catalog）", () => 
   });
 
   it("未接入 CRM 时抛错，而不是回一份空目录", async () => {
-    const hub = new ResourceHubClient({ baseUrl: "", jwtSecret: "" });
+    const hub = new ResourceHubClient({ baseUrl: "", pluginTokenSecret: "" });
     await expect(new ResourceRecommendService(hub).catalog("user-1")).rejects.toThrow(/未配置/);
   });
 });

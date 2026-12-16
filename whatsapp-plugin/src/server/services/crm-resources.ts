@@ -244,7 +244,7 @@ export class ResourceHubClient {
   }
 
   get configured(): boolean {
-    return Boolean(this.transport.baseUrl && this.transport.jwtSecret);
+    return Boolean(this.transport.baseUrl && this.transport.pluginTokenSecret);
   }
 
   unavailableReason(): string {

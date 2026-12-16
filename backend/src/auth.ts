@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { getStore } from "./store.js";
@@ -37,6 +37,24 @@ export const REMEMBER_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 // A 30-day token gives attackers a long window if stolen. 7 days is sufficient
 // for plugin operations while limiting exposure. Tokens can be refreshed.
 export const PLUGIN_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * WhatsApp 插件独立服务密钥（2026-12-16 安全深挖剩余项）。
+ *
+ * 此前 communication 容器持有与主后端相同的 JWT_SECRET：它既能验用户令牌，
+ * 也能自签任意用户（含 super_admin）的网页会话令牌 —— 插件被攻陷 = 全站沦陷。
+ * 现在插件只持有独立的 PLUGIN_TOKEN_SECRET，两个方向用不同 audience 区分：
+ * - 后端 → 插件：aud=whatsapp-plugin 的短期令牌（signPluginToken），插件只认它；
+ *   普通网页 JWT / MFA purpose 令牌直连插件一律被拒。
+ * - 插件 → 后端：aud=anywhere-crm-plugin-service 的服务令牌，requireAuth 只在
+ *   白名单路径上接受（见 isPluginServiceAllowedPath），且仍按 owner 本人权限走。
+ * 插件密钥泄露的影响面被锁死在「WhatsApp 功能 + 白名单接口以 owner 身份调用」，
+ * 伪造不了网页会话、改不了账号/密钥/系统设置。
+ */
+export const PLUGIN_TOKEN_AUDIENCE = "whatsapp-plugin";
+export const PLUGIN_SERVICE_AUDIENCE = "anywhere-crm-plugin-service";
+/** 后端代理/内网调用插件时的令牌时长：一次请求一枚，10 分钟足够覆盖长操作。 */
+export const PLUGIN_ACCESS_TOKEN_TTL_SECONDS = 10 * 60;
 const EPHEMERAL_DEVELOPMENT_SECRET = randomBytes(48).toString("base64url");
 export const AUTH_COOKIE_NAME = "gj_session";
 export const CSRF_COOKIE_NAME = "gj_csrf";
@@ -64,8 +82,32 @@ export function userExpired(user: { expiresAt?: string }) {
   return Number.isFinite(ts) && ts <= Date.now();
 }
 
+/**
+ * 插件独立密钥。生产环境必须显式配置 PLUGIN_TOKEN_SECRET（≥32 字符、且不得与
+ * JWT_SECRET 同值），缺失即拒绝启动（fail-closed，避免部署时漏配又悄悄退回共享密钥）。
+ * 非生产未配置时由 JWT_SECRET 域分离派生（HMAC 单向，插件拿到派生值也反推不出
+ * JWT_SECRET），保证本地单进程与测试不用额外配一把钥匙。
+ */
+export function pluginTokenSecret(): string {
+  const configured = process.env.PLUGIN_TOKEN_SECRET?.trim();
+  if (configured) {
+    if (configured.length < 32) {
+      throw new Error("PLUGIN_TOKEN_SECRET 必须至少包含 32 个字符");
+    }
+    if (configured === process.env.JWT_SECRET?.trim()) {
+      throw new Error("PLUGIN_TOKEN_SECRET 不得与 JWT_SECRET 相同（插件密钥必须独立）");
+    }
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("生产环境必须配置至少 32 个字符的 PLUGIN_TOKEN_SECRET（WhatsApp 插件独立服务密钥）");
+  }
+  return createHmac("sha256", jwtSecret()).update("anywhere-crm/whatsapp-plugin-token/v1").digest("hex");
+}
+
 export function validateAuthSecurity() {
   jwtSecret();
+  pluginTokenSecret();
   if (process.env.NODE_ENV === "production" && (process.env.PLATFORM_MFA_ENCRYPTION_KEY?.trim().length || 0) < 32) {
     throw new Error("生产环境必须配置至少 32 个字符的 PLATFORM_MFA_ENCRYPTION_KEY");
   }
@@ -165,6 +207,69 @@ export function verifyMfaSetupToken(token: string) {
     if (claims.purpose !== "platform_mfa_setup" || !claims.sub) return null;
     return { userId: claims.sub, authVersion: Number(claims.ver || 1) };
   } catch { return null; }
+}
+
+/**
+ * 签发「后端 → WhatsApp 插件」令牌：独立密钥 + aud=whatsapp-plugin。
+ * 插件侧 verifyCrmToken 只认这一档；网页会话 JWT（aud=anywhere-crm-web）
+ * 无论签名多真，插件都拒绝。ttlSeconds 缺省 10 分钟（代理/内网调用）；
+ * 扩展登录时传 PLUGIN_TOKEN_TTL_SECONDS（7 天，与扩展的 CRM 令牌同寿命）。
+ */
+export function signPluginToken(user: SessionUser, ttlSeconds: number = PLUGIN_ACCESS_TOKEN_TTL_SECONDS): string {
+  return jwt.sign(
+    { ver: user.authVersion, scope: "whatsapp-plugin" },
+    pluginTokenSecret(),
+    {
+      subject: user.id,
+      issuer: TOKEN_ISSUER,
+      audience: PLUGIN_TOKEN_AUDIENCE,
+      expiresIn: ttlSeconds,
+      jwtid: randomBytes(16).toString("hex"),
+      algorithm: "HS256"
+    }
+  );
+}
+
+/**
+ * 校验「插件 → 后端」服务令牌（插件用 PLUGIN_TOKEN_SECRET 自签，aud 与入站档不同，
+ * 两档令牌不能互相冒用）。返回 owner 身份；签名/aud/scope/purpose/过期任一不对返回 null。
+ * 账号状态、authVersion、财务角色与路径白名单由 requireAuth 继续把关。
+ */
+export function verifyPluginServiceToken(token: string): { userId: string; authVersion: number } | null {
+  try {
+    const claims = jwt.verify(token, pluginTokenSecret(), {
+      issuer: TOKEN_ISSUER,
+      audience: PLUGIN_SERVICE_AUDIENCE,
+      algorithms: ["HS256"]
+    }) as TokenClaims;
+    if (claims.purpose || claims.scope !== "whatsapp-plugin-service" || !claims.sub) return null;
+    return { userId: claims.sub, authVersion: Number(claims.ver || 1) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 插件服务令牌可调用的后端路径白名单（方法 + 路径，逐项对应插件现有出站调用）：
+ * 读客户/报价历史/知识、资源推荐、待办读写、站内信、跟进同步。
+ * 白名单外一律 403 —— 插件密钥泄露也摸不到账号、密钥、导出、审批、系统设置。
+ * 路径先归一化（解码/小写/合并斜杠）再比对，防 /API/Customers、%63ustomers 绕过。
+ */
+export function isPluginServiceAllowedPath(method: string, rawPath: string): boolean {
+  let path = rawPath.split("?")[0];
+  try { path = decodeURIComponent(path); } catch { /* 非法编码按原文比对 */ }
+  path = path.toLowerCase().replace(/\/{2,}/gu, "/").replace(/\/+$/u, "") || "/";
+  const verb = method.toUpperCase();
+  const read = verb === "GET" || verb === "HEAD";
+  if (read && (path === "/api/customers" || path === "/api/quote-history"
+    || path === "/api/agent/knowledge/search" || path === "/api/todos")) return true;
+  if (verb === "POST" && (path === "/api/todos" || path === "/api/internal-messages/system"
+    || path === "/api/whatsapp/followup-sync" || path === "/api/whatsapp/followup-sync/preview")) return true;
+  // 资源中心：列表/统计/目录只读，recommend/feedback/reveal 是 POST。
+  if (path === "/api/agent/resources" || path.startsWith("/api/agent/resources/")) {
+    return read || verb === "POST";
+  }
+  return false;
 }
 
 function parseCookies(header = "") {
@@ -381,6 +486,18 @@ async function authenticateApiKey(req: Request, credential: string): Promise<Api
   return { ok: true, user, key: verified.key };
 }
 
+/** 只读 JWT 载荷里的 aud 用于分流（不验签、不信任）；格式不对返回空串。 */
+function peekTokenAudience(token: string): string {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return "";
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { aud?: unknown };
+    return typeof claims.aud === "string" ? claims.aud : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   // API 密钥优先：出示 gj_mcp_ 密钥的请求走密钥认证，不走 JWT。
   const apiKeyCredential = extractApiKeyCredential(req);
@@ -401,15 +518,35 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
   let claims: TokenClaims;
-  try {
-    claims = jwt.verify(token, jwtSecret(), {
-      issuer: TOKEN_ISSUER,
-      audience: TOKEN_AUDIENCE,
-      algorithms: ["HS256"]
-    }) as TokenClaims;
-  } catch {
-    res.status(401).json({ message: "登录已过期" });
-    return;
+  // WhatsApp 插件服务令牌（独立密钥、aud=anywhere-crm-plugin-service）：
+  // 先只读载荷里的 aud 分流（不信任内容，验签在 verifyPluginServiceToken 内完成），
+  // 验过后仍要过路径白名单 + 下面的账号状态/authVersion/IAM 全套校验；
+  // 财务角色在账号查出后单独拒绝（财务无 WhatsApp 权限，插件也不能替他调）。
+  let pluginService = false;
+  const peekedAudience = source === "bearer" ? peekTokenAudience(token) : "";
+  if (peekedAudience === PLUGIN_SERVICE_AUDIENCE) {
+    const verified = verifyPluginServiceToken(token);
+    if (!verified) {
+      res.status(401).json({ message: "插件服务令牌无效" });
+      return;
+    }
+    if (!isPluginServiceAllowedPath(req.method, req.originalUrl || req.path || "")) {
+      res.status(403).json({ message: "插件服务令牌无权访问此接口" });
+      return;
+    }
+    pluginService = true;
+    claims = { sub: verified.userId, ver: verified.authVersion, scope: "whatsapp-plugin-service" };
+  } else {
+    try {
+      claims = jwt.verify(token, jwtSecret(), {
+        issuer: TOKEN_ISSUER,
+        audience: TOKEN_AUDIENCE,
+        algorithms: ["HS256"]
+      }) as TokenClaims;
+    } catch {
+      res.status(401).json({ message: "登录已过期" });
+      return;
+    }
   }
   if (claims.purpose) {
     res.status(401).json({ message: "该临时凭证不能用于访问系统" });
@@ -452,6 +589,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
   if (userExpired(user)) {
     res.status(401).json({ message: "账号已过有效期，请联系管理员续期" });
+    return;
+  }
+  if (pluginService && user.role === "finance") {
+    res.status(403).json({ message: "当前账号角色无权访问该功能" });
     return;
   }
   const resolvedDataScope = req.user?.id === user.id ? req.user.iamDataScope : undefined;

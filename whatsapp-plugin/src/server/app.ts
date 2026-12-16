@@ -503,7 +503,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   });
   const translation = new TranslationService(repository, encryption, realtime, config);
   const intelligence = new ConversationIntelligenceService(repository, realtime, translation);
-  const automation = new AutomationRhythmService(repository, intelligence, config.crmBaseUrl ?? "http://127.0.0.1:4188", config.crmJwtSecret);
+  const automation = new AutomationRhythmService(repository, intelligence, config.crmBaseUrl ?? "http://127.0.0.1:4188", config.pluginTokenSecret);
   // 训练库：自动回复的专门语料库（跨会话可复用的问答/口径/政策/禁用词）。
   const trainingLibrary = new TrainingLibraryService(repository);
   // 自动聊依赖 ProviderManager，而 ProviderManager 需要入站回调 → 用可重入的延迟绑定打破循环。
@@ -556,7 +556,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   // 这就是「按手机号把 WhatsApp 会话关联到 CRM 客户」能成立的前提。
   const crmClient = new CrmClient({
     baseUrl: config.crmBaseUrl ?? "http://127.0.0.1:4188",
-    jwtSecret: config.crmJwtSecret,
+    pluginTokenSecret: config.pluginTokenSecret,
     timeoutMs: config.crmTimeoutMs
   });
   const autoChatService = new AutoChatService(repository, providers, realtime, translation, undefined, cliEngine, trainingLibrary, crmClient);
@@ -570,14 +570,14 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
    */
   const resourceHubClient = new ResourceHubClient({
     baseUrl: config.crmBaseUrl ?? "http://127.0.0.1:4188",
-    jwtSecret: config.crmJwtSecret,
+    pluginTokenSecret: config.pluginTokenSecret,
     timeoutMs: config.crmTimeoutMs
   });
   const resourceRecommend = new ResourceRecommendService(resourceHubClient, cliEngine);
   /**
    * WhatsApp 对话 → CRM 客户跟进自动同步（docs/WHATSAPP-FOLLOWUP-SYNC-DESIGN.md）。
    *
-   * 走 `crmJwtSecret` 自签 owner 身份，与 `crmClient` / `resourceHubClient` 是同一个口径：
+   * 走 `pluginTokenSecret` 自签 owner 身份，与 `crmClient` / `resourceHubClient` 是同一个口径：
    * 数据以**触发人自己**的名义推给 CRM（CRM 侧从 token 里取 subject），不伪造 operator。
    * 默认关闭（`followup_sync_enabled = 0`），要用户在界面上显式开启。
    *
@@ -588,7 +588,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   const followupSync = new FollowupSyncService(
     repository,
     config.crmBaseUrl ?? "http://127.0.0.1:4188",
-    config.crmJwtSecret
+    config.pluginTokenSecret
   );
   // 自动回复不能只靠入站事件：进程重启、事件早于业务落库都会丢，所以再挂一层每分钟兜底扫描。
   // 默认在测试环境关闭，否则定时器会在用例中途插入草稿，让断言变得不确定。
@@ -754,7 +754,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   app.use(express.json({ limit: "2mb" }));
   // Every plugin API request must carry the signed CRM session. The identity is
   // derived from the token, never from a user id supplied by the browser.
-  app.use("/api/v1", requireCrmAuth(config.crmJwtSecret, {
+  app.use("/api/v1", requireCrmAuth(config.pluginTokenSecret, {
     // Test bypass needs every gate: explicit config/env switch (checked again
     // in crm-auth), NODE_ENV=test, no secret, loopback peer.
     allowTestAuth: config.nodeEnv === "test"
@@ -1417,7 +1417,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     response.json(await followupSync.updateSettings(request.crmIdentity!.userId, { ...input, timezone: current.timezone }));
   }));
   app.post("/api/v1/automation/followup-sync/run", requireManager, asyncRoute(async (request, response) => {
-    if (!followupSync.configured) throw new DomainError("CRM_NOT_CONFIGURED", 409, "CRM 服务签名密钥尚未配置，无法同步客户跟进");
+    if (!followupSync.configured) throw new DomainError("CRM_NOT_CONFIGURED", 409, "插件服务密钥尚未配置，无法同步客户跟进");
     // 侧边栏勾选后只同步选中的会话；不传（定时任务 / 旧的整批按钮）就是今天全部。
     const body = z.object({
       conversationIds: z.array(z.string().min(1).max(200)).max(60).optional()

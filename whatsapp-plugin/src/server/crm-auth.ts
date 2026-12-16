@@ -22,15 +22,6 @@ function decodePart(value: string): string | null {
   }
 }
 
-function readCookie(header: string | undefined, name: string): string {
-  for (const part of (header || "").split(";")) {
-    const index = part.indexOf("=");
-    if (index < 0 || part.slice(0, index).trim() !== name) continue;
-    return decodeURIComponent(part.slice(index + 1).trim());
-  }
-  return "";
-}
-
 export function verifyCrmToken(secret: string | undefined, token: string): CrmIdentity | null {
   if (!secret) return null;
   const parts = token.split(".");
@@ -41,9 +32,15 @@ export function verifyCrmToken(secret: string | undefined, token: string): CrmId
   if (!header || !payload) return null;
   try {
     const parsedHeader = JSON.parse(header) as { alg?: string };
-    const claims = JSON.parse(payload) as { sub?: string; ver?: number; iss?: string; aud?: string; exp?: number; nbf?: number; purpose?: string };
+    const claims = JSON.parse(payload) as { sub?: string; ver?: number; iss?: string; aud?: string; exp?: number; nbf?: number; purpose?: string; scope?: string };
     const now = Math.floor(Date.now() / 1000);
-    if (parsedHeader.alg !== "HS256" || claims.iss !== "anywhere-crm" || claims.aud !== "anywhere-crm-web"
+    // 独立服务密钥（2026-12-16）：插件只认后端用 PLUGIN_TOKEN_SECRET 签发的
+    // aud=whatsapp-plugin + scope=whatsapp-plugin 令牌。普通网页 JWT
+    // （aud=anywhere-crm-web）、扩展的 CRM 作用域令牌（scope=plugin）、
+    // 插件自签的服务令牌（aud=anywhere-crm-plugin-service）直连插件一律拒绝，
+    // 没有兼容开关 —— 旧令牌在部署后需重新登录/走后端代理换新令牌。
+    if (parsedHeader.alg !== "HS256" || claims.iss !== "anywhere-crm" || claims.aud !== "whatsapp-plugin"
+      || claims.scope !== "whatsapp-plugin"
       || !claims.sub || !Number.isFinite(claims.exp) || (claims.exp as number) <= now
       || (claims.nbf !== undefined && claims.nbf > now)) return null;
     // MFA setup/challenge tokens are not CRM sessions. The backend rejects them
@@ -74,7 +71,7 @@ export interface CrmAuthOptions {
   allowTestAuth?: boolean;
 }
 
-/** Verify the CRM's HS256 session token without trusting a browser-supplied user id. */
+/** Verify the backend-issued plugin token (aud=whatsapp-plugin) without trusting a browser-supplied user id. */
 export function requireCrmAuth(secret: string | undefined, options: CrmAuthOptions = {}) {
   return (request: Request, response: Response, next: NextFunction): void => {
     if (
@@ -94,10 +91,12 @@ export function requireCrmAuth(secret: string | undefined, options: CrmAuthOptio
       response.status(503).json({ error: "CRM session integration is not configured", code: "CRM_AUTH_NOT_CONFIGURED" });
       return;
     }
+    // 只认 Bearer 插件令牌：网页 gj_session cookie 由后端代理验完后换成
+    // aud=whatsapp-plugin 令牌注入，cookie 本身不再直达插件（也验不过）。
     const authorization = request.header("authorization");
     const token = authorization?.startsWith("Bearer ")
       ? authorization.slice("Bearer ".length).trim()
-      : readCookie(request.header("cookie"), "gj_session");
+      : "";
     const identity = verifyCrmToken(secret, token);
     if (!identity) {
       response.status(401).json({ error: "CRM login required", code: "CRM_AUTH_REQUIRED" });

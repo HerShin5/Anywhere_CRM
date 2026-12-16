@@ -8,7 +8,7 @@ import type { Express } from "express";
 import express, { type Response } from "express";
 import path from "node:path";
 import { z } from "zod";
-import { requireAuth, signToken } from "../auth.js";
+import { requireAuth, signPluginToken } from "../auth.js";
 import { type AiModelConfig, type SessionUser } from "../types.js";
 import { getKbTrainingRepository, type KbTrainingCandidate } from "../kb-training/kb-training-repository.js";
 import { isKbTrainingEnabled, type KbAssetRef, type KbTrainingSourceSpec, publishKbCandidates, startKbTraining } from "../kb-training/kb-training-service.js";
@@ -109,7 +109,7 @@ async function callPluginTrainingLibrary(
   const pluginBase = (process.env.WHATSAPP_PLUGIN_BASE_URL || "http://127.0.0.1:3100").replace(/\/+$/u, "");
   const response = await fetch(`${pluginBase}${path}`, {
     method: init.method,
-    headers: { authorization: `Bearer ${signToken(actor)}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${signPluginToken(actor)}`, "content-type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     signal: AbortSignal.timeout(15_000)
   });
