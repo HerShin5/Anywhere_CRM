@@ -29,6 +29,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-17 | 听澜🌊 | 部署 d63cd99 加载放慢+卡高空洞（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive d63cd99 sha256 ddb68421…本地/服务器一致，正式重建 gateway d63cd99 并 --no-deps 部署，backend/communication/mysql 未动，纯前端未做备份。验证四容器 healthy、首页 200、/api/health ok、线上插件 CSS index-CUigX7rM.css 与主站 CSS 均含 spin 1.4s、含训练 7fr/5fr。gateway 镜像留当前 d63cd99/上一版 c53c280/回滚三版，磁盘 55%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-17 | 听澜🌊 | 加载动画放慢 + 训练/自动化卡高空洞收口 | whatsapp-plugin/src/web/styles.css、frontend/src/app/app.css、whatsapp-plugin/tests/web-feedback.test.ts、AGENTS.md | 大哥截图指发送按钮加载转得非常快、训练02卡下与自动化四卡下红框空洞。spinner 0.8s→1.4s（插件+主站，刷新/btn spinner 700ms→1.2s，骨架屏1.25→1.8s）；训练01内容多却占5fr、02内容少占7fr把高差放大，改7/5配平+等高拉伸+按钮沉底对齐；自动化四卡不等高底边参差，改等高拉伸、copy列flex、状态/统计沉底。验证 plugin build:web 过、web-feedback 10 项过、frontend build 过。未做大哥登录态真点验收 |
 | 2026-12-17 | 听澜🌊 | 部署 c53c280（含 5d1fb63 空状态 + 接入/训练/自动化三页排版） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive c53c280 sha256 a0810375…本地/服务器一致，正式重建 gateway c53c280 并 --no-deps 部署，backend/communication 同 digest 重打标签未重建，mysql 未动，纯前端未做备份。验证四容器 healthy、首页 200、/api/health ok、线上 CSS index-qM2W1uc3.css 含自动化四列规则。gateway 镜像留当前 c53c280/上一版 8f409aa/回滚三版，磁盘 54%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-17 | 听澜🌊 | 接入/训练/自动化三页工作台排版 | whatsapp-plugin/src/web/styles.css、whatsapp-plugin/tests/web-feedback.test.ts、AGENTS.md | 大哥截图三页排版并全权换 UI：接入改 8/4 双栏、右栏吸顶、策略三卡独立描边、对照表 hover、步骤发丝线分隔；训练锚点改吸顶毛玻璃胶囊、01/02 改 5/7、格式三列、资料库双列；自动化宽屏四卡一排、状态横条扁平、统计双列发丝线、记录限高 420。验证 build:web 过（CSS index-qM2W1uc3.css）、web-feedback 9 项过。未做大哥登录态真点验收 |
