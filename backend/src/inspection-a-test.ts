@@ -136,26 +136,29 @@ try {
   // 删除自己
   const deleteSelf = await request("/api/accounts/u_lone_admin", { method: "DELETE", headers: auth(lone) });
   assert.ok(deleteSelf.response.status >= 400, "不能删除自己");
-  // 降级自己（最后一个管理员）
+  // 降级自己：自改角色守卫先拦（403），比最后管理员 409 更严、更靠前。
   const demoteSelf = await request("/api/accounts/u_lone_admin", {
     method: "PATCH", headers: auth(lone), body: JSON.stringify({ role: "sales" })
   });
-  assert.equal(demoteSelf.response.status, 409, "最后一个管理员不能降级");
-  // 同团队主管停用/删除最后管理员应被拦
+  assert.equal(demoteSelf.response.status, 403, "不能修改自己账号的角色");
+  assert.equal(store.users.find((u) => u.id === "u_lone_admin")?.role, "admin", "降级自己被拦后角色不变");
+  // 层级闸：主管管不了管理员（停用/删除都按不存在处理，不泄露），
+  // 最后管理员 409 因此是纵深防御，口径由上方 isLastActiveAdmin 单元断言覆盖。
   const loneManager = await login("lone-manager@service-crm.com");
   assert.ok(loneManager.response.ok && loneManager.token, "孤团队主管登录应成功");
   const disableLast = await request("/api/accounts/u_lone_admin/disable", {
     method: "PATCH", headers: auth(loneManager), body: "{}"
   });
-  assert.equal(disableLast.response.status, 409, `停用最后管理员应 409，实际 ${disableLast.response.status} ${JSON.stringify(disableLast.json)}`);
+  assert.equal(disableLast.response.status, 404, `主管停用管理员应被层级闸拦（404），实际 ${disableLast.response.status} ${JSON.stringify(disableLast.json)}`);
   const deleteLast = await request("/api/accounts/u_lone_admin", { method: "DELETE", headers: auth(loneManager) });
-  assert.equal(deleteLast.response.status, 409, "删除最后管理员应 409");
-  // 非最后管理员可正常停用（对照组）：先给 lone-team 加第二个 admin，再停用第一个
-  store.users.push({ ...adminSeed, id: "u_lone_admin2", name: "Lone Admin2", email: "lone-admin2@service-crm.com", role: "admin" as never, teamId: "lone-team" });
-  const disableOk = await request("/api/accounts/u_lone_admin/disable", {
+  assert.equal(deleteLast.response.status, 404, "主管删除管理员应被层级闸拦（404）");
+  assert.equal(store.users.find((u) => u.id === "u_lone_admin")?.status, "active", "最后管理员仍在用");
+  // 对照组：层级内可正常停用——主管停用同团队销售应成功，证明不是全线误拦。
+  store.users.push({ ...adminSeed, id: "u_lone_sales", name: "Lone Sales", email: "lone-sales@service-crm.com", role: "sales" as never, teamId: "lone-team" });
+  const disableOk = await request("/api/accounts/u_lone_sales/disable", {
     method: "PATCH", headers: auth(loneManager), body: "{}"
   });
-  assert.equal(disableOk.response.status, 200, `有第二个管理员时停用应成功，实际 ${disableOk.response.status} ${JSON.stringify(disableOk.json)}`);
+  assert.equal(disableOk.response.status, 200, `主管停用同团队销售应成功，实际 ${disableOk.response.status} ${JSON.stringify(disableOk.json)}`);
 
   /* ---- 权限变更进日志 ---- */
   const actionsAfter = (store.logs as Array<Record<string, any>>).map((l) => l.action);

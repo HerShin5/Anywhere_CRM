@@ -374,4 +374,19 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   }
 }
 
+// 全站验证收尾（2026-12-17）：失败不许静默、指路不许指旧版、本地布局要说清。
+{
+  const wecom = read("./app/pages/Wecom.tsx");
+  check(wecom.includes("归档没成功"), "企微单条归档失败应当场报错，不能静默刷新");
+  check(wecom.includes("条没成功"), "企微全部归档应汇总成功/失败条数");
+  const settings = read("./app/pages/Settings.tsx");
+  check(!settings.includes("旧版界面登录") && !settings.includes("旧版界面的密钥管理"), "设置页不得再指路已退役的旧版界面");
+  check(settings.includes("集成中心"), "设置页密钥管理应指路集成中心");
+  const whatsapp = read("./app/pages/WhatsApp.tsx");
+  check(whatsapp.includes("标已读没成功"), "WhatsApp 标已读失败应提示，不能静默吞掉");
+  check(!whatsapp.includes(".catch(() => undefined)"), "WhatsApp 页不得静默吞错误");
+  check(read("./app/pages/ModuleConfig.tsx").includes("只保存在这台电脑的这个浏览器里"), "模块配置应明示仪表盘布局仅本机保存");
+  check(read("./app/pages/Dashboard.tsx").includes("只保存在这台电脑的这个浏览器里"), "仪表盘编辑布局时应明示布局仅本机保存");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

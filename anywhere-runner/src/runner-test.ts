@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { browserServiceConfiguration, isBrowserCdpReady, isBrowserMcpReady, isBrowserServiceReachable, startBrowserService, tryStartBrowserService } from "./browser-service.js";
+import { browserExecutablePath, browserServiceConfiguration, isBrowserCdpReady, isBrowserMcpReady, isBrowserServiceReachable, startBrowserService, tryStartBrowserService } from "./browser-service.js";
 import { codexCodeModeHost, executeCodexTask, parseCodexCliProfile, resolveCodexBinary } from "./codex-adapter.js";
 import { execFileSync } from "node:child_process";
 import { executeWorkbuddyTask, parseWorkbuddyCliProfile, resolveWorkbuddyBinary, workbuddyProcessEnvironment, workbuddySkillDirs, STRIPPED_ENVIRONMENT_PREFIXES } from "./workbuddy-adapter.js";
@@ -469,23 +469,36 @@ async function reservePort() {
   await new Promise<void>((resolve) => reservation.close(() => resolve()));
   return port;
 }
-const browserPort = await reservePort();
-const browserCdpPort = await reservePort();
-const browserService = await startBrowserService({
-  port: browserPort,
-  cdpPort: browserCdpPort,
-  dataDir: path.join(root, "browser-profile"),
-  outputDir: path.join(root, "browser-output")
-});
-assert.equal(browserService.configuration.host, "127.0.0.1");
-assert.equal(browserService.configuration.url, `http://127.0.0.1:${browserPort}/mcp`);
-assert.equal(await isBrowserServiceReachable(browserService.configuration), true);
-assert.equal(await isBrowserCdpReady(browserService.configuration), true);
-assert.equal(await isBrowserMcpReady(browserService.configuration), true);
+// 没有 Chrome/Chromium 的机器（CI 精简镜像、本机未装）跑不了真浏览器段：
+// 明确跳过并在结果里标 skipped，而不是整套崩掉把前面几百项断言的信号也埋了。
+// 但显式配了 SERVICE_CRM_BROWSER_EXECUTABLE 却指错路径时不许跳过——那是配置错误，要红。
+let browserExecutable = "";
+try {
+  browserExecutable = browserExecutablePath();
+} catch (error) {
+  if (process.env.SERVICE_CRM_BROWSER_EXECUTABLE) throw error;
+  console.log(`[runner-test] 跳过真浏览器段：${error instanceof Error ? error.message : String(error)}`);
+}
+const browserSectionRan = Boolean(browserExecutable);
 assert.throws(() => browserServiceConfiguration(process.env, { host: "0.0.0.0" }), /只允许绑定/);
-await browserService.stop();
-assert.equal(await isBrowserServiceReachable(browserService.configuration), false);
-assert.equal(await isBrowserCdpReady(browserService.configuration), false);
+if (browserSectionRan) {
+  const browserPort = await reservePort();
+  const browserCdpPort = await reservePort();
+  const browserService = await startBrowserService({
+    port: browserPort,
+    cdpPort: browserCdpPort,
+    dataDir: path.join(root, "browser-profile"),
+    outputDir: path.join(root, "browser-output")
+  });
+  assert.equal(browserService.configuration.host, "127.0.0.1");
+  assert.equal(browserService.configuration.url, `http://127.0.0.1:${browserPort}/mcp`);
+  assert.equal(await isBrowserServiceReachable(browserService.configuration), true);
+  assert.equal(await isBrowserCdpReady(browserService.configuration), true);
+  assert.equal(await isBrowserMcpReady(browserService.configuration), true);
+  await browserService.stop();
+  assert.equal(await isBrowserServiceReachable(browserService.configuration), false);
+  assert.equal(await isBrowserCdpReady(browserService.configuration), false);
+}
 
 // —— 独立浏览器起不来时 Runner 必须降级存活（回归）——
 // 实测故障：本机已有常驻 Runner 占着 8931 → 新 Runner 启动即抛错退出，
@@ -498,6 +511,8 @@ await new Promise<void>((resolve, reject) => {
   occupyingListener.listen(occupiedPort, "127.0.0.1", () => resolve());
 });
 const degradedBrowser = await tryStartBrowserService({
+  // 占位可执行文件：端口占用检查在 spawn 之前，降级路径不依赖真 Chrome 在不在。
+  executablePath: browserExecutable || process.execPath,
   port: occupiedPort,
   cdpPort: occupiedCdpPort,
   dataDir: path.join(root, "browser-profile-degraded"),
@@ -508,4 +523,4 @@ assert.match(degradedBrowser.error, /已被占用/, "降级原因必须可读，
 await new Promise<void>((resolve) => occupyingListener.close(() => resolve()));
 
 await rm(root, { recursive: true, force: true });
-console.log(JSON.stringify({ ok: true, fakeCodexClosedLoop: true, structuredSpawn: true, browserMcpInjected: true, browserServiceLoopbackOnly: true, liveWorkflowCaptured: true, finalReplyIsLatestMessage: true, completedTurnStopsPromptly: true, workbuddyStreamJson: true, workbuddyPermissionMode: true, workbuddyEnvIsolation: true, workbuddySkillDirsInjected: true, workbuddyFailureSurfaced: true, workbuddyGuards: true, cliDetectionCachedAndSticky: true, browserFailureDegrades: true }, null, 2));
+console.log(JSON.stringify({ ok: true, fakeCodexClosedLoop: true, structuredSpawn: true, browserMcpInjected: true, browserServiceLoopbackOnly: browserSectionRan, browserSectionSkippedNoChrome: !browserSectionRan, liveWorkflowCaptured: true, finalReplyIsLatestMessage: true, completedTurnStopsPromptly: true, workbuddyStreamJson: true, workbuddyPermissionMode: true, workbuddyEnvIsolation: true, workbuddySkillDirsInjected: true, workbuddyFailureSurfaced: true, workbuddyGuards: true, cliDetectionCachedAndSticky: true, browserFailureDegrades: true }, null, 2));

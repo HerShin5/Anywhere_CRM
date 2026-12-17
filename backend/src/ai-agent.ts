@@ -2122,7 +2122,12 @@ export async function createAgentPlan(
     summary = "第一轮没有形成能完成目标的可靠动作，我没有用无关查询冒充结果。";
     askUser = "是否启用高自由度推理？我会花更长时间读取相关接口契约、逐步验证中间结果，并持续执行到取得可下载成果。";
   }
-  if (!config && !context.evaluationMode && !fixedSmallTalk) {
+  // 没配模型时分两种：①对话类没有模型就答不了、②连确定性规则步骤都凑不出
+  // ——这两种老实说未开通，不假装完成。③已有确定性步骤（导航/只读查询/
+  // 自动触发待办/维护预览等服务端规则动作）是真能执行的活，照常推进，
+  // summary 会加「规则模式（AI 模型未开通）」前缀明示，不冒充 AI 规划。
+  if (!config && !context.evaluationMode && !fixedSmallTalk
+    && (requestKind === "conversation" || (!rawSteps.length && !askUser))) {
     rawSteps = [];
     summary = "AI 模型未开通，这个任务还没有执行，也没有完成。请先在「AI 配置」里配好模型，再重新下发。";
     askUser = "AI 模型未开通：请先配好模型后重新下发任务。";

@@ -11,7 +11,7 @@
  * 注意：扫码登录（web-scan）与 Twilio 绑定是另外的连接流程，本页只做手动绑定；
  * 扫码绑定需在插件侧完成。
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, RefreshButton, isPlainEnter } from "../components/ui";
@@ -104,6 +104,9 @@ export function WhatsApp() {
   const [bindError, setBindError] = useState("");
   const [bindSaving, setBindSaving] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  // 当前选中会话的镜像：标已读是后台请求，失败提示只给还停在这个会话的人看，
+  // 免得切走后在别的会话上冒出一条对不上的报错。
+  const selectedIdRef = useRef("");
 
   const q = useQuery("whatsapp-threads", () =>
     apiClient<{ threads: Thread[] }>("/api/whatsapp/threads"),
@@ -134,6 +137,7 @@ export function WhatsApp() {
   const canManage = detailQ.data?.canManage ?? selected?.canManage ?? false;
 
   function selectThread(t: Thread) {
+    selectedIdRef.current = t.customerId;
     setSelectedId(t.customerId);
     setFormError("");
     setNotice("");
@@ -145,7 +149,13 @@ export function WhatsApp() {
       .then(() => {
         invalidateQueries("whatsapp-threads");
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        // 标已读失败不能静默：未读角标还在，用户得知道是没标上而不是自己看错。
+        if (selectedIdRef.current === t.customerId) {
+          setFormError(`标已读没成功，未读数可能还在：${err instanceof Error ? err.message : "请检查网络后重新点开这个会话"}`);
+        }
+        invalidateQueries("whatsapp-threads");
+      });
   }
 
   function openBind() {

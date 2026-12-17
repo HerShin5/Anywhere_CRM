@@ -51,32 +51,56 @@ export function Wecom() {
   const pending = messages.length - archived;
 
   async function archive(id: string) {
+    setBusyId(id);
+    setFormError("");
+    setFormMsg("");
     try {
       await apiClient(`/api/wecom/messages/${encodeURIComponent(id)}/archive`, {
         method: "POST",
         body: "{}",
       });
+      setFormMsg("已归档。");
       invalidateQueries("wecom-messages");
       await messagesQ.refetch();
-    } catch {
-      // 归档失败时错误由下次刷新时的 ErrorState 呈现；不阻塞列表
+    } catch (err) {
+      // 归档失败必须当场说清，不能静默刷新装作没事（全站验证发现）。
+      setFormError(`归档没成功：${err instanceof Error ? err.message : "请检查网络后重试"}`);
       await messagesQ.refetch();
+    } finally {
+      setBusyId("");
     }
   }
 
   async function archiveAll() {
-    for (const m of messages.filter((x) => x.status !== "archived")) {
-      try {
-        await apiClient(`/api/wecom/messages/${encodeURIComponent(m.id)}/archive`, {
-          method: "POST",
-          body: "{}",
-        });
-      } catch {
-        // 单条失败不中断其余归档
+    const targets = messages.filter((x) => x.status !== "archived");
+    let ok = 0;
+    const failed: string[] = [];
+    setBusyId("__all__");
+    setFormError("");
+    setFormMsg("");
+    try {
+      for (const m of targets) {
+        try {
+          await apiClient(`/api/wecom/messages/${encodeURIComponent(m.id)}/archive`, {
+            method: "POST",
+            body: "{}",
+          });
+          ok += 1;
+        } catch (err) {
+          // 单条失败不中断其余归档，但最后必须汇总报出来，不能静默吞掉。
+          failed.push(err instanceof Error ? err.message : "未知错误");
+        }
       }
+      invalidateQueries("wecom-messages");
+      await messagesQ.refetch();
+      if (failed.length > 0) {
+        setFormError(`全部归档完成 ${ok}/${targets.length} 条，${failed.length} 条没成功：${failed[0]}${failed.length > 1 ? " 等" : ""}。没成功的还留在待归档里，可重试。`);
+      } else if (targets.length > 0) {
+        setFormMsg(`已全部归档（${ok} 条）。`);
+      }
+    } finally {
+      setBusyId("");
     }
-    invalidateQueries("wecom-messages");
-    await messagesQ.refetch();
   }
 
   function openCreate() {
@@ -151,8 +175,8 @@ export function Wecom() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return (await Promise.all([messagesQ.refetch(), endpointsQ.refetch()])).every((v) => v !== false); }} />
-          <Button magnetic onClick={archiveAll} disabled={pending === 0}>
-            全部归档
+          <Button magnetic onClick={archiveAll} disabled={pending === 0 || busyId === "__all__"}>
+            {busyId === "__all__" ? "归档中…" : "全部归档"}
           </Button>
           <Button magnetic onClick={openCreate}>新建回调端点</Button>
         </div>
@@ -219,8 +243,8 @@ export function Wecom() {
                   m.status === "archived" ? (
                     "—"
                   ) : (
-                    <Button variant="subtle" onClick={() => archive(m.id)}>
-                      归档
+                    <Button variant="subtle" disabled={busyId === m.id || busyId === "__all__"} onClick={() => archive(m.id)}>
+                      {busyId === m.id ? "归档中…" : "归档"}
                     </Button>
                   ),
               },

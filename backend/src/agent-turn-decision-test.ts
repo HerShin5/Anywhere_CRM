@@ -32,7 +32,7 @@ function modelConfig(ownerId: string, teamId: string): AiModelConfig {
     provider: "custom",
     protocol: "openai-compatible",
     name: "Turn resolver test model",
-    baseUrl: "https://turn-resolver.example/v1",
+    baseUrl: "https://turn-resolver.fixture-model.com/v1", // 传输层已 mock；占位域名(.example)会被出站守卫拒绝
     model: "turn-resolver-test",
     apiKey: "turn-resolver-test-key",
     enabled: true,

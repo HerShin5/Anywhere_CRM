@@ -27,7 +27,7 @@ function modelConfig(ownerId: string, teamId: string): AiModelConfig {
     provider: "custom",
     protocol: "openai-compatible",
     name: "GJAB test model",
-    baseUrl: "https://gjab.example/v1",
+    baseUrl: "https://gjab.fixture-model.com/v1", // 传输层已 mock；占位域名(.example)会被出站守卫拒绝
     model: "gjab-test",
     apiKey: "gjab-test-key",
     enabled: true,

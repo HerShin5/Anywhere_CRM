@@ -20,8 +20,9 @@ function isolatedStore() {
   return store;
 }
 
+// 传输层已 mock；占位域名(.example)会被出站守卫拒绝，故用 fixture-model.com。
 function config(id: string, model: string, updatedAt: string): AiModelConfig {
-  return { id, provider: "custom", protocol: "openai-compatible", name: model, baseUrl: `https://${id}.example/v1`, model, apiKey: "test-key", enabled: true, temperature: 0.1, useLeadFinder: true, useWebsiteParse: true, useScoring: true, useEmailDraft: true, useExam: false, ownerId: "u_sales_shirley", teamId: "europe", updatedAt };
+  return { id, provider: "custom", protocol: "openai-compatible", name: model, baseUrl: `https://${id}.fixture-model.com/v1`, model, apiKey: "test-key", enabled: true, temperature: 0.1, useLeadFinder: true, useWebsiteParse: true, useScoring: true, useEmailDraft: true, useExam: false, ownerId: "u_sales_shirley", teamId: "europe", updatedAt };
 }
 
 async function main() {

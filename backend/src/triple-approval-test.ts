@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { app } from "./server.js";
 import { getStore } from "./store.js";
 import { castTripleApprovalVote, tripleApprovalComplete } from "./triple-approval.js";
+import { hashPassword } from "./auth.js";
 
 /* ---- 单元层：同人顶票 / 伪造票据凑不齐 ---- */
 {
@@ -31,12 +32,14 @@ import { castTripleApprovalVote, tripleApprovalComplete } from "./triple-approva
 }
 
 const store = getStore();
+// 现场生成哈希，不写死：写死的旧哈希与现行校验对不上时登录直接挂（夹具过期）。
+const testPasswordHash = await hashPassword("anywhere123");
 for (const user of [
   { id: "u_finance_test", name: "Finance Test", email: "finance-test@service-crm.com", role: "finance" as const },
   { id: "u_manager2_test", name: "Manager Two", email: "manager2-test@service-crm.com", role: "manager" as const }
 ]) {
   if (!store.users.some((item) => item.id === user.id)) {
-    store.users.push({ ...user, password: "scrypt$qBkXF_3Dda2viCjmiuV6og$hVsTbSuELh2yNlqtFW8RR2JFHKsT06jz7wcLISPJ-N5WX9WMObIyDqjXeFsXxFWcNFCQwL1dgxfXpEKVhFm1kA", teamId: "europe", avatar: "TT", status: "active", authVersion: 1 });
+    store.users.push({ ...user, password: testPasswordHash, teamId: "europe", avatar: "TT", status: "active", authVersion: 1 });
   }
 }
 

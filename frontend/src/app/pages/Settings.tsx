@@ -2,7 +2,7 @@
  * 设置：账号信息（可编辑）+ 修改密码 + MCP/REST API 密钥说明 + 团队信息。
  * - 我的账号：姓名可改；用户名一旦注册即锁定，只能在未设置时首次设置。
  * - 修改密码：需验证当前密码，改完要重新登录。
- * MCP 密钥管理走后端 API；本页先做只读展示，创建/吊销走 API 或旧版界面。
+ * MCP 密钥的创建/吊销在集成中心页（IntegrationCenter），本页只做说明。
  */
 import { useState } from "react";
 import { useAuth } from "../store";
@@ -108,7 +108,7 @@ export function Settings() {
         {loading ? (
           <Spinner />
         ) : !user ? (
-          <EmptyState title="未登录" hint="请先在旧版界面登录，再回到这里。" />
+          <EmptyState title="未登录" hint="登录状态已失效，请重新登录后再回到这里。" />
         ) : editing ? (
           <div>
             <div className="setting-row">
@@ -263,7 +263,7 @@ curl -X POST https://你的CRM域名/api/leads \\
         </pre>
         <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)" }}>
           密钥明文只在创建时显示一次；发邮件每天每密钥上限 50 封。
-          创建与吊销请用 CLI（cli/crm.mjs）或旧版界面的密钥管理。
+          创建与吊销请去「集成中心」页的密钥管理（或用 CLI：cli/crm.mjs）；旧版界面已退役，没有那个入口了。
         </p>
         </details>
       </AccordionSection>
