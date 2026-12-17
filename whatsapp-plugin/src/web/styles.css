@@ -1179,3 +1179,14 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
   .page-diagnostics .metric-strip > div { border-right: 0; border-bottom: 1px solid var(--border); }
   .page-diagnostics .metric-strip > div:last-child { border-bottom: 0; }
 }
+
+/* 页宽三档收尾（2026-12-17 复查）：上一批 > * 统一 1200 后仍有两处漏网——
+   训练页直属子元素旧规则 .page-training > .training-steps 等特异性更高、
+   max-width 1420 顶掉了 1200；商业上线 .page-readiness 自身 max-width 1200
+   再扣 .page 左右 padding，内容实际只有约 1116。结果 1420/1200/1116 三档。
+   现训练页直属块同口径 1200，商业上线取消自身限宽、只由直属子元素 1200
+   居中，七页内容边线真正对齐。 */
+.page-training > .training-steps,
+.page-training > .settings-section,
+.page-training > .notice { max-width: var(--settings-max); }
+.page-readiness { max-width: none; margin: 0; }
