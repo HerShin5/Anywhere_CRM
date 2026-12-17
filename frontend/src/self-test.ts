@@ -280,7 +280,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const uiSrc = read("./app/components/ui.tsx");
   check(uiSrc.includes("继续编辑") && uiSrc.includes("放弃修改"), "dirty 弹窗应给继续编辑/放弃修改两个明确后果");
   check(uiSrc.includes("ModalCancelButton") && uiSrc.includes("busyRef"), "弹窗取消与保存中关闭应走同一守卫");
-  for (const page of ["Customers", "Deals", "Orders", "Members", "OrgStructure", "Documents", "Leads", "Competitors", "Roles", "Reminders", "Exchange"]) {
+  for (const page of ["Customers", "Deals", "Orders", "Members", "OrgStructure", "Documents", "Leads", "Competitors", "Roles", "Reminders", "Exchange", "Knowledge", "Todo", "Shipments"]) {
     const src = read(`./app/pages/${page}.tsx`);
     check(src.includes("dirty={isFormDirty("), `${page} 长表单应接 dirty 守卫`);
     check(src.includes("ModalCancelButton"), `${page} 取消按钮应走 dirty 守卫，不能直关丢表单`);
@@ -336,17 +336,16 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(nextMenuIndex(1, 3, "Home") === 0 && nextMenuIndex(1, 3, "End") === 2, "菜单 Home/End 应跳首尾");
   check(nextMenuIndex(1, 3, "Tab") === null && nextMenuIndex(0, 0, "ArrowDown") === null, "非导航键/空菜单不拦截");
   {
-    // 顶栏三菜单已换 Radix DropdownMenu（键盘/焦点/防溢出由 Radix 接管）；
-    // 商机阶段菜单仍手写，保留 handleMenuKeyDown 断言。
+    // 顶栏三菜单与商机阶段菜单都走 Radix DropdownMenu（键盘/焦点/防溢出由 Radix 接管）。
     const topbar = read("./app/components/TopbarActions.tsx");
     check(topbar.includes("@radix-ui/react-dropdown-menu"), "顶栏菜单应走 Radix DropdownMenu");
     const deals = read("./app/pages/Deals.tsx");
-    check(deals.includes("handleMenuKeyDown"), "Deals 菜单应接 ↑↓/Home/End 键盘导航");
-    check(deals.includes("aria-selected='true'"), "Deals 触发按钮 ↓/↑ 应打开并送焦点进菜单");
+    check(deals.includes("@radix-ui/react-dropdown-menu") && deals.includes("DropdownMenuPrimitive.RadioGroup"), "商机阶段菜单应走 Radix DropdownMenu 单选组");
+    check(!deals.includes("handleMenuKeyDown") && !deals.includes("createPortal"), "商机阶段菜单不得再手写键盘/portal 定位");
+    check(deals.includes("modal={false}"), "商机阶段菜单 modal=false，不挡看板横滚/拖拽");
     const ui = read("./app/components/ui.tsx");
     check(ui.includes("@radix-ui/react-dialog"), "Modal 应走 Radix Dialog 行为层");
   }
-  check(read("./app/pages/Deals.tsx").includes("btnRef.current?.focus()"), "阶段菜单 Esc/选定后焦点应还给触发按钮");
   check(read("./app/components/TopbarActions.tsx").includes("onOpenChange") && read("./app/components/TopbarActions.tsx").includes("loadRecent"), "铃铛打开（点击/键盘同路）应拉最近通知，不能开空面板");
 
   // 浮层 flip+shift：下方够放贴下方；下方不够、上方够翻上方；
@@ -363,7 +362,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const leftEdge = floatingPanelPosition({ left: -50, top: 100, bottom: 140 }, { width: 288, height: 200 }, vp);
   check(leftEdge.left === 8, "浮层左溢出应夹到边距");
   check(read("./app/components/DatePicker.tsx").includes("floatingPanelPosition("), "日期面板应走统一浮层定位");
-  check(read("./app/pages/Deals.tsx").includes("floatingPanelPosition("), "阶段菜单应走统一浮层定位");
+  check(read("./app/app.css").includes(".stage-select-item[data-highlighted]"), "阶段菜单键盘高亮项须有可见样式（Radix data-highlighted）");
 
   // Toast：成功/信息 4 秒、带动作 8 秒、错误不自动消失；悬停/聚焦暂停。
   check(toastAutoDismissMs("success", false) === 4000, "成功 toast 应 4 秒自动消失");
@@ -397,6 +396,21 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!whatsapp.includes(".catch(() => undefined)"), "WhatsApp 页不得静默吞错误");
   check(read("./app/pages/ModuleConfig.tsx").includes("只保存在这台电脑的这个浏览器里"), "模块配置应明示仪表盘布局仅本机保存");
   check(read("./app/pages/Dashboard.tsx").includes("只保存在这台电脑的这个浏览器里"), "仪表盘编辑布局时应明示布局仅本机保存");
+}
+
+
+// 前端深挖第二批（2026-12-17）：单据服务端分页、知识资产编辑保留链接。
+{
+  const documents = read("./app/pages/Documents.tsx");
+  check(documents.includes("serverPagination={{ total, page, pageSize: 20"), "单据列表应接服务端分页 UI");
+  check(documents.includes("/api/trade-documents?page=${page}&pageSize=20"), "单据列表应带 page/pageSize 请求，不全量拉");
+  check(documents.includes("useDebouncedValue") && documents.includes("searchTerm"), "单据搜索应防抖走服务端 q，中文类型名映射代码");
+  check(!documents.includes('useQuery("trade-documents",'), "单据列表不得再无分页全量请求");
+  const knowledge = read("./app/pages/Knowledge.tsx");
+  check(knowledge.includes("sourceConfigured"), "知识资产编辑应认 sourceConfigured（列表不回链接本身）");
+  check(knowledge.includes("keepExistingSource"), "知识资产编辑留空链接应保留原链接/提取码");
+  check(!knowledge.includes("a.sourceUrl") && !knowledge.includes("a.shareCode"), "知识资产不得再指望列表预填链接/提取码");
+  check(knowledge.includes("留空不改原链接"), "知识资产编辑须明示留空不改原链接");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -2,6 +2,9 @@
  * 资料维护：知识库资料列表 + 新建/编辑 + 发布 + 删除。
  * 后端：GET/POST/PATCH/DELETE /api/knowledge/assets，PATCH /api/knowledge/assets/:id/publish
  * （backend/src/routes/knowledge-exams.ts）。
+ * 列表不回 sourceUrl/shareCode（访问凭证，只经 POST /:id/access 发放，
+ * 列表只带 sourceConfigured）：编辑时链接/提取码留空 = 不改原值（PATCH
+ * 省略两字段后端保留），填了新链接才连提取码一起更新，绝不逼重填或清码。
  * 类目是受控词表：下拉从 GET /api/knowledge/vocabulary?type=category 拉；
  * 资料维护人（主管/管理员/超级管理员）可走「新建类目」录新类目，保存时后端自动扩词表；
  * 普通成员只能选已有类目。链接只接受 HTTPS。
@@ -10,7 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -21,8 +24,8 @@ interface KnowledgeAsset {
   status: string;
   version: string;
   sourceType?: string;
-  sourceUrl?: string;
-  shareCode?: string;
+  /** 列表已剔除链接/提取码本身，只告诉前端「有没有配置链接」。 */
+  sourceConfigured?: boolean;
   fileType?: string;
   description?: string;
   tags?: string[];
@@ -68,6 +71,7 @@ export function Knowledge() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("knowledge", () => apiClient<{ assets: KnowledgeAsset[] }>("/api/knowledge/assets"));
   const vocabQ = useQuery("knowledge-vocabulary", () =>
     apiClient<{ entries: VocabularyEntry[] }>("/api/knowledge/vocabulary?type=category").catch(() => ({ entries: [] as VocabularyEntry[] })),
@@ -84,7 +88,7 @@ export function Knowledge() {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
     return list.filter((a) =>
-      [a.title, a.category, a.description, (a.tags || []).join(" "), a.sourceUrl].some((v) => (v || "").toLowerCase().includes(kw)),
+      [a.title, a.category, a.description, (a.tags || []).join(" ")].some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [q.data, keyword]);
 
@@ -102,7 +106,9 @@ export function Knowledge() {
   function openCreate() {
     setEditing(null);
     // 默认类目优先选词表里已有的，避免默认「产品知识」不在词表时普通成员一保存就被拦
-    setForm({ ...emptyForm, category: categories.includes(emptyForm.category) ? emptyForm.category : categories[0] || emptyForm.category });
+    const initialForm = { ...emptyForm, category: categories.includes(emptyForm.category) ? emptyForm.category : categories[0] || emptyForm.category };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot({ form: initialForm, newCategoryMode: false }));
     setNewCategoryMode(false);
     setFormError("");
     setShowCreate(true);
@@ -111,15 +117,18 @@ export function Knowledge() {
   function openEdit(a: KnowledgeAsset) {
     setEditing(a);
     setNewCategoryMode(false);
-    setForm({
+    // 链接/提取码列表不回（凭证）：编辑框留空表示不改，不预填也不逼重填。
+    const initialForm = {
       title: a.title,
       category: a.category || "产品知识",
-      sourceUrl: a.sourceUrl || "",
-      shareCode: a.shareCode || "",
+      sourceUrl: "",
+      shareCode: "",
       fileType: a.fileType || "link",
       description: a.description || "",
       tags: (a.tags || []).join("，"),
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot({ form: initialForm, newCategoryMode: false }));
     setFormError("");
     setShowCreate(false);
   }
@@ -131,14 +140,18 @@ export function Knowledge() {
     if (!title) { setFormError("请填写「标题」。"); return; }
     if (!category) { setFormError(newCategoryMode ? "请填写新类目名称，或切回选择已有类目。" : "请选择类目。"); return; }
     if (newCategoryMode && !isMaintainer) { setFormError("只有资料维护人（主管/管理员）能新建类目，请选择已有类目。"); return; }
-    if (!sourceUrl) { setFormError("请填写「资料链接（HTTPS）」：保存需要链接，没有链接的资料先存到网盘再贴链接。"); return; }
-    if (!/^https:\/\//i.test(sourceUrl)) { setFormError("「资料链接」须以 https:// 开头。"); return; }
+    // 新建必须填链接；编辑且已有链接时留空 = 不改原链接/提取码。
+    const keepExistingSource = Boolean(editing?.sourceConfigured && !sourceUrl);
+    if (!sourceUrl && !keepExistingSource) { setFormError("请填写「资料链接（HTTPS）」：保存需要链接，没有链接的资料先存到网盘再贴链接。"); return; }
+    if (sourceUrl && !/^https:\/\//i.test(sourceUrl)) { setFormError("「资料链接」须以 https:// 开头。"); return; }
+    if (keepExistingSource && form.shareCode.trim()) { setFormError("只改提取码请连新链接一起填：留空链接时提取码保持原样，不会单独更新。"); return; }
     setFormError("");
     setSaving(true);
     const payload: Record<string, unknown> = {
       title,
-      sourceUrl,
-      shareCode: form.shareCode.trim(),
+      // 留空保留时省略 sourceUrl/shareCode，后端 PATCH 省略即保留原值；
+      // 以前无条件发空 shareCode 会把百度提取码清掉。
+      ...(keepExistingSource ? {} : { sourceUrl, shareCode: form.shareCode.trim() }),
       fileType: form.fileType,
       description: form.description.trim(),
       tags: form.tags.split(/[,，、\s]+/).map((t) => t.trim()).filter(Boolean),
@@ -260,7 +273,7 @@ export function Knowledge() {
       {formError && <ErrorState error={new Error(formError)} />}
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建资料" : `编辑资料：${editing?.title}`} onClose={closeModal}>
+        <Modal title={showCreate ? "新建资料" : `编辑资料：${editing?.title}`} onClose={closeModal} dirty={isFormDirty({ form, newCategoryMode }, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               标题 *
@@ -319,12 +332,12 @@ export function Knowledge() {
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              资料链接（HTTPS）*
-              <Input placeholder="https://…" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
+              {editing?.sourceConfigured ? "资料链接（HTTPS，留空不改原链接）" : "资料链接（HTTPS）*"}
+              <Input placeholder={editing?.sourceConfigured ? "已配置链接，留空保持不变；填新链接才替换" : "https://…"} value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              百度网盘提取码（仅百度分享链接填写）
-              <Input placeholder="提取码…" value={form.shareCode} onChange={(e) => setForm({ ...form, shareCode: e.target.value })} style={{ width: 200 }} />
+              百度网盘提取码（仅百度分享链接填写{editing?.sourceConfigured ? "；留空链接时不改原提取码" : ""}）
+              <Input placeholder={editing?.sourceConfigured ? "换链接时再填新提取码" : "提取码…"} value={form.shareCode} onChange={(e) => setForm({ ...form, shareCode: e.target.value })} style={{ width: 200 }} />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               标签（逗号分隔）
@@ -336,7 +349,7 @@ export function Knowledge() {
             </label>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button variant="subtle" onClick={closeModal}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>
                 {saving ? "保存中…" : "保存"}
               </Button>

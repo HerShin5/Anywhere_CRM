@@ -1,7 +1,8 @@
 /**
  * 单据平台：PI / CI / 报价单等外贸单据列表 + 新建 / 编辑。
  * 数据来自 GET /api/trade-documents（后端 trade-documents.ts）。
- * 注意：该接口不传 orderId 时只返回最近 9 条单据。
+ * 列表走服务端分页+搜索（page/pageSize=20/q，后端先权限过滤再分页，
+ * total 是过滤后总数）；单据变多时不全量拉到前端过滤渲染。
  * 单据金额由明细行 quantity × unitPrice 汇总（后端不直接返回总金额）。
  * 编辑走 PATCH /api/trade-documents/:id（须发完整单据体；已审批/已导出的单据后端会 409 拒绝，
  * 请另存新版本）。新建走 POST /api/trade-documents（标题、单据号、出单日期、至少一行明细必填；
@@ -9,11 +10,11 @@
  * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内只放「删除说明」，
  * 点开先说清删不了，不让用户先确认删除、最后才被告知。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, useDebouncedValue } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiDateKey, shanghaiToday } from "../local-date";
@@ -126,16 +127,30 @@ export function Documents() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
-  const q = useQuery("trade-documents", () => apiClient<{ documents: TradeDocument[] }>("/api/trade-documents"));
-
-  const rows = useMemo(() => {
-    const list = q.data?.documents ?? [];
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((d) =>
-      [d.number, d.buyer, TYPE_LABEL[d.type], d.type].some((v) => (v || "").toLowerCase().includes(kw)),
-    );
-  }, [q.data, keyword]);
+  // 服务端分页+搜索（2026-12-17 深挖）：此前不带分页参数全量拉回前端再本地搜，
+  // 单据多了首屏慢、渲染重；后端 GET /api/trade-documents 已支持 q/page/pageSize
+  // 并回 total（先权限过滤、再关键词、后分页），与客户/发货页同口径。
+  // 换关键词回第 1 页；超页时后端回空页+total，Table 分页脚据 total 夹回末页显示。
+  const [page, setPage] = useState(1);
+  const debouncedKeyword = useDebouncedValue(keyword.trim());
+  // 服务端只认类型代码（PI/CI…），以前本地搜能搜中文名「形式发票」：
+  // 关键词命中类型中文名时换成代码再发，不让搜索能力退步。
+  const searchTerm = (() => {
+    const kw = debouncedKeyword.toLowerCase();
+    const hits = kw.length >= 2
+      ? (Object.keys(TYPE_LABEL) as DocumentType[]).filter((code) => TYPE_LABEL[code].toLowerCase().includes(kw))
+      : [];
+    // 只命中一个类型才换代码；「单据」这种多个都沾边的词原样发服务端搜标题/单号。
+    return hits.length === 1 && !/^[a-z]+$/i.test(debouncedKeyword) ? hits[0] : debouncedKeyword;
+  })();
+  useEffect(() => { setPage(1); }, [searchTerm]);
+  const q = useQuery(`trade-documents-${searchTerm}-${page}`, () =>
+    apiClient<{ documents: TradeDocument[]; total: number }>(
+      `/api/trade-documents?page=${page}&pageSize=20${searchTerm ? `&q=${encodeURIComponent(searchTerm)}` : ""}`,
+    ),
+  );
+  const rows = q.data?.documents ?? [];
+  const total = q.data?.total ?? 0;
 
   const openCreate = () => {
     // 出单日期默认今天：打开时现算，不用模块加载时那份旧日期。
@@ -265,7 +280,7 @@ export function Documents() {
       <div className="page-head">
         <div>
           <h1>单据</h1>
-          <p>{q.data ? `${rows.length} 张单据 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
+          <p>{q.data ? `${total} 张单据 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
@@ -330,6 +345,7 @@ export function Documents() {
             ]}
             rows={rows}
             selectedRowId={rows.find((r) => routeQ && r.number.toLowerCase() === routeQ.toLowerCase())?.id}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
           />
         )}
       </Card>
