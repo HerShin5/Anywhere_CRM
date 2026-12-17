@@ -2271,6 +2271,24 @@ export class Repository {
     return (await this.getAiProfile(id, input.ownerUserId))!;
   }
 
+  async updateAiProfile(id: string, input: {
+    name: string;
+    baseUrl: string;
+    apiKeyCipher?: string | null;
+    apiKeyMask?: string | null;
+    model: string;
+  }, ownerUserId?: string): Promise<AiProviderProfile | null> {
+    const existing = await this.getAiProfile(id, ownerUserId);
+    if (!existing) return null;
+    await this.database.query(
+      `UPDATE ai_provider_profiles
+       SET name=$2,base_url=$3,api_key_cipher=COALESCE($4,api_key_cipher),api_key_mask=COALESCE($5,api_key_mask),model=$6,last_test_status='untested',last_test_error=NULL,updated_at=$7
+       WHERE id=$1 AND enabled=1 AND ($8::text IS NULL OR owner_user_id=$8)`,
+      [id, input.name, input.baseUrl, input.apiKeyCipher ?? null, input.apiKeyMask ?? null, input.model, dbTime(now()), ownerUserId ?? null]
+    );
+    return this.getAiProfile(id, ownerUserId);
+  }
+
   async updateAiProfileTest(id: string, status: "success" | "failed", error: string | null, ownerUserId?: string): Promise<void> {
     await this.database.query(
       "UPDATE ai_provider_profiles SET last_test_status=$2,last_test_error=$3,updated_at=$4 WHERE id=$1 AND ($5::text IS NULL OR owner_user_id=$5)",

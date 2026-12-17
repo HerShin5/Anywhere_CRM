@@ -352,6 +352,8 @@ class ApiClient {
   aiProviders = () => this.request<AiProviderProfile[]>("/v1/ai/providers");
   createAiProvider = (input: object) =>
     this.request<AiProviderProfile>("/v1/ai/providers", { method: "POST", body: JSON.stringify(input) });
+  updateAiProvider = (id: string, input: object) =>
+    this.request<AiProviderProfile>(`/v1/ai/providers/${id}`, { method: "PUT", body: JSON.stringify(input) });
   testAiProvider = (id: string) =>
     this.request<{ ok: boolean; text?: string; error?: string }>(`/v1/ai/providers/${id}/test`, { method: "POST" });
   deleteAiProvider = (id: string) =>

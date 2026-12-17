@@ -2039,6 +2039,31 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       response.status(201).json(profile);
     })
   );
+  app.put(
+    "/api/v1/ai/providers/:id",
+    asyncRoute(async (request, response) => {
+      const input = z
+        .object({
+          name: z.string().trim().min(1).max(80),
+          baseUrl: z.string().url(),
+          apiKey: z.string().trim().max(500).optional().default(""),
+          model: z.string().trim().min(1).max(120)
+        })
+        .parse(request.body);
+      assertAiProviderBaseUrlUsable(input.baseUrl, config.allowPrivateAiEndpoints);
+      const profile = await repository.updateAiProfile(routeParam(request.params.id), {
+        name: input.name,
+        baseUrl: input.baseUrl,
+        // API Key 留空 = 保留原密钥，只改名称/地址/模型
+        apiKeyCipher: input.apiKey ? encryption.encrypt(input.apiKey) : null,
+        apiKeyMask: input.apiKey ? `****${input.apiKey.slice(-4)}` : null,
+        model: input.model
+      }, request.crmIdentity!.userId);
+      if (!profile) throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
+      await repository.audit("ai.provider.updated", "ai_provider", profile.id, "success", { keyRotated: Boolean(input.apiKey) });
+      response.json(profile);
+    })
+  );
   app.post(
     "/api/v1/ai/providers/:id/test",
     asyncRoute(async (request, response) => {
