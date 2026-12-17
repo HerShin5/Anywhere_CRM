@@ -26,6 +26,7 @@ import {
   synchronizeWhatsAppFollowup
 } from "../server-core.js";
 import { auditOp } from "../audit-log.js";
+import { addDaysToDateKey, shanghaiToday } from "../local-date.js";
 
 /** 待办截止归一：ISO/相对时间统一成上海 yyyy-MM-dd HH:mm，纯日期保留。 */
 export function normalizeTodoDueAt(value: string): string {
@@ -34,10 +35,16 @@ export function normalizeTodoDueAt(value: string): string {
   const rel = raw.match(/^(昨天|今天|明天|现在)\s*(\d{1,2}:\d{2})?/);
   const fmt = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(d).replace("T", " ");
   if (rel) {
-    const base = new Date(); base.setDate(base.getDate() + (rel[1] === "昨天" ? -1 : rel[1] === "明天" ? 1 : 0));
-    const [h, m] = (rel[2] || "17:00").split(":").map(Number); base.setHours(h, m, 0, 0); return fmt(base);
+    // 相对日期按上海墙钟算，不依赖服务器时区：UTC 机器上用本地
+    // setDate/setHours 再转上海会把「昨天 23:00」算成今天 07:00。
+    const day = addDaysToDateKey(shanghaiToday(), rel[1] === "昨天" ? -1 : rel[1] === "明天" ? 1 : 0);
+    const [h, m] = (rel[2] || "17:00").split(":");
+    return `${day} ${h.padStart(2, "0")}:${m}`;
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  // 无时区的墙钟文本按上海墙钟原样保留；带 Z/偏移的才是真实时刻需换算。
+  const naive = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})/);
+  if (naive && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) return `${naive[1]} ${naive[2].padStart(2, "0")}:${naive[3]}`;
   const d = new Date(raw.replace(" ", "T"));
   return Number.isNaN(d.getTime()) ? raw : fmt(d);
 }
