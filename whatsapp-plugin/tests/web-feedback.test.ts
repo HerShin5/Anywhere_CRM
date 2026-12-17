@@ -42,6 +42,15 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".page-training > .training-steps,");
     expect(css).toContain(".page-training > .notice { max-width: var(--settings-max); }");
     expect(css).toContain(".page-readiness { max-width: none; margin: 0; }");
+    // 重新设计：右栏加宽 7fr/5fr、路由测试进左栏、账号/联系人同宽、遮罩不限宽
+    expect(css).toContain("grid-template-columns: minmax(0, 7fr) minmax(420px, 5fr)");
+    expect(css).toContain(".page-routing .routing-layout { display: contents; }");
+    expect(css).toContain(".page-accounts > *:not(.modal-backdrop)");
+    expect(css).toContain(".modal-backdrop { max-width: none; margin: 0; }");
+    // 去 AI 味：英文眉题隐藏、图标无彩色方块、徽标非胶囊、hero 无渐变色块
+    expect(css).toContain(") .eyebrow { display: none; }");
+    expect(css).toContain("background: transparent; color: var(--muted);");
+    expect(css).toContain(".linked-pill, .pending-pill, .provider-label, .status-badge { border-radius: 4px; }");
   });
 
   it("自动化保存成功/失败都有反馈", () => {

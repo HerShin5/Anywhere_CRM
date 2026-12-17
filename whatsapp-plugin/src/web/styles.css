@@ -1190,3 +1190,251 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 .page-training > .settings-section,
 .page-training > .notice { max-width: var(--settings-max); }
 .page-readiness { max-width: none; margin: 0; }
+
+/* ===========================================================================
+   WhatsApp 页面整体重新设计（2026-12-17 大哥：右栏表单窄、空、割裂）
+   口径（昨晚技能/仓库评估落地，不引新库）：
+   - Radix / shadcn：扁平控件、统一圆角、focus-visible 焦点环、状态不靠颜色 alone
+   - Linear：克制边框与灰度层级、13px 正文、hover 只变底色、标题先行
+   - Emil 动效：只过渡 background/border/transform 150ms ease-out，按下 scale(.98)，
+     不动画布局尺寸
+   - Impeccable 检查：4/8 间距节奏、左右栏比例与对齐、空状态高度、点击热区
+   结构改动：双栏 806/380 改 7fr/5fr（右栏约 486，不再窄）；路由页命中测试
+   挪进左栏填掉规则列表下方的空洞；账号/联系人页一并收至 1200 同宽；
+   弹窗遮罩排除在限宽之外（旧 > * 规则会把 fixed 遮罩也限成 1200）。
+   =========================================================================== */
+:root { --wa-radius: 14px; --wa-gap: 16px; }
+
+/* 全部非会话页同宽 1200（含账号/联系人），遮罩不参与限宽 */
+.page-accounts > *:not(.modal-backdrop), .page-contacts > *:not(.modal-backdrop) {
+  max-width: var(--settings-max); margin-left: auto; margin-right: auto;
+}
+.page-accounts, .page-contacts { padding-top: 20px; }
+.modal-backdrop { max-width: none; margin: 0; }
+
+/* 标题层级：去掉英文眉题的割裂感，标题/说明两级说清 */
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness) .eyebrow { display: none; }
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness) .page-heading { margin-bottom: var(--wa-gap); }
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness) .page-heading h1 {
+  font-size: 21px; font-weight: 650; letter-spacing: -.01em; margin-top: 0;
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness) .page-heading p {
+  font-size: 13px; line-height: 1.55; margin-top: 4px;
+}
+
+/* 双栏比例：右栏表单加宽到约 486，左右 16 间距 */
+.routing-layout, .access-layout, .page-ai .ai-layout {
+  grid-template-columns: minmax(0, 7fr) minmax(420px, 5fr); gap: var(--wa-gap);
+}
+.diagnostic-grid { grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr); gap: var(--wa-gap); }
+.settings-column { gap: var(--wa-gap); }
+.page-ai aside.settings-column { top: var(--wa-gap); }
+
+/* 路由页：命中测试进左栏，右栏表单吸顶，消掉左栏中段空洞 */
+.page-routing {
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(420px, 5fr);
+  column-gap: var(--wa-gap); row-gap: var(--wa-gap); align-content: start;
+  padding-inline: max(18px, calc((100% - var(--settings-max)) / 2));
+}
+.page-routing > *:not(.modal-backdrop) { max-width: none; margin: 0; width: auto; }
+.page-routing .page-heading, .page-routing > .notice { grid-column: 1 / -1; }
+.page-routing .routing-layout { display: contents; }
+.page-routing .routing-layout > .settings-section { grid-column: 1; }
+.page-routing .routing-sidebar { grid-column: 2; grid-row: span 2; position: sticky; top: var(--wa-gap); align-self: start; }
+.page-routing .route-tester { grid-column: 1; margin: 0; grid-template-columns: 1fr; gap: 12px; padding: 16px 18px; }
+.page-routing .route-tester form { grid-template-columns: 1fr 1fr auto; }
+.page-routing .route-result { border-left: 0; border-top: 1px solid var(--border); padding-top: 12px; justify-content: flex-start; }
+
+/* 路由表单字段双列：首选/备用并排、优先级/启用并排，表单不再细长 */
+.page-routing .form-stack { grid-template-columns: 1fr 1fr; column-gap: 12px; }
+.page-routing .form-stack > header,
+.page-routing .form-stack > label:first-of-type,
+.page-routing .form-stack > .form-grid,
+.page-routing .form-stack > .button,
+.page-routing .form-stack > .form-error { grid-column: 1 / -1; }
+
+/* 卡片统一：14 圆角、扁平、表头图标成组、内边距 18 */
+.settings-section, .training-step, .route-tester, .metric-strip, .summary-strip,
+.account-table-wrap, .media-retention-bar, .contact-policy-bar,
+.page-automation .automation-card, .page-automation .rhythm-hero,
+.page-readiness .readiness-hero {
+  border-radius: var(--wa-radius); box-shadow: none;
+}
+.settings-section > header { min-height: 0; padding: 16px 18px 14px; gap: 12px; align-items: center; }
+.settings-section > header > svg {
+  width: 32px; height: 32px; padding: 7px; box-sizing: border-box; margin-top: 0;
+  border-radius: 9px; background: var(--brand-soft); color: var(--brand); flex: 0 0 auto;
+}
+.settings-section > header h2, .tester-heading h2 { font-size: 15px; font-weight: 650; }
+.settings-section > header p, .tester-heading p { font-size: 12px; line-height: 1.5; margin-top: 2px; }
+.settings-fields { padding: 18px; gap: var(--wa-gap); }
+.settings-section.form-stack { padding-bottom: 18px; }
+.settings-section.form-stack > header { margin: -18px -18px 0; }
+.settings-section.form-stack > label, .settings-section.form-stack > .notice,
+.settings-section.form-stack > .form-grid, .settings-section.form-stack > .button,
+.settings-section.form-stack > .form-error { margin-left: 18px; margin-right: 18px; }
+.form-stack { gap: var(--wa-gap); }
+
+/* 控件统一（shadcn 口径）：42 高、10 圆角、hover 边框、焦点环 */
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness)
+  :is(input, select, textarea) {
+  min-height: 42px; border-radius: 10px; border-color: var(--border);
+  padding: 9px 12px; transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out);
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness)
+  :is(input, select, textarea):hover:not(:disabled) { border-color: var(--border-hover); }
+label { gap: 7px; }
+.check-row { border-radius: 10px; padding: 12px; align-items: center; }
+.check-row input { width: 18px; height: 18px; min-height: 18px; margin-top: 0; accent-color: var(--brand); }
+.button { border-radius: 10px; min-height: 38px; padding: 8px 14px;
+  transition: background-color .15s var(--ease-out), border-color .15s var(--ease-out), transform .15s var(--ease-out); }
+.button:active:not(:disabled) { transform: scale(.98); }
+.button.compact { min-height: 34px; border-radius: 9px; }
+.icon-button { border-radius: 9px; transition: background-color .15s var(--ease-out), transform .15s var(--ease-out); }
+.icon-button:active:not(:disabled) { transform: scale(.96); }
+.notice { border-radius: 12px; padding: 12px 14px; font-size: 12px; line-height: 1.55; }
+.behavior-note { border-radius: 0 10px 10px 0; padding: 12px 14px; font-size: 12px; }
+.toggle-row { font-size: 13px; }
+
+/* 列表行：内边距与 hover 统一，状态徽标圆角统一 */
+.rule-row, .provider-row, .diagnostic-account-list > div { padding: 12px 18px; transition: background-color .15s var(--ease-out); }
+.rule-row:hover, .provider-row:hover, .diagnostic-account-list > div:hover { background: var(--surface-subtle); }
+.rule-copy strong, .provider-copy strong { font-size: 13px; }
+.rule-copy span, .rule-route, .provider-copy span { font-size: 12px; }
+.linked-pill, .pending-pill, .provider-label { border-radius: 999px; padding: 3px 9px; }
+.empty-inline { min-height: 120px; font-size: 12px; gap: 9px; }
+.empty-state { min-height: 180px; }
+
+/* 指标条 / 表格 / 策略条 */
+.metric-strip, .summary-strip { margin-bottom: var(--wa-gap); }
+.metric-strip > div, .summary-strip > div { padding: 16px 18px; font-size: 12px; }
+.metric-strip strong, .summary-strip strong { font-size: 17px; }
+.data-table th { height: 42px; padding: 0 14px; background: var(--surface-subtle); font-size: 12px; }
+.data-table td { padding: 11px 14px; font-size: 13px; }
+.media-retention-bar, .contact-policy-bar { padding: 14px 18px; margin-bottom: var(--wa-gap); }
+.table-toolbar { margin-bottom: 12px; font-size: 12px; }
+.capability-grid > div { padding: 12px 18px; font-size: 12px; min-height: 52px; }
+.page-diagnostics .capability-section { margin-top: var(--wa-gap); }
+
+/* 接入设置：策略分段与步骤统一节奏 */
+.strategy-settings { padding: 18px; gap: var(--wa-gap); }
+.strategy-segments { border-radius: 12px; }
+.strategy-segments > button { min-height: 72px; padding: 12px 14px; transition: background-color .15s var(--ease-out); }
+.default-provider-row { border-radius: 10px; padding: 12px 14px; }
+.setup-track { padding: 18px; }
+.migration-row { padding: 14px 18px; }
+.meta-app-row { padding: 14px 18px; }
+.meta-account-selector { padding: 18px; }
+.credential-rules { padding: 16px 18px; }
+
+/* 训练 / 自动化 / 商业上线：同卡片语言 */
+.training-steps { gap: var(--wa-gap); }
+.training-step { padding: 18px; }
+.training-format { border-radius: 10px; padding: 12px; transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
+.page-training > .settings-section { margin-top: var(--wa-gap); }
+.page-automation .rhythm-hero { padding: 18px; margin-bottom: var(--wa-gap); }
+.page-automation .automation-grid { gap: var(--wa-gap); margin-bottom: var(--wa-gap); }
+.page-automation .automation-card { padding: 18px; }
+.page-automation > .settings-section { margin-top: var(--wa-gap); }
+.page-readiness .readiness-hero { padding: 18px; margin-bottom: var(--wa-gap); }
+.page-readiness .readiness-gates { gap: var(--wa-gap); margin-bottom: var(--wa-gap); }
+.readiness-gates > div { border-radius: 12px; padding: 14px 16px; }
+.readiness-list article { padding: 13px 0; }
+.readiness-section .readiness-group { padding: 0 18px; }
+.readiness-section .readiness-group:last-child { padding-bottom: 12px; }
+
+/* 窄屏：双栏收单栏，表单在列表后、测试在最后，不吸顶 */
+@media (max-width: 1040px) {
+  .access-layout, .page-ai .ai-layout, .diagnostic-grid { grid-template-columns: 1fr; }
+  .page-ai aside.settings-column { position: static; order: 0; }
+  .page-routing { grid-template-columns: 1fr; padding-inline: clamp(18px, 3vw, 42px); }
+  .page-routing .routing-layout > .settings-section,
+  .page-routing .routing-sidebar, .page-routing .route-tester { grid-column: 1; grid-row: auto; }
+  .page-routing .routing-sidebar { position: static; }
+}
+@media (max-width: 720px) {
+  .page-routing { padding-inline: 12px; }
+  .page-routing .form-stack { grid-template-columns: 1fr; }
+  .page-routing .route-tester form { grid-template-columns: 1fr; }
+  .settings-section > header { padding: 14px 16px 12px; }
+  .settings-fields { padding: 16px; }
+  .settings-section.form-stack > label, .settings-section.form-stack > .notice,
+  .settings-section.form-stack > .form-grid, .settings-section.form-stack > .button,
+  .settings-section.form-stack > .form-error { margin-left: 16px; margin-right: 16px; }
+}
+
+/* 表单卡内边距收口：旧写法靠子元素 margin 18 + 表头负 margin，表头图标被
+   overflow hidden 裁掉、full 按钮 width:100% 再加 margin 溢出右缘。
+   改卡片自身 padding，子元素 margin 归零，表头负 margin 只做全幅分隔线。 */
+.settings-section.form-stack { padding: 0 18px 18px; }
+.settings-section.form-stack > header { margin: 0 -18px; }
+.settings-section.form-stack > label, .settings-section.form-stack > .notice,
+.settings-section.form-stack > .form-grid, .settings-section.form-stack > .button,
+.settings-section.form-stack > .form-error { margin-left: 0; margin-right: 0; }
+.page-routing { grid-template-rows: min-content min-content; }
+.page-routing .routing-layout > .settings-section { align-self: start; }
+.page-routing .route-tester { align-content: start; }
+.check-row { min-height: 42px; box-sizing: border-box; }
+@media (max-width: 720px) {
+  .settings-section.form-stack { padding: 0 16px 16px; }
+  .settings-section.form-stack > header { margin: 0 -16px; }
+  .settings-section.form-stack > label, .settings-section.form-stack > .notice,
+  .settings-section.form-stack > .form-grid, .settings-section.form-stack > .button,
+  .settings-section.form-stack > .form-error { margin-left: 0; margin-right: 0; }
+}
+
+/* 去 AI 味收口（2026-12-17 大哥：看起来像 AI 做的，要真实产品感）：
+   少卡片套卡片、少英文小标（已隐藏）、无渐变无光晕、图标不装进彩色方块、
+   徽标不做胶囊、内层提示不再套一层色块。回到运维工具的样子：
+   白底、发丝线、8px 圆角、信息密度优先，颜色只标状态。 */
+:root { --wa-radius: 8px; }
+.settings-section, .training-step, .route-tester, .metric-strip, .summary-strip,
+.account-table-wrap, .media-retention-bar, .contact-policy-bar,
+.page-automation .automation-card, .page-automation .rhythm-hero,
+.page-readiness .readiness-hero, .readiness-gates > div { border-radius: 8px; }
+.settings-section > header > svg {
+  width: 18px; height: 18px; padding: 0; border-radius: 0;
+  background: transparent; color: var(--muted);
+}
+.settings-section > header h2, .tester-heading h2 { font-size: 14px; font-weight: 600; }
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness)
+  .page-heading h1 { font-size: 20px; font-weight: 600; letter-spacing: 0; }
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
+    .page-training, .page-diagnostics, .page-automation, .page-readiness)
+  :is(input, select, textarea) { border-radius: 6px; min-height: 40px; }
+.button { border-radius: 6px; min-height: 36px; font-weight: 600; }
+.button.compact { border-radius: 6px; min-height: 32px; }
+.icon-button { border-radius: 6px; }
+.notice { border-radius: 6px; }
+.behavior-note { background: transparent; border-left: 2px solid var(--border-strong); color: var(--muted); padding: 2px 0 2px 12px; }
+.behavior-note strong { color: var(--ink); }
+.check-row { background: transparent; border-radius: 6px; }
+.linked-pill, .pending-pill, .provider-label, .status-badge { border-radius: 4px; }
+.provider-label { font-family: inherit; text-transform: none; letter-spacing: 0; }
+.provider-icon, .empty-icon, .readiness-hero-icon, .readiness-check-icon,
+.training-step-index, .rule-priority { background: transparent; border-radius: 0; }
+.provider-icon { color: var(--muted); }
+.empty-icon { color: var(--faint); }
+.page-automation .rhythm-hero, .readiness-hero, .readiness-hero.is-ready {
+  background: var(--surface); border-color: var(--border); box-shadow: none;
+}
+.strategy-segments { border-radius: 6px; }
+.strategy-segments > button.is-selected { background: var(--surface-subtle); color: var(--ink); box-shadow: inset 0 -2px 0 var(--brand); }
+.training-format { border-radius: 6px; }
+.training-format.is-active { box-shadow: none; background: var(--surface-subtle); }
+.training-format.is-active strong { color: var(--ink); }
+.default-provider-row { background: transparent; border-radius: 6px; }
+.data-table th { background: transparent; border-bottom: 1px solid var(--border); }
+.metric-strip > div, .summary-strip > div { padding: 14px 18px; }
+.readiness-score strong { font-size: 20px; font-weight: 600; }
+.toggle.is-on { background: var(--brand); }
+/* 路由页左栏两块贴紧：多余高度落到测试卡下方，不撑开列表与测试的间距 */
+.page-routing { grid-template-rows: auto auto 1fr; }
+.page-routing .route-tester { align-self: start; }
