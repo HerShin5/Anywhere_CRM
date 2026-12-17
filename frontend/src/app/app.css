@@ -557,7 +557,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; flex: none; }
 .modal-head h3 { font-size: var(--fs-section); text-wrap: balance; }
 .modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
-.spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 0.8s linear infinite; margin: 40px auto; }
+.spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 1.4s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty { padding: 24px 16px; text-align: center; }
 .empty-compact { padding: 14px 16px; }
@@ -2144,7 +2144,7 @@ select.input {
 
 /* 烁说AI动效3细节：刷新旋转→对勾→恢复；标签选中滑动；图表旧值过渡 */
 .refresh-btn .refresh-icon { display: inline-block; margin-right: 6px; }
-.refresh-btn.is-spinning .refresh-icon { animation: refresh-spin 700ms linear infinite; }
+.refresh-btn.is-spinning .refresh-icon { animation: refresh-spin 1.2s linear infinite; }
 .refresh-btn.is-done { color: var(--green, #15803d); }
 .refresh-btn.is-failed { color: var(--rose); }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
@@ -2161,7 +2161,7 @@ select.input {
 
 /* 全量模拟修复（2026-12-13）：侧栏/铃铛/页签/手风琴/Toast/骨架/按钮 */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.btn-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: refresh-spin 700ms linear infinite; }
+.btn-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: refresh-spin 1.2s linear infinite; }
 .btn.is-busy { opacity: .75; cursor: wait; }
 .btn:disabled { cursor: not-allowed; }
 .nav-item-label, .nav-group-label, .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
