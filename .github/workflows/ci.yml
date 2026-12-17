@@ -69,13 +69,13 @@ jobs:
       # the job still fails if any of them fails.
       - name: Test backend (full chain)
         if: always()
-        run: npm run test --workspace backend
+        run: bash scripts/run-ci-step.sh npm run test --workspace backend
       - name: Test anywhere-runner
         if: always()
         run: npm run test --workspace @service-crm/local-runner
       - name: Test whatsapp-plugin full
         if: always()
-        run: npm --prefix whatsapp-plugin test -- --reporter=github-actions --reporter=default
+        run: bash scripts/run-ci-step.sh npm --prefix whatsapp-plugin test -- --reporter=github-actions --reporter=default
 
   secret-scan:
     name: secret scan (gitleaks)
