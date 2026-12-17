@@ -40,16 +40,16 @@ const savedEnv = {
 
 try {
   execFileSync("mkdir", ["-m", "700", gnupgHome]);
-  gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "",
+  gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "backup-test-passphrase",
     "--quick-generate-key", "Backup Test <test@anywhere-crm.local>", "ed25519", "cert", "never"]);
   const fingerprint = gpg(["--batch", "--with-colons", "--list-keys"])
     .split("\n").find((line) => line.startsWith("fpr:"))!.split(":")[9]!;
-  gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "",
+  gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "backup-test-passphrase",
     "--quick-add-key", fingerprint, "cv25519", "encr", "never"]);
   const publicKey = gpg(["--batch", "--armor", "--export", fingerprint]);
   const privateKeyFile = join(dir, "private.asc");
   writeFileSync(privateKeyFile,
-    gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "", "--armor", "--export-secret-keys", fingerprint]),
+    gpg(["--batch", "--pinentry-mode", "loopback", "--passphrase", "backup-test-passphrase", "--armor", "--export-secret-keys", fingerprint]),
     { mode: 0o600 });
 
   // 1. 未配置公钥 -> null（明文模式，job 明示未加密）
@@ -78,13 +78,13 @@ try {
   const decryptHome = join(dir, "gnupg-decrypt");
   execFileSync("mkdir", ["-m", "700", decryptHome]);
   const decryptEnv = { ...process.env, GNUPGHOME: decryptHome };
-  // CI runner 上无 pinentry 交互：agent 必须允许 loopback，否则空口令
+  // CI runner 上无 pinentry 交互：agent 必须允许 loopback，否则测试口令
   // 私钥解密也直接失败（本地有 agent 时不加也能过，掩盖了问题）。
   writeFileSync(join(decryptHome, "gpg-agent.conf"), "allow-loopback-pinentry\n", { mode: 0o600 });
   execFileSync("gpg", ["--batch", "--quiet", "--import", privateKeyFile], { env: decryptEnv });
   let decryptedGz: Buffer;
   try {
-    decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback", "--passphrase", "", "--decrypt", encryptedPath], { env: decryptEnv });
+    decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback", "--passphrase", "backup-test-passphrase", "--decrypt", encryptedPath], { env: decryptEnv });
   } catch (error) {
     const stderr = (error as { stderr?: Buffer }).stderr?.toString("utf8") || "";
     throw new Error(`gpg decrypt failed in test: ${stderr.trim() || String(error)}`);
