@@ -81,7 +81,7 @@ export function Tools() {
         "/api/translation/translate",
         {
           method: "POST",
-          body: JSON.stringify({ text: source, targetLanguage: target, channel: "manual" }),
+          body: JSON.stringify({ text: source, targetLanguage: target, channel: "manual" }), timeoutMs: 15_000,
         },
       );
       setResult(data.translation);

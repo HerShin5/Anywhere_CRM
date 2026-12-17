@@ -631,6 +631,7 @@ export function registerCustomersRoutes(app: Express) {
         return;
       }
     }
+    if (![body.whatsapp, body.wechat, body.telegram, body.phone, body.email].some((v) => (v || "").trim())) body.health = Math.min(body.health, 40);
     const companyFullName = body.companyFullName || body.billingName || body.company;
     const now = new Date().toISOString();
     const customer = {

@@ -226,11 +226,12 @@ export function UiAccess() {
       last = "";
     }
     const mine = roles.find((r) => r.code === `legacy_${user?.role}` || r.code === user?.role);
+    const lastRole = roles.find((r) => r.id === last && !/test|tinglan|验证/i.test(`${r.id} ${r.code || ""} ${r.name || ""}`));
     return (
-      roles.find((r) => r.id === last) ||
       mine ||
-      roles.find((r) => !r.is_protected) ||
       roles.find((r) => r.code === "legacy_admin" || r.code === "company_admin") ||
+      lastRole ||
+      roles.find((r) => !r.is_protected) ||
       roles[0]
     );
   }, [roles, roleId, user?.role]);

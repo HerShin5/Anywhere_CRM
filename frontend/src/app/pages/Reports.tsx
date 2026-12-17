@@ -212,7 +212,7 @@ export function Reports() {
 
       <Card title="经营备注">
         <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 12px" }}>
-          {report.data?.reportNote ? report.data.reportNote : "还没有经营备注，点下面按钮写一条本月经营要点。"}
+          {report.data?.reportNote ? report.data.reportNote.replace(/^[\uFFFD\s]+/, "") : "还没有经营备注，点下面按钮写一条本月经营要点。"}
         </p>
         <Button variant="subtle" onClick={openNoteModal}>
           {report.data?.reportNote ? "编辑备注" : "写备注"}
