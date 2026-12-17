@@ -157,13 +157,15 @@ h1, h2, h3, h4, p { margin: 0; }
 .status-waiting_qr, .status-connecting, .status-reconnecting { color: #80510f; background: var(--amber-soft); border-color: #efd7ae; }
 .status-degraded, .status-credential_invalid { color: #8c2d29; background: var(--red-soft); border-color: #efcac8; }
 .center-loading { min-height: 120px; display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); font-size: 12px; }
-.spinner { width: 15px; height: 15px; border: 2px solid #c6cfca; border-top-color: var(--brand); border-radius: 50%; display: inline-block; animation: spin 1.4s linear infinite; flex: 0 0 auto; }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* 加载特效整体换（2026-12-17 大哥：不要疯狂转圈）：三点呼吸脉冲，不旋转 */
+.spinner { position: relative; width: 30px; height: 7px; display: inline-block; flex: 0 0 auto; }
+.spinner::before { content: ""; position: absolute; left: 0; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand); box-shadow: 12px 0 0 var(--brand), 24px 0 0 var(--brand); animation: loading-dots 1.8s ease-in-out infinite; }
+@keyframes loading-dots { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 .skeleton-table { overflow: hidden; }
 .skeleton-list { display: grid; overflow: hidden; }
 .skeleton-row { min-height: 58px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 72px; align-items: center; gap: 11px; padding: 10px 14px; border-bottom: 1px solid #ebeeec; }
 .skeleton-row:last-child { border-bottom: 0; }
-.skeleton-avatar, .skeleton-copy i, .skeleton-action { display: block; border-radius: 6px; background: linear-gradient(90deg, #edf0ef 25%, #f7f8f8 45%, #edf0ef 65%); background-size: 220% 100%; animation: skeleton-shimmer 1.8s ease-in-out infinite; }
+.skeleton-avatar, .skeleton-copy i, .skeleton-action { display: block; border-radius: 6px; background: linear-gradient(90deg, #edf0ef 25%, #f7f8f8 45%, #edf0ef 65%); background-size: 220% 100%; animation: skeleton-shimmer 2.6s ease-in-out infinite; }
 .skeleton-avatar { width: 34px; height: 34px; border-radius: 6px; }
 .skeleton-copy { display: grid; gap: 7px; }
 .skeleton-copy i:first-child { width: min(210px, 68%); height: 10px; }
@@ -786,7 +788,7 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 .rhythm-hero { display:flex; justify-content:space-between; gap:24px; padding:22px 24px; border:1px solid #dce8e3; background:linear-gradient(135deg,#f4fbf7,#fff); border-radius:8px; margin-bottom:20px; box-shadow:0 8px 24px rgba(20,60,45,.05); }
@@ -1925,7 +1927,7 @@ label { gap: 7px; }
 }
 
 
-/* 2026-12-17 加载转速与卡高空洞：spinner 0.8s 太快改 1.4s（见上）；
+/* 2026-12-17 加载转速与卡高空洞：spinner 转圈特效已整体换三点呼吸脉冲（见上）；
    训练 01 内容多却窄、02 内容少却宽，5/7 比例把高差放大成右下空洞，
    改 7/5 配平并等高、按钮沉底对齐；自动化四卡不等高底边参差，
    改等高拉伸、状态/统计沉底，四卡底边齐平不再有卡下空洞。 */

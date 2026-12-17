@@ -133,8 +133,11 @@ describe("插件次级动作反馈", () => {
   });
   it("加载转速放慢、训练/自动化卡高空洞收口", () => {
     const css = read("../src/web/styles.css");
-    expect(css).toContain("animation: spin 1.4s linear infinite");
+    expect(css).toContain("animation: loading-dots 1.8s ease-in-out infinite");
+    expect(css).not.toContain("@keyframes spin");
     expect(css).not.toContain("animation: spin .8s");
+    expect(css).toContain("animation-iteration-count: 1 !important");
+    expect(css).toContain("animation: skeleton-shimmer 2.6s ease-in-out infinite");
     expect(css).toContain(".page-training .training-steps { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: stretch; }");
     expect(css).toContain(".page-training .training-actions { margin-top: auto; }");
     expect(css).toContain(".page-automation .automation-grid { align-items: stretch; }");
