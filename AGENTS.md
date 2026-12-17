@@ -25,6 +25,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-17 | 听澜🌊 | 部署 a98620d Radix 扩用第一批 | 生产 crm.kiroforge.cloud、AGENTS.md | 部署前明文备份 /root/backups-pre-radix-20261217/db.sql.gz（679K、600、gzip -t 过、270 表）；git archive a98620d 正式重建 backend+gateway（backend 顺带带上待办归档上海时区修复上线），communication 同 digest 重打标签，RELEASE_ID 改 a98620d，mysql 未动。验证：四容器 healthy、首页 200 新包 index-R7oVD6CY.js、/api/health ok、users 2/customers 13 数据在；镜像只留当前 a98620d/上一版 da7cbc5/回滚三版，磁盘 45%。未做登录态真点验收，待大哥刷新看弹窗/顶栏菜单。本行仅文档 |
 | 2026-12-17 | 听澜🌊 | Radix 扩用第一批：Modal 内部换 Radix Dialog、顶栏三菜单换 Radix DropdownMenu | frontend/package.json、package-lock.json、frontend/src/app/components/{ui,TopbarActions}.tsx、frontend/src/app/app.css、frontend/src/self-test.ts、AGENTS.md | 大哥同意慢慢做 Radix 扩用。Modal 对外 API 不变（dirty/busy/放弃确认/150ms 离场/初始焦点给首输入框/IME Esc 守卫全保留），行为层交 Radix：焦点陷阱、Esc/外部点击、滚动锁、嵌套栈、aria；Content 改 fixed 居中（Portal 后与 Overlay 兄弟节点）。顶栏主题（RadioGroup）/铃铛（modal=false，打开拉通知、全部已读不关面板）/头像菜单换 DropdownMenu，Popper 定位防溢出，删手写 useDropdown。Select（148 处原生）与商机阶段菜单未动，下一批。验证：frontend build 过、npm test 过（self-test 断言改 Radix 口径）。未做登录态真点验收 |
 | 2026-12-17 | 听澜🌊 | gpg 测试改非空测试口令 | backend/src/database-backup-gpg-test.ts、AGENTS.md | CI 实证 Bad secret key：空口令私钥 loopback 解密在 runner 上失败；生成/加子钥/导出/解密统一非空测试口令，本地 6 项过 |
 | 2026-12-17 | 听澜🌊 | gpg 解密测试 agent loopback 配置 | backend/src/database-backup-gpg-test.ts、AGENTS.md | 上批只加命令行 loopback CI 仍红；解密 GNUPGHOME 写 gpg-agent.conf allow-loopback-pinentry，加 --no-tty，失败时把 stderr 解码进错误信息便于 annotations 看真因；本地 6 项过 |
