@@ -222,8 +222,8 @@ class ApiClient {
       throw new Error("连接插件服务失败，请检查网络后重试");
     }
     if (!response.ok) {
-      const payload = (await response.json().catch(() => ({}))) as { error?: string };
-      throw new Error(humanizeWaError(payload.error ?? "", response.status));
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+      throw new Error(humanizeWaError(payload.error ?? payload.message ?? (response.status === 502 ? "WhatsApp 插件服务不可用（未启动或未部署）" : ""), response.status));
     }
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
@@ -322,8 +322,8 @@ class ApiClient {
       body: input.file
     });
     if (!response.ok) {
-      const payload = (await response.json().catch(() => ({}))) as { error?: string };
-      throw new Error(humanizeWaError(payload.error ?? "", response.status));
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+      throw new Error(humanizeWaError(payload.error ?? payload.message ?? (response.status === 502 ? "WhatsApp 插件服务不可用（未启动或未部署）" : ""), response.status));
     }
     return response.json() as Promise<ChatMessage>;
   };

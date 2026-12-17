@@ -32,6 +32,10 @@ interface Shipment {
   estimatedArrival: string;
   orderId?: string;
   orderNo?: string;
+  destinationCountry?: string;
+  destinationPort?: string;
+  destinationAddress?: string;
+  note?: string;
   companyOrderNo?: string;
   updatedAt: string;
 }
@@ -61,6 +65,9 @@ interface FormState {
   status: ShipmentStatus;
   shippedAt: string;
   estimatedArrival: string;
+  destinationCountry: string;
+  destinationPort: string;
+  note: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -72,6 +79,9 @@ const EMPTY_FORM: FormState = {
   status: "draft",
   shippedAt: "",
   estimatedArrival: "",
+  destinationCountry: "",
+  destinationPort: "",
+  note: "",
 };
 
 export function Shipments() {
@@ -146,6 +156,9 @@ export function Shipments() {
       status: s.status,
       shippedAt: shanghaiDateKey(s.shippedAt || ""),
       estimatedArrival: shanghaiDateKey(s.estimatedArrival || ""),
+      destinationCountry: s.destinationCountry || "",
+      destinationPort: s.destinationPort || "",
+      note: s.note || "",
     });
     setSaveError(null);
     setEditing(s);
@@ -175,6 +188,9 @@ export function Shipments() {
           status: form.status,
           shippedAt: form.shippedAt.trim(),
           estimatedArrival: form.estimatedArrival.trim(),
+          destinationCountry: form.destinationCountry.trim(),
+          destinationPort: form.destinationPort.trim(),
+          note: form.note.trim(),
         }),
       });
       invalidateRelated("shipments");
@@ -251,6 +267,9 @@ export function Shipments() {
                 label: "物流状态",
                 render: (r) => <Badge tone={STATUS_TONE[r.status]} dot>{STATUS_LABEL[r.status]}</Badge>,
               },
+              { key: "courier", label: "承运商", render: (r) => r.courier || "—" },
+              { key: "destinationCountry", label: "目的地", render: (r) => [r.destinationCountry, r.destinationPort].filter(Boolean).join(" / ") || "—" },
+              { key: "estimatedArrival", label: "预计到达", render: (r) => shanghaiDateKey(r.estimatedArrival || "") || "—" },
               { key: "shippedAt", label: "发货时间", render: (r) => shanghaiDateKey(r.shippedAt || "") || "—" },
               {
                 key: "actions",
@@ -291,6 +310,7 @@ export function Shipments() {
                 }}
               >
                 <option value="">{ordersQ.loading ? "订单加载中…" : "不关联订单（独立发货单）"}</option>
+                {form.orderId && !orderOptions.some((o) => o.id === form.orderId) && <option value={form.orderId}>当前关联订单（不在前100条）</option>}
                 {orderOptions.map((o) => (
                   <option key={o.id} value={o.id} disabled={["pending", "cancelled", "completed"].includes(o.status)}>
                     {o.companyOrderNo || o.orderNo} · {o.customerName} · {ORDER_STATUS_LABEL[o.status] || o.status} · {formatMoney(o.currency || "USD", Number(o.amount || 0))}
@@ -317,6 +337,11 @@ export function Shipments() {
               承运商
               <Input value={form.courier} onChange={(e) => setForm({ ...form, courier: e.target.value })} placeholder="例如：DHL / FedEx / 顺丰" />
             </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>目的国家<Input value={form.destinationCountry} onChange={(e) => setForm({ ...form, destinationCountry: e.target.value })} /></label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>目的港<Input value={form.destinationPort} onChange={(e) => setForm({ ...form, destinationPort: e.target.value })} /></label>
+            </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>备注<Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               物流状态
               <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ShipmentStatus })}>

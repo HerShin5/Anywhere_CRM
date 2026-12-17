@@ -177,6 +177,12 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  useEffect(() => {
+    const onVisible = () => { const e = getEntry(); if (document.visibilityState === "visible" && e.data && Date.now() - e.updatedAt > 15_000) void refetch(); };
+    document.addEventListener("visibilitychange", onVisible); window.addEventListener("focus", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   // 订阅缓存失效：同一页内增删改后 invalidateQueries 删了缓存，
   // 这里收到通知就重新取数，列表不会一直转圈。
   useEffect(() => {
