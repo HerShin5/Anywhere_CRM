@@ -557,8 +557,10 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; flex: none; }
 .modal-head h3 { font-size: var(--fs-section); text-wrap: balance; }
 .modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
-.spinner { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: spin 1.4s linear infinite; margin: 40px auto; }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* 加载特效整体换（2026-12-17 大哥：不要疯狂转圈）：三点呼吸脉冲，不旋转 */
+.spinner { position: relative; width: 34px; height: 8px; margin: 40px auto; }
+.spinner::before { content: ""; position: absolute; left: 0; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); box-shadow: 14px 0 0 var(--brand), 28px 0 0 var(--brand); animation: loading-dots 1.8s ease-in-out infinite; }
+@keyframes loading-dots { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 .empty { padding: 24px 16px; text-align: center; }
 .empty-compact { padding: 14px 16px; }
 .empty-compact .empty-title { font-size: var(--fs-body); }
@@ -675,7 +677,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .toast-close:focus-visible, .toast-action:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 
 /* ============ 视频2/视频3 落地：骨架屏、进度条、错开入场（2026-12-08） ============ */
-/* 视频2 细节1：扫光骨架屏——形状与真实布局对应（行/卡片），一道光从左往右匀速扫过，1500ms 循环。
+/* 视频2 细节1：扫光骨架屏——形状与真实布局对应（行/卡片），一道光从左往右匀速扫过，2600ms 循环。
    替代“中间一个转圈、加载完啪一下全弹出来”。 */
 .skeleton {
   position: relative; overflow: hidden;
@@ -685,7 +687,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
   transform: translateX(-100%);
-  animation: shimmer 1500ms linear infinite;
+  animation: shimmer 2600ms linear infinite;
 }
 @keyframes shimmer { to { transform: translateX(100%); } }
 .skeleton-row { display: flex; gap: 12px; align-items: center; padding: 11px 0; }
@@ -2093,7 +2095,7 @@ select.input {
 .skeleton::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
-  transform: translateX(-100%); animation: skeleton-sweep 1400ms var(--ease-standard) infinite;
+  transform: translateX(-100%); animation: skeleton-sweep 2600ms var(--ease-standard) infinite;
 }
 @keyframes skeleton-sweep { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
@@ -2144,10 +2146,9 @@ select.input {
 
 /* 烁说AI动效3细节：刷新旋转→对勾→恢复；标签选中滑动；图表旧值过渡 */
 .refresh-btn .refresh-icon { display: inline-block; margin-right: 6px; }
-.refresh-btn.is-spinning .refresh-icon { animation: refresh-spin 1.2s linear infinite; }
+.refresh-btn.is-spinning .refresh-icon { animation: loading-dots 1.8s ease-in-out infinite; }
 .refresh-btn.is-done { color: var(--green, #15803d); }
 .refresh-btn.is-failed { color: var(--rose); }
-@keyframes refresh-spin { to { transform: rotate(360deg); } }
 .deep-tabs button, [role="tab"] { transition: background-color 240ms var(--ease-standard), color 240ms var(--ease-standard), transform 240ms var(--ease-standard); }
 .deep-tabs button:active, [role="tab"]:active { transform: scale(.97); }
 .funnel-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); }
@@ -2161,7 +2162,8 @@ select.input {
 
 /* 全量模拟修复（2026-12-13）：侧栏/铃铛/页签/手风琴/Toast/骨架/按钮 */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.btn-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: refresh-spin 1.2s linear infinite; }
+.btn-spinner { position: relative; width: 26px; height: 6px; flex: none; }
+.btn-spinner::before { content: ""; position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 10px 0 0 currentColor, 20px 0 0 currentColor; animation: loading-dots 1.8s ease-in-out infinite; }
 .btn.is-busy { opacity: .75; cursor: wait; }
 .btn:disabled { cursor: not-allowed; }
 .nav-item-label, .nav-group-label, .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2186,7 +2188,7 @@ select.input {
 .toast-close { pointer-events: auto; min-width: 32px; min-height: 32px; }
 .skeleton-wrap { min-height: 120px; }
 .skeleton-row { min-height: 18px; }
-.spinner { min-height: 20px; }
+.spinner { min-height: 8px; }
 @media (prefers-reduced-motion: reduce) { .btn-spinner { animation: none; } .acc-body-inner { transition: none; } }
 
 /* 侧栏底部当前项裁切（2026-12-13 复查）：flex 子项不压缩、滚动区底部留白 */

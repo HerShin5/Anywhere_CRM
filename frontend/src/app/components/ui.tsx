@@ -403,7 +403,7 @@ export function Spinner() {
   );
 }
 
-/** 视频2 细节1：骨架屏占位块——宽/高按真实布局给，扫光在 CSS 里（1500ms 循环）。 */
+/** 视频2 细节1：骨架屏占位块——宽/高按真实布局给，扫光在 CSS 里（2600ms 循环）。 */
 export function Skeleton({ width, height, style }: { width?: number | string; height?: number | string; style?: React.CSSProperties }) {
   return <div className="skeleton" aria-hidden="true" style={{ width, height, ...style }} />;
 }
