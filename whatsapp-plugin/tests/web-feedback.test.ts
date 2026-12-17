@@ -95,4 +95,31 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".empty-state { min-height: 88px");
     expect(css).toContain(".automation-grid, .training-steps { align-items: start; }");
   });
+
+  it("排版残留收敛：空状态横条、清单贴紧、辅助字下限补齐", () => {
+    const css = read("../src/web/styles.css");
+    // 空状态横条只作用于设置类五页，会话页撑满型空状态不许被改
+    expect(css).toContain(":is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state {");
+    expect(css).toContain("flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center;");
+    expect(css).toContain("text-align: left; min-height: 0; padding: 14px 18px; gap: 10px;");
+    expect(css).not.toContain(".workspace .empty-state { flex-direction: row");
+    // empty-inline 带页作用域压过 96px 旧规则，统一横排 52px
+    expect(css).toContain(":is(.page-routing, .page-diagnostics, .page-ai, .page-training, .page-access-settings) .empty-inline {");
+    expect(css).toContain("min-height: 52px; padding: 10px 14px;");
+    expect(css).toContain(".center-loading, .settings-section .center-loading { min-height: 56px;");
+    // 商业清单贴紧：文字列限 760、左对齐排布，不再中间大空白
+    expect(css).toContain("grid-template-columns: 25px minmax(0, 760px) auto auto;");
+    expect(css).toContain("justify-content: start; column-gap: 12px;");
+    expect(css).toContain(".readiness-list article > div { max-width: none; }");
+    expect(css).toContain(".readiness-gates > div { align-items: center; padding: 12px 16px; }");
+    // 训练小收 + 资料库工具卡不等高
+    expect(css).toContain(".library-tools { align-items: start; }");
+    expect(css).toContain(".training-fields { gap: 10px; }");
+    // 辅助字下限 12.5：分组小标题、训练组（同特异性）、会话页、固定数字盒放大
+    expect(css).toContain(".readiness-group h3 span { font-size: var(--wa-meta); }");
+    expect(css).toContain(".auto-chat-group-head span, .library-tool small, .library-match small) { font-size: var(--wa-aux); }");
+    expect(css).toContain(".pane-header span, .sending-identity small, .sending-identity strong,");
+    expect(css).toContain(".unread-count, .section-count { min-width: 22px; height: 22px; font-size: var(--wa-meta);");
+    expect(css).toContain("--faint: #4f5b6e;");
+  });
 });
