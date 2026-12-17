@@ -37,6 +37,11 @@ describe("插件次级动作反馈", () => {
     // 自动化 4 张卡排 2 列（原 3 列第二行空 2/3），诊断 3 指标排 3 列（原 4 列空 1/4）
     expect(css).toContain(".page-automation .automation-grid { grid-template-columns: repeat(2, minmax(0, 1fr))");
     expect(css).toContain(".page-diagnostics .metric-strip { grid-template-columns: repeat(3, 1fr)");
+    // 三档收尾：训练页高特异性旧规则 1420 必须被同口径覆盖，
+    // 商业上线取消自身限宽（否则扣 padding 内容只剩约 1116）
+    expect(css).toContain(".page-training > .training-steps,");
+    expect(css).toContain(".page-training > .notice { max-width: var(--settings-max); }");
+    expect(css).toContain(".page-readiness { max-width: none; margin: 0; }");
   });
 
   it("自动化保存成功/失败都有反馈", () => {
