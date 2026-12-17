@@ -25,6 +25,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-17 | 听澜🌊 | CI backend 红因 gpg 解密 pinentry | backend/src/database-backup-gpg-test.ts、AGENTS.md | annotations 摘录实证 backend 全链死在 database-backup-gpg-test 解密步；CI 无 pinentry/agent 交互，空口令私钥解密补 --pinentry-mode loopback --passphrase ''，本地复跑 6 项过 |
 | 2026-12-17 | 听澜🌊 | CI 失败摘录改错误上下文 | scripts/run-ci-step.sh、AGENTS.md | GitHub annotation 消息截断约3.5k，8000字日志尾真因被截掉；改摘最后一个错误标记前后2800字 |
 | 2026-12-17 | 听澜🌊 | CI 装 ffmpeg + 失败日志尾加大过滤 | .github/workflows/ci.yml、scripts/run-ci-step.sh、AGENTS.md | annotations 实证 whatsapp 6 红全是 spawn ffmpeg ENOENT（CI runner 没装、本地有），CI 加 apt 装 ffmpeg；backend 日志尾被 npm error command 整行回显挤掉真因，尾加大到 8000 并过滤该行 |
 | 2026-12-17 | 听澜🌊 | CI 失败日志尾进 annotations | scripts/run-ci-step.sh、.github/workflows/ci.yml、AGENTS.md | backend/whatsapp 两步 CI 红但本地全绿、日志需登录看不到；加包装脚本失败时把日志尾 2500 字发 ::error:: annotation，annotations API 可读，退出码不变 |

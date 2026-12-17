@@ -79,7 +79,9 @@ try {
   execFileSync("mkdir", ["-m", "700", decryptHome]);
   const decryptEnv = { ...process.env, GNUPGHOME: decryptHome };
   execFileSync("gpg", ["--batch", "--quiet", "--import", privateKeyFile], { env: decryptEnv });
-  const decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--decrypt", encryptedPath], { env: decryptEnv });
+  // CI runner 上无 pinentry/agent 交互：空口令私钥也要显式 loopback，
+  // 否则 gpg 解密直接失败（本地有 agent 时不加也能过，掩盖了问题）。
+  const decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", "--decrypt", encryptedPath], { env: decryptEnv });
   assert.ok(decryptedGz.equals(gz), "解密后应与加密前 gzip 字节一致");
   assert.equal(gunzipSync(decryptedGz).toString("utf8"), sql);
   check("流式加密 -> 私钥解密 -> 内容与原文一致，密文无明文标记");
