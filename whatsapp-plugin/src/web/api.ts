@@ -207,6 +207,7 @@ class ApiClient {
       response = await fetch(`${pluginBasePath}/api${path}`, {
         credentials: "include",
         cache: "no-store",
+        signal: AbortSignal.timeout((options?.method || "GET").toUpperCase() === "GET" ? 10_000 : 30_000),
         ...options,
         headers: {
           "content-type": "application/json",
@@ -397,7 +398,7 @@ class ApiClient {
 
   crmContacts = async (): Promise<CrmSandboxContact[]> => {
     try {
-      const response = await fetch("/api/customers?scope=team", { credentials: "include" });
+      const response = await fetch("/api/customers?scope=team&page=1&pageSize=100", { credentials: "include", signal: AbortSignal.timeout(10_000) });
       if (response.ok) {
         const payload = (await response.json()) as { customers?: Array<{ id: string; company: string; contact?: string; whatsapp?: string; createdAt?: string }> };
         return (payload.customers ?? [])
@@ -410,13 +411,13 @@ class ApiClient {
     return this.request<CrmSandboxContact[]>("/v1/crm/contacts");
   };
   crmCustomers = async (): Promise<CrmCustomerSnapshot[]> => {
-    const response = await fetch("/api/customers?scope=team", { credentials: "include" });
+    const response = await fetch("/api/customers?scope=team&page=1&pageSize=100", { credentials: "include", signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`读取 CRM 客户失败 (${response.status})`);
     const payload = (await response.json()) as { customers?: CrmCustomerSnapshot[] };
     return payload.customers ?? [];
   };
   crmTodos = async (): Promise<CrmTodoSnapshot[]> => {
-    const response = await fetch("/api/todos", { credentials: "include" });
+    const response = await fetch("/api/todos", { credentials: "include", signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error(`读取 CRM 待办失败 (${response.status})`);
     const payload = (await response.json()) as { todos?: CrmTodoSnapshot[] };
     return payload.todos ?? [];

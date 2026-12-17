@@ -44,7 +44,17 @@ export function isOverdue(t: Todo, now: Date): boolean {
   return d < today;
 }
 
-export const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "普通" };
+export const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "中", low: "低" };
+/** 截止时间统一展示：ISO/带时分/纯日期都转上海时间人话，不原样甩 T...Z。 */
+export function formatTodoDueAt(value: string): string {
+  const raw = (value || "").trim();
+  if (!raw) return "—";
+  if (/^(昨天|今天|明天)/.test(raw)) return raw;
+  const d = new Date(raw.replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return raw;
+  const parts = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", hour: /T|\d{2}:\d{2}/.test(raw) ? "2-digit" : undefined, minute: /T|\d{2}:\d{2}/.test(raw) ? "2-digit" : undefined, hour12: false }).format(d);
+  return parts;
+}
 export const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted" } as const;
 const TYPE_LABELS: Record<Todo["type"], string> = {
   customer: "客户跟进",
@@ -107,7 +117,7 @@ export function Todo() {
       type: t.type,
       followUpType: t.followUpType || "call",
       priority: t.priority,
-      dueAt: t.dueAt || "",
+      dueAt: (t.dueAt || "").slice(0, 10),
       related: t.related || "",
     });
     setActionError("");
@@ -262,11 +272,11 @@ export function Todo() {
                 render: (t) =>
                   isOverdue(t, now) ? (
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <span style={{ color: "var(--rose)" }}>{t.dueAt}</span>
+                      <span style={{ color: "var(--rose)" }}>{formatTodoDueAt(t.dueAt)}</span>
                       <Badge tone="rose" dot>逾期</Badge>
                     </span>
                   ) : (
-                    t.dueAt || "—"
+                    formatTodoDueAt(t.dueAt)
                   ),
               },
               {
@@ -324,7 +334,7 @@ export function Todo() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               优先级
               <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Todo["priority"] })}>
-                {(Object.keys(PRIORITY_LABELS) as Todo["priority"][]).map((p) => (
+                {(["high", "medium", "low"] as unknown as Todo["priority"][]).map((p) => (
                   <option key={p} value={p}>
                     {PRIORITY_LABELS[p]}
                   </option>

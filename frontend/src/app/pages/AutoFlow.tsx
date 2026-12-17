@@ -112,8 +112,7 @@ export function AutoFlow() {
   }, [stats]);
 
   async function refresh() {
-    invalidateQueries("auto-search-configs");
-    await q.refetch();
+    await Promise.all([q.refetch(), statsQ.refetch()]);
   }
 
   function closeModal() {

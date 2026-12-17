@@ -27,6 +27,20 @@ import {
 } from "../server-core.js";
 import { auditOp } from "../audit-log.js";
 
+/** 待办截止归一：ISO/相对时间统一成上海 yyyy-MM-dd HH:mm，纯日期保留。 */
+export function normalizeTodoDueAt(value: string): string {
+  const raw = (value || "").trim();
+  if (!raw) return "";
+  const rel = raw.match(/^(昨天|今天|明天|现在)\s*(\d{1,2}:\d{2})?/);
+  const fmt = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(d).replace("T", " ");
+  if (rel) {
+    const base = new Date(); base.setDate(base.getDate() + (rel[1] === "昨天" ? -1 : rel[1] === "明天" ? 1 : 0));
+    const [h, m] = (rel[2] || "17:00").split(":").map(Number); base.setHours(h, m, 0, 0); return fmt(base);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(raw.replace(" ", "T"));
+  return Number.isNaN(d.getTime()) ? raw : fmt(d);
+}
 function collaborationUser(userId: string) {
   if (userId === "system") return { id: "system", name: "Service CRM", avatar: "GJ", role: "admin" as const, teamId: "" };
   const user = getStore().users.find((item) => item.id === userId);
@@ -597,7 +611,14 @@ export function registerWorkspaceRoutes(app: Express) {
     // 此前无 .catch，持久化失败会静默丢失且触发未处理 rejection。
     if (archived.length) void store.persist().catch((err) => console.error("todo archive persist failed:", err));
     const { todos } = store;
-    const scoped = todos.filter((todo) => canSeePersonalData(req.user!, todo.ownerId));
+    const scopedAll = todos.filter((todo) => canSeePersonalData(req.user!, todo.ownerId));
+    const seenReminder = new Set<string>();
+    const scoped = scopedAll.filter((todo) => {
+      if (!todo.reminderRuleId || todo.done) return true;
+      const key = `${todo.ownerId}|${todo.reminderRuleId}|${todo.title.trim().toLowerCase()}|${(todo.dueAt || "").slice(0, 10)}`;
+      if (seenReminder.has(key)) return false;
+      seenReminder.add(key); return true;
+    });
     res.json({ todos: scoped });
   });
 
@@ -631,7 +652,8 @@ export function registerWorkspaceRoutes(app: Express) {
       sortOrder: nextTodoSortOrder(store.todos, req.user!.id),
       createdAt: new Date().toISOString(),
       historyAt: "",
-      ...body
+      ...body,
+      dueAt: normalizeTodoDueAt(body.dueAt)
     };
     if (shouldArchiveTodo(todo)) {
       todo.historyAt = new Date().toISOString();

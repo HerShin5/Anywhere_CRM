@@ -154,7 +154,7 @@ export async function sendMultiSheetXlsxDownload(
     "Content-Type",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
-  res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${safeName}`);
+  res.setHeader("Content-Disposition", `attachment; filename="download.xlsx"; filename*=UTF-8''${safeName}`);
   res.setHeader("Content-Length", String(buffer.length));
   res.send(buffer);
 }
@@ -173,7 +173,7 @@ export async function sendXlsxDownload(
     "Content-Type",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
-  res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${safeName}`);
+  res.setHeader("Content-Disposition", `attachment; filename="download.xlsx"; filename*=UTF-8''${safeName}`);
   res.setHeader("Content-Length", String(buffer.length));
   res.send(buffer);
 }

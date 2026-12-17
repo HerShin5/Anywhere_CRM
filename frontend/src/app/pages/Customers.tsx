@@ -169,6 +169,7 @@ export function Customers() {
       invalidateQueries("pool");
       invalidateQueries("customer-detail-");
       invalidateQueries("dashboard-");
+      await q.refetch();
       toast.success(`「${c.company}」已认领到你名下。`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "认领失败");
@@ -268,6 +269,10 @@ export function Customers() {
         tags: form.tags,
         ...contactFields,
       };
+      if (!editing) {
+        const dup = await apiClient<{ duplicate: boolean; matches: Array<{ company: string; country?: string }> }>("/api/duplicates/check", { method: "POST", body: JSON.stringify({ company: payload.company, country: payload.country }) }).catch(() => null);
+        if (dup?.duplicate && !await confirmDialog(`你名下已有疑似重复客户「${dup.matches[0]?.company || payload.company}」，继续新建会产生重复提醒。仍要新建吗？`, { danger: true })) { setSaving(false); return; }
+      }
       if (editing) {
         await api.customers.update(editing.id, payload);
       } else {
@@ -276,6 +281,7 @@ export function Customers() {
       invalidateQueries("customers-");
       invalidateQueries("customer-detail-");
       invalidateQueries("dashboard-");
+      await q.refetch();
       setShowCreate(false);
       setEditing(null);
       resetForm();

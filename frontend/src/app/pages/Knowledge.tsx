@@ -89,10 +89,7 @@ export function Knowledge() {
   }, [q.data, keyword]);
 
   async function refresh() {
-    invalidateQueries("knowledge");
-    invalidateQueries("knowledge-vocabulary");
-    await q.refetch();
-    await vocabQ.refetch();
+    await Promise.all([q.refetch(), vocabQ.refetch()]);
   }
 
   function closeModal() {

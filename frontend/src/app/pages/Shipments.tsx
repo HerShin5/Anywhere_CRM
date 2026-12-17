@@ -243,8 +243,9 @@ export function Shipments() {
                 label: "运单号",
                 render: (r) => <span className="cell-primary">{r.trackingCode || r.shipmentNo || "未填单号"}</span>,
               },
-              { key: "orderId", label: "订单号", render: (r) => { const o = orderOptions.find((x) => x.id === r.orderId); return r.companyOrderNo || o?.companyOrderNo || r.orderNo || o?.orderNo || r.dealTitle || "未关联订单"; } },
-              { key: "customerName", label: "客户" },
+              { key: "orderId", label: "订单号", render: (r) => { const o = orderOptions.find((x) => x.id === r.orderId); return r.companyOrderNo || o?.companyOrderNo || r.orderNo || o?.orderNo || r.dealTitle || (r.shipmentNo ? `独立发货单 ${r.shipmentNo}` : "未关联订单"); } },
+              { key: "shipmentNo", label: "发货单号", render: (r) => r.shipmentNo || "—" },
+              { key: "customerName", label: "客户", render: (r) => r.customerName || "未填客户" },
               {
                 key: "status",
                 label: "物流状态",

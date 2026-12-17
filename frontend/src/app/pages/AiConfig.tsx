@@ -400,7 +400,7 @@ export function AiConfig() {
               { key: "provider", label: "供应商", render: (c) => c.provider || "—" },
               { key: "protocol", label: "协议", render: (c) => c.protocol || "—" },
               { key: "model", label: "模型", render: (c) => c.model || "—" },
-              { key: "baseUrl", label: "接口地址", render: (c) => c.baseUrl || "—" },
+              { key: "baseUrl", label: "接口地址", render: (c) => /example\.(invalid|com)/.test(c.baseUrl || "") ? "未开通（占位地址，需填真实接口）" : c.baseUrl || "未配置" },
               {
                 key: "enabled",
                 label: "启用",
