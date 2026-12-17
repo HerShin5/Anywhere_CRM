@@ -335,4 +335,23 @@ describe("ensureCrmCustomerForWhatsAppContact（真建 CRM 客户）", () => {
     expect(result).toMatchObject({ created: true, customer: { id: "cust-new" } });
     expect(seen).toEqual(["GET /api/customers", "POST /api/customers"]);
   });
+
+  it("同名不同号不误认领旧客户，消歧后真建新号码客户", async () => {
+    const posts: Array<{ company: string; whatsapp: string }> = [];
+    const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "POST") {
+        return new Response(JSON.stringify({ customers: [{ id: "cust-old", company: "HerShin5", whatsapp: "+85266177189" }] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const body = JSON.parse(String(init.body)) as { company: string; whatsapp: string };
+      posts.push(body);
+      if (body.company === "HerShin5") {
+        return new Response(JSON.stringify({ message: "客户已存在", existingId: "cust-old" }), { status: 409, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ customer: { id: "cust-new", company: body.company, whatsapp: body.whatsapp } }), { status: 201, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const client = new CrmClient({ baseUrl: "http://crm.local", pluginTokenSecret: SECRET, fetchImpl: impl });
+    const result = await ensureCrmCustomerForWhatsAppContact(client, "u1", { displayName: "HerShin5", phone: "+8619113242820" });
+    expect(result).toMatchObject({ created: true, customer: { id: "cust-new", whatsapp: "+8619113242820" } });
+    expect(posts.map((item) => item.company)).toEqual(["HerShin5", "HerShin5 +8619113242820"]);
+  });
 });
