@@ -259,6 +259,12 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
                 <PanelRight size={18} />
               </button>
             </header>
+            {messagesQuery.isError && (
+              <div className="form-error" role="alert">
+                消息加载/标已读没成功，未读数可能还在：{(messagesQuery.error as Error).message}
+                <button type="button" className="button compact" onClick={() => void messagesQuery.refetch()}>重试</button>
+              </div>
+            )}
             <MessageList
               account={selectedAccount}
               messages={messagesQuery.data ?? []}
