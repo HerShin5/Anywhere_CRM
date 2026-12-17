@@ -147,7 +147,7 @@ export function App() {
                 className={view === item.id ? "is-active" : ""}
                 aria-label={item.label}
               >
-                {view === item.id && <motion.span layoutId="nav-active" className="nav-active-pill" transition={{ type: "spring", stiffness: 520, damping: 42 }} />}
+                {view === item.id && <motion.span layoutId="nav-active" className="nav-active-pill" transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.9 }} />}
                 <Icon size={15} />
                 <span className="nav-label">{item.label}</span>
               </Tabs.Trigger></Tooltip.Trigger>

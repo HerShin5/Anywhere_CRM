@@ -157,10 +157,16 @@ h1, h2, h3, h4, p { margin: 0; }
 .status-waiting_qr, .status-connecting, .status-reconnecting { color: #80510f; background: var(--amber-soft); border-color: #efd7ae; }
 .status-degraded, .status-credential_invalid { color: #8c2d29; background: var(--red-soft); border-color: #efcac8; }
 .center-loading { min-height: 120px; display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); font-size: 12px; }
-/* 加载特效整体换（2026-12-17 大哥：不要疯狂转圈）：三点呼吸脉冲，不旋转 */
-.spinner { position: relative; width: 30px; height: 7px; display: inline-block; flex: 0 0 auto; }
-.spinner::before { content: ""; position: absolute; left: 0; top: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand); box-shadow: 12px 0 0 var(--brand), 24px 0 0 var(--brand); animation: loading-dots 1.8s ease-in-out infinite; }
-@keyframes loading-dots { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+/* 夏夏动效借鉴（2026-12-17）：弹跳三点——真实三颗错峰起跳、落地轻压扁，1.4s 克制版 */
+.spinner { display: inline-flex; gap: 6px; align-items: flex-end; height: 11px; flex: 0 0 auto; }
+.spinner i { display: block; width: 5px; height: 5px; border-radius: 50%; background: var(--brand); animation: dot-bounce 1.4s cubic-bezier(.28,.84,.42,1) infinite; }
+.spinner i:nth-child(2) { animation-delay: .16s; }
+.spinner i:nth-child(3) { animation-delay: .32s; }
+@keyframes dot-bounce {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); opacity: .35; }
+  30% { transform: translateY(-4px) scale(.94, 1.06); opacity: 1; }
+  52% { transform: translateY(0) scale(1.18, .82); opacity: .8; }
+}
 .skeleton-table { overflow: hidden; }
 .skeleton-list { display: grid; overflow: hidden; }
 .skeleton-row { min-height: 58px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 72px; align-items: center; gap: 11px; padding: 10px 14px; border-bottom: 1px solid #ebeeec; }
@@ -177,8 +183,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .empty-state > span { font-size: 12px; max-width: 330px; line-height: 1.6; }
 .empty-icon { width: 46px; height: 46px; border-radius: 8px; background: var(--surface-subtle); display: grid; place-items: center; color: #526079; margin-bottom: 4px; }
 
-.modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(17, 24, 39, .48); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 20px; animation: plugin-backdrop-in .18s ease both; }
-.modal { width: 100%; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 26px 72px rgba(31, 41, 55, .2), 0 3px 8px rgba(31,41,55,.08); animation: plugin-modal-in .22s cubic-bezier(.16,1,.3,1) both; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(17, 24, 39, .42); backdrop-filter: blur(8px) saturate(1.3); -webkit-backdrop-filter: blur(8px) saturate(1.3); display: grid; place-items: center; padding: 20px; animation: plugin-backdrop-in .18s ease both; }
+.modal { width: 100%; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 26px 72px rgba(31, 41, 55, .2), 0 3px 8px rgba(31,41,55,.08); animation: plugin-modal-in .32s cubic-bezier(.34,1.4,.64,1) both; }
 .modal-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 0 16px 0 18px; }
 .modal-header h2 { font-size: 15px; font-weight: 700; }
 .modal-title-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -220,7 +226,7 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 .qr-result-state.is-error > svg { color: var(--red); }
 .qr-result-state .modal-actions { width: 100%; margin-top: 8px; }
 @keyframes plugin-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes plugin-modal-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes plugin-modal-in { from { opacity: 0; transform: translateY(14px) scale(.98); } 60% { opacity: 1; transform: translateY(-2px) scale(1.005); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 /* Workspace */
 .workspace { height: 100%; display: grid; grid-template-columns: 56px 296px minmax(380px, 1fr) 340px; min-height: 0; background: var(--surface); }
@@ -1562,7 +1568,7 @@ label { gap: 7px; }
 .radix-modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(100vw - 40px); z-index: 101; animation: none; }
 .modal-motion { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: inherit; min-height: 0; }
 .radix-switch { position: relative; }
-.radix-switch .toggle-thumb { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .18s var(--ease-out); transform: translateX(2px); }
+.radix-switch .toggle-thumb { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .28s cubic-bezier(.34,1.56,.64,1); transform: translateX(2px); }
 .radix-switch[data-state="checked"] { background: var(--brand); }
 .radix-switch[data-state="checked"] .toggle-thumb { transform: translateX(18px); }
 .radix-switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -1627,8 +1633,13 @@ label { gap: 7px; }
 .primary-nav button:active { transform: scale(.97); }
 .primary-nav button .nav-active-pill { display: block; }
 .nav-active-pill {
-  position: absolute; inset: 0; border-radius: 7px; background: var(--surface);
-  border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(31,41,55,.08);
+  /* 液态玻璃选中块：半透白 + 模糊 + 顶部高光，滑动时带弹簧过冲（App.tsx spring） */
+  position: absolute; inset: 0; border-radius: 7px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(8px) saturate(1.5);
+  -webkit-backdrop-filter: blur(8px) saturate(1.5);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(31,41,55,.10), inset 0 1px 0 rgb(255 255 255 / .65);
 }
 .header-status {
   height: 30px; padding: 0 10px; border: 1px solid var(--border);
@@ -1892,7 +1903,7 @@ label { gap: 7px; }
 .page-training .training-anchor-nav {
   position: sticky; top: 10px; z-index: 5; width: fit-content; max-width: 100%;
   padding: 4px; border: 1px solid var(--border); border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4); box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 4px 16px rgba(31,41,55,.06);
 }
 .page-training .training-anchor-nav a { border: 0; background: transparent; }
 .page-training .training-steps { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
