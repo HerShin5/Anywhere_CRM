@@ -80,5 +80,7 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain("--settings-max: 1320px");
     expect(css).toContain(".library-kind-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }");
     expect(css).toContain(".primary-nav { scrollbar-width: none; }");
+    expect(css).toContain(".nav-active-pill");
+    expect(css).toContain("box-shadow: inset 0 0 0 2px var(--brand)");
   });
 });
