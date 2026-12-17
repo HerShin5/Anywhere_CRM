@@ -331,13 +331,19 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(nextMenuIndex(-1, 3, "ArrowUp") === 2, "焦点不在菜单时 ↑ 应进最后一项");
   check(nextMenuIndex(1, 3, "Home") === 0 && nextMenuIndex(1, 3, "End") === 2, "菜单 Home/End 应跳首尾");
   check(nextMenuIndex(1, 3, "Tab") === null && nextMenuIndex(0, 0, "ArrowDown") === null, "非导航键/空菜单不拦截");
-  for (const rel of ["./app/components/TopbarActions.tsx", "./app/pages/Deals.tsx"]) {
-    const src = read(rel);
-    check(src.includes("handleMenuKeyDown"), `${rel} 菜单应接 ↑↓/Home/End 键盘导航`);
-    check(src.includes("onTriggerKeyDown") || src.includes("aria-selected='true'"), `${rel} 触发按钮 ↓/↑ 应打开并送焦点进菜单`);
+  {
+    // 顶栏三菜单已换 Radix DropdownMenu（键盘/焦点/防溢出由 Radix 接管）；
+    // 商机阶段菜单仍手写，保留 handleMenuKeyDown 断言。
+    const topbar = read("./app/components/TopbarActions.tsx");
+    check(topbar.includes("@radix-ui/react-dropdown-menu"), "顶栏菜单应走 Radix DropdownMenu");
+    const deals = read("./app/pages/Deals.tsx");
+    check(deals.includes("handleMenuKeyDown"), "Deals 菜单应接 ↑↓/Home/End 键盘导航");
+    check(deals.includes("aria-selected='true'"), "Deals 触发按钮 ↓/↑ 应打开并送焦点进菜单");
+    const ui = read("./app/components/ui.tsx");
+    check(ui.includes("@radix-ui/react-dialog"), "Modal 应走 Radix Dialog 行为层");
   }
   check(read("./app/pages/Deals.tsx").includes("btnRef.current?.focus()"), "阶段菜单 Esc/选定后焦点应还给触发按钮");
-  check(read("./app/components/TopbarActions.tsx").includes("键盘打开也要和点击一样拉最近通知"), "铃铛键盘打开应同样拉最近通知，不能开空面板");
+  check(read("./app/components/TopbarActions.tsx").includes("onOpenChange") && read("./app/components/TopbarActions.tsx").includes("loadRecent"), "铃铛打开（点击/键盘同路）应拉最近通知，不能开空面板");
 
   // 浮层 flip+shift：下方够放贴下方；下方不够、上方够翻上方；
   // 矮窗口上下都不够夹回视口内；左右贴边夹边，不溢出屏幕。
@@ -368,8 +374,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const loginInput = read("./app/components/login-ui/input.tsx");
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
   check(loginInput.includes("shadow-none"), "登录输入框应扁平无阴影");
-  // 不盲目全装：这批不新增运行时依赖。
-  for (const dep of ["sonner", "motion", "framer-motion", "@floating-ui/react", "@radix-ui/react-dropdown-menu", "stringers"]) {
+  // 不盲目全装：Radix 扩用只加 dialog/dropdown-menu，其余仍不装。
+  for (const dep of ["sonner", "motion", "framer-motion", "@floating-ui/react", "stringers"]) {
     check(!(dep in allDeps), `参考仓小步落地不应新增依赖：${dep}`);
   }
 }

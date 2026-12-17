@@ -4,6 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 /** 中文输入法组词中按回车是选词，不是发送/搜索/跳转。
  * React 事件看 nativeEvent.isComposing；keyCode 229 是老浏览器/部分输入法的组词标记，一并挡住。 */
@@ -493,12 +494,8 @@ export function ErrorState({ error, onRetry, label }: { error: Error; onRetry?: 
   );
 }
 
-/** 焦点陷阱用的可聚焦元素选择器（弹窗自身的 tabIndex=-1 不在其中）。 */
-const modalStack: symbol[] = [];
-const FOCUSABLE_SELECTOR = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
-
 /**
- * Modal（无障碍行为层，2026-12-09 补齐；2026-12-16 加 dirty 守卫）：
+ * Modal（Radix Dialog 行为层，2026-12-17 扩用；dirty/busy/离场口径不变）：
  * - 按 Esc 关闭；Tab 焦点锁在弹窗内，不跑到弹窗后面的页面上；
  * - role="dialog" + aria-modal + aria-labelledby；打开时焦点进弹窗，关闭后焦点还原到打开前的位置；
  * - 离场：点关闭/Esc/遮罩先加 is-closing 跑 150ms 离场动画，再调 onClose 让调用方卸载；
@@ -568,7 +565,6 @@ export function Modal({
   confirmCloseRef.current = confirmClose;
   const busyRef = useRef(busy);
   busyRef.current = busy;
-  const titleId = useId();
   const discardTitleId = useId();
   const discardDescId = useId();
 
@@ -614,121 +610,100 @@ export function Modal({
     }
   }, [busy]);
 
+  // 焦点还原目标在 Radix 抢焦点前记下；卸载时清离场定时器。
   useEffect(() => {
-    const stackId = Symbol("modal");
-    modalStack.push(stackId);
     previouslyFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    if (dialog) {
-      // 初始焦点给第一个输入框，没有输入框给取消按钮，绝不给右上 ✕（回车误关）
-      const firstInput = dialog.querySelector<HTMLElement>("input, select, textarea");
-      const cancelBtn = Array.from(dialog.querySelectorAll<HTMLElement>("button")).find((b) => /取消|知道了|关闭/.test(b.textContent || "") && b.getAttribute("aria-label") !== "关闭");
-      (firstInput ?? cancelBtn ?? dialog).focus();
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // 输入法组词中按 Esc 是取消选词，不是关弹窗。
-        if (isImeComposing(e)) return;
-        // 浮层栈：只有栈顶弹窗响应 Esc，底下表单不跟着关丢内容
-        if (modalStack[modalStack.length - 1] !== stackId) return;
-        e.preventDefault();
-        e.stopPropagation();
-        // 正在问「放弃吗」时按 Esc = 继续编辑，不直接丢表单。
-        if (confirmingDiscardRef.current) cancelDiscard();
-        else requestClose();
-        return;
-      }
-      if (e.key !== "Tab" || !dialogRef.current) return;
-      const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => !el.hasAttribute("disabled") && el.getClientRects().length > 0,
-      );
-      if (items.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
     return () => {
-      const i = modalStack.indexOf(stackId);
-      if (i >= 0) modalStack.splice(i, 1);
-      document.removeEventListener("keydown", onKeyDown);
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-      const prev = previouslyFocusedRef.current;
-      if (prev && document.contains(prev)) prev.focus();
     };
-  }, [requestClose, cancelDiscard]);
+  }, []);
 
   return (
-    <div className={`modal-backdrop${closing ? " is-closing" : ""}`} onClick={requestClose}>
-      <div
-        ref={dialogRef}
-        className={`modal${closing ? " is-closing" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="modal-head">
-          <h3 id={titleId}>{title}</h3>
-          <button
-            className="btn btn-ghost"
-            onClick={requestClose}
-            disabled={busy}
-            aria-label="关闭"
-            title={busy ? "保存中，暂时不能关闭" : undefined}
-          >
-            ✕
-          </button>
-        </header>
-        <ModalCloseContext.Provider value={requestClose}>
-          <div className="modal-body">{children}</div>
-        </ModalCloseContext.Provider>
-        {confirmingDiscard && (
-          <div
-            className="modal-discard"
-            role="alertdialog"
-            aria-labelledby={discardTitleId}
-            aria-describedby={discardDescId}
-          >
-            <div className="modal-discard-text">
-              <strong id={discardTitleId}>放弃未保存的修改吗？</strong>
-              <span id={discardDescId}>{confirmCloseMessage}</span>
+    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) requestClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className={`modal-backdrop${closing ? " is-closing" : ""}`} />
+        <DialogPrimitive.Content
+          ref={dialogRef}
+          className={`modal${closing ? " is-closing" : ""}`}
+          aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            // 输入法组词中按 Esc 是取消选词，不是关弹窗。
+            if (isImeComposing(e as unknown as ImeKeyboardEventLike)) return;
+            if (confirmingDiscardRef.current) cancelDiscard();
+            else requestClose();
+          }}
+          onPointerDownOutside={(e) => { e.preventDefault(); requestClose(); }}
+          onInteractOutside={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            const dialog = dialogRef.current;
+            if (!dialog) return;
+            // 初始焦点给第一个输入框，没有输入框给取消按钮，绝不给右上 ✕（回车误关）
+            const firstInput = dialog.querySelector<HTMLElement>("input, select, textarea");
+            const cancelBtn = Array.from(dialog.querySelectorAll<HTMLElement>("button")).find((b) => /取消|知道了|关闭/.test(b.textContent || "") && b.getAttribute("aria-label") !== "关闭");
+            (firstInput ?? cancelBtn ?? dialog).focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            const prev = previouslyFocusedRef.current;
+            if (prev && document.contains(prev)) prev.focus();
+          }}
+        >
+          <header className="modal-head">
+            <DialogPrimitive.Title asChild>
+              <h3>{title}</h3>
+            </DialogPrimitive.Title>
+            <button
+              className="btn btn-ghost"
+              onClick={requestClose}
+              disabled={busy}
+              aria-label="关闭"
+              title={busy ? "保存中，暂时不能关闭" : undefined}
+            >
+              ✕
+            </button>
+          </header>
+          <ModalCloseContext.Provider value={requestClose}>
+            <div className="modal-body">{children}</div>
+          </ModalCloseContext.Provider>
+          {confirmingDiscard && (
+            <div
+              className="modal-discard"
+              role="alertdialog"
+              aria-labelledby={discardTitleId}
+              aria-describedby={discardDescId}
+            >
+              <div className="modal-discard-text">
+                <strong id={discardTitleId}>放弃未保存的修改吗？</strong>
+                <span id={discardDescId}>{confirmCloseMessage}</span>
+              </div>
+              <div className="modal-discard-actions">
+                <button
+                  ref={continueButtonRef}
+                  type="button"
+                  className="btn btn-subtle"
+                  onClick={cancelDiscard}
+                >
+                  继续编辑
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => {
+                    confirmingDiscardRef.current = false;
+                    setConfirmingDiscard(false);
+                    forceClose();
+                  }}
+                >
+                  放弃修改
+                </button>
+              </div>
             </div>
-            <div className="modal-discard-actions">
-              <button
-                ref={continueButtonRef}
-                type="button"
-                className="btn btn-subtle"
-                onClick={cancelDiscard}
-              >
-                继续编辑
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => {
-                  confirmingDiscardRef.current = false;
-                  setConfirmingDiscard(false);
-                  forceClose();
-                }}
-              >
-                放弃修改
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
