@@ -17,7 +17,7 @@ import type {
 } from "./integration-control-repository.js";
 import type { IntegrationQueueDispatcher } from "./integration-queue.js";
 import type { ConnectionScope, ConnectorDefinition, IntegrationConnectorReview, ToolSnapshot } from "./integration-types.js";
-import { deriveWebhookSecret, normalizeVerifiedWebhook } from "./integration-webhook.js";
+import { deriveWebhookSecret, normalizeVerifiedWebhook, WebhookNonceRegistry } from "./integration-webhook.js";
 import { shanghaiToday } from "../local-date.js";
 
 const Ajv = createRequire(import.meta.url)("ajv") as new (options: Record<string, unknown>) => {
@@ -179,6 +179,8 @@ function inputSummary(input: Record<string, unknown>) {
 
 export class IntegrationControlPlaneService {
   private maintenanceTimer: NodeJS.Timeout | null = null;
+  // nonce 防重放登记（见 integration-webhook.ts WebhookNonceRegistry）
+  private readonly webhookNonces = new WebhookNonceRegistry();
 
   constructor(
     readonly repository: MysqlIntegrationControlRepository,
@@ -570,6 +572,16 @@ export class IntegrationControlPlaneService {
     const endpoint = await this.validateWebhookEndpoint(input.connectorCode, input.webhookPublicId);
     const secret = deriveWebhookSecret(this.credentialKey, endpoint);
     const normalized = normalizeVerifiedWebhook({ ...input, secret });
+    if (normalized.nonceHash) {
+      this.webhookNonces.checkAndRecord({
+        scope: endpoint.connectionId,
+        nonceHash: normalized.nonceHash,
+        payloadHash: normalized.payloadHash,
+        eventKeys: normalized.notifications.map(
+          (notification) => `${notification.externalEventId}\n${notification.eventType}`
+        )
+      });
+    }
     const receivedAt = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
     const accepted: Array<{ eventId: string; duplicate: boolean }> = [];

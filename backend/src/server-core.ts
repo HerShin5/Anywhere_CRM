@@ -400,12 +400,7 @@ const jsonBodyOptions = {
 const defaultJsonParser = express.json({ ...jsonBodyOptions, limit: process.env.JSON_BODY_LIMIT || "3mb" });
 // 12MB 附件按 base64 约 16MB，加上正文与 JSON 结构留到 20MB；服务端 12MB 解码后总量守门仍在路由里兜底。
 const mailCenterJsonParser = express.json({ ...jsonBodyOptions, limit: process.env.MAIL_CENTER_BODY_LIMIT || "20mb" });
-app.use((req, res, next) => {
-  const path = String(req.url || "").split("?")[0].replace(/\/+$/u, "");
-  const parser = MAIL_CENTER_UPLOAD_PATHS.has(path) ? mailCenterJsonParser : defaultJsonParser;
-  parser(req, res, next);
-});
-app.use(express.urlencoded({ extended: false, limit: "256kb" }));
+const urlencodedParser = express.urlencoded({ extended: false, limit: "256kb" });
 
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -423,7 +418,41 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "请求过于频繁，请稍后再试" }
 });
+// 2026-12-17 复核补强：限流必须排在请求体解析之前。旧顺序是先把
+// 3MB（邮件中心 20MB）JSON 全量读进内存解析、再限流，未登录攻击者
+// 不受限流约束就能反复逼服务端解析大包。现 /api 先过限流再解析；
+// 邮件中心 20MB 大包再加一道：先验登录（requireAuth 含 CSRF 校验，
+// 与路由挂载处同一口径、重复验一次无副作用），未登录连解析都不进。
+// 解析器只挂 /api：站内全部写接口都在 /api 下，静态/页面路径带
+// 大请求体不再触发解析。
 app.use("/api", apiLimiter);
+app.use((req, res, next) => {
+  const path = String(req.url || "").split("?")[0].replace(/\/+$/u, "");
+  if (path !== "/api" && !path.startsWith("/api/")) {
+    next();
+    return;
+  }
+  const parseThenUrlencoded = (parser: typeof defaultJsonParser) => {
+    parser(req, res, (parseError?: unknown) => {
+      if (parseError) {
+        next(parseError as Error);
+        return;
+      }
+      urlencodedParser(req, res, next);
+    });
+  };
+  if (MAIL_CENTER_UPLOAD_PATHS.has(path)) {
+    void requireAuth(req, res, (authError?: unknown) => {
+      if (authError) {
+        next(authError as Error);
+        return;
+      }
+      parseThenUrlencoded(mailCenterJsonParser);
+    });
+    return;
+  }
+  parseThenUrlencoded(defaultJsonParser);
+});
 
 // Public website intake is authenticated separately from human CRM sessions.
 // The credential is a scoped machine secret, never a CRM user password.
