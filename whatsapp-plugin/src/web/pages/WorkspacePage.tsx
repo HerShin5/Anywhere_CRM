@@ -133,7 +133,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     if (!requestedConversationIdRef.current) setMobileListOpen(true);
   }, [selectedAccountId]);
 
-  useEffect(() => setInspectorOpen(false), [selectedAccountId, selectedConversationId]);
+  useEffect(() => setInspectorOpen(false), [selectedAccountId]);
 
   const accounts = accountsQuery.data ?? [];
   const hasDemoAccount = Boolean(capabilitiesQuery.data?.demoProviderEnabled) && accounts.some((account) => account.provider === "demo");
@@ -237,7 +237,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
         </div>
       </aside>
 
-      <section className="chat-pane">
+      <section className={`chat-pane ${messagesQuery.isError ? "has-error" : ""}`}>
         {!selectedConversation || !selectedAccount ? (
           <EmptyState icon={<MessageSquareText size={26} />} title="选择一条会话" description="账号和会话永久绑定，发送时不会使用其他账号替代。" />
         ) : (
@@ -684,7 +684,7 @@ function Composer({ account, conversation, providerEnabled, onSent }: { account:
         <div className="composer-account"><span className={`status-dot status-${account.status}`} /><span>{account.name}</span></div>
         <input ref={fileInputRef} className="composer-file-input" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip" onChange={(event) => selectFile(event.target.files?.[0])} />
         <button type="button" className="attach-button" title={attachHint} aria-label={attachHint} disabled={!canAttach} onClick={() => fileInputRef.current?.click()}><Paperclip size={18} /></button>
-        <textarea value={body} onChange={(event) => setBody(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={!providerEnabled ? "当前环境已停用此 Provider" : account.status === "connected" ? "输入消息" : "账号离线，连接后才能发送"} disabled={!canSend} rows={1} />
+        <textarea value={body} onChange={(event) => setBody(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={!providerEnabled ? "当前环境已停用此 Provider" : account.status === "connected" ? "输入消息" : "账号离线，连接后才能发送"} disabled={!canSend} rows={1} />
         {account.provider === "meta" && <button type="button" className="template-button" title="发送已审核模板" disabled={!canSend} onClick={() => setShowTemplate(true)}><FileText size={17} /></button>}
         <button className="send-button" title="发送消息" disabled={(!body.trim() && !file) || send.isPending || !canSend || Boolean(file && !canAttach)}>{send.isPending ? <Spinner /> : <Send size={18} />}</button>
       </form>
