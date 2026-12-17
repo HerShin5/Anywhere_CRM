@@ -1806,6 +1806,8 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
   background: var(--surface-2); color: var(--muted); font-size: 13px; cursor: pointer; box-shadow: none;
 }
 .global-search-entry:hover { background: var(--surface-hover); color: var(--text); }
+.global-search-entry:focus { outline: none; }
+.global-search-entry:focus-visible { outline: none; border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-ring); }
 .global-search-entry-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .global-search-kbd {
   font-family: inherit; font-size: 11px; line-height: 1; color: var(--muted);

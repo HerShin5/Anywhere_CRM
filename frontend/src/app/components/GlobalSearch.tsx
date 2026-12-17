@@ -28,20 +28,31 @@ export function GlobalSearch() {
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const entryRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
+
+  // 关闭后不把焦点留回入口按钮：否则入口出现焦点框，且紧接着按回车会把面板复开。
+  // 输入框卸载后浏览器可能异步把焦点还给入口，故立即 + 下一帧各 blur 一次。
+  const closeSearch = () => {
+    setOpen(false);
+    entryRef.current?.blur();
+    requestAnimationFrame(() => entryRef.current?.blur());
+  };
 
   // Ctrl/Cmd+K 全局唤起（输入框里也生效，命令面板惯例）；再按一次关闭。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        if (open) closeSearch();
+        else setOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +103,7 @@ export function GlobalSearch() {
   }, [active]);
 
   const go = (item: GlobalSearchItem) => {
-    setOpen(false);
+    closeSearch();
     // 客户 path 后端已带 ?id= 深链；其余列表页补 ?id= 让目标页高亮该行/卡片。
     navigate(item.path.includes("?") ? item.path : `${item.path}?id=${encodeURIComponent(item.id)}`);
   };
@@ -102,7 +113,7 @@ export function GlobalSearch() {
     if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       e.preventDefault(); e.stopPropagation();
-      setOpen(false);
+      closeSearch();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((v) => (flat.length ? (v + 1) % flat.length : 0));
@@ -122,8 +133,10 @@ export function GlobalSearch() {
   return (
     <>
       <button
+        ref={entryRef}
         type="button"
         className="global-search-entry"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(true)}
         aria-label="全局搜索（Ctrl+K）"
         title="全局搜索（Ctrl+K）"
@@ -134,7 +147,7 @@ export function GlobalSearch() {
       </button>
 
       {open && (
-        <div className="gs-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div className="gs-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSearch(); }}>
           <div className="gs-panel" role="dialog" aria-modal="true" aria-label="全局搜索">
             <div className="gs-input-row">
               {SearchIcon ? <SearchIcon size={17} /> : null}
