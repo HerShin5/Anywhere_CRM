@@ -16,7 +16,7 @@ import { hasIamPermission, requireAuth } from "../auth.js";
 import { getSupplierRepository } from "../supplier-repository.js";
 import { contentDisposition, FILE_CHUNK_BYTES, FILE_MAX_BYTES, getFileRepository, isPreviewable, LocalStorageDriver, type MysqlFileRepository, sanitizeOriginalName, sniffFileType, type StoredFile, UPLOAD_SESSION_MAX_OPEN, UPLOAD_SESSION_TTL_MS } from "../file-storage.js";
 import { deriveQueue, isHeicFile, isOfficeFile, previewCapabilityIssue, probeDeriveCapabilities, retryDerivation } from "../file-derive.js";
-import { buildWatermarkText, createShareToken, hashSharePassword, SHARE_BLOCK_TEXT, shareBlockReason, shareCookieMatches, shareCookieName, shareCookieValue, sharePageHtml, verifySharePassword, watermarkPdf } from "../file-share.js";
+import { buildWatermarkText, createShareToken, hashSharePassword, SHARE_BLOCK_TEXT, shareBlockReason, shareCookieMatches, shareCookieName, SHARE_COOKIE_TTL_SECONDS, shareCookieValue, sharePageHtml, verifySharePassword, watermarkPdf } from "../file-share.js";
 import { buildZipStream, mergePdfs } from "../file-bundle.js";
 import { type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
@@ -1804,7 +1804,7 @@ export function registerFilesRoutes(app: Express) {
     // P2-20 FIX (2026-12-06): Added Secure flag to prevent cookie theft over HTTP.
     const isSecure = process.env.NODE_ENV === "production" || req.protocol === "https";
     const secureFlag = isSecure ? "; Secure" : "";
-    res.setHeader("Set-Cookie", `${shareCookieName(token)}=${shareCookieValue(target.share)}; Path=/api/share/${token}; Max-Age=7200; HttpOnly; SameSite=Lax${secureFlag}`);
+    res.setHeader("Set-Cookie", `${shareCookieName(token)}=${shareCookieValue(target.share)}; Path=/api/share/${token}; Max-Age=${SHARE_COOKIE_TTL_SECONDS}; HttpOnly; SameSite=Lax${secureFlag}`);
     res.redirect(303, `/api/share/${encodeURIComponent(token)}`);
   }));
 
@@ -1823,34 +1823,56 @@ export function registerFilesRoutes(app: Express) {
         return;
       }
     }
-    // 先扣次数再取字节：反过来的话，并发请求都能读到文件后才扣，次数形同虚设
-    if (!(await repository.consumeShareView(share.id))) {
-      res.status(403).json({ message: SHARE_BLOCK_TEXT.exhausted });
-      return;
-    }
-
     const wantsDownload = share.mode === "download" && String(req.query.download || "") === "1";
     const watermark = share.watermarkText || buildWatermarkText({ token });
     const isPdf = file.mime === "application/pdf" || /\.pdf$/iu.test(file.originalName);
     const isImage = file.mime.startsWith("image/");
 
-    let bytes: Buffer | null = null;
-    let mime = file.mime;
+    // 2026-12-17 深挖批：先定「给什么字节」再扣次数。
+    // 旧顺序先扣后取，格式不支持/派生件没好也白烧一次查看次数；
+    // 且预览图片直接给原图——preview 与 download 没区别，还把 EXIF
+    // （含定位）一并送出。现预览图片只给 900px 缩略派生件（转换时
+    // 已剥 EXIF），没生成好就入队并回 425，不扣次数、不回落原图。
+    type ShareBytesPlan =
+      | { kind: "watermarkedPdf"; source: StoredFile }
+      | { kind: "raw"; key: string; mime: string };
+    let plan: ShareBytesPlan | null = null;
     if (isPdf) {
-      bytes = await watermarkedPdfBytes(file, watermark);
+      plan = { kind: "watermarkedPdf", source: file };
     } else if (!wantsDownload) {
-      // 预览：Office 用转出来的 PDF（同样烧水印），图片给原图、水印靠页面叠层
+      // 预览：Office 用转出来的 PDF（同样烧水印），图片用缩略派生件
       const preview = await repository.findDerivative(file.id, "preview_pdf");
       if (preview?.status === "ready" && preview.storageKey) {
-        bytes = await watermarkedPdfBytes({ ...file, key: preview.storageKey, sha256: `${file.sha256}-pdf` }, watermark);
-        mime = "application/pdf";
+        plan = { kind: "watermarkedPdf", source: { ...file, key: preview.storageKey, sha256: `${file.sha256}-pdf` } };
       } else if (isImage) {
-        bytes = await fileDriver.read(file.key);
+        const thumb = await repository.findDerivative(file.id, "thumb");
+        if (thumb?.status === "ready" && thumb.storageKey) {
+          plan = { kind: "raw", key: thumb.storageKey, mime: "image/jpeg" };
+        } else if (thumb?.status === "failed") {
+          res.status(415).json({ message: "该图片暂时无法生成预览，请联系发送方提供 PDF" });
+          return;
+        } else {
+          deriveQueue.enqueue(file.id);
+          res.status(425).json({ message: "预览正在生成，请稍候刷新", status: "processing" });
+          return;
+        }
       }
     } else {
-      bytes = await fileDriver.read(file.key);
+      plan = { kind: "raw", key: file.key, mime: file.mime };
     }
-
+    if (!plan) {
+      res.status(415).json({ message: "该格式暂不支持在线查看，请联系发送方提供 PDF" });
+      return;
+    }
+    // 先扣次数再取字节：反过来的话，并发请求都能读到文件后才扣，次数形同虚设
+    if (!(await repository.consumeShareView(share.id))) {
+      res.status(403).json({ message: SHARE_BLOCK_TEXT.exhausted });
+      return;
+    }
+    const bytes = plan.kind === "watermarkedPdf"
+      ? await watermarkedPdfBytes(plan.source, watermark)
+      : await fileDriver.read(plan.key);
+    const mime = plan.kind === "watermarkedPdf" ? "application/pdf" : plan.mime;
     if (!bytes) {
       res.status(415).json({ message: "该格式暂不支持在线查看，请联系发送方提供 PDF" });
       return;

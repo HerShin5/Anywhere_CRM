@@ -86,10 +86,10 @@ check("shareBlockReason 四种状态", () => {
   assert.ok(SHARE_BLOCK_TEXT.expired.length > 0);
 });
 
-check("通行 cookie：值可重算、长度不同直接拒", () => {
+check("通行 cookie：带服务端过期时刻、篡改直接拒", () => {
   const share = baseShare({ passwordHash: hashSharePassword("pw") });
   const value = shareCookieValue(share);
-  assert.equal(value.length, 32);
+  assert.match(value, /^\d+\.[0-9a-f]{32}$/u, "cookie 应为 过期时刻.签名");
   assert.equal(shareCookieMatches(share, value), true);
   assert.equal(shareCookieMatches(share, `${value}x`), false);
   assert.equal(shareCookieMatches(share, ""), false);

@@ -18,6 +18,7 @@ import { excelNumber, sendXlsxDownload } from "../excel-export.js";
 import { shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { auditOp } from "../audit-log.js";
+import { checkIdempotency, idempotencyFingerprint, readIdempotencyKey, recordIdempotency } from "../idempotency-registry.js";
 
 /* ==========================================================================
  * 订单（履约主档）
@@ -379,7 +380,9 @@ export function registerOrdersRoutes(app: Express) {
       productionRequired: z.boolean().optional().default(false),
       expectedShipAt: z.string().trim().max(20).optional().default(""),
       remark: z.string().trim().max(2000).optional().default(""),
-      items: z.array(orderItemInputSchema).min(1).max(100)
+      items: z.array(orderItemInputSchema).min(1).max(100),
+      /** 可选幂等键（也可走 Idempotency-Key 头）：同键重发返回第一次建的单，不重复建单。 */
+      idempotencyKey: z.string().trim().max(200).optional()
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -388,6 +391,29 @@ export function registerOrdersRoutes(app: Express) {
     }
     const body = parsed.data;
     const store = getStore();
+    // 幂等：同键同载荷重发返回第一次建的单；同键不同载荷 409。
+    // check→建→record 全在同步段，中间不 await，并发重发不会双建。
+    const idempotencyKey = readIdempotencyKey(req);
+    const fingerprint = idempotencyFingerprint({
+      customerId: body.customerId, dealId: body.dealId,
+      companyOrderNo: body.companyOrderNo, currency: body.currency,
+      incoterm: body.incoterm, paymentTerm: body.paymentTerm,
+      portLoading: body.portLoading, portDischarge: body.portDischarge,
+      buyerPoNo: body.buyerPoNo, productionRequired: body.productionRequired,
+      expectedShipAt: body.expectedShipAt, remark: body.remark, items: body.items
+    });
+    const idempotency = checkIdempotency("order.create", req.user!.teamId, req.user!.id, idempotencyKey, fingerprint);
+    if (idempotency.state === "conflict") {
+      res.status(409).json({ message: "Idempotency-Key 已用于另一张不同的订单，请换一个键" });
+      return;
+    }
+    if (idempotency.state === "replay") {
+      const existing = store.orders.find((item) => item.id === idempotency.resultId && item.teamId === req.user!.teamId);
+      if (existing) {
+        res.status(200).json({ order: orderView(store, existing), idempotentReplay: true });
+        return;
+      }
+    }
     const customer = store.customers.find((item) => item.id === body.customerId && canSeeOwner(req.user!, item.ownerId, item.teamId));
     if (!customer) {
       res.status(404).json({ message: "客户不存在或无权访问" });
@@ -439,6 +465,7 @@ export function registerOrdersRoutes(app: Express) {
       return;
     }
     store.orders.push(order);
+    recordIdempotency("order.create", req.user!.teamId, req.user!.id, idempotencyKey, fingerprint, order.id);
     store.orderItems.push(...items);
     store.orderEvents.push({
       id: `orde_${orderId}_created`,

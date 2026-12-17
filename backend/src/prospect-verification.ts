@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { isPrivateNetworkAddress } from "./provider-network-security.js";
 import type {
   ProspectVerificationCheck,
   ProspectVerificationReport,
@@ -355,61 +356,8 @@ export function ensureProspectVerificationReport<
   return opportunity;
 }
 
-function isPrivateIpv4(hostname: string) {
-  const parts = hostname.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return false;
-  }
-  // NEW-P2-B FIX (2026-12-06): 与 outbound-security.ts 对齐，补 100.64.0.0/10、
-  // 192.0.0.0/24（精确到第三 octet 为 0）、198.18.0.0/15 与 224.0.0.0/4 组播；
-  // 此前只拦 10/127/169.254/172.16-31/192.168/0。
-  return parts[0] === 10
-    || parts[0] === 127
-    || (parts[0] === 169 && parts[1] === 254)
-    || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
-    || (parts[0] === 192 && parts[1] === 168)
-    || (parts[0] === 192 && parts[1] === 0 && parts[2] === 0)
-    || (parts[0] === 198 && parts[1] >= 18 && parts[1] <= 19)
-    || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127)
-    || parts[0] >= 224
-    || parts[0] === 0;
-}
-
-function isPrivateIpv6(hostname: string) {
-  const value = hostname.toLocaleLowerCase().split("%")[0];
-  if (value.startsWith("::ffff:")) {
-    // NEW-P2-B FIX (2026-12-06): IPv4 映射地址按映射出的 IPv4 段判定。
-    const mapped = value.slice("::ffff:".length);
-    if (mapped.includes(".")) return isPrivateIpv4(mapped);
-    const parts = mapped.split(":");
-    if (parts.length === 2 && parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) {
-      const high = Number.parseInt(parts[0], 16);
-      const low = Number.parseInt(parts[1], 16);
-      return isPrivateIpv4([
-        high >> 8,
-        high & 0xff,
-        low >> 8,
-        low & 0xff
-      ].join("."));
-    }
-    return true;
-  }
-  return value === "::"
-    || value === "::1"
-    || value.startsWith("fc")
-    || value.startsWith("fd")
-    || value.startsWith("fe8")
-    || value.startsWith("fe9")
-    || value.startsWith("fea")
-    || value.startsWith("feb");
-}
-
-function isPrivateAddress(address: string) {
-  const family = isIP(address);
-  if (family === 4) return isPrivateIpv4(address);
-  if (family === 6) return isPrivateIpv6(address);
-  return true;
-}
+// 私网判定与 provider-network-security 共用唯一口径（字节级，见该文件头注）。
+const isPrivateAddress = isPrivateNetworkAddress;
 
 export async function normalizeWebsiteReference(rawUrl: string) {
   const raw = rawUrl.trim();
@@ -421,7 +369,9 @@ export async function normalizeWebsiteReference(rawUrl: string) {
   if (url.username || url.password) {
     throw new Error("官网链接不能包含账号或密码");
   }
-  const hostname = url.hostname.replace(/\.$/u, "").toLocaleLowerCase();
+  // IPv6 字面量 url.hostname 带方括号（[::1]），不剥掉 isIP 认不出、
+  // 会绕过字面私网检查落到 DNS 分支（测试环境还直接放行）。先剥括号。
+  const hostname = url.hostname.replace(/^\[(.*)\]$/u, "$1").replace(/\.$/u, "").toLocaleLowerCase();
   if (!hostname
     || hostname === "localhost"
     || hostname.endsWith(".localhost")
@@ -449,7 +399,7 @@ export async function normalizeWebsiteReference(rawUrl: string) {
       throw new Error("官网链接不能使用内网或回环地址");
     }
   }
-  url.hostname = hostname;
+  url.hostname = isIP(hostname) === 6 ? `[${hostname}]` : hostname;
   url.hash = "";
   return url.toString();
 }

@@ -244,6 +244,52 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** 发邮件每日上限（每密钥），防 AI 成本放大攻击。 */
 export const MCP_MAIL_DAILY_LIMIT = 50;
 
+/**
+ * 每日发信额度台账（2026-12-17 深挖批修竞态）。
+ *
+ * 旧判定数 mcpToolCallLogs 里今日 ok 的条数，但日志在 executeMcpTool 的
+ * finally 里、邮件发完之后才写：并发 N 个发送在任何一个写日志前都通过
+ * 检查，日限形同虚设；且日志全局只留最近 1000 条，其他工具调用一多，
+ * 今日发信记录被挤掉、计数还会倒退。
+ *
+ * 现改同步预留：发送前在同一同步段里占一个名额（inflight），成功转
+ * 已用（used），失败释放。used 首次按日志初始化（重启后不从零算），
+ * 之后只增不减、不受日志截断影响。单实例口径（与现行 Store 约束一致）；
+ * 跨天条目顺手清掉，台账不会无限长。
+ */
+interface McpMailDayLedger { used: number; inflight: number }
+const mcpMailLedgers = new Map<string, McpMailDayLedger>();
+
+function mcpMailLedger(keyId: string, today: string): McpMailDayLedger {
+  const ledgerKey = `${keyId}\n${today}`;
+  let ledger = mcpMailLedgers.get(ledgerKey);
+  if (!ledger) {
+    for (const key of [...mcpMailLedgers.keys()]) {
+      if (!key.endsWith(`\n${today}`)) mcpMailLedgers.delete(key);
+    }
+    const used = getStore().mcpToolCallLogs.filter(
+      (l) => l.keyId === keyId && l.toolName === "crm_send_email" && l.ok && shanghaiDateKey(l.createdAt) === today,
+    ).length;
+    ledger = { used, inflight: 0 };
+    mcpMailLedgers.set(ledgerKey, ledger);
+  }
+  return ledger;
+}
+
+/** 同步占名额：占到返回释放函数（成功传 true 转已用、失败传 false 退回），占不到返回 null。 */
+export function reserveMcpMailSlot(keyId: string, today = shanghaiToday()): ((sent: boolean) => void) | null {
+  const ledger = mcpMailLedger(keyId, today);
+  if (ledger.used + ledger.inflight >= MCP_MAIL_DAILY_LIMIT) return null;
+  ledger.inflight += 1;
+  let settled = false;
+  return (sent: boolean) => {
+    if (settled) return;
+    settled = true;
+    ledger.inflight = Math.max(0, ledger.inflight - 1);
+    if (sent) ledger.used += 1;
+  };
+}
+
 // ============================================================
 // 工具执行
 // ============================================================
@@ -350,6 +396,43 @@ export async function executeMcpTool(
     // 防抖合并，避免每次工具调用都触发 persistAll 全表重写。
     scheduleMcpLogPersist(store);
   }
+}
+
+/** crm_send_email 的实际发送：先校验收件人归属，真发送前同步预留日限名额。 */
+async function sendMcpEmail(
+  user: SessionUser,
+  keyId: string,
+  p: z.infer<typeof sendEmailSchema>,
+): Promise<{ sent: boolean; to: string; subject: string }> {
+  const store = getStore();
+  // P0-7 FIX (2026-12-06)：收件人归属强制校验，不再是"提供时才校验"。
+  // customerId 现为必填；客户须属于本团队，且档案须登记邮箱、与收件人一致。
+  // 档案无邮箱时拒绝发送（不能用"无邮箱可比对"绕过校验）。
+  const customer = teamCustomers(user).find((c) => c.id === p.customerId);
+  if (!customer) throw new McpToolError("NOT_FOUND", "关联客户不存在或不属于本团队");
+  if (!customer.email) {
+    throw new McpToolError("INVALID_PARAMS", "客户档案未登记邮箱，无法发送");
+  }
+  if (customer.email.toLowerCase() !== p.to.toLowerCase()) {
+    throw new McpToolError("INVALID_PARAMS", "收件人与客户档案邮箱不一致");
+  }
+  // sendOutboundEmail 需要完整的 User 记录（含 SMTP 配置），SessionUser 只有摘要字段。
+  const fullUser = store.users.find((u) => u.id === user.id);
+  if (!fullUser) throw new McpToolError("NOT_FOUND", "发件人账号不存在");
+  // 每密钥每日上限：校验全过后、真正发送前同步占名额，并发占不到直接拒；
+  // 校验失败不占名额，发送失败退回，成功转已用（见台账头注）。
+  const releaseMailSlot = reserveMcpMailSlot(keyId);
+  if (!releaseMailSlot) {
+    throw new McpToolError("RATE_LIMITED", `今日发邮件已达上限（${MCP_MAIL_DAILY_LIMIT} 封）`);
+  }
+  try {
+    await sendOutboundEmail(fullUser, { to: p.to, subject: p.subject, body: p.body });
+  } catch (err) {
+    releaseMailSlot(false);
+    throw err;
+  }
+  releaseMailSlot(true);
+  return { sent: true, to: p.to, subject: p.subject };
 }
 
 async function runTool(
@@ -532,30 +615,7 @@ async function runTool(
     case "crm_send_email": {
       const p = sendEmailSchema.parse(input);
       if (!EMAIL_RE.test(p.to)) throw new McpToolError("INVALID_PARAMS", "收件人邮箱格式无效");
-      // 每密钥每日上限。
-      const today = shanghaiToday();
-      const sentToday = store.mcpToolCallLogs.filter(
-        (l) => l.keyId === keyId && l.toolName === "crm_send_email" && l.ok && shanghaiDateKey(l.createdAt) === today,
-      ).length;
-      if (sentToday >= MCP_MAIL_DAILY_LIMIT) {
-        throw new McpToolError("RATE_LIMITED", `今日发邮件已达上限（${MCP_MAIL_DAILY_LIMIT} 封）`);
-      }
-      // P0-7 FIX (2026-12-06)：收件人归属强制校验，不再是"提供时才校验"。
-      // customerId 现为必填；客户须属于本团队，且档案须登记邮箱、与收件人一致。
-      // 档案无邮箱时拒绝发送（不能用"无邮箱可比对"绕过校验）。
-      const customer = teamCustomers(user).find((c) => c.id === p.customerId);
-      if (!customer) throw new McpToolError("NOT_FOUND", "关联客户不存在或不属于本团队");
-      if (!customer.email) {
-        throw new McpToolError("INVALID_PARAMS", "客户档案未登记邮箱，无法发送");
-      }
-      if (customer.email.toLowerCase() !== p.to.toLowerCase()) {
-        throw new McpToolError("INVALID_PARAMS", "收件人与客户档案邮箱不一致");
-      }
-      // sendOutboundEmail 需要完整的 User 记录（含 SMTP 配置），SessionUser 只有摘要字段。
-      const fullUser = store.users.find((u) => u.id === user.id);
-      if (!fullUser) throw new McpToolError("NOT_FOUND", "发件人账号不存在");
-      await sendOutboundEmail(fullUser, { to: p.to, subject: p.subject, body: p.body });
-      return { sent: true, to: p.to, subject: p.subject };
+      return sendMcpEmail(user, keyId, p);
     }
 
     case "crm_team_stats": {
