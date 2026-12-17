@@ -179,7 +179,10 @@ export interface EnsuredCrmCustomer {
 
 /**
  * 按 WhatsApp 号码找已有 CRM 客户，没有就真建一个（owner=触发人）。
- * 同名同国家已存在时后端 409 带 existingId，直接认领那个，不重复建。
+ * 后端按公司名+国家查重，409 带 existingId：只有那个客户的 WhatsApp
+ * 与本号码一致（或还没填号码）才认领；同名不同号是另一个号码的客户，
+ * 不能误认领到旧客户头上（客户列表按号码找不到就是这么来的），
+ * 改用「名字 号码」消歧再建一次。
  */
 export async function ensureCrmCustomerForWhatsAppContact(
   client: CrmClient,
@@ -195,19 +198,30 @@ export async function ensureCrmCustomerForWhatsAppContact(
   );
   if (existing) return { customer: existing, created: false };
   const company = contact.displayName.trim() || phone;
-  try {
-    const customer = await client.createCustomer(userId, {
-      company,
-      contact: company,
-      whatsapp: phone,
-      source: "WhatsApp"
-    });
-    return { customer, created: true };
-  } catch (error) {
-    const existingId = error instanceof CrmUnavailableError
-      ? (error.body as { existingId?: string } | null)?.existingId
-      : undefined;
-    if (existingId) return { customer: { id: existingId, company, whatsapp: phone }, created: false };
-    throw error;
+  const candidates = company === phone ? [company] : [company, `${company} ${phone}`];
+  for (const [index, candidate] of candidates.entries()) {
+    try {
+      const customer = await client.createCustomer(userId, {
+        company: candidate,
+        contact: company,
+        whatsapp: phone,
+        source: "WhatsApp"
+      });
+      return { customer, created: true };
+    } catch (error) {
+      const existingId = error instanceof CrmUnavailableError
+        ? (error.body as { existingId?: string } | null)?.existingId
+        : undefined;
+      if (!existingId) throw error;
+      const duplicate = (payload.customers ?? []).find((item) => item.id === existingId);
+      const duplicatePhone = normalizePhone(duplicate?.whatsapp);
+      if (duplicate && (!duplicatePhone || duplicatePhone === phone)) {
+        return { customer: duplicate, created: false };
+      }
+      if (index === candidates.length - 1) {
+        return { customer: { id: existingId, company: candidate, whatsapp: phone }, created: false };
+      }
+    }
   }
+  throw new CrmUnavailableError("CRM 客户创建失败，关联未完成");
 }

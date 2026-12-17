@@ -45,6 +45,25 @@ export class CrmAutoCreateService {
     return task;
   };
 
+  /**
+   * 已有 anywhere_crm 关联也要验真：历史上同名不同号曾误认领到旧客户，
+   * sourceContactId 指向的客户 WhatsApp 与本号码对不上就重新建档自愈。
+   * CRM 查不到时保守跳过（不重复建），下一条入站再验。
+   */
+  private async existingLinkIsValid(ownerUserId: string, customerId: string, phone: string): Promise<boolean> {
+    try {
+      const payload = await this.crmClient.getJson<{ customers?: Array<{ id: string; whatsapp?: string }> }>(
+        ownerUserId, "/api/customers", { query: { scope: "mine" } }
+      );
+      const customer = (payload.customers ?? []).find((item) => item.id === customerId);
+      if (!customer) return false;
+      const customerPhone = normalizePhone(customer.whatsapp);
+      return !customerPhone || customerPhone === phone;
+    } catch {
+      return true;
+    }
+  }
+
   private async createIfNeeded(
     accountId: string,
     contact: Contact,
@@ -56,7 +75,7 @@ export class CrmAutoCreateService {
     const existing = (await this.repository.listCrmContacts()).find(
       (item) => normalizePhone(item.phone) === phone && item.source === "anywhere_crm"
     );
-    if (existing) return;
+    if (existing && await this.existingLinkIsValid(ownerUserId, existing.sourceContactId, phone)) return;
     try {
       const ensured = await ensureCrmCustomerForWhatsAppContact(this.crmClient, ownerUserId, contact);
       const crmContact = await this.repository.upsertExternalCrmContact(contact.id, {
