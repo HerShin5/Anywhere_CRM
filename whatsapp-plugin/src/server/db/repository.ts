@@ -1961,7 +1961,7 @@ export class Repository {
 
   async listMessages(conversationId: string, ownerUserId?: string): Promise<ChatMessage[]> {
     const result = await this.database.query<MessageTranslationRow>(
-      `${this.messageSelect()} JOIN channel_accounts a ON a.id=m.account_id WHERE m.conversation_id=$1 AND ($2::text IS NULL OR a.owner_user_id=$2) ORDER BY m.occurred_at,t.created_at`,
+      `${this.messageSelect()} JOIN channel_accounts a ON a.id=m.account_id WHERE m.conversation_id=$1 AND ($2::text IS NULL OR a.owner_user_id=$2) ORDER BY m.occurred_at ASC,m.created_at ASC,m.id ASC`,
       [conversationId, ownerUserId ?? null]
     );
     return this.assembleMessages(result.rows);

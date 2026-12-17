@@ -1573,3 +1573,23 @@ label { gap: 7px; }
 @media (prefers-reduced-motion: reduce) {
   .message-row, .conversation-row, .settings-section, .training-step, .automation-card { animation: none; }
 }
+
+/* 审计 P0 收口：报错网格、跟进项列数、自动化贴边、错误文案限宽 */
+.chat-pane.has-error { grid-template-rows: 60px auto minmax(0, 1fr) auto; }
+.followup-item.crm-todo { grid-template-columns: 3px minmax(0, 1fr) auto auto; }
+.error-text { max-width: none; overflow-wrap: anywhere; }
+.automation-run-list { padding: 0 18px 18px; }
+.delivery-list { padding: 14px 18px; }
+.settings-section > .notice { margin: 0 18px 14px; }
+.rhythm-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.automation-run-stats, .automation-stat-row { flex-wrap: wrap; }
+.rule-row { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.2fr) auto 72px; }
+.page-ai .provider-row { grid-template-columns: 34px minmax(0, 1fr) auto auto auto; }
+.settings-section > header > div { min-width: 0; }
+.event-view { padding: 18px; }
+.message-bubble { min-width: min(96px, 100%); }
+.message-file-card { min-width: min(300px, 100%); }
+.message-media-preview { max-width: 100%; }
+.inspector-pane { overflow-x: hidden; }
+.activity-quick-form .form-grid.two { grid-template-columns: 1fr; }
+@media (max-width: 720px) { .automation-run-row { grid-template-columns: 1fr; gap: 12px; } }
