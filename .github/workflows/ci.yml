@@ -43,6 +43,8 @@ jobs:
           node scripts/check-ensure-baseline.mjs
       # xlsx (SheetJS) is vendored in vendor/ and referenced via file:,
       # so npm ci does not depend on cdn.sheetjs.com availability.
+      - name: Install ffmpeg (whatsapp voice-message tests spawn it)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Install (root workspaces)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install (whatsapp-plugin)

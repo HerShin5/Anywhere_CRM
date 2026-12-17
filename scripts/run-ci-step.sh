@@ -11,7 +11,8 @@ if [ "$code" -ne 0 ]; then
 import re, sys
 text = open(sys.argv[1], errors="replace").read()
 text = re.sub(r"\x1b\[[0-9;]*m", "", text)
-tail = text[-2500:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+lines=[l for l in text.splitlines() if not l.startswith("npm error command")]
+tail = "\n".join(lines)[-8000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 print(f"::error title=CI step failed (log tail)::{tail}")
 PYEOF
 fi
