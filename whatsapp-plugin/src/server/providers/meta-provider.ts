@@ -9,6 +9,7 @@ import { EncryptionService } from "../security/encryption.js";
 import { TranslationService, detectLanguage } from "../services/translation.js";
 import { ConversationIntelligenceService } from "../services/conversation-intelligence.js";
 import type { ChannelProvider, SendMediaCommand, SendMessageCommand, SendTemplateMessageCommand } from "./types.js";
+import type { CrmAutoCreateHandler } from "../services/crm-auto-create.js";
 
 const META_SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -126,7 +127,9 @@ export class MetaProvider implements ChannelProvider {
     config: AppConfig,
     private readonly intelligence?: ConversationIntelligenceService,
     /** 入站消息落库后的扩展点：自动聊在这里决定是否生成草稿。 */
-    private readonly onInbound?: (message: ChatMessage) => void
+    private readonly onInbound?: (message: ChatMessage) => void,
+    /** 入站自动建档（真建 CRM 客户）；不传则不自动建档，绝不退回沙盒假成功。 */
+    private readonly crmAutoCreate?: CrmAutoCreateHandler | null
   ) {
     this.graphBaseUrl = (config.metaGraphBaseUrl ?? "https://graph.facebook.com").replace(/\/+$/u, "");
   }
@@ -716,12 +719,8 @@ export class MetaProvider implements ChannelProvider {
       this.realtime.publish("conversation.upserted", accountId, conversation);
       this.realtime.publish("message.received", accountId, message);
 
-      const accountOwner = await this.repository.getAccount(accountId);
-      const preference = await this.repository.getTranslationPreference(accountOwner?.ownerUserId ?? undefined);
-      if (preference.crmAutoCreate && !contact.crmContactId) {
-        const crmContact = await this.repository.createCrmContact(contact.id);
-        this.realtime.publish("crm.contact.created", accountId, crmContact);
-      }
+      // 自动建档走真建 CRM 客户路，不再只写沙盒表假装建档。
+      await this.crmAutoCreate?.(accountId, contact).catch(() => undefined);
       void this.translation.processIncoming(message).catch(() => {
         this.publishTranslationFailure(accountId);
       });

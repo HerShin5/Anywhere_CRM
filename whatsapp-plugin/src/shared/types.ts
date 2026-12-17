@@ -91,6 +91,8 @@ export interface Contact {
   origin: ContactOrigin;
   lastSeenAt: string | null;
   crmContactId: string | null;
+  /** crm_contacts.source：anywhere_crm=真关联 CRM 客户；其余是旧沙盒标记，不算建档。 */
+  crmContactSource: string | null;
   createdAt: string;
   updatedAt: string;
 }
