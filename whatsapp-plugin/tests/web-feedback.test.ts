@@ -68,4 +68,17 @@ describe("插件次级动作反馈", () => {
     expect(automation).toContain("运行节奏已保存并生效");
     expect(automation).toContain("保存没成功");
   });
+
+  it("十页巡检：会话按日分组排序、训练锚点、小字下限", () => {
+    const css = read("../src/web/styles.css");
+    const workspace = read("../src/web/pages/WorkspacePage.tsx");
+    const training = read("../src/web/pages/TrainingPage.tsx");
+    expect(workspace).toContain("formatDayLabel(message.occurredAt)");
+    expect(workspace).toContain("sort((a, b) => new Date(a.occurredAt)");
+    expect(workspace).not.toContain("<span>今天</span>");
+    expect(training).toContain("training-anchor-nav");
+    expect(css).toContain("--settings-max: 1320px");
+    expect(css).toContain(".library-kind-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }");
+    expect(css).toContain(".primary-nav { scrollbar-width: none; }");
+  });
 });

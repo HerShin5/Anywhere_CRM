@@ -278,7 +278,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
                 void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(selectedAccount.id) });
               }}
             />
-            <Composer account={selectedAccount} conversation={selectedConversation} providerEnabled={selectedAccount.provider !== "demo" || Boolean(capabilitiesQuery.data?.demoProviderEnabled)} onSent={() => {
+            <Composer key={selectedConversation.id} account={selectedAccount} conversation={selectedConversation} providerEnabled={selectedAccount.provider !== "demo" || Boolean(capabilitiesQuery.data?.demoProviderEnabled)} onSent={() => {
               void queryClient.invalidateQueries({ queryKey: queryKeys.messages(selectedConversation.id) });
               void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(selectedAccount.id) });
             }} />
@@ -485,7 +485,7 @@ function ConversationRow({ conversation, selected, onClick }: { conversation: Co
   return (
     <button className={`conversation-row ${selected ? "is-selected" : ""}`} onClick={onClick}>
       <span className="avatar">{conversation.contactName.slice(0, 2)}</span>
-      <span className="conversation-copy"><span><strong>{conversation.contactName}</strong><time>{conversation.lastMessageAt ? new Date(conversation.lastMessageAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : ""}</time></span><small>{conversation.lastMessage ?? "暂无消息"}</small></span>
+      <span className="conversation-copy"><span><strong>{conversation.contactName}</strong><time>{conversation.lastMessageAt ? formatConversationTime(conversation.lastMessageAt) : ""}</time></span><small>{conversation.lastMessage ?? "暂无消息"}</small></span>
       {conversation.unreadCount > 0 && <span className="unread-count">{conversation.unreadCount}</span>}
     </button>
   );
@@ -517,6 +517,20 @@ function MessageMediaContent({ message }: { message: ChatMessage }) {
   );
 }
 
+
+function dayKey(value: string) { const d = new Date(value); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function formatDayLabel(value: string) {
+  const d = new Date(value); const today = new Date(); const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (dayKey(value) === dayKey(today.toISOString())) return "今天";
+  if (dayKey(value) === dayKey(yesterday.toISOString())) return "昨天";
+  return d.toLocaleDateString("zh-CN", { year: d.getFullYear() === today.getFullYear() ? undefined : "numeric", month: "long", day: "numeric", weekday: "short" });
+}
+function formatConversationTime(value: string) {
+  const d = new Date(value);
+  return dayKey(value) === dayKey(new Date().toISOString())
+    ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+}
 function MessageList({
   account,
   messages,
@@ -573,8 +587,7 @@ function MessageList({
   return (
     <>
       <div className="message-list">
-        <div className="message-date"><span>今天</span></div>
-        {messages.map((message) => {
+        {[...messages].sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()).map((message, index, ordered) => {
         const revoked = Boolean(message.revokedAt);
         const canTranslate = !revoked && message.messageType === "text" && !/[\p{Script=Han}]/u.test(message.body);
         const translation = [...(message.translations || [])].reverse().find(
@@ -586,7 +599,9 @@ function MessageList({
             ? translate.error.message
             : null;
         return (
-          <div key={message.id} className={`message-row ${message.direction}`}>
+          <div key={message.id}>
+          {(index === 0 || dayKey(ordered[index - 1].occurredAt) !== dayKey(message.occurredAt)) && <div className="message-date"><span>{formatDayLabel(message.occurredAt)}</span></div>}
+          <div className={`message-row ${message.direction}`}>
             <div className={`message-bubble ${revoked ? "is-revoked" : ""}`}>
               {revoked ? <p className="revoked-copy"><Undo2 size={14} />你撤回了一条消息</p> : <>
                 <MessageMediaContent message={message} />
@@ -606,6 +621,7 @@ function MessageList({
                 {message.direction === "outbound" && !revoked && (message.status === "read" ? <CheckCheck size={14} /> : <Check size={14} />)}
               </div>
             </div>
+          </div>
           </div>
         );
         })}

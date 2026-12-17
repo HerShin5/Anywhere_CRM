@@ -1453,3 +1453,97 @@ label { gap: 7px; }
 }
 .input-with-icon > svg { pointer-events: none; }
 .page-ai .input-with-icon > input[type="password"] { padding-left: 34px; }
+
+/* 十页巡检收口（2026-12-17 逐页截图）：小字下限、留白收敛、右栏不截断 */
+:root { --settings-max: 1320px; --muted: #596579; --faint: #687386; }
+.primary-nav { scrollbar-width: none; }
+.primary-nav::-webkit-scrollbar { display: none; }
+.page { padding-bottom: 32px; }
+.empty-state { min-height: 140px; }
+.empty-inline { min-height: 84px; }
+.danger-text { color: var(--red); }
+.heading-account-select { width: 280px; flex: 0 0 280px; }
+.page-contacts .clamp-id { font-size: 12px; color: var(--muted); max-width: 260px; }
+.page-contacts .data-table small { font-size: 12px; }
+.secret-mask { font-size: 12px; }
+.access-config-column, .page-ai aside.settings-column { position: sticky; top: 16px; }
+.page-automation .automation-grid { align-items: start; }
+.page-automation .automation-card { min-height: 0; }
+.automation-run-list, .delivery-list { max-height: 520px; overflow-y: auto; }
+.delivery-row small { font-size: 12px; overflow-wrap: anywhere; }
+.readiness-list article { padding: 10px 0; }
+.readiness-gates > div { min-height: 0; }
+.page-diagnostics .capability-grid > div { font-size: 12.5px; }
+.page-diagnostics .metric-strip small { font-size: 12px; }
+
+/* 会话：右栏加宽、字号抬升、说明换行不截断 */
+.workspace { grid-template-columns: 56px 300px minmax(340px, 1fr) 364px; }
+.conversation-copy strong, .chat-title strong { font-size: 13px; }
+.conversation-copy small, .chat-title span, .chat-title a { font-size: 12px; }
+.conversation-copy time, .message-meta time, .message-date span { font-size: 11px; }
+.message-bubble > p { font-size: 13px; }
+.translation-block > p { font-size: 12px; }
+.inspector-section { padding: 16px; }
+.inspector-section h4 { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.analysis-summary, .next-action, .analysis-empty, .timeline-item p { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.analysis-engine, .analysis-warning, .key-point-list span, .detail-list dt, .detail-list dd,
+.timeline-item small, .timeline-item em, .crm-metric-grid span { font-size: 11.5px; }
+.rich-traits strong, .rich-traits small, .trait-title em { font-size: 11.5px; overflow-wrap: anywhere; }
+.followup-item strong { font-size: 12.5px; }
+.followup-item small { font-size: 12px; }
+.inspector-profile h3 { font-size: 14px; overflow-wrap: anywhere; text-align: center; }
+.customer-command-card strong { font-size: 12px; }
+.activity-quick-form label { font-size: 12px; }
+.activity-quick-form input, .activity-quick-form select, .activity-quick-form textarea { font-size: 12.5px; min-height: 36px; }
+@media (max-width: 1180px) { .workspace { grid-template-columns: 58px 270px minmax(320px, 1fr); } }
+
+/* 训练：锚点导航、左边缘统一 18、小字下限、字段限宽、长文断行 */
+.training-anchor-nav { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
+.training-anchor-nav a { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12.5px; text-decoration: none; }
+.training-anchor-nav a:hover { color: var(--ink); border-color: var(--border-hover); }
+.page-training { --tp: 18px; scroll-behavior: smooth; }
+.page-training section[id] { scroll-margin-top: 16px; }
+.training-profile-list, .auto-chat-mode, .auto-chat-draft-list,
+.library-form, .library-tools, .library-entry-list { padding: var(--tp); }
+.library-candidates, .library-match { margin: var(--tp); }
+.auto-chat-actions { padding: 0 var(--tp) var(--tp); }
+.auto-chat > .cli-status, .auto-chat > .notice { margin: 0 var(--tp) 14px; }
+.training-library > header > div { flex: 1; min-width: 0; }
+.run-health { flex: 0 0 auto; white-space: nowrap; }
+.page-training label > small { font-size: 12px; line-height: 1.55; }
+.page-training :is(.training-format small, .training-metrics small, .training-profile-metrics small,
+  .library-kind small, .training-sample-row time, .training-profile-status, .training-profile-engine,
+  .library-kind em, .library-entry-source, .library-entry-scope, .library-entry > footer,
+  .auto-chat-draft-status, .auto-chat-draft-engine, .auto-chat-draft-edited) { font-size: 11.5px; }
+.page-training :is(.training-hint, .cli-status-detail, .library-tool p, .library-match p,
+  .library-candidates > p, .auto-chat-draft-reason, .training-export-file, .training-sample-head,
+  .training-sample-who, .training-profile-warning, .training-chip, .auto-chat-mode-option small,
+  .auto-chat-group-head span, .library-tool small, .library-match small) { font-size: 12px; }
+.training-block-label { font-size: 12px; }
+.page-training :is(p, .training-chip, .library-entry-answer) { overflow-wrap: anywhere; }
+.auto-chat-draft-reason { white-space: normal; }
+.training-profile-title, .library-entry-title { min-width: 0; }
+.training-profile-title strong, .library-entry-title strong { overflow-wrap: anywhere; }
+.training-export-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-chat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.auto-chat-fields input[type="number"] { max-width: 200px; }
+.auto-chat-fields input[type="range"] { max-width: 520px; }
+.library-kind-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.library-kind { padding: 12px 14px; }
+.library-kind small { line-height: 1.55; }
+.training-profile-block { background: transparent; }
+.training-profile-metrics span { background: transparent; border: 1px solid var(--border); }
+@media (max-width: 760px) {
+  .auto-chat-fields, .auto-chat-mode { grid-template-columns: 1fr; }
+  .heading-account-select { width: 100%; flex: 1 1 100%; }
+}
+
+/* 双栏断点提前：1041-1180 区间右栏 420 下限会挤爆左栏被裁，提前收单栏 */
+@media (max-width: 1180px) {
+  .access-layout, .page-ai .ai-layout, .diagnostic-grid { grid-template-columns: 1fr; }
+  .page-ai aside.settings-column, .access-config-column { position: static; order: 0; }
+  .page-routing { grid-template-columns: 1fr; padding-inline: clamp(18px, 3vw, 42px); }
+  .page-routing .routing-layout > .settings-section,
+  .page-routing .routing-sidebar, .page-routing .route-tester { grid-column: 1; grid-row: auto; }
+  .page-routing .routing-sidebar { position: static; }
+}
