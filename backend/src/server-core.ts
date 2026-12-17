@@ -265,7 +265,9 @@ const communicationTarget = process.env.COMMUNICATION_API_ORIGIN?.trim() || "htt
 const communicationProxy = httpProxy.createProxyServer({
   target: communicationTarget,
   changeOrigin: false,
-  ws: true
+  ws: true,
+  timeout: 60_000,
+  proxyTimeout: 60_000
 });
 communicationProxy.on("error", (error, _request, response) => {
   console.error(`Communication proxy failed: ${error.message}`);

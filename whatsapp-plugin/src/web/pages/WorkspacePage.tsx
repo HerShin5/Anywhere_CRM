@@ -225,7 +225,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
         </div>
         <div className="search-box"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索姓名、号码或消息" /></div>
         <div className="conversation-list">
-          {conversationsQuery.isLoading ? <div className="center-loading"><Spinner /> 加载会话</div> : filteredConversations.length === 0 ? (
+          {conversationsQuery.isLoading ? <div className="center-loading"><Spinner /> 加载会话</div> : conversationsQuery.isError ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : filteredConversations.length === 0 ? (
             <EmptyState
               icon={<MessageSquareText size={22} />}
               title="暂无会话"
