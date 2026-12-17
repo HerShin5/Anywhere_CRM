@@ -7,14 +7,14 @@
  * 注意：新建/编辑时客户、标题、产品、数量、单价、下一步、下一步时间都是后端必填；
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { currencySymbol } from "../currency";
-import { createPortal } from "react-dom";
+import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, floatingPanelPosition, formSnapshot, handleMenuKeyDown, isFormDirty } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
@@ -38,101 +38,51 @@ interface FormState {
   expectedCloseAt: string;
 }
 
-/** 商机卡阶段自定义选择框：完整显示阶段名（原生 select 在窄卡里只露一个字），
- * 扁平圆角与全站控件统一；点选后仍走原来的推进弹窗逻辑。 */
+/** 商机卡阶段选择框：完整显示阶段名（原生 select 在窄卡里只露一个字），
+ * 扁平圆角与全站控件统一；点选后仍走原来的推进弹窗逻辑。
+ * 2026-12-17 深挖：手写菜单换 Radix DropdownMenu（与顶栏三菜单同口径）——
+ * ↑↓/Home/End/打字定位、Esc 关闭、焦点归还触发按钮、贴边翻转防溢出都由
+ * Radix 接管，不再自维护 portal 定位/外部点击/滚动关闭。modal=false：
+ * 看板横滚与拖拽不被菜单的模态锁挡住。 */
 function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?: boolean; onPick: (s: DealStage) => void }) {
-  const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Esc 关菜单并把焦点还给触发按钮（Radix 口径），不让焦点丢到页面顶上；
-      // stopPropagation 防侧栏 Esc 收起跟着触发。
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      btnRef.current?.focus();
-    };
-    const onScroll = () => setOpen(false);
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [open]);
-  const toggle = () => {
-    if (!open && ref.current) {
-      // 菜单 portal 到 body + fixed 定位：卡片入场动画 fill both 保留 transform，
-      // 会让 fixed 困在卡片坐标系、再被看板横滚 overflow 裁掉（选项在 DOM 却看不见）。
-      const r = ref.current.getBoundingClientRect();
-      const menuH = DEAL_STAGES.length * 36 + 10;
-      // Floating UI flip+shift 口径：下方放不下翻上方，矮窗口夹回视口内不溢出。
-      const pos = floatingPanelPosition(
-        { left: r.left, top: r.top, bottom: r.bottom },
-        { width: r.width, height: menuH },
-        { width: window.innerWidth, height: window.innerHeight },
-        8,
-        4,
-      );
-      setMenuPos({ left: pos.left, top: pos.top, width: r.width });
-    }
-    setOpen((v) => !v);
-  };
   return (
-    <div className="stage-select" ref={ref} onDragStart={(e) => e.preventDefault()}>
-      <button
-        type="button"
-        ref={btnRef}
-        className="stage-select-btn"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`改阶段，当前${value}`}
-        onClick={toggle}
-        onKeyDown={(e) => {
-          // ↓/↑ 打开并把焦点送到当前阶段项，之后 ↑↓/Home/End 在菜单内移动。
-          if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || open) return;
-          e.preventDefault();
-          toggle();
-          window.requestAnimationFrame(() => {
-            menuRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
-          });
-        }}
-      >
-        <span>{value}</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-      {open && menuPos && createPortal(
-        <div ref={menuRef} className="stage-select-menu" role="listbox" aria-label="选择阶段" onKeyDown={handleMenuKeyDown} style={{ position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto", zIndex: 300, opacity: 1 }}>
-          {DEAL_STAGES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="option"
-              aria-selected={s === value}
-              className={`stage-select-item${s === value ? " is-current" : ""}`}
-              onClick={() => { setOpen(false); btnRef.current?.focus(); onPick(s); }}
-            >
-              <span>{s}</span>
-              {s === value && <span aria-hidden="true">✓</span>}
-            </button>
-          ))}
-        </div>,
-        document.body,
-      )}
+    <div className="stage-select" onDragStart={(e) => e.preventDefault()}>
+      <DropdownMenuPrimitive.Root modal={false}>
+        <DropdownMenuPrimitive.Trigger asChild>
+          <button
+            type="button"
+            className="stage-select-btn"
+            disabled={disabled}
+            aria-label={`改阶段，当前${value}`}
+          >
+            <span>{value}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+        </DropdownMenuPrimitive.Trigger>
+        <DropdownMenuPrimitive.Portal>
+          <DropdownMenuPrimitive.Content
+            className="stage-select-menu"
+            sideOffset={4}
+            align="start"
+            collisionPadding={8}
+            aria-label="选择阶段"
+            style={{ minWidth: "var(--radix-dropdown-menu-trigger-width)" }}
+          >
+            <DropdownMenuPrimitive.RadioGroup value={value} onValueChange={(v) => onPick(v as DealStage)}>
+              {DEAL_STAGES.map((s) => (
+                <DropdownMenuPrimitive.RadioItem
+                  key={s}
+                  value={s}
+                  className={`stage-select-item${s === value ? " is-current" : ""}`}
+                >
+                  <span>{s}</span>
+                  {s === value && <span aria-hidden="true">✓</span>}
+                </DropdownMenuPrimitive.RadioItem>
+              ))}
+            </DropdownMenuPrimitive.RadioGroup>
+          </DropdownMenuPrimitive.Content>
+        </DropdownMenuPrimitive.Portal>
+      </DropdownMenuPrimitive.Root>
     </div>
   );
 }

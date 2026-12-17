@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { formatMoney } from "../currency";
@@ -94,6 +94,7 @@ export function Shipments() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   // 服务端分页+搜索：客户/发货单变多时不全量拉到前端过滤渲染。
   const [page, setPage] = useState(1);
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -142,12 +143,13 @@ export function Shipments() {
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
     setShowCreate(true);
   };
 
   const openEdit = (s: Shipment) => {
-    setForm({
+    const initialForm: FormState = {
       trackingCode: s.trackingCode || "",
       shipmentNo: s.shipmentNo || "",
       orderId: s.orderId || "",
@@ -159,7 +161,9 @@ export function Shipments() {
       destinationCountry: s.destinationCountry || "",
       destinationPort: s.destinationPort || "",
       note: s.note || "",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(s);
   };
@@ -289,7 +293,7 @@ export function Shipments() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建发货单" : `编辑发货单：${editing?.trackingCode || editing?.shipmentNo}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
+        <Modal title={showCreate ? "新建发货单" : `编辑发货单：${editing?.trackingCode || editing?.shipmentNo}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               运单号（承运商单号）*
@@ -362,7 +366,7 @@ export function Shipments() {
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>

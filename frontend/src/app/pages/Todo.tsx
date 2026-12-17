@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -85,6 +85,7 @@ export function Todo() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
   const now = useMemo(() => new Date(), []);
   const rows = useMemo(() => {
@@ -107,19 +108,22 @@ export function Todo() {
 
   function openCreate() {
     setForm(EMPTY_FORM);
+    setFormBaseline(formSnapshot(EMPTY_FORM));
     setActionError("");
     setShowCreate(true);
   }
 
   function openEdit(t: Todo) {
-    setForm({
+    const initialForm: FormState = {
       title: t.title,
       type: t.type,
       followUpType: t.followUpType || "call",
       priority: t.priority,
       dueAt: (t.dueAt || "").slice(0, 10),
       related: t.related || "",
-    });
+    };
+    setForm(initialForm);
+    setFormBaseline(formSnapshot(initialForm));
     setActionError("");
     setEditing(t);
   }
@@ -305,7 +309,7 @@ export function Todo() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "新建待办" : `编辑待办：${editing?.title}`} onClose={closeModal}>
+        <Modal title={showCreate ? "新建待办" : `编辑待办：${editing?.title}`} onClose={closeModal} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               待办标题 *
@@ -351,7 +355,7 @@ export function Todo() {
             </label>
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={closeModal}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}
               </Button>

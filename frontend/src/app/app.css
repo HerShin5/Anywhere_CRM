@@ -2129,7 +2129,8 @@ select.input {
 .stage-select-btn:focus-visible { outline: none; border-color: var(--brand-strong); box-shadow: 0 0 0 3px var(--brand-ring); }
 .stage-select-btn:disabled { background: var(--surface-muted); color: var(--muted); cursor: not-allowed; }
 .stage-select-menu {
-  position: fixed; z-index: 300; opacity: 1;
+  /* Radix Popper 负责定位与贴边翻转，这里只管外观（与 topbar-dropdown 同口径） */
+  z-index: 300; outline: none;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px;
   box-shadow: var(--shadow-sm); animation: dropdown-in var(--motion-dropdown) var(--ease-out);
 }
@@ -2138,7 +2139,7 @@ select.input {
   border: 0; border-radius: var(--r-btn); background: transparent; color: var(--text);
   font-size: 13px; font-family: inherit; cursor: pointer; text-align: left;
 }
-.stage-select-item:hover { background: var(--surface-2); }
+.stage-select-item:hover, .stage-select-item[data-highlighted] { background: var(--surface-2); outline: none; }
 .stage-select-item.is-current { color: var(--brand-strong); font-weight: 600; background: var(--brand-tint); }
 
 /* 烁说AI动效3细节：刷新旋转→对勾→恢复；标签选中滑动；图表旧值过渡 */
