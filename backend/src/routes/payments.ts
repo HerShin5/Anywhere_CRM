@@ -25,6 +25,7 @@ import { requireAuth } from "../auth.js";
 import { type Order, type PaymentKind, type PaymentRecord, type SessionUser } from "../types.js";
 import { getStore } from "../store.js";
 import { asyncRoute, orderVisible } from "../server-core.js";
+import { checkIdempotency, idempotencyFingerprint, readIdempotencyKey, recordIdempotency } from "../idempotency-registry.js";
 
 const KIND_LABEL: Record<PaymentKind, string> = {
   deposit: "订金",
@@ -88,7 +89,9 @@ const paymentInputSchema = z.object({
   currency: z.string().trim().max(12).optional(),
   receivedAt: z.string().trim().max(20),
   kind: z.enum(["deposit", "final", "other"]),
-  note: z.string().trim().max(500).optional().default("")
+  note: z.string().trim().max(500).optional().default(""),
+  /** 可选幂等键（也可走 Idempotency-Key 头）：同键重发返回第一次那笔，不重复记账。 */
+  idempotencyKey: z.string().trim().max(200).optional()
 });
 
 export function registerPaymentRoutes(app: Express) {
@@ -114,6 +117,27 @@ export function registerPaymentRoutes(app: Express) {
       res.status(404).json({ message: "订单不存在或无权查看" });
       return;
     }
+    // 幂等：同键同载荷重发返回第一次那笔（哪怕订单之后被取消也认账，
+    // 不能让重试变成报错或第二笔）；同键不同载荷 409。check→建→record
+    // 全在同步段，中间不 await，并发重发不会双记。
+    const idempotencyKey = readIdempotencyKey(req);
+    const fingerprint = idempotencyFingerprint({
+      orderId: order.id, amount: round2(body.amount),
+      currency: body.currency || order.currency || "USD",
+      receivedAt: body.receivedAt, kind: body.kind, note: body.note
+    });
+    const idempotency = checkIdempotency("payment.create", req.user!.teamId, req.user!.id, idempotencyKey, fingerprint);
+    if (idempotency.state === "conflict") {
+      res.status(409).json({ message: "Idempotency-Key 已用于另一笔不同的回款，请换一个键" });
+      return;
+    }
+    if (idempotency.state === "replay") {
+      const existing = store.paymentRecords.find((item) => item.id === idempotency.resultId);
+      if (existing) {
+        res.status(200).json({ payment: existing, idempotentReplay: true });
+        return;
+      }
+    }
     if (order.status === "cancelled") {
       res.status(400).json({ message: "已取消的订单不能记回款" });
       return;
@@ -135,6 +159,7 @@ export function registerPaymentRoutes(app: Express) {
       createdAt: nowIso
     };
     store.paymentRecords.push(record);
+    recordIdempotency("payment.create", req.user!.teamId, req.user!.id, idempotencyKey, fingerprint, record.id);
     store.orderEvents.push({
       id: `orde_${recordId}_payment`,
       orderId: order.id,

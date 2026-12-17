@@ -71,20 +71,39 @@ export function shareCookieName(token: string) {
   return `gj_sh_${token.slice(0, 10)}`;
 }
 
-export function shareCookieValue(share: ShareLinkRecord) {
-  // P2-20 FIX: Use HMAC with server secret and bind expiry time.
-  // Previously SHA256(passwordHash|token) could be forged with DB read access.
-  const expiry = share.expiresAt || "";
+/** 解锁 cookie 服务端有效期（秒）：与下发时 Max-Age 同口径。 */
+export const SHARE_COOKIE_TTL_SECONDS = 7200;
+
+function shareCookieSignature(share: ShareLinkRecord, cookieExpiryMs: number) {
   const hmac = createHmac("sha256", getShareSecret());
-  hmac.update(`${share.token}|${share.passwordHash}|${expiry}`);
+  hmac.update(`${share.token}|${share.passwordHash}|${share.expiresAt || ""}|${cookieExpiryMs}`);
   return hmac.digest("hex").slice(0, 32);
 }
 
-export function shareCookieMatches(share: ShareLinkRecord, value: string) {
+export function shareCookieValue(share: ShareLinkRecord, now = new Date()) {
+  // 2026-12-17 深挖批：旧值是确定性的（同分享永远同值），Max-Age 只是
+  // 浏览器自觉，cookie 一旦被抄走可无限期重放（直到分享过期/改密码）。
+  // 现把 cookie 自身过期时刻写进值并签进 HMAC，服务端验过期；
+  // 旧格式 cookie 一律失效，用户重新输一次密码即可。
+  const shareExpiryMs = share.expiresAt ? new Date(share.expiresAt).getTime() : Number.NaN;
+  const cookieExpiryMs = Math.min(
+    now.getTime() + SHARE_COOKIE_TTL_SECONDS * 1000,
+    Number.isFinite(shareExpiryMs) ? shareExpiryMs : Number.POSITIVE_INFINITY
+  );
+  return `${cookieExpiryMs}.${shareCookieSignature(share, cookieExpiryMs)}`;
+}
+
+export function shareCookieMatches(share: ShareLinkRecord, value: string, now = new Date()) {
   if (!share.passwordHash) return true;
-  const expected = shareCookieValue(share);
-  if (value.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(value), Buffer.from(expected));
+  const match = /^(\d{1,16})\.([0-9a-f]{32})$/u.exec(String(value || ""));
+  if (!match) return false;
+  const cookieExpiryMs = Number(match[1]);
+  // 过期、或过期时刻远超 TTL（伪造未来值）都不认；60 秒时钟偏差容忍。
+  if (!Number.isFinite(cookieExpiryMs)
+    || cookieExpiryMs <= now.getTime()
+    || cookieExpiryMs > now.getTime() + (SHARE_COOKIE_TTL_SECONDS + 60) * 1000) return false;
+  const expected = shareCookieSignature(share, cookieExpiryMs);
+  return timingSafeEqual(Buffer.from(match[2]), Buffer.from(expected));
 }
 
 export type ShareBlockReason = "revoked" | "expired" | "exhausted" | "";
