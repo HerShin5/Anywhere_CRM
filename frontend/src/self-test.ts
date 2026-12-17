@@ -260,6 +260,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(!src.includes('e.key === "Enter"') && !src.includes('e.key !== "Enter"'), `${rel} 不得裸判 Enter 绕过 IME 守卫`);
   }
   check(read("./app/components/GlobalSearch.tsx").includes("isImeComposing(e)"), "全局搜索组词中上下/Esc 不得操作结果");
+  check(read("./app/components/GlobalSearch.tsx").includes("entryRef.current?.blur()"), "全局搜索关闭后入口须失焦，防焦点框与回车复开");
+  check(read("./app/app.css").includes(".global-search-entry:focus-visible"), "全局搜索入口键盘焦点须有可见样式");
   check(read("./app/components/ui.tsx").includes("输入法组词中按 Esc 是取消选词"), "弹窗组词中 Esc 不得关弹窗");
 
   // dirty 快照：没改不拦、改了才拦、关掉 confirmClose 不拦。
