@@ -90,5 +90,9 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".page label > small, .page small { font-size: 12.5px");
     expect(css).toContain(".empty-state { min-height: 112px");
     expect(css).toContain(".message-bubble > p { font-size: 14px");
+    // 研究落地：辅助字下限覆盖徽标/时间戳，空状态紧凑，卡片自然高度
+    expect(css).toContain("--wa-aux: 12.5px");
+    expect(css).toContain(".empty-state { min-height: 88px");
+    expect(css).toContain(".automation-grid, .training-steps { align-items: start; }");
   });
 });

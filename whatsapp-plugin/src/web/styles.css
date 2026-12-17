@@ -1708,3 +1708,27 @@ label { gap: 7px; }
   .page { padding: 14px 12px 24px; }
   .settings-fields { padding: 14px 16px; }
 }
+
+/* WhatsApp 排版研究落地（2026-12-17 大哥：用昨晚仓库/skill 研究排版）：
+   shadcn 密度：正文 text-sm(14)，辅助字不低于 12.5，徽标/时间戳同下限；
+   Linear：发丝线列表、卡片自然高度，不等高撑空；
+   Impeccable/Taste：对比度与层级，空状态紧凑不占半屏；
+   Emil：动效已换 Motion，本批只收静态排版。 */
+:root { --wa-text: 14px; --wa-aux: 12.5px; --wa-meta: 12.5px; }
+.page { align-content: start; }
+.status-badge, .provider-label, .linked-pill, .pending-pill, .origin-label,
+.conversation-copy time, .message-meta time, .message-date span,
+.translation-label, .composer-account, .profile-chips span, .trait-list span,
+.readiness-hero span, .readiness-hero small, .readiness-gates small,
+.readiness-section header time, .readiness-label, .card-kicker { font-size: var(--wa-meta); }
+.inspector-profile > span:last-child, .inspector-profile > a:last-child,
+.analysis-engine, .analysis-warning, .timeline-item small, .timeline-item em,
+.key-point-list span, .crm-metric-grid span, .activity-quick-form label { font-size: var(--wa-aux); line-height: 1.55; }
+.empty-state { min-height: 88px; padding: 16px; }
+.page-ai .empty-inline, .page-training .empty-inline { min-height: 64px; }
+.empty-inline { min-height: 56px; }
+.readiness-gates { align-items: start; }
+.readiness-gates > div { align-items: flex-start; }
+.readiness-list article > div { max-width: 72ch; }
+.automation-grid, .training-steps { align-items: start; }
+.data-table td { height: 48px; }
