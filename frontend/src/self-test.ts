@@ -14,7 +14,7 @@ import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
-import { errorStateText, formSnapshot, isFormDirty, isImeComposing, isPlainEnter, shouldConfirmModalClose } from "./app/components/ui.js";
+import { errorStateText, floatingPanelPosition, formSnapshot, isFormDirty, isImeComposing, isPlainEnter, nextMenuIndex, shouldConfirmModalClose, toastAutoDismissMs } from "./app/components/ui.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -317,6 +317,60 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   for (const dep of ["@radix-ui/react-checkbox", "@radix-ui/react-label", "@radix-ui/react-slot"]) {
     check(dep in (frontendPkg.dependencies ?? {}), `${dep} 应是前端运行时依赖`);
     check(!(dep in (frontendPkg.devDependencies ?? {})), `${dep} 不应只放在 devDependencies`);
+  }
+}
+
+// 前端参考仓小步落地（2026-12-17）：Radix 菜单键盘 / Floating UI flip+shift /
+// Sonner toast 暂停口径，只借行为不引新包；stringers 是 iOS 上架栈不装。
+{
+  // 菜单 ↑↓ 循环、Home/End 首尾、焦点不在菜单内时 ↓ 进首项 ↑ 进末项。
+  check(nextMenuIndex(0, 3, "ArrowDown") === 1, "菜单 ↓ 应到下一项");
+  check(nextMenuIndex(2, 3, "ArrowDown") === 0, "菜单 ↓ 到底应循环回第一项");
+  check(nextMenuIndex(0, 3, "ArrowUp") === 2, "菜单 ↑ 到顶应循环回最后一项");
+  check(nextMenuIndex(-1, 3, "ArrowDown") === 0, "焦点不在菜单时 ↓ 应进第一项");
+  check(nextMenuIndex(-1, 3, "ArrowUp") === 2, "焦点不在菜单时 ↑ 应进最后一项");
+  check(nextMenuIndex(1, 3, "Home") === 0 && nextMenuIndex(1, 3, "End") === 2, "菜单 Home/End 应跳首尾");
+  check(nextMenuIndex(1, 3, "Tab") === null && nextMenuIndex(0, 0, "ArrowDown") === null, "非导航键/空菜单不拦截");
+  for (const rel of ["./app/components/TopbarActions.tsx", "./app/pages/Deals.tsx"]) {
+    const src = read(rel);
+    check(src.includes("handleMenuKeyDown"), `${rel} 菜单应接 ↑↓/Home/End 键盘导航`);
+    check(src.includes("onTriggerKeyDown") || src.includes("aria-selected='true'"), `${rel} 触发按钮 ↓/↑ 应打开并送焦点进菜单`);
+  }
+  check(read("./app/pages/Deals.tsx").includes("btnRef.current?.focus()"), "阶段菜单 Esc/选定后焦点应还给触发按钮");
+  check(read("./app/components/TopbarActions.tsx").includes("键盘打开也要和点击一样拉最近通知"), "铃铛键盘打开应同样拉最近通知，不能开空面板");
+
+  // 浮层 flip+shift：下方够放贴下方；下方不够、上方够翻上方；
+  // 矮窗口上下都不够夹回视口内；左右贴边夹边，不溢出屏幕。
+  const vp = { width: 1000, height: 800 };
+  const below = floatingPanelPosition({ left: 100, top: 100, bottom: 140 }, { width: 288, height: 332 }, vp);
+  check(below.placement === "bottom" && below.top === 146 && below.left === 100, "浮层下方够放应贴锚点下方");
+  const flipped = floatingPanelPosition({ left: 100, top: 700, bottom: 740 }, { width: 288, height: 332 }, vp);
+  check(flipped.placement === "top" && flipped.top === 700 - 6 - 332, "浮层下方放不下应翻到锚点上方");
+  const short = floatingPanelPosition({ left: 100, top: 180, bottom: 220 }, { width: 288, height: 332 }, { width: 1000, height: 360 });
+  check(short.top >= 8 && short.top + 332 <= 360 - 8, "矮窗口浮层应夹回视口内，底部按钮点得到");
+  const right = floatingPanelPosition({ left: 950, top: 100, bottom: 140 }, { width: 288, height: 200 }, vp);
+  check(right.left === 1000 - 288 - 8, "浮层右贴边应夹回视口内");
+  const leftEdge = floatingPanelPosition({ left: -50, top: 100, bottom: 140 }, { width: 288, height: 200 }, vp);
+  check(leftEdge.left === 8, "浮层左溢出应夹到边距");
+  check(read("./app/components/DatePicker.tsx").includes("floatingPanelPosition("), "日期面板应走统一浮层定位");
+  check(read("./app/pages/Deals.tsx").includes("floatingPanelPosition("), "阶段菜单应走统一浮层定位");
+
+  // Toast：成功/信息 4 秒、带动作 8 秒、错误不自动消失；悬停/聚焦暂停。
+  check(toastAutoDismissMs("success", false) === 4000, "成功 toast 应 4 秒自动消失");
+  check(toastAutoDismissMs("info", true) === 8000, "带动作 toast 应留 8 秒");
+  check(toastAutoDismissMs("error", false) === 0 && toastAutoDismissMs("error", true) === 0, "错误 toast 不得自动消失");
+  const toast = read("./app/components/Toast.tsx");
+  check(toast.includes("onMouseEnter") && toast.includes("pauseDismiss"), "toast 悬停应暂停自动消失");
+  check(toast.includes("onFocus") && toast.includes("onBlur"), "toast 键盘聚焦应暂停、移开再计时");
+  const appCss = read("./app/app.css");
+  check(appCss.includes(".toast-close:focus-visible"), "toast 关闭/动作按钮键盘聚焦应有可见焦点环");
+  // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
+  const loginInput = read("./app/components/login-ui/input.tsx");
+  check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
+  check(loginInput.includes("shadow-none"), "登录输入框应扁平无阴影");
+  // 不盲目全装：这批不新增运行时依赖。
+  for (const dep of ["sonner", "motion", "framer-motion", "@floating-ui/react", "@radix-ui/react-dropdown-menu", "stringers"]) {
+    check(!(dep in allDeps), `参考仓小步落地不应新增依赖：${dep}`);
   }
 }
 

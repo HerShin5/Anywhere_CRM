@@ -12,7 +12,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, Info, TriangleAlert, X } from "lucide-react";
-import { prefersReducedMotion } from "./ui";
+import { prefersReducedMotion, toastAutoDismissMs } from "./ui";
 
 export interface ToastAction { label: string; onClick: () => void }
 export interface ToastItem {
@@ -35,12 +35,6 @@ export function useToast(): ToastApi {
   if (!api) throw new Error("useToast 必须在 <ToastProvider> 内使用");
   return api;
 }
-
-const AUTO_DISMISS_MS: Record<ToastItem["kind"], number> = {
-  success: 4000,
-  info: 4000,
-  error: 6000,
-};
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -97,17 +91,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Sonner 口径：鼠标悬停/键盘聚焦在 toast 上时暂停自动消失，移开再重新计时，
+  // 不在人正看/正要点的半路消失；错误不自动消失（toastAutoDismissMs 返回 0）。
+  const scheduleDismiss = useCallback(
+    (id: number, kind: ToastItem["kind"], hasAction: boolean) => {
+      const ms = toastAutoDismissMs(kind, hasAction);
+      if (ms <= 0) return;
+      const old = timers.current.get(id);
+      if (old) window.clearTimeout(old);
+      timers.current.set(id, window.setTimeout(() => dismiss(id), ms));
+    },
+    [dismiss],
+  );
+  const pauseDismiss = useCallback((id: number) => {
+    const timer = timers.current.get(id);
+    if (timer) {
+      window.clearTimeout(timer);
+      timers.current.delete(id);
+    }
+  }, []);
+
   const push = useCallback(
     (kind: ToastItem["kind"], message: string, action?: ToastAction) => {
       const id = ++idRef.current;
       setToasts((prev) => [...prev.slice(-3), { id, kind, message, action }]);
-      timers.current.set(
-        id,
-        // 带动作（撤销/下一步）的多留一会儿，给人看清再点
-        kind === "error" ? 0 : window.setTimeout(() => dismiss(id), action ? 8000 : AUTO_DISMISS_MS[kind])
-      );
+      scheduleDismiss(id, kind, Boolean(action));
     },
-    [dismiss]
+    [scheduleDismiss]
   );
 
   const api: ToastApi = {
@@ -126,6 +136,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className={`toast toast-${t.kind}${closingIds.has(t.id) ? " is-closing" : ""}`}
             style={{ "--toast-index": toasts.length - 1 - i } as React.CSSProperties}
             role={t.kind === "error" ? "alert" : undefined}
+            onMouseEnter={() => pauseDismiss(t.id)}
+            onMouseLeave={() => scheduleDismiss(t.id, t.kind, Boolean(t.action))}
+            onFocus={() => pauseDismiss(t.id)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) scheduleDismiss(t.id, t.kind, Boolean(t.action));
+            }}
             onClick={() => { if (t.kind !== "error") dismiss(t.id); }}
           >
             <span className="toast-icon" aria-hidden>

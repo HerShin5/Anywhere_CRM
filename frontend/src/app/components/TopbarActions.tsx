@@ -19,6 +19,7 @@ import { invalidateQueries, subscribeCacheInvalidated } from "../store";
 import { COLOR_MODES } from "../modules/themes";
 import type { ColorMode } from "../modules/themes";
 import { ICONS } from "./icons";
+import { handleMenuKeyDown } from "./ui";
 import {
   ROLE_LABELS, fmtNotificationTime, isUnread, maskPhoneNumbers, senderLabel,
   type InternalMessage,
@@ -50,7 +51,19 @@ function useDropdown() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open ]);
-  return { open, setOpen, wrapRef, btnRef };
+  // Radix 菜单口径：触发按钮上按 ↓/↑ 打开并把焦点送进菜单（↓ 第一项、↑ 最后一项），
+  // 不用先点开再 Tab 一项项找；菜单内 ↑↓/Home/End 由 handleMenuKeyDown 接。
+  const onTriggerKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    setOpen(true);
+    const last = e.key === "ArrowUp";
+    window.requestAnimationFrame(() => {
+      const items = wrapRef.current?.querySelectorAll<HTMLElement>("[role='menuitem'], [role='menuitemradio']");
+      if (items && items.length > 0) items[last ? items.length - 1 : 0].focus();
+    });
+  }, []);
+  return { open, setOpen, wrapRef, btnRef, onTriggerKeyDown };
 }
 
 /* ================= 主题 ================= */
@@ -58,7 +71,7 @@ function useDropdown() {
 const THEME_ICON: Record<ColorMode, string> = { light: "sun", dark: "moon", system: "monitor" };
 
 function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m: ColorMode) => void }) {
-  const { open, setOpen, wrapRef, btnRef } = useDropdown();
+  const { open, setOpen, wrapRef, btnRef, onTriggerKeyDown } = useDropdown();
   const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[2];
   const Icon = ICONS[THEME_ICON[colorMode]] ?? ICONS.monitor;
   return (
@@ -72,11 +85,12 @@ function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m
         aria-label={`外观：${current.label}（${current.hint}），点击切换`}
         title={`外观：${current.label}`}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
       >
         {Icon ? <Icon size={19} /> : null}
       </button>
       {open && (
-        <div className="topbar-dropdown topbar-dropdown-sm" role="menu" aria-label="外观">
+        <div className="topbar-dropdown topbar-dropdown-sm" role="menu" onKeyDown={handleMenuKeyDown} aria-label="外观">
           {COLOR_MODES.map((mode) => {
             const ModeIcon = ICONS[THEME_ICON[mode.id]];
             const active = mode.id === colorMode;
@@ -109,7 +123,7 @@ function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m
 const RECENT_LIMIT = 8;
 
 function NotificationBell() {
-  const { open, setOpen, wrapRef, btnRef } = useDropdown();
+  const { open, setOpen, wrapRef, btnRef, onTriggerKeyDown } = useDropdown();
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<InternalMessage[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -223,12 +237,17 @@ function NotificationBell() {
         aria-label={unread > 0 ? `站内通知，${unread} 条未读` : "站内通知，没有未读"}
         title="站内通知"
         onClick={toggle}
+        onKeyDown={(e) => {
+          // 键盘打开也要和点击一样拉最近通知，不能只开空面板。
+          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !open) void loadRecent();
+          onTriggerKeyDown(e);
+        }}
       >
         {ICONS.bell ? <ICONS.bell size={19} /> : null}
         {unread > 0 && <span key={popKey} className="topbar-badge is-pop" aria-hidden="true">{badge}</span>}
       </button>
       {open && (
-        <div className="topbar-dropdown topbar-dropdown-bell" role="menu" aria-label="站内通知">
+        <div className="topbar-dropdown topbar-dropdown-bell" role="menu" onKeyDown={handleMenuKeyDown} aria-label="站内通知">
           <div className="topbar-dropdown-head">
             <span className="topbar-dropdown-title">站内通知{unread > 0 ? `（${unread} 条未读）` : ""}</span>
             <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
@@ -284,7 +303,7 @@ function NotificationBell() {
 /* ================= 头像菜单 ================= */
 
 function AvatarMenu({ name, role, onLogout }: { name: string; role: string; onLogout: () => void }) {
-  const { open, setOpen, wrapRef, btnRef } = useDropdown();
+  const { open, setOpen, wrapRef, btnRef, onTriggerKeyDown } = useDropdown();
   const initials = (name || "?").trim().slice(0, 1).toUpperCase();
   const roleLabel = ROLE_LABELS[role] || role;
   return (
@@ -298,11 +317,12 @@ function AvatarMenu({ name, role, onLogout }: { name: string; role: string; onLo
         aria-label={`账号菜单：${name}，${roleLabel}`}
         title={`${name} · ${roleLabel}`}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
       >
         <span aria-hidden="true">{initials}</span>
       </button>
       {open && (
-        <div className="topbar-dropdown topbar-dropdown-avatar" role="menu" aria-label="账号菜单">
+        <div className="topbar-dropdown topbar-dropdown-avatar" role="menu" onKeyDown={handleMenuKeyDown} aria-label="账号菜单">
           <div className="topbar-avatar-head">
             <span className="topbar-avatar-head-name">{name}</span>
             <span className="topbar-avatar-head-role">{roleLabel}</span>

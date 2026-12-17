@@ -3,7 +3,7 @@
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
 
 /** 中文输入法组词中按回车是选词，不是发送/搜索/跳转。
  * React 事件看 nativeEvent.isComposing；keyCode 229 是老浏览器/部分输入法的组词标记，一并挡住。 */
@@ -57,6 +57,64 @@ export function shouldConfirmModalClose(dirty: boolean | undefined, confirmClose
 /** 视频1 原则：系统开了减动效时，所有数字动画/打字机直接出最终结果。 */
 export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * 菜单键盘导航（2026-12-17 借 Radix DropdownMenu / shadcn 的行为口径，不引新包）：
+ * 菜单/listbox 打开后 ↑↓ 循环移动、Home/End 跳首尾；焦点不在菜单项上时
+ * ↓ 进第一项、↑ 进最后一项。只认这四个键，其余返回 null 交回默认行为
+ * （Tab 仍能离开菜单、Enter/空格仍由按钮原生触发、Esc 由各菜单自己关并还焦点）。
+ */
+export function nextMenuIndex(current: number, count: number, key: string): number | null {
+  if (count <= 0) return null;
+  if (key === "ArrowDown") return current < 0 ? 0 : (current + 1) % count;
+  if (key === "ArrowUp") return current < 0 ? count - 1 : (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+/** 把 nextMenuIndex 接到菜单容器 onKeyDown 上：只在 menuitem/menuitemradio/option 间移动。 */
+export function handleMenuKeyDown(e: ReactKeyboardEvent<HTMLElement>): void {
+  const items = Array.from(
+    e.currentTarget.querySelectorAll<HTMLElement>("[role='menuitem'], [role='menuitemradio'], [role='option']"),
+  ).filter((el) => !el.hasAttribute("disabled") && el.getClientRects().length > 0);
+  const next = nextMenuIndex(items.indexOf(document.activeElement as HTMLElement), items.length, e.key);
+  if (next === null) return;
+  e.preventDefault();
+  items[next].focus();
+}
+
+/**
+ * 浮层定位（2026-12-17 借 Floating UI 的 flip+shift 口径，不引新包）：
+ * 默认贴锚点下方；下方放不下且上方放得下就翻到上方；上下都放不下（矮窗口）
+ * 时把 top 夹回视口内，不让面板顶/底溢出屏幕点不到；left 同样夹边。
+ * 纯函数：日期面板、商机阶段菜单共用，改定位规则只改这一处。
+ */
+export function floatingPanelPosition(
+  anchor: { left: number; top: number; bottom: number },
+  panel: { width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 8,
+  gap = 6,
+): { top: number; left: number; placement: "bottom" | "top" } {
+  const below = anchor.bottom + gap;
+  const above = anchor.top - gap - panel.height;
+  const placement = below + panel.height > viewport.height - margin && above >= margin ? "top" : "bottom";
+  const rawTop = placement === "top" ? above : below;
+  const top = Math.max(margin, Math.min(rawTop, Math.max(margin, viewport.height - panel.height - margin)));
+  const left = Math.max(margin, Math.min(anchor.left, Math.max(margin, viewport.width - panel.width - margin)));
+  return { top, left, placement };
+}
+
+/**
+ * Toast 自动消失时长（2026-12-17 借 Sonner 口径）：成功/信息 4 秒；
+ * 带动作按钮（撤销/下一步）留 8 秒给人看清再点；错误不自动消失，
+ * 必须看清后手动关（返回 0 = 不设定时器）。悬停/聚焦暂停由 Toast.tsx 接。
+ */
+export function toastAutoDismissMs(kind: "success" | "error" | "info", hasAction: boolean): number {
+  if (kind === "error") return 0;
+  return hasAction ? 8000 : 4000;
 }
 
 /** 搜索防抖：输入停 300ms 才触发服务端查询，避免每敲一个字发一次请求。 */

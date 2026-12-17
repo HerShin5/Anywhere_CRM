@@ -661,9 +661,17 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   color: var(--muted);
   cursor: pointer;
   font-size: 12px;
-  padding: 2px 4px;
+  /* 点击热区至少 28px（旧 2px/4px 内边距实际约 20px，难点的准）；扁平无阴影不变 */
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .toast-close:hover { color: var(--ink); }
+.toast-close:focus-visible, .toast-action:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 
 /* ============ 视频2/视频3 落地：骨架屏、进度条、错开入场（2026-12-08） ============ */
 /* 视频2 细节1：扫光骨架屏——形状与真实布局对应（行/卡片），一道光从左往右匀速扫过，1500ms 循环。

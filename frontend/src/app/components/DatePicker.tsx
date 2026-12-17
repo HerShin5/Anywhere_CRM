@@ -11,7 +11,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./DatePicker.css";
-import { isPlainEnter } from "./ui";
+import { floatingPanelPosition, isPlainEnter } from "./ui";
 
 interface DatePickerProps {
   value: string;
@@ -124,12 +124,13 @@ function usePanel(open: boolean, panelHeight: number) {
       const el = inputRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const margin = 8;
-      let top = rect.bottom + 6;
-      if (top + panelHeight > window.innerHeight - margin && rect.top - 6 - panelHeight > margin) {
-        top = rect.top - 6 - panelHeight;
-      }
-      setPos({ top, left: Math.max(margin, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - margin)) });
+      // Floating UI flip+shift 口径：下方放不下翻上方；矮窗口上下都放不下时
+      // 夹回视口内（旧写法 top 会溢出屏幕底，底部「今天/确定」点不到）。
+      setPos(floatingPanelPosition(
+        { left: rect.left, top: rect.top, bottom: rect.bottom },
+        { width: PANEL_WIDTH, height: panelHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      ));
     };
     update();
     window.addEventListener("scroll", update, true);

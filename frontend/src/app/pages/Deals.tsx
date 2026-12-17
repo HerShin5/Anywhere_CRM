@@ -14,7 +14,7 @@ import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, floatingPanelPosition, formSnapshot, handleMenuKeyDown, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
@@ -45,13 +45,22 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
   const [menuPos, setMenuPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Esc 关菜单并把焦点还给触发按钮（Radix 口径），不让焦点丢到页面顶上；
+      // stopPropagation 防侧栏 Esc 收起跟着触发。
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      btnRef.current?.focus();
+    };
     const onScroll = () => setOpen(false);
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -70,10 +79,15 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
       // 会让 fixed 困在卡片坐标系、再被看板横滚 overflow 裁掉（选项在 DOM 却看不见）。
       const r = ref.current.getBoundingClientRect();
       const menuH = DEAL_STAGES.length * 36 + 10;
-      const top = r.bottom + 4 + menuH > window.innerHeight && r.top - menuH - 4 > 0
-        ? r.top - menuH - 4
-        : r.bottom + 4;
-      setMenuPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8)), top, width: r.width });
+      // Floating UI flip+shift 口径：下方放不下翻上方，矮窗口夹回视口内不溢出。
+      const pos = floatingPanelPosition(
+        { left: r.left, top: r.top, bottom: r.bottom },
+        { width: r.width, height: menuH },
+        { width: window.innerWidth, height: window.innerHeight },
+        8,
+        4,
+      );
+      setMenuPos({ left: pos.left, top: pos.top, width: r.width });
     }
     setOpen((v) => !v);
   };
@@ -81,18 +95,28 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
     <div className="stage-select" ref={ref} onDragStart={(e) => e.preventDefault()}>
       <button
         type="button"
+        ref={btnRef}
         className="stage-select-btn"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`改阶段，当前${value}`}
         onClick={toggle}
+        onKeyDown={(e) => {
+          // ↓/↑ 打开并把焦点送到当前阶段项，之后 ↑↓/Home/End 在菜单内移动。
+          if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || open) return;
+          e.preventDefault();
+          toggle();
+          window.requestAnimationFrame(() => {
+            menuRef.current?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
+          });
+        }}
       >
         <span>{value}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {open && menuPos && createPortal(
-        <div ref={menuRef} className="stage-select-menu" role="listbox" aria-label="选择阶段" style={{ position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto", zIndex: 300, opacity: 1 }}>
+        <div ref={menuRef} className="stage-select-menu" role="listbox" aria-label="选择阶段" onKeyDown={handleMenuKeyDown} style={{ position: "fixed", left: menuPos.left, top: menuPos.top, width: menuPos.width, right: "auto", zIndex: 300, opacity: 1 }}>
           {DEAL_STAGES.map((s) => (
             <button
               key={s}
@@ -100,7 +124,7 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
               role="option"
               aria-selected={s === value}
               className={`stage-select-item${s === value ? " is-current" : ""}`}
-              onClick={() => { setOpen(false); onPick(s); }}
+              onClick={() => { setOpen(false); btnRef.current?.focus(); onPick(s); }}
             >
               <span>{s}</span>
               {s === value && <span aria-hidden="true">✓</span>}
