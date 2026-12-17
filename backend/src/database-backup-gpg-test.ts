@@ -78,10 +78,17 @@ try {
   const decryptHome = join(dir, "gnupg-decrypt");
   execFileSync("mkdir", ["-m", "700", decryptHome]);
   const decryptEnv = { ...process.env, GNUPGHOME: decryptHome };
+  // CI runner 上无 pinentry 交互：agent 必须允许 loopback，否则空口令
+  // 私钥解密也直接失败（本地有 agent 时不加也能过，掩盖了问题）。
+  writeFileSync(join(decryptHome, "gpg-agent.conf"), "allow-loopback-pinentry\n", { mode: 0o600 });
   execFileSync("gpg", ["--batch", "--quiet", "--import", privateKeyFile], { env: decryptEnv });
-  // CI runner 上无 pinentry/agent 交互：空口令私钥也要显式 loopback，
-  // 否则 gpg 解密直接失败（本地有 agent 时不加也能过，掩盖了问题）。
-  const decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", "--decrypt", encryptedPath], { env: decryptEnv });
+  let decryptedGz: Buffer;
+  try {
+    decryptedGz = execFileSync("gpg", ["--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback", "--passphrase", "", "--decrypt", encryptedPath], { env: decryptEnv });
+  } catch (error) {
+    const stderr = (error as { stderr?: Buffer }).stderr?.toString("utf8") || "";
+    throw new Error(`gpg decrypt failed in test: ${stderr.trim() || String(error)}`);
+  }
   assert.ok(decryptedGz.equals(gz), "解密后应与加密前 gzip 字节一致");
   assert.equal(gunzipSync(decryptedGz).toString("utf8"), sql);
   check("流式加密 -> 私钥解密 -> 内容与原文一致，密文无明文标记");
