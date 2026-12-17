@@ -75,7 +75,7 @@ jobs:
         run: npm run test --workspace @service-crm/local-runner
       - name: Test whatsapp-plugin full
         if: always()
-        run: npm --prefix whatsapp-plugin test
+        run: npm --prefix whatsapp-plugin test -- --reporter=github-actions --reporter=default
 
   secret-scan:
     name: secret scan (gitleaks)

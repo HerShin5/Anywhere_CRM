@@ -6485,7 +6485,9 @@ export function shouldArchiveTodo(todo: Todo, now = new Date()) {
   if (todo.reminderRuleId && !todo.done) return false;
   const parsed = parseDueDate(todo.dueAt, todo.createdAt);
   if (!parsed) return false;
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // 「今天」按上海业务日期，不依赖服务器时区（UTC 机器凌晨会差一天）。
+  const [y, m, d] = shanghaiDateKey(now).split("-").map(Number);
+  const today = new Date(y, m - 1, d);
   return parsed < today;
 }
 
@@ -6505,7 +6507,8 @@ function parseDueDate(value: string, fallbackCreatedAt?: string) {
   const exact = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (exact) return new Date(Number(exact[1]), Number(exact[2]) - 1, Number(exact[3]));
   const now = fallbackCreatedAt ? new Date(fallbackCreatedAt) : new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = shanghaiDateKey(now).split("-").map(Number);
+  const today = new Date(y, m - 1, d);
   if (text.includes("昨天")) return new Date(today.getTime() - 86400000);
   if (text.includes("前天")) return new Date(today.getTime() - 86400000 * 2);
   if (!text) return today;
