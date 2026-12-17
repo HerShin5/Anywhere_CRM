@@ -539,15 +539,19 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 50;
   background: var(--overlay);
+  backdrop-filter: blur(6px) saturate(1.25);
+  -webkit-backdrop-filter: blur(6px) saturate(1.25);
   display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px;
 }
 /* 弹窗：整框最高 85vh，头部固定、内容区内部滚动，底部按钮随内容滚到底可见。
    2026-12-08 修角色管理新建弹窗：权限列表太长时整框超出屏幕、保存点不到。 */
 /* Radix Portal 后 Content 与 Overlay 是兄弟节点：Content 自己 fixed 居中（原靠 backdrop flex） */
-.modal { position: fixed; z-index: 51; top: 10vh; left: 0; right: 0; margin-inline: auto; width: 560px; max-width: calc(100% - 32px); max-height: 85vh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-modal); box-shadow: var(--shadow-modal); animation: modal-in 200ms var(--ease-spring); }
+.modal { position: fixed; z-index: 51; top: 10vh; left: 0; right: 0; margin-inline: auto; width: 560px; max-width: calc(100% - 32px); max-height: 85vh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-modal); box-shadow: var(--shadow-modal); animation: modal-in 320ms var(--ease-spring); }
+/* 重力回弹：落下过冲 2px 再稳住，只给弹窗/Toast，不给列表和 hover */
 @keyframes modal-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px) scale(.98); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.005); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 /* 离场：JS 先加 .is-closing，150ms 后再卸载（Modal/Drawer/Toast 同款，见调研 §3.2(2)） */
 .modal.is-closing { animation: none; opacity: 0; transform: translateY(4px); transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in); }
@@ -557,10 +561,19 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; flex: none; }
 .modal-head h3 { font-size: var(--fs-section); text-wrap: balance; }
 .modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
-/* 加载特效整体换（2026-12-17 大哥：不要疯狂转圈）：三点呼吸脉冲，不旋转 */
-.spinner { position: relative; width: 34px; height: 8px; margin: 40px auto; }
-.spinner::before { content: ""; position: absolute; left: 0; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); box-shadow: 14px 0 0 var(--brand), 28px 0 0 var(--brand); animation: loading-dots 1.8s ease-in-out infinite; }
-@keyframes loading-dots { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+/* 夏夏动效借鉴（2026-12-17）：弹跳三点——真实三颗错峰起跳、落地轻压扁，
+   重力感但克制（1.4s 一轮、跳高 5px），不旋转、不疯狂转。 */
+.spinner { --dot-lift: -5px; display: flex; gap: 7px; justify-content: center; align-items: flex-end; height: 12px; margin: 36px auto; }
+.spinner i, .btn-spinner i { display: block; border-radius: 50%; animation: dot-bounce 1.4s cubic-bezier(.28,.84,.42,1) infinite; }
+.spinner i { width: 6px; height: 6px; background: var(--brand); }
+.spinner i:nth-child(2), .btn-spinner i:nth-child(2) { animation-delay: .16s; }
+.spinner i:nth-child(3), .btn-spinner i:nth-child(3) { animation-delay: .32s; }
+@keyframes dot-bounce {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); opacity: .35; }
+  30% { transform: translateY(var(--dot-lift)) scale(.94, 1.06); opacity: 1; }
+  52% { transform: translateY(0) scale(1.18, .82); opacity: .8; }
+}
+@keyframes loading-dots { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 .empty { padding: 24px 16px; text-align: center; }
 .empty-compact { padding: 14px 16px; }
 .empty-compact .empty-title { font-size: var(--fs-body); }
@@ -634,10 +647,11 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
      keyframes 的 to 与下面静态值写同一份，保证入场结束时不跳变。 */
   transform: translateY(calc(var(--toast-index, 0) * -4px)) scale(calc(1 - var(--toast-index, 0) * 0.03));
   opacity: calc(1 - var(--toast-index, 0) * 0.15);
-  animation: toast-in 200ms var(--ease-spring);
+  animation: toast-in 320ms var(--ease-spring);
 }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  60% { opacity: calc(1 - var(--toast-index, 0) * 0.15); transform: translateY(calc(var(--toast-index, 0) * -4px - 2px)) scale(calc(1.005 - var(--toast-index, 0) * 0.03)); }
   to { opacity: calc(1 - var(--toast-index, 0) * 0.15); transform: translateY(calc(var(--toast-index, 0) * -4px)) scale(calc(1 - var(--toast-index, 0) * 0.03)); }
 }
 /* 离场：JS 先加 .is-closing，150ms 后再卸载（Modal/Drawer 同款） */
@@ -1826,8 +1840,10 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 }
 .gs-panel {
   width: 640px; max-width: 100%; max-height: 72vh; display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--line); border-style: solid;
-  border-radius: var(--r-modal); box-shadow: var(--shadow-modal); overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-style: solid;
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border-radius: var(--r-modal); box-shadow: var(--shadow-modal), inset 0 1px 0 rgb(255 255 255 / .6); overflow: hidden;
 }
 .gs-input-row {
   display: flex; align-items: center; gap: 10px; padding: 14px 16px;
@@ -2034,9 +2050,11 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 }
 /* 顶栏毛玻璃吸顶，搜索常驻不隐藏 */
 .topbar {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  /* 液态玻璃（克制版）：半透 + 模糊 + 顶部高光边，不做彩色折射 */
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .55);
 }
 /* 手风琴：grid 0fr→1fr 与箭头同频同缓动，不写死 max-height；标题行整行可点≥44px（现 56px） */
 .acc-body { transition: grid-template-rows var(--motion-acc) var(--ease-acc), visibility 0s linear var(--motion-acc); }
@@ -2162,8 +2180,8 @@ select.input {
 
 /* 全量模拟修复（2026-12-13）：侧栏/铃铛/页签/手风琴/Toast/骨架/按钮 */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.btn-spinner { position: relative; width: 26px; height: 6px; flex: none; }
-.btn-spinner::before { content: ""; position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 10px 0 0 currentColor, 20px 0 0 currentColor; animation: loading-dots 1.8s ease-in-out infinite; }
+.btn-spinner { --dot-lift: -3px; display: inline-flex; gap: 4px; align-items: flex-end; height: 9px; flex: none; }
+.btn-spinner i { width: 4.5px; height: 4.5px; background: currentColor; }
 .btn.is-busy { opacity: .75; cursor: wait; }
 .btn:disabled { cursor: not-allowed; }
 .nav-item-label, .nav-group-label, .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2188,8 +2206,8 @@ select.input {
 .toast-close { pointer-events: auto; min-width: 32px; min-height: 32px; }
 .skeleton-wrap { min-height: 120px; }
 .skeleton-row { min-height: 18px; }
-.spinner { min-height: 8px; }
-@media (prefers-reduced-motion: reduce) { .btn-spinner { animation: none; } .acc-body-inner { transition: none; } }
+.spinner { min-height: 12px; }
+@media (prefers-reduced-motion: reduce) { .btn-spinner i, .spinner i { animation: none; opacity: .7; } .acc-body-inner { transition: none; } }
 
 /* 侧栏底部当前项裁切（2026-12-13 复查）：flex 子项不压缩、滚动区底部留白 */
 .sidebar .nav { scroll-padding-bottom: 16px; padding-bottom: 16px; }

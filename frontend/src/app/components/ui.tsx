@@ -201,7 +201,7 @@ export function Button({
       onMouseLeave={onMouseLeave}
       className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""} ${props.className || ""}`}
     >
-      {busy ? <span className="btn-spinner" aria-hidden="true" /> : null}
+      {busy ? <span className="btn-spinner" aria-hidden="true"><i /><i /><i /></span> : null}
       {props.children}
     </button>
   );
@@ -393,7 +393,7 @@ export function Spinner() {
   }, []);
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 10, padding: 16 }}>
-      <div className="spinner" aria-hidden="true" />
+      <div className="spinner" aria-hidden="true"><i /><i /><i /></div>
       {slow && (
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
           加载有点久，可能是网络慢；再等几秒会自动重试，还不行就点页面上的刷新。

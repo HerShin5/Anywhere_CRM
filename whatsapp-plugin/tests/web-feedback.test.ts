@@ -129,11 +129,14 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain("grid-template-columns: minmax(0, 8fr) minmax(380px, 4fr)");
     expect(css).toContain(".page-training .training-steps { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr)");
     expect(css).toContain(".page-automation .automation-grid { grid-template-columns: repeat(4, minmax(0, 1fr))");
-    expect(css).toContain("backdrop-filter: blur(10px)");
+    expect(css).toContain("backdrop-filter: blur(12px) saturate(1.4)");
   });
   it("加载转速放慢、训练/自动化卡高空洞收口", () => {
     const css = read("../src/web/styles.css");
-    expect(css).toContain("animation: loading-dots 1.8s ease-in-out infinite");
+    expect(css).toContain("animation: dot-bounce 1.4s cubic-bezier(.28,.84,.42,1) infinite");
+    expect(css).toContain(".spinner i:nth-child(3) { animation-delay: .32s; }");
+    expect(css).toContain("backdrop-filter: blur(8px) saturate(1.5)");
+    expect(css).toContain("@keyframes plugin-modal-in");
     expect(css).not.toContain("@keyframes spin");
     expect(css).not.toContain("animation: spin .8s");
     expect(css).toContain("animation-iteration-count: 1 !important");

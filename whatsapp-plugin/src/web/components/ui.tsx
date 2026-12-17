@@ -35,7 +35,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="modal-backdrop" />
         <Dialog.Content className="modal radix-modal" style={{ maxWidth: width }} aria-describedby={undefined}>
-          <motion.div initial={{ opacity: 0, y: 10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="modal-motion">
+          <motion.div initial={{ opacity: 0, y: 10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 380, damping: 30, mass: 0.9 }} className="modal-motion">
             <header className="modal-header">
               <div className="modal-title-group"><span className="modal-title-mark" aria-hidden="true" /><Dialog.Title asChild><h2>{title}</h2></Dialog.Title></div>
               <Dialog.Close asChild>
@@ -101,7 +101,7 @@ export function ConfirmModal({
 }
 
 export function Spinner() {
-  return <span className="spinner" aria-label="加载中" />;
+  return <span className="spinner" role="status" aria-label="加载中"><i /><i /><i /></span>;
 }
 
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
