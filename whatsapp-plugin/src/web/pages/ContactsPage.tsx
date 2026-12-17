@@ -124,7 +124,7 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           <p>WhatsApp、手动录入和 CRM 导入按账号隔离，并统一使用 E.164 手机号匹配。</p>
         </div>
         <div className="heading-actions">
-          <select value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
+          <select className="heading-account-select" aria-label="选择 WhatsApp 账号" value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
             {accountsQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.provider}</option>)}
           </select>
           <button className="button secondary" disabled={!account || account.status !== "connected" || sync.isPending} title={!account ? "先选择一个 WhatsApp 账号" : account.status !== "connected" ? "当前账号未连接，连接后才能刷新同步结果" : undefined} onClick={() => sync.mutate()}>

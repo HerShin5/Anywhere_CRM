@@ -290,7 +290,8 @@ export function TrainingPage() {
         </div>
       </div>
 
-      <section className="training-steps">
+      <nav className="training-anchor-nav" aria-label="训练页导航"><a href="#training-export">导出与训练</a><a href="#training-profiles">训练档案</a><a href="#training-library">训练资料库</a><a href="#training-auto">自动回复</a><a href="#training-drafts">回复草稿</a></nav>
+      <section className="training-steps" id="training-export">
         <article className="training-step">
           <div className="training-step-head"><span className="training-step-index">01</span><div><h2>导出聊天记录</h2><p>按账号和时间范围打包，导出内容就是训练原料。</p></div></div>
           <div className="training-fields">
@@ -369,7 +370,7 @@ export function TrainingPage() {
         </article>
       </section>
 
-      <section className="settings-section training-profiles">
+      <section className="settings-section training-profiles" id="training-profiles">
         <header>
           <GraduationCap size={18} />
           <div><h2>训练档案</h2><p>自动聊只使用状态为「可用」的档案。</p></div>
@@ -430,7 +431,7 @@ export function TrainingPage() {
 
       <TrainingLibrarySection accounts={accounts} profiles={readyProfiles} />
 
-      <section className="settings-section auto-chat">
+      <section className="settings-section auto-chat" id="training-auto">
         <header><Bot size={18} /><div><h2>自动回复</h2><p>用训练出来的话术档案自动回客户。默认走本机 WorkBuddy CLI（不需要 API Key）；选「自动回复」后，置信度达标就真的发出，不达标仍留草稿。</p></div></header>
         {!settings ? <div className="center-loading"><Spinner /> 加载自动聊设置</div> : (
           <>
@@ -558,7 +559,7 @@ export function TrainingPage() {
         )}
       </section>
 
-      <section className="settings-section auto-chat-drafts">
+      <section className="settings-section auto-chat-drafts" id="training-drafts">
         <header><MessagesSquare size={18} /><div><h2>草稿与发送记录</h2><p>待确认草稿可以直接改写后发送。</p></div><span className="run-health">{pendingDrafts.length ? `${pendingDrafts.length} 份待确认` : "暂无待确认"}</span></header>
         {pendingDrafts.length === 0 && historyDrafts.length === 0
           ? <div className="automation-history-empty">还没有草稿。启用自动聊后，客户消息会在这里生成可编辑的回复。</div>
@@ -742,7 +743,7 @@ function TrainingLibrarySection({ accounts, profiles }: { accounts: ChannelAccou
   const match = matchMutation.data;
 
   return (
-    <section className="settings-section training-library">
+    <section className="settings-section training-library" id="training-library">
       <header>
         <Library size={18} />
         <div>

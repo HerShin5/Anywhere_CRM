@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-17 | 听澜🌊 | WhatsApp 十页巡检收口：会话按日分组、训练锚点与小字下限、留白收敛 | whatsapp-plugin/src/web/pages/WorkspacePage.tsx、TrainingPage.tsx、AccountsPage.tsx、ContactsPage.tsx、styles.css、tests/web-feedback.test.ts、AGENTS.md | 逐页截图问题整批：消息客户端按 occurredAt 排序并按今天/昨天/日期分组（原硬编码「今天」致 21 时下又现 10 时看似乱序）、会话列表非今日显示日期、Composer 按会话 key 防草稿附件串客户、右栏加宽 364 且说明 12px 换行不截断；容器 1200→1320 减左右留白、导航隐藏滚动条、账号操作加文字标签、联系人账号下拉限宽 280 且 JID 12px、接入/AI 右栏吸顶、自动化卡不等高且记录列表限高滚动、商业清单行高收敛、诊断能力字放大；训练加锚点导航、左边缘统一 18、辅助字下限 11.5/12、资料库四卡改 2×2、字段限宽、长文断行；双栏断点提前 1180 防左栏被裁。验证 plugin build:web 过、web-feedback 6 项过。未做大哥登录态真点验收 |
 | — | — | 2026-12-06 至 2026-12-13 共 369 条已归档 | docs/changelog/2026-12-06-to-13.md | AGENTS 瘦身，历史记录查归档文件 |
 | 清辉 🌙 | 清辉 | 参谋 + 审查 + 协调 | P0 修复、功能规划、代码审查、多 Agent 协调 |
 | Codex | 象成 🐘 | 代码编写 | 写代码、写 n8n JSON 以外的代码 |

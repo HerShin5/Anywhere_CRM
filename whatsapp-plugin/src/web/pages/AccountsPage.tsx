@@ -292,8 +292,8 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
                   <td data-label="最近事件"><span className="muted">{account.lastEventAt ? new Date(account.lastEventAt).toLocaleString("zh-CN") : "暂无"}</span></td>
                   <td data-label="操作">
                     <div className="row-actions">
-                      {account.status === "waiting_qr" && account.qrDataUrl && <button className="icon-button" title="查看登录二维码" onClick={() => openQr(account.id)}><QrCode size={17} /></button>}
-                      {account.provider === "meta" && <button className="icon-button" title="配置 Meta 官方 API" onClick={() => { onSelectAccount(account.id); onOpenAccessSettings(); }}><Settings2 size={17} /></button>}
+                      {account.status === "waiting_qr" && account.qrDataUrl && <button className="button compact secondary" title="查看登录二维码" onClick={() => openQr(account.id)}><QrCode size={15} /> 二维码</button>}
+                      {account.provider === "meta" && <button className="button compact secondary" title="配置 Meta 官方 API" onClick={() => { onSelectAccount(account.id); onOpenAccessSettings(); }}><Settings2 size={15} /> 配置</button>}
                       {account.provider === "baileys" && account.status !== "connected" && account.status !== "waiting_qr" && (
                         <button className="button compact" disabled={accountPending} onClick={() => startQrLogin(account)}>
                           {accountPending ? <Spinner /> : <QrCode size={15} />} {["connecting", "reconnecting", "degraded"].includes(account.status) ? "重新扫码" : "扫码登录"}
@@ -305,9 +305,9 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
                         </button>
                       )}
                       {!(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status === "waiting_qr" && account.qrDataUrl && <button className="button compact" onClick={() => openQr(account.id)}><QrCode size={15} /> 扫码</button>}
-                      {!(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status === "connected" && <button className="icon-button" title="打开会话" onClick={() => { onSelectAccount(account.id); onOpenWorkspace(); }}><MessageSquareText size={17} /></button>}
-                      {!["unconfigured", "logged_out"].includes(account.status) && <button className="icon-button" title={account.provider === "meta" ? "停用本地连接" : "退出登录"} disabled={accountPending} onClick={() => logout.mutate(account.id)}><LogOut size={17} /></button>}
-                      <button className="icon-button danger" title="删除账号" aria-label={`删除账号 ${account.name}`} disabled={accountPending} onClick={() => { remove.reset(); setDeleteCandidate(account); }}><Trash2 size={17} /></button>
+                      {!(account.provider === "demo" && !capabilitiesQuery.data?.demoProviderEnabled) && account.status === "connected" && <button className="button compact secondary" title="打开会话" onClick={() => { onSelectAccount(account.id); onOpenWorkspace(); }}><MessageSquareText size={15} /> 会话</button>}
+                      {!["unconfigured", "logged_out"].includes(account.status) && <button className="button compact secondary" title={account.provider === "meta" ? "停用本地连接" : "退出登录"} disabled={accountPending} onClick={() => logout.mutate(account.id)}><LogOut size={15} /> {account.provider === "meta" ? "停用" : "退出"}</button>}
+                      <button className="button compact secondary danger-text" title="删除账号" aria-label={`删除账号 ${account.name}`} disabled={accountPending} onClick={() => { remove.reset(); setDeleteCandidate(account); }}><Trash2 size={15} /> 删除</button>
                     </div>
                   </td>
                 </tr>
