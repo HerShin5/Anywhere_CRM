@@ -28,6 +28,17 @@ describe("插件次级动作反馈", () => {
     expect(contacts).not.toContain("CRM Sandbox 联系人已导入");
   });
 
+  it("设置类七页统一排版：同宽容器、无空列", () => {
+    const css = read("../src/web/styles.css");
+    expect(css).toContain("--settings-max: 1200px");
+    for (const page of ["page-routing", "page-access-settings", "page-ai", "page-training", "page-diagnostics", "page-automation", "page-readiness"]) {
+      expect(css).toContain(`.${page} > *`);
+    }
+    // 自动化 4 张卡排 2 列（原 3 列第二行空 2/3），诊断 3 指标排 3 列（原 4 列空 1/4）
+    expect(css).toContain(".page-automation .automation-grid { grid-template-columns: repeat(2, minmax(0, 1fr))");
+    expect(css).toContain(".page-diagnostics .metric-strip { grid-template-columns: repeat(3, 1fr)");
+  });
+
   it("自动化保存成功/失败都有反馈", () => {
     const automation = read("../src/web/pages/AutomationPage.tsx");
     expect(automation).toContain("运行节奏已保存并生效");

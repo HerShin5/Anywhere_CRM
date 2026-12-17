@@ -1123,3 +1123,59 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
   .page-ai .ai-layout { grid-template-columns: 1fr; }
   .page-ai aside.settings-column { position: static; order: -1; }
 }
+
+/* WhatsApp 设置类页面统一排版（2026-12-17 大哥截图：线索路由/接入设置/AI翻译/
+   训练/诊断/自动化/商业上线布局割裂、空）。
+   根因：各页容器宽度各写各的（1180/1200/1420/全宽），自动化 4 张卡排 3 列
+   第二行空 2/3，诊断 3 个指标排 4 列空 1/4，圆角/间距/标题字号也不一致。
+   统一口径：一律 1200 容器居中、14 间距、12 圆角、扁平无阴影无渐变。 */
+:root { --settings-max: 1200px; }
+.page-routing, .page-access-settings, .page-ai, .page-training,
+.page-diagnostics, .page-automation, .page-readiness { padding-top: 20px; }
+.page-routing > *, .page-access-settings > *, .page-ai > *, .page-training > *,
+.page-diagnostics > *, .page-automation > *, .page-readiness > * {
+  max-width: var(--settings-max); margin-left: auto; margin-right: auto;
+}
+.page-routing .page-heading, .page-access-settings .page-heading, .page-ai .page-heading,
+.page-training .page-heading, .page-diagnostics .page-heading,
+.page-automation .page-heading, .page-readiness .page-heading { margin-bottom: 14px; }
+.page-routing .page-heading h1, .page-access-settings .page-heading h1, .page-ai .page-heading h1,
+.page-training .page-heading h1, .page-diagnostics .page-heading h1,
+.page-automation .page-heading h1, .page-readiness .page-heading h1 { font-size: 20px; }
+.page-routing .settings-section, .page-access-settings .settings-section, .page-ai .settings-section,
+.page-training .settings-section, .page-training .training-step, .page-diagnostics .settings-section,
+.page-automation .settings-section, .page-automation .automation-card, .page-automation .rhythm-hero,
+.page-readiness .settings-section, .page-readiness .readiness-hero { border-radius: 12px; box-shadow: none; }
+.routing-layout, .access-layout, .page-ai .ai-layout, .diagnostic-grid, .training-steps { gap: 14px; }
+.page-ai .ai-layout { max-width: var(--settings-max); grid-template-columns: minmax(0, 1fr) 380px; }
+.access-layout { grid-template-columns: minmax(0, 1fr) 380px; }
+.page-training > .settings-section { margin-top: 14px; }
+.page-diagnostics .metric-strip { grid-template-columns: repeat(3, 1fr); margin-bottom: 14px; }
+.page-diagnostics .diagnostic-grid { margin-top: 0; }
+.page-diagnostics .capability-section { margin-top: 14px; }
+.page-automation .rhythm-hero { padding: 16px; margin-bottom: 14px; background: var(--surface); }
+.page-automation .automation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.page-automation .automation-card { min-height: 0; padding: 16px; }
+.page-automation .automation-card h2 { font-size: 15px; }
+.page-automation > .settings-section { margin-top: 14px; }
+.page-automation > .settings-section:first-of-type { margin-top: 0; }
+.page-automation > .notice { margin-top: 14px; margin-bottom: 0; }
+.page-readiness .readiness-hero { padding: 16px; margin-bottom: 14px; }
+.page-readiness .readiness-hero h2 { font-size: 18px; }
+.page-readiness .readiness-gates { gap: 14px; margin-bottom: 14px; }
+.page-routing .route-tester { margin-top: 14px; border-radius: 12px; }
+.page-routing .empty-inline, .page-diagnostics .empty-inline,
+.page-ai .empty-inline, .page-training .empty-inline { min-height: 96px; }
+@media (max-width: 900px) {
+  .page-diagnostics .metric-strip { grid-template-columns: repeat(3, 1fr); }
+  .page-diagnostics .metric-strip > div { border-bottom: 0; }
+  .page-diagnostics .metric-strip > div:nth-child(2) { border-right: 1px solid var(--border); }
+}
+@media (max-width: 850px) {
+  .page-automation .automation-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .page-diagnostics .metric-strip { grid-template-columns: 1fr; }
+  .page-diagnostics .metric-strip > div { border-right: 0; border-bottom: 1px solid var(--border); }
+  .page-diagnostics .metric-strip > div:last-child { border-bottom: 0; }
+}
