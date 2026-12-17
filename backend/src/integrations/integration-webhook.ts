@@ -103,10 +103,11 @@ export function normalizeVerifiedWebhook(input: {
   eventId?: string;
   eventType?: string;
   nowMs?: number;
-}): { payloadHash: string; notifications: NormalizedWebhookNotification[] } {
+}): { payloadHash: string; nonceHash: string | null; notifications: NormalizedWebhookNotification[] } {
   if (input.connectorCode === "microsoft-365") {
     return {
       payloadHash: sha256(input.rawBody),
+      nonceHash: null,
       notifications: microsoftNotifications(input.body, input.secret)
     };
   }
@@ -126,8 +127,68 @@ export function normalizeVerifiedWebhook(input: {
   const eventType = String(input.eventType || body.type || body.eventType || "event").trim().slice(0, 100);
   return {
     payloadHash: verified.payloadHash,
+    nonceHash: sha256(String(input.nonce || "")),
     notifications: [{ externalEventId, eventType, payload: body }]
   };
+}
+
+/**
+ * Webhook nonce 防重放登记（2026-12-17 复核补强）。
+ *
+ * 签名只覆盖 timestamp.nonce.body，事件 ID/类型走请求头、不在签名内：
+ * 攻击者截获一条合法请求后，5 分钟窗口内改掉 x-anywhere-event-id 头
+ * 重发，旧逻辑会当成新事件再处理一遍（同事件 ID 才被唯一键去重）。
+ * nonce 此前只验格式、从不登记，等于没用。
+ *
+ * 现在同一连接下 nonce 首次出现时绑定 payloadHash 与事件键
+ * （externalEventId+eventType）：原样重试（发送方正常重试）放行，
+ * 靠事件唯一键去重；同 nonce 换内容/换事件头一律 409 拒绝。
+ * 登记保留 10 分钟（签名窗口 5 分钟 + 时钟偏差余量）。
+ * 后端单实例运行，内存登记足够；重启后窗口内残余风险由事件
+ * 唯一键兜底（改头重放需恰好撞上重启后的 5 分钟窗口）。
+ */
+export class WebhookNonceRegistry {
+  private readonly seen = new Map<string, {
+    payloadHash: string;
+    eventKeys: Set<string>;
+    expiresAtMs: number;
+  }>();
+
+  constructor(private readonly ttlMs = 10 * 60_000) {}
+
+  checkAndRecord(input: {
+    scope: string;
+    nonceHash: string;
+    payloadHash: string;
+    eventKeys: string[];
+    nowMs?: number;
+  }): void {
+    const nowMs = input.nowMs ?? Date.now();
+    if (this.seen.size > 10_000) {
+      for (const [key, entry] of this.seen) {
+        if (entry.expiresAtMs <= nowMs) this.seen.delete(key);
+      }
+    }
+    const key = `${input.scope}\n${input.nonceHash}`;
+    const existing = this.seen.get(key);
+    if (existing && existing.expiresAtMs > nowMs) {
+      const samePayload = existing.payloadHash === input.payloadHash;
+      const sameEvents = input.eventKeys.every((eventKey) => existing.eventKeys.has(eventKey));
+      if (!samePayload || !sameEvents) {
+        webhookError(
+          "INTEGRATION_WEBHOOK_REPLAY",
+          "Webhook nonce 已被使用且内容不一致，疑似重放请求，已拒绝",
+          409
+        );
+      }
+      return; // 原样重试：放行，后续靠事件唯一键去重
+    }
+    this.seen.set(key, {
+      payloadHash: input.payloadHash,
+      eventKeys: new Set(input.eventKeys),
+      expiresAtMs: nowMs + this.ttlMs
+    });
+  }
 }
 
 export function createWebhookSignature(rawBody: Buffer, secret: string, timestamp: number, nonce: string) {
