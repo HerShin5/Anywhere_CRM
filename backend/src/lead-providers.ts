@@ -138,6 +138,82 @@ export function probableOfficialWebsite(rawUrl: string) {
 // instagram/scribd/tiktok/贸促站，正是无关结果漏放的一条路径）。
 const NON_COMPANY_HOSTS = /wikipedia\.org|wikidata\.org|linkedin\.com|facebook\.com|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|twitter\.com|(^|\.)x\.com|pinterest\.|snapchat\.com|threads\.net|reddit\.com|quora\.com|scribd\.com|slideshare\.net|issuu\.com|everand\.com|zhihu\.com|weibo\.com|xiaohongshu\.com|amazon\.|alibaba\.com|aliexpress\.com|ebay\.|etsy\.com|indeed\.|glassdoor\.|ziprecruiter\.com|crunchbase\.com|zoominfo\.com|thomasnet\.com|europages\.|kompass\.com|taitra\.org\.tw|taiwantrade\.com|jetro\.go\.jp|kotra\.or\.kr|ccpit\.org/i;
 
+// 网页标题当公司名是搜客清单质量差的头号来源（历史条目大量「文章标题 +
+// 国家未知 + 无联系方式」）：文章/资讯页标题是句子不是公司，官网标题也常是
+// 「产品口号 | 公司名」。落库前先分清：
+// - 标题段里有公司后缀（GmbH/Ltd/Inc/LLC/有限公司…）的段优先当公司名；
+// - 文章型标题（疑问句/榜单/指南/长句）或文章型路径（/blog//news//2026/01/）
+//   不拿标题当公司，退回域名推导并降置信度，标题只进证据供人工核实；
+// - 国家域名后缀（.de/.co.uk…）是强信号，直接给国家，不再一律「未知」
+//   （.com 等通用后缀仍未知，绝不拿查询目标国家冒充）。
+const COMPANY_SUFFIX_PATTERN = /\b(gmbh|ag|kg|kgaa|e\.?k\.?|ltd\.?|limited|inc\.?|llc|corp\.?|corporation|co\.?,?\s*ltd\.?|company|group|holdings|s\.?a\.?|s\.?r\.?l\.?|b\.?v\.?|n\.?v\.?|pty|pvt|sdn\.?\s*bhd\.?|fz-?llc|fze)\b|有限公司|集团|株式会社|有限会社/iu;
+const ARTICLE_TITLE_PATTERN = /^(how|what|why|when|where|which|who|top\s*\d+|\d+\s+(best|top|ways|tips|reasons|things))\b|\b(how to|guide|tips|trends|market (report|analysis|size|overview)|industry (report|analysis|news)|press release|case study|white ?paper|ebook|webinar|ranking|ranked|best .{0,40} in 20\d\d)\b|[?？]\s*$|如何|怎么|为什么|是什么|十大|排名|排行榜|指南|攻略|盘点|趋势|市场(分析|报告|规模)|行业(报告|分析|资讯|新闻)|新闻|资讯|案例分享/iu;
+const ARTICLE_PATH_PATTERN = /\/(blog|blogs|news|article|articles|post|posts|story|stories|press|press-release|magazine|guide|guides|how-to|insights?|resources?|whitepapers?|case-stud(?:y|ies)|20\d\d\/\d{1,2})(\/|$)/iu;
+
+const CCTLD_COUNTRY: Record<string, string> = {
+  de: "德国", at: "奥地利", ch: "瑞士", fr: "法国", it: "意大利", es: "西班牙",
+  pt: "葡萄牙", nl: "荷兰", be: "比利时", pl: "波兰", cz: "捷克", se: "瑞典",
+  no: "挪威", dk: "丹麦", fi: "芬兰", ie: "爱尔兰", gr: "希腊", hu: "匈牙利",
+  ro: "罗马尼亚", tr: "土耳其", ru: "俄罗斯", ua: "乌克兰",
+  jp: "日本", kr: "韩国", tw: "中国台湾", hk: "中国香港", sg: "新加坡",
+  my: "马来西亚", th: "泰国", vn: "越南", id: "印度尼西亚", ph: "菲律宾",
+  in: "印度", pk: "巴基斯坦", bd: "孟加拉国", ae: "阿联酋", sa: "沙特阿拉伯",
+  qa: "卡塔尔", kw: "科威特", il: "以色列", eg: "埃及",
+  mx: "墨西哥", br: "巴西", ar: "阿根廷", cl: "智利", co: "哥伦比亚", pe: "秘鲁",
+  za: "南非", ng: "尼日利亚", ke: "肯尼亚", ma: "摩洛哥",
+  au: "澳大利亚", nz: "新西兰", ca: "加拿大"
+};
+
+function countryFromDomain(domain: string): string {
+  const labels = domain.toLocaleLowerCase("en-US").split(".").filter(Boolean);
+  if (labels.length < 2) return "未知";
+  const tld = labels[labels.length - 1];
+  const second = labels[labels.length - 2];
+  if (tld === "uk" && ["co", "org", "ltd", "plc"].includes(second)) return "英国";
+  if (tld === "cn") return "中国";
+  // .com.au/.co.jp/.co.nz/.com.br/.com.mx/.co.in/.com.sg/.com.my/.co.th/.co.id/.com.ph/.com.tr/.com.sa/.com.eg/.co.za/.co.ke/.co.il
+  if (["com", "co", "org", "net"].includes(second) && CCTLD_COUNTRY[tld]) return CCTLD_COUNTRY[tld];
+  return CCTLD_COUNTRY[tld] || "未知";
+}
+
+function looksLikeArticleTitle(segment: string): boolean {
+  const text = segment.trim();
+  if (!text) return true;
+  if (ARTICLE_TITLE_PATTERN.test(text)) return true;
+  // 长句标题：英文超过 8 个词、或整段超过 60 字，基本是句子不是公司名。
+  const words = text.split(/\s+/u).filter(Boolean);
+  if (words.length > 8) return true;
+  if (text.length > 60) return true;
+  return false;
+}
+
+function companyNameFromWebTitle(title: string, link: string, domain: string): { company: string; fromTitle: boolean } {
+  // 先按带空格的分隔符切（标题惯例「口号 - 公司名」）；公司名内部的连字符
+  // （Müller-Technik GmbH）不能切。切不开再退回无空格分隔符（中文标题惯例）。
+  let segments = (title || "")
+    .split(/\s+[-–—]\s+|\s*[|｜]\s*|\s+·\s+/u)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (segments.length <= 1 && !(segments[0] && COMPANY_SUFFIX_PATTERN.test(segments[0]))) {
+    segments = (title || "")
+      .split(/[-|｜–—·:：]/u)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  // 官网标题常见「口号 - 公司名 GmbH」：带公司后缀的段最可信。
+  const suffixSegment = segments.find((part) => COMPANY_SUFFIX_PATTERN.test(part) && !looksLikeArticleTitle(part));
+  if (suffixSegment) return { company: suffixSegment, fromTitle: true };
+  let pathname = "";
+  try { pathname = new URL(/^https?:\/\//iu.test(link) ? link : `https://${link}`).pathname; } catch { pathname = ""; }
+  const articlePath = ARTICLE_PATH_PATTERN.test(pathname);
+  const first = segments[0] || "";
+  if (first && !articlePath && !looksLikeArticleTitle(first)) {
+    return { company: first, fromTitle: true };
+  }
+  // 文章页/长句标题：标题不是公司名，退回域名推导（待核实），不冒充。
+  return { company: companyFromDomain(domain), fromTitle: false };
+}
+
 function webResultToLead(
   title: string,
   link: string,
@@ -147,12 +223,12 @@ function webResultToLead(
   if (!link) return null;
   if (NON_COMPANY_HOSTS.test(link)) return null;
   const domain = domainFromUrl(link);
-  const company = (title || "").split(/[-|｜–—]/)[0].trim() || companyFromDomain(domain);
+  const { company, fromTitle } = companyNameFromWebTitle(title, link, domain);
   const summary = (snippet || "").trim();
   return {
     company: company.slice(0, 120),
     officialWebsite: probableOfficialWebsite(link),
-    country: "未知",
+    country: countryFromDomain(domain),
     // 搜索摘要是文章/页面简介，不是结构化业务字段：只进 description/
     // evidenceSummary 供人工核实，绝不能填进 business 冒充业务证明——
     // 下游相关性判定会把非回声 business 当真实业务放行无网址候选，
@@ -161,12 +237,14 @@ function webResultToLead(
     contact: "待维护",
     contactInfo: "",
     description: summary.slice(0, 240),
-    confidence: 62,
+    // 公司名是域名推导（文章页）时置信度降档，清单里一眼能分清待核实程度。
+    confidence: fromTitle ? 62 : 48,
     sourceUrl: link,
     recordType: "discovery_page",
     evidenceSummary: (summary || title || "公开搜索结果").slice(0, 500),
     matchedFields: [
-      "company",
+      // 域名推导的公司名不是「匹配到公司名」，不谎报 matchedFields。
+      ...(fromTitle ? ["company"] : []),
       ...(probableOfficialWebsite(link) ? ["officialWebsite"] : []),
       ...(summary ? ["description"] : [])
     ]
@@ -263,7 +341,10 @@ function anySearchResultToLead(item: Record<string, unknown>, query: NormalizedP
   return {
     ...lead,
     providerRecordId: requestId || undefined,
-    confidence: score !== null ? Math.min(78, Math.max(50, Math.round(score * 100))) : 66,
+    // 文章页公司名是域名推导（matchedFields 无 company）时，搜索分数再高也封顶降档。
+    confidence: !(lead.matchedFields || []).includes("company")
+      ? Math.min(lead.confidence ?? 48, 48)
+      : score !== null ? Math.min(78, Math.max(50, Math.round(score * 100))) : 66,
     evidenceSummary: (snippet || title || "AnySearch 搜索结果").slice(0, 500)
   };
 }

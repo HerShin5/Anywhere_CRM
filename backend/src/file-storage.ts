@@ -1068,7 +1068,10 @@ export class MysqlFileRepository {
     const offset = Math.max(0, input.offset || 0);
     const where: string[] = ["1=1"];
     const params: unknown[] = [];
-    if (input.scope) {
+    // 权限范围子句按表别名生成：主查询 f 与同名计数子查询 d 共用同一口径，
+    // 同名个数只数当前用户看得见的文件，不泄露同事私有文件的存在。
+    const scopeClause = (alias: string): { sql: string; params: unknown[] } | null => {
+      if (!input.scope) return null;
       // NEW-P1-1 FIX (2026-12-06): Admin queries must also filter by teamId.
       // Previously, isAdmin=true meant no filter at all, so a tenant admin
       // could list every other tenant's files via GET /api/files.
@@ -1078,12 +1081,17 @@ export class MysqlFileRepository {
       // - Team-visible files (team_id = teamId AND visibility != 'private')
       // Previously, team members could enumerate colleagues' private file metadata.
       if (input.scope.isAdmin) {
-        where.push("f.team_id = ?");
-        params.push(input.scope.teamId);
-      } else {
-        where.push("((f.owner_id = ? OR f.created_by = ?) OR (f.team_id = ? AND f.visibility != 'private'))");
-        params.push(input.scope.userId, input.scope.userId, input.scope.teamId);
+        return { sql: `${alias}.team_id = ?`, params: [input.scope.teamId] };
       }
+      return {
+        sql: `((${alias}.owner_id = ? OR ${alias}.created_by = ?) OR (${alias}.team_id = ? AND ${alias}.visibility != 'private'))`,
+        params: [input.scope.userId, input.scope.userId, input.scope.teamId]
+      };
+    };
+    const mainScope = scopeClause("f");
+    if (mainScope) {
+      where.push(mainScope.sql);
+      params.push(...mainScope.params);
     }
     if (input.status && input.status !== "all") {
       where.push("f.status = ?");
@@ -1118,17 +1126,25 @@ export class MysqlFileRepository {
       params.push(`%${escapedKeyword}%`, keyword);
     }
     const clause = where.join(" AND ");
+    // 同名计数：列表里几份同名文件长得一模一样，用户分不清哪份是哪份。
+    // 每行带 same_name_count（同状态、自己可见范围内、大小写不敏感同名），
+    // 前端标「同名共 N 份」并可一键筛出全部同名对照大小/时间/上传人。
+    const dupScope = scopeClause("d");
+    const sameNameSql = `(SELECT COUNT(*) FROM files d
+         WHERE LOWER(d.original_name) = LOWER(f.original_name)
+           AND d.status = f.status${dupScope ? ` AND ${dupScope.sql}` : ""}) AS same_name_count`;
     const [rows] = await this.pool.query<RowDataPacket[]>(
-      `SELECT f.*, (SELECT COUNT(*) FROM file_references r WHERE r.file_id = f.id) AS ref_count
+      `SELECT f.*, (SELECT COUNT(*) FROM file_references r WHERE r.file_id = f.id) AS ref_count,
+              ${sameNameSql}
        FROM files f WHERE ${clause} ORDER BY f.created_at DESC LIMIT ? OFFSET ?`,
-      [...params, limit, offset]
+      [...(dupScope?.params ?? []), ...params, limit, offset]
     );
     const [counted] = await this.pool.query<RowDataPacket[]>(
       `SELECT COUNT(*) AS total FROM files f WHERE ${clause}`,
       params
     );
     return {
-      items: rows.map((row) => ({ ...mapFile(row), referenceCount: Number(row.ref_count || 0) })),
+      items: rows.map((row) => ({ ...mapFile(row), referenceCount: Number(row.ref_count || 0), sameNameCount: Math.max(1, Number(row.same_name_count || 1)) })),
       total: Number(counted[0]?.total || 0),
       limit,
       offset

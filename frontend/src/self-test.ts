@@ -15,6 +15,7 @@ import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
 import { errorStateText, floatingPanelPosition, formSnapshot, isFormDirty, isImeComposing, isPlainEnter, nextMenuIndex, shouldConfirmModalClose, toastAutoDismissMs } from "./app/components/ui.js";
+import { assessProspectQuality } from "./app/pages/prospect-quality.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
@@ -397,6 +398,22 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!whatsapp.includes(".catch(() => undefined)"), "WhatsApp 页不得静默吞错误");
   check(read("./app/pages/ModuleConfig.tsx").includes("只保存在这台电脑的这个浏览器里"), "模块配置应明示仪表盘布局仅本机保存");
   check(read("./app/pages/Dashboard.tsx").includes("只保存在这台电脑的这个浏览器里"), "仪表盘编辑布局时应明示布局仅本机保存");
+}
+
+// 搜客清单质量标注 + 文件同名展示（2026-12-17）：历史条目不删，标清问题可筛选。
+{
+  const article = assessProspectQuality({ company: "Top 10 Off-Road Accessories Every Owner Needs in 2026", country: "未知", website: "https://x.de/blog/top-10", contact: "待维护", contactInfo: "" });
+  check(article.articleLike && article.countryUnknown && article.noContact && !article.contactable, "文章标题+国家未知+无联系方式应三标齐全");
+  const real = assessProspectQuality({ company: "Müller-Technik GmbH", country: "德国", website: "https://mueller-technik.de", contactInfo: "sales@mueller-technik.de" });
+  check(real.issues.length === 0 && real.contactable, "信息完整的真公司不应被误标");
+  const longReal = assessProspectQuality({ company: "International Off Road Accessories Distribution Company Limited", country: "英国", contactInfo: "+44 20 1234" });
+  check(!longReal.articleLike, "带公司后缀的长公司名不应标成文章标题");
+  const prospectList = read("./app/pages/ProspectList.tsx");
+  check(prospectList.includes("疑似文章标题") && prospectList.includes("qualityFilter"), "搜客清单应有质量标注与质量筛选");
+  check(prospectList.includes("仍要认领"), "低质量候选认领前应先确认并说清问题");
+  const files = read("./app/pages/Files.tsx");
+  check(files.includes("同名共") && files.includes("sameNameCount"), "文件列表应标同名份数并可筛出全部同名");
+  check(files.includes("已把") && files.includes("移入回收站，可在回收站恢复"), "文件移入回收站后应有成功反馈");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -17,6 +17,8 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spin
 import { SampleBadge, maskContactInfo } from "../components/SampleTag";
 import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
+import { assessProspectQuality } from "./prospect-quality";
+import { confirmDialog } from "../components/Confirm";
 
 interface Opportunity {
   id: string;
@@ -58,6 +60,7 @@ function fmt(iso: string): string {
 export function ProspectList() {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [qualityFilter, setQualityFilter] = useState("all");
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
@@ -75,17 +78,35 @@ export function ProspectList() {
     const kw = keyword.trim().toLowerCase();
     return list.filter((o) => {
       if (statusFilter !== "all" && o.status !== statusFilter) return false;
+      if (qualityFilter !== "all") {
+        const quality = assessProspectQuality(o);
+        if (qualityFilter === "contactable" && !quality.contactable) return false;
+        if (qualityFilter === "incomplete" && quality.issues.length === 0) return false;
+        if (qualityFilter === "article" && !quality.articleLike) return false;
+      }
       if (!kw) return true;
       return [o.company, o.country, o.website, o.contact, o.contactInfo, o.sourceLabel]
         .some((v) => (v || "").toLowerCase().includes(kw));
     });
-  }, [q.data, keyword, statusFilter]);
+  }, [q.data, keyword, statusFilter, qualityFilter]);
 
   const counts = useMemo(() => {
     const list = q.data?.opportunities ?? [];
     const c: Record<string, number> = { all: list.length };
     for (const o of list) c[o.status] = (c[o.status] || 0) + 1;
     return c;
+  }, [q.data]);
+
+  const qualityCounts = useMemo(() => {
+    const list = q.data?.opportunities ?? [];
+    let contactable = 0, incomplete = 0, article = 0;
+    for (const o of list) {
+      const quality = assessProspectQuality(o);
+      if (quality.contactable) contactable += 1;
+      if (quality.issues.length) incomplete += 1;
+      if (quality.articleLike) article += 1;
+    }
+    return { contactable, incomplete, article };
   }, [q.data]);
 
   async function refresh() {
@@ -141,6 +162,19 @@ export function ProspectList() {
   }
 
   async function convertToLead(id: string) {
+    // 低质量候选认领前先说清问题：文章标题/无联系方式转成线索也是废线索，
+    // 让业务员确认是真要，而不是点完才发现线索中心多一条没法跟的。
+    const target = (q.data?.opportunities ?? []).find((o) => o.id === id);
+    if (target) {
+      const quality = assessProspectQuality(target);
+      if (quality.articleLike || quality.noContact) {
+        const ok = await confirmDialog(
+          `这条候选${quality.issues.length ? `有问题：${quality.issues.join("、")}` : "信息不完整"}。认领后会进入线索中心，仍要认领吗？建议先点「编辑」补公司名/联系方式，或「排除」。`,
+          { title: "候选质量待核实", confirmLabel: "仍要认领", cancelLabel: "先不认领" },
+        );
+        if (!ok) return;
+      }
+    }
     setBusyId(id);
     setNotice("");
     setFormError("");
@@ -217,6 +251,17 @@ export function ProspectList() {
           <option value="synced">已转线索（{counts.synced || 0}）</option>
           <option value="excluded">已排除（{counts.excluded || 0}）</option>
         </Select>
+        <Select value={qualityFilter} onChange={(e) => setQualityFilter(e.target.value)} style={{ width: 190 }} aria-label="按质量筛选">
+          <option value="all">全部质量</option>
+          <option value="contactable">可直接联系（{qualityCounts.contactable}）</option>
+          <option value="incomplete">待补信息（{qualityCounts.incomplete}）</option>
+          <option value="article">疑似文章标题（{qualityCounts.article}）</option>
+        </Select>
+        {qualityCounts.incomplete > 0 && (
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            其中 {qualityCounts.incomplete} 条待补信息{qualityCounts.article ? `、${qualityCounts.article} 条疑似文章标题` : ""}，已逐条标注，不自动删除
+          </span>
+        )}
       </div>
 
       <Card>
@@ -225,7 +270,7 @@ export function ProspectList() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title="没有候选" hint="先去「搜客」页搜索，或等自动搜客跑出候选。" />
+          <EmptyState compact title="没有候选" hint={(counts.all || 0) > 0 ? "当前筛选下没有候选，换个状态/质量筛选看看（候选没有被删除）。" : "先去「搜客」页搜索，或等自动搜客跑出候选。"} />
         ) : (
           <Table<Opportunity>
             columns={[
@@ -235,6 +280,9 @@ export function ProspectList() {
                 render: (o) => (
                   <span className="cell-primary">
                     {o.company}<SampleBadge name={o.company} />
+                    {assessProspectQuality(o).issues.map((issue) => (
+                      <Badge key={issue} tone={issue === "疑似文章标题" ? "rose" : "amber"}>{issue}</Badge>
+                    ))}
                     {o.website ? (
                       <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
                         {o.website}
@@ -243,11 +291,11 @@ export function ProspectList() {
                   </span>
                 ),
               },
-              { key: "country", label: "国家", render: (o) => o.country || "—" },
+              { key: "country", label: "国家", render: (o) => assessProspectQuality(o).countryUnknown ? <span style={{ color: "var(--muted)" }}>未知</span> : o.country },
               {
                 key: "contact",
                 label: "联系方式",
-                render: (o) => maskContactInfo(o.contactInfo || o.contact),
+                render: (o) => assessProspectQuality(o).noContact ? <span style={{ color: "var(--muted)" }}>无</span> : maskContactInfo(o.contactInfo || o.contact),
               },
               {
                 key: "sourceLabel",
