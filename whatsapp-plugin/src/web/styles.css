@@ -1732,3 +1732,136 @@ label { gap: 7px; }
 .readiness-list article > div { max-width: 72ch; }
 .automation-grid, .training-steps { align-items: start; }
 .data-table td { height: 48px; }
+
+/* WhatsApp 排版残留收敛（2026-12-17 大哥全权换 UI，本批只收残留）：
+   空状态改横条（仅设置类五页，会话页撑满型空状态不动）、商业清单贴紧、
+   条件卡居中收 padding、训练 01 卡小收、辅助字下限补齐到 12.5。 */
+:root { --faint: #4f5b6e; }
+
+/* 空状态横条：图标+标题+说明一行排开，按钮靠右；窄屏自动换行。
+   绝不改全局 .empty-state 本体——会话页聊天区/右栏/列表的撑满型是故意的。 */
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state {
+  flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center;
+  text-align: left; min-height: 0; padding: 14px 18px; gap: 10px;
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state .empty-icon {
+  width: 28px; height: 28px; margin: 0; flex: 0 0 auto;
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state .empty-icon svg {
+  width: 18px; height: 18px;
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state > span {
+  flex: 1 1 220px; max-width: none; font-size: var(--wa-aux); line-height: 1.55;
+}
+:is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state > .button {
+  margin-left: auto; flex: 0 0 auto;
+}
+@media (max-width: 700px) {
+  :is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-training) .empty-state > .button {
+    margin-left: 38px;
+  }
+}
+
+/* empty-inline 横排收高：带页作用域压过 1170 行的 96px 旧规则 */
+:is(.page-routing, .page-diagnostics, .page-ai, .page-training, .page-access-settings) .empty-inline {
+  flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center;
+  min-height: 52px; padding: 10px 14px; gap: 10px; font-size: 13px; text-align: left;
+}
+.center-loading, .settings-section .center-loading { min-height: 56px; padding: 10px 14px; font-size: 13px; }
+.automation-history-empty, .auto-chat-drafts .automation-history-empty {
+  padding: 12px 18px; font-size: var(--wa-aux); line-height: 1.55;
+}
+
+/* 训练：01 卡小收约 30-40px，减小 02 卡下方网格行空洞；资料库工具卡不等高 */
+.training-step { gap: 10px; }
+.training-fields { gap: 10px; }
+.training-format { padding: 8px 10px; }
+.library-tools { align-items: start; }
+
+/* 商业上线：条件卡内容垂直居中、收 padding；检查清单贴紧不留中间空白 */
+.readiness-gates > div { align-items: center; padding: 12px 16px; }
+.readiness-list article {
+  grid-template-columns: 25px minmax(0, 760px) auto auto;
+  justify-content: start; column-gap: 12px;
+}
+.readiness-list article > div { max-width: none; }
+.readiness-label { min-width: 0; text-align: left; }
+@media (max-width: 700px) {
+  .readiness-list article { grid-template-columns: 25px minmax(0, 1fr) auto; }
+}
+
+/* 辅助字下限补齐：文字型辅助说明/徽标/时间/分组小标题统一 ≥12.5 */
+.header-status, .mono, .form-error, .radix-tooltip, .confirm-impact > strong,
+.confirm-impact li, .empty-state > span { font-size: var(--wa-aux); }
+.readiness-group h3 span { font-size: var(--wa-meta); }
+
+/* 训练页：复制 .page-training :is(...) 同等特异性，压过 1513/1517 行旧组 */
+.page-training label > small { font-size: var(--wa-aux); }
+.page-training :is(.training-format small, .training-metrics small, .training-profile-metrics small,
+  .library-kind small, .training-sample-row time, .training-profile-status, .training-profile-engine,
+  .library-kind em, .library-entry-source, .library-entry-scope, .library-entry > footer,
+  .auto-chat-draft-status, .auto-chat-draft-engine, .auto-chat-draft-edited,
+  .training-hint, .cli-status-detail, .library-tool p, .library-match p,
+  .library-candidates > p, .auto-chat-draft-reason, .training-export-file, .training-sample-head,
+  .training-sample-who, .training-profile-warning, .training-chip, .auto-chat-mode-option small,
+  .auto-chat-group-head span, .library-tool small, .library-match small) { font-size: var(--wa-aux); }
+.training-step-head p, .training-group-label, .training-block-label,
+.library-group-head, .library-group-head strong, .library-match-verdict,
+.library-match-score, .library-match-row p, .library-candidates-count,
+.library-candidate-kind, .library-candidate-body p, .library-candidate-batch small,
+.auto-chat-draft > header time, .auto-chat-draft-inbound span, .auto-chat-draft-body span,
+.training-format strong, .library-kind strong, .library-tool-head,
+.training-profile-summary, .training-profile-block p, .training-profile-block ul,
+.training-examples summary, .training-example p, .training-sample-row,
+.auto-chat-draft-inbound, .auto-chat-draft-body, .cli-status-head strong { font-size: var(--wa-aux); }
+
+/* 会话页（无 .page 兜底）：右栏/气泡/列表辅助字一并抬到下限 */
+.pane-header span, .sending-identity small, .sending-identity strong,
+.message-file-copy strong, .message-file-copy small, .translation-pending,
+.translation-failed, .translation-failed button, .translate-action,
+.composer-attachment strong, .composer-attachment small, .composer-error,
+.urgency-pill, .inspector-feedback, .analysis-engine small, .analysis-metrics span,
+.evidence-modal-intro, .evidence-modal-intro em, .evidence-message > div,
+.evidence-feedback-note, .timeline-item strong, .linked-state strong,
+.linked-state small, .history-sample > strong, .history-sample span,
+.history-sample time, .history-sample p, .history-preview-summary,
+.crm-metric-grid strong small, .followup-item small, .customer-command-card span:first-child,
+.customer-command-card strong, .detail-list dt, .detail-list dd,
+.rich-traits strong, .rich-traits small, .trait-title em,
+.ignored-traits-title > span, .ignored-traits-title > small,
+.ignored-trait strong, .ignored-trait small, .revoke-confirm p { font-size: var(--wa-aux); }
+
+/* 其他页残留 */
+.qr-result-state > span, .qr-login ol, .route-result,
+.page-contacts .clamp-id, .page-contacts .data-table small,
+.setup-track li strong, .setup-track li small, .setup-track-title strong,
+.setup-track-title small, .migration-direction span, .migration-direction strong,
+.migration-row p, .migration-row > div:last-child > strong,
+.meta-app-heading strong, .meta-app-heading small, .meta-app-row dt, .meta-app-row dd,
+.webhook-address code, .meta-runtime-grid dt, .meta-runtime-grid dd,
+.credential-rules > div, .secret-mask, .provider-test-result,
+.diagnostic-account-list strong, .diagnostic-account-list small, .diagnostic-time,
+.page-diagnostics .metric-strip small, .event-view > div,
+.page-diagnostics .detail-list dt, .page-diagnostics .detail-list dd,
+.followup-engine, .followup-item-status, .followup-timezone-hint,
+.automation-run-main time, .automation-run-status, .automation-progress-meta,
+.automation-run-stats, .run-health, .rhythm-hero-meta, .rhythm-save,
+.followup-run-summary, .followup-detail.loading, .followup-detail strong,
+.followup-detail small, .followup-detail p, .automation-history header p,
+.automation-run-main small, .table-toolbar, .contact-policy-bar strong,
+.contact-policy-bar small, .media-retention-title strong,
+.capability-comparison td, .capability-comparison th { font-size: var(--wa-aux); }
+.migration-direction span { min-height: 26px; }
+@media (max-width: 760px) {
+  .account-table td:nth-child(2)::before, .account-table td:nth-child(3)::before,
+  .account-table td:nth-child(5)::before { font-size: var(--wa-aux); }
+}
+
+/* 固定尺寸数字盒：同步放大盒子容 12.5，不溢出不变形 */
+.unread-count, .section-count { min-width: 22px; height: 22px; font-size: var(--wa-meta); padding: 0 5px; }
+.avatar { font-size: var(--wa-meta); }
+.rail-accounts button > span { font-size: var(--wa-meta); }
+.rule-priority { width: 30px; height: 30px; font-size: var(--wa-meta); }
+.setup-track li { grid-template-columns: 24px minmax(0, 1fr); }
+.setup-track li > span { width: 24px; height: 24px; font-size: var(--wa-meta); }
+.training-step-index { font-size: var(--wa-meta); }
