@@ -51,6 +51,10 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(") .eyebrow { display: none; }");
     expect(css).toContain("background: transparent; color: var(--muted);");
     expect(css).toContain(".linked-pill, .pending-pill, .provider-label, .status-badge { border-radius: 4px; }");
+    // 通道对照表在约 691px 左栏内：禁止 720px 最小宽造成横向滚动截断
+    expect(css).toContain(".comparison-table-wrap { overflow-x: visible; }");
+    expect(css).toContain(".capability-comparison { width: 100%; min-width: 0; table-layout: fixed; }");
+    expect(css).not.toContain(".capability-comparison { min-width: 720px");
   });
 
   it("自动化保存成功/失败都有反馈", () => {

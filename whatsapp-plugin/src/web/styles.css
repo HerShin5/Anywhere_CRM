@@ -540,11 +540,14 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 .default-provider-row select { width: 210px; flex: 0 0 auto; }
 .strategy-settings .behavior-note { border-radius: 0 6px 6px 0; }
 
-.comparison-table-wrap { overflow-x: auto; }
-.capability-comparison { min-width: 720px; table-layout: fixed; }
-.capability-comparison th:first-child, .capability-comparison td:first-child { width: 118px; }
-.capability-comparison th:nth-child(2), .capability-comparison th:nth-child(3) { width: calc((100% - 118px) / 2); }
-.capability-comparison td { height: auto; min-height: 50px; color: #4d5953; font-size: 12px; line-height: 1.5; vertical-align: top; }
+/* 对照表位于约 691px 左栏内，不能再用 720px 最小宽逼出横向滚动；
+   三列按比例随栏宽收缩，长英文词在单元格内换行。 */
+.comparison-table-wrap { overflow-x: visible; }
+.capability-comparison { width: 100%; min-width: 0; table-layout: fixed; }
+.capability-comparison th:first-child, .capability-comparison td:first-child { width: 18%; }
+.capability-comparison th:nth-child(2), .capability-comparison th:nth-child(3) { width: 41%; }
+.capability-comparison th { white-space: normal; overflow-wrap: anywhere; }
+.capability-comparison td { height: auto; min-height: 50px; color: #4d5953; font-size: 12px; line-height: 1.5; vertical-align: top; overflow-wrap: anywhere; }
 .capability-comparison td:first-child { color: var(--ink); }
 
 .setup-tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
