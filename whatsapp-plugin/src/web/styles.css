@@ -1547,3 +1547,29 @@ label { gap: 7px; }
   .page-routing .routing-sidebar, .page-routing .route-tester { grid-column: 1; grid-row: auto; }
   .page-routing .routing-sidebar { position: static; }
 }
+
+/* Radix + Motion 换装（2026-12-17 大哥全权换 UI）：弹窗/开关/页签/提示走 Radix，
+   页面切换、导航指示条、弹窗入场走 Motion；消息与卡片入场走 CSS 同节奏。 */
+.page-motion { height: 100%; min-height: 0; }
+.page-motion > .page, .page-motion > .workspace { height: 100%; }
+.primary-nav button { overflow: visible; }
+.primary-nav button.is-active::after { display: none; }
+.nav-active-bar { position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--brand); border-radius: 2px; }
+.radix-tooltip { z-index: 200; padding: 5px 9px; border-radius: 6px; background: #1f2937; color: #fff; font-size: 12px; box-shadow: 0 6px 20px rgba(31,41,55,.22); animation: plugin-backdrop-in .15s ease both; }
+.modal-backdrop { display: block; }
+.radix-modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(100vw - 40px); z-index: 101; animation: none; }
+.modal-motion { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: inherit; min-height: 0; }
+.radix-switch { position: relative; }
+.radix-switch .toggle-thumb { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18); transition: transform .18s var(--ease-out); transform: translateX(2px); }
+.radix-switch[data-state="checked"] { background: var(--brand); }
+.radix-switch[data-state="checked"] .toggle-thumb { transform: translateX(18px); }
+.radix-switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@keyframes wa-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.message-row { animation: wa-rise .22s var(--ease-out) both; }
+.conversation-row, .rule-row, .provider-row, .library-entry, .training-profile, .auto-chat-draft { animation: wa-rise .2s var(--ease-out) both; }
+.settings-section, .training-step, .automation-card { animation: wa-rise .24s var(--ease-out) both; }
+.button, .icon-button, .primary-nav button, .training-format, .library-kind, .auto-chat-mode-option { transition: background-color .15s var(--ease-out), border-color .15s var(--ease-out), color .15s var(--ease-out), transform .12s var(--ease-out); }
+.button:active:not(:disabled), .training-format:active, .library-kind:active, .auto-chat-mode-option:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+  .message-row, .conversation-row, .settings-section, .training-step, .automation-card { animation: none; }
+}
