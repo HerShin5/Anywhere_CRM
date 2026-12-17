@@ -1647,3 +1647,64 @@ label { gap: 7px; }
   .primary-nav button { width: auto; min-width: 38px; padding: 0 8px; }
   .primary-nav button .nav-label { display: none; }
 }
+
+/* 页面内排版收口（2026-12-17 大哥：导航好了，页面内呢）：
+   短页下半屏空、辅助字 10-11px 浅灰、卡片内边距偏大。
+   口径：容器放宽到 1440 吃掉左右留白；正文 14、辅助字下限 12.5；
+   空状态收高；卡片节奏收紧但不挤。会话页同抬字号。 */
+:root { --settings-max: 1440px; --wa-gap: 14px; --muted: #4b5568; --faint: #5d6879; }
+.page { padding: 18px clamp(16px, 2.2vw, 32px) 28px; font-size: 14px; line-height: 1.55; }
+.page-heading { margin-bottom: 14px; }
+.page-heading p { font-size: 13.5px; }
+.page :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: 14px; }
+.page label { font-size: 13.5px; }
+.page label > small, .page small { font-size: 12.5px; line-height: 1.55; }
+.button { font-size: 13.5px; }
+.button.compact { font-size: 12.5px; min-height: 34px; }
+.notice, .behavior-note, .toggle-row { font-size: 13px; }
+.settings-section > header { padding: 14px 18px 12px; }
+.settings-section > header h2, .tester-heading h2 { font-size: 15px; }
+.settings-section > header p, .tester-heading p { font-size: 12.5px; }
+.settings-fields { padding: 16px 18px; gap: 14px; }
+.empty-state { min-height: 112px; padding: 18px; }
+.empty-state > span { font-size: 13px; }
+.empty-inline { min-height: 72px; font-size: 13px; }
+.center-loading { min-height: 84px; font-size: 13px; }
+.data-table { font-size: 13.5px; }
+.data-table th { font-size: 12.5px; height: 40px; }
+.data-table td { padding: 10px 14px; }
+.data-table small { font-size: 12.5px; }
+.status-badge, .provider-label, .linked-pill, .pending-pill, .origin-label { font-size: 11.5px; min-height: 24px; }
+.media-retention-title strong { font-size: 13px; }
+.media-retention-title small, .contact-policy-bar small { font-size: 12.5px; }
+.rule-copy strong, .provider-copy strong { font-size: 14px; }
+.rule-copy span, .rule-route, .provider-copy span, .test-status { font-size: 12.5px; }
+.strategy-segments small, .capability-comparison td, .capability-comparison th { font-size: 12.5px; }
+.page-automation .automation-card { padding: 16px 18px; }
+.automation-card p { font-size: 13.5px; }
+.card-kicker { font-size: 12px; text-transform: none; }
+.automation-status, .automation-stat-row small { font-size: 12.5px; }
+.automation-stat-row b { font-size: 13px; }
+.readiness-hero p, .readiness-list article p { font-size: 13px; }
+.readiness-hero span, .readiness-hero small, .readiness-gates small,
+.readiness-section header time, .readiness-label { font-size: 12px; }
+.readiness-list article strong { font-size: 13.5px; }
+.readiness-list article { padding: 9px 0; }
+.page-diagnostics .capability-grid > div { font-size: 13px; min-height: 46px; padding: 10px 16px; }
+.metric-strip > div, .summary-strip > div { font-size: 12.5px; padding: 12px 16px; }
+.training-step { padding: 16px 18px; }
+.page-training :is(.training-format small, .training-metrics small, .library-kind small,
+  .library-entry-source, .library-entry-scope, .library-entry > footer) { font-size: 12.5px; }
+.library-entry-answer { font-size: 13px; }
+.delivery-row small, .delivery-row time { font-size: 12.5px; }
+/* 会话页：列表/气泡/右栏同步抬升，不再一页两种字号 */
+.conversation-copy strong, .chat-title strong { font-size: 14px; }
+.conversation-copy small, .chat-title span, .chat-title a { font-size: 12.5px; }
+.message-bubble > p { font-size: 14px; line-height: 1.6; }
+.translation-block > p { font-size: 13px; }
+.analysis-summary, .next-action, .analysis-empty, .timeline-item p { font-size: 13px; }
+.inspector-section h4 { font-size: 12.5px; }
+@media (max-width: 720px) {
+  .page { padding: 14px 12px 24px; }
+  .settings-fields { padding: 14px 16px; }
+}

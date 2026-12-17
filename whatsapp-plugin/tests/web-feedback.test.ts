@@ -83,4 +83,12 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".nav-active-pill");
     expect(css).toContain("box-shadow: inset 0 0 0 2px var(--brand)");
   });
+
+  it("页面内排版：容器放宽、辅助字下限、空状态收高", () => {
+    const css = read("../src/web/styles.css");
+    expect(css).toContain("--settings-max: 1440px");
+    expect(css).toContain(".page label > small, .page small { font-size: 12.5px");
+    expect(css).toContain(".empty-state { min-height: 112px");
+    expect(css).toContain(".message-bubble > p { font-size: 14px");
+  });
 });
