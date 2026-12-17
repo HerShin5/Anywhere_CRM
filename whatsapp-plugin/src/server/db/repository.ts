@@ -85,6 +85,7 @@ interface ContactRow {
   origin: ContactOrigin;
   last_seen_at: string | null;
   crm_contact_id: string | null;
+  crm_contact_source: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -413,6 +414,7 @@ function mapContact(row: ContactRow): Contact {
     origin: row.origin,
     lastSeenAt: row.last_seen_at,
     crmContactId: row.crm_contact_id,
+    crmContactSource: row.crm_contact_source ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -1219,7 +1221,7 @@ export class Repository {
 
   async listContacts(accountId?: string, ownerUserId?: string): Promise<Contact[]> {
     const result = await this.database.query<ContactRow>(
-      `SELECT c.*, crm.id AS crm_contact_id FROM contacts c
+      `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
        JOIN channel_accounts a ON a.id=c.account_id
        LEFT JOIN crm_contacts crm ON crm.phone=c.phone
        WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)
@@ -1231,7 +1233,7 @@ export class Repository {
 
   async getContact(id: string, ownerUserId?: string): Promise<Contact | null> {
     const result = await this.database.query<ContactRow>(
-      `SELECT c.*, crm.id AS crm_contact_id FROM contacts c
+      `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
        JOIN channel_accounts a ON a.id=c.account_id
        LEFT JOIN crm_contacts crm ON crm.phone=c.phone WHERE c.id=$1 AND ($2::text IS NULL OR a.owner_user_id=$2)`,
       [id, ownerUserId ?? null]
@@ -1241,7 +1243,7 @@ export class Repository {
 
   async getContactByAccountPhone(accountId: string, phone: string): Promise<Contact | null> {
     const result = await this.database.query<ContactRow>(
-      `SELECT c.*, crm.id AS crm_contact_id FROM contacts c
+      `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
        LEFT JOIN crm_contacts crm ON crm.phone=c.phone
        WHERE c.account_id=$1 AND c.phone=$2
        ORDER BY c.created_at LIMIT 1`,
@@ -2516,9 +2518,12 @@ export class Repository {
       source_contact_id: string;
       created_at: string;
     }>(`SELECT crm.* FROM crm_contacts crm
-        LEFT JOIN contacts source_contact ON source_contact.id=crm.source_contact_id
-        LEFT JOIN channel_accounts source_account ON source_account.id=source_contact.account_id
-        WHERE ($1::text IS NULL OR source_account.owner_user_id=$1)
+        WHERE ($1::text IS NULL OR EXISTS (
+          SELECT 1 FROM contacts c
+          JOIN channel_accounts a ON a.id=c.account_id
+          WHERE a.owner_user_id=$1
+            AND (c.id=crm.source_contact_id OR (crm.source='anywhere_crm' AND c.phone=crm.phone))
+        ))
         ORDER BY crm.created_at DESC`, [ownerUserId ?? null]);
     return result.rows.map((row) => ({
       id: row.id,

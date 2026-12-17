@@ -24,6 +24,7 @@ import { EncryptionService } from "../security/encryption.js";
 import { TranslationService, detectLanguage } from "../services/translation.js";
 import { MAX_VOICE_BYTES, type VoiceMessageService } from "../services/voice-message-service.js";
 import { createEncryptedAuthState } from "./baileys-auth-store.js";
+import type { CrmAutoCreateHandler } from "../services/crm-auto-create.js";
 import type { ChannelProvider, SendMediaCommand, SendMessageCommand } from "./types.js";
 
 function phoneFromJid(jid: string): string | null {
@@ -104,7 +105,9 @@ export class BaileysProvider implements ChannelProvider {
      * 语音转文字服务（可选）。不传时语音消息保持老行为（`[语音消息]` 占位），
      * 测试里构造 provider 不用改；app.ts 正常启动时传入。
      */
-    private readonly voiceMessage?: VoiceMessageService | null
+    private readonly voiceMessage?: VoiceMessageService | null,
+    /** 入站自动建档（真建 CRM 客户）；不传则不自动建档，绝不退回沙盒假成功。 */
+    private readonly crmAutoCreate?: CrmAutoCreateHandler | null
   ) {
     if (config.baileysProxyUrl) {
       this.proxyAgent = new HttpsProxyAgent(config.baileysProxyUrl);
@@ -611,12 +614,9 @@ export class BaileysProvider implements ChannelProvider {
       this.realtime.publish(item.key.fromMe ? "message.accepted" : "message.received", accountId, message);
 
       if (!item.key.fromMe) {
-        const accountOwner = await this.repository.getAccount(accountId);
-        const preference = await this.repository.getTranslationPreference(accountOwner?.ownerUserId ?? undefined);
-        if (preference.crmAutoCreate && !contact.crmContactId) {
-          const crmContact = await this.repository.createCrmContact(contact.id);
-          this.realtime.publish("crm.contact.created", accountId, crmContact);
-        }
+        // 自动建档走真建 CRM 客户路（开关/去重/失败重试都在服务里），
+        // 不再只写沙盒表假装建档。失败不拖垮入站，下一条消息重试。
+        await this.crmAutoCreate?.(accountId, contact).catch(() => undefined);
       }
       this.processTranslation(accountId, message);
     }

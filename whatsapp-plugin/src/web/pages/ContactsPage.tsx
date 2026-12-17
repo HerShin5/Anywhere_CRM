@@ -154,12 +154,12 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
 
       <div className="summary-strip">
         <div><Users size={18} /><span><strong>{contactsQuery.data?.length ?? 0}</strong> 当前账号联系人</span></div>
-        <div><ContactRound size={18} /><span><strong>{crmQuery.data?.length ?? 0}</strong> CRM Sandbox 联系人</span></div>
+        <div><ContactRound size={18} /><span><strong>{crmQuery.data?.length ?? 0}</strong> 已关联 CRM 客户</span></div>
         <div><StatusBadge status={account?.status ?? "unconfigured"} /><span>{account?.provider === "meta" ? "官方基础 API 仅获取发生互动的客户" : account?.provider === "baileys" ? "同步范围取决于 WhatsApp Web 下发" : "Demo 数据已就绪"}</span></div>
       </div>
 
       <section className="contact-policy-bar" aria-label="联系人自动建档策略">
-        <div><Sparkles size={17} /><span><strong>新入站联系人自动建档</strong><small>开启后，首次收到客户消息时自动创建或复用 CRM Sandbox 联系人。</small></span></div>
+        <div><Sparkles size={17} /><span><strong>新入站联系人自动建档</strong><small>开启后，首次收到客户消息时自动在 CRM 客户列表真建客户（已有客户按号码复用，不重复建）。</small></span></div>
         {preferenceQuery.data && (
           <Toggle
             checked={preferenceQuery.data.crmAutoCreate}
@@ -199,9 +199,9 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
                 <td><WhatsAppNumberLink phone={contact.phone} className="mono" /></td>
                 <td><div className="contact-origin"><span className={`provider-label provider-${contact.source}`}>{contact.source}</span><span className={`origin-label origin-${contact.origin}`}>{originLabels[contact.origin]}</span></div></td>
                 <td>{contact.lastSeenAt ? new Date(contact.lastSeenAt).toLocaleString("zh-CN") : "暂无"}</td>
-                <td>{contact.crmContactId ? <span className="linked-pill"><Check size={13} /> 已关联</span> : <span className="pending-pill">待建档</span>}</td>
+                <td>{contact.crmContactSource === "anywhere_crm" ? <span className="linked-pill"><Check size={13} /> 已关联 CRM 客户</span> : <span className="pending-pill">待建档</span>}</td>
                 <td><div className="row-actions">
-                  {!contact.crmContactId && <button className="button compact" disabled={createCrm.isPending} onClick={() => createCrm.mutate(contact.id)}><UserPlus size={15} /> 建到 CRM</button>}
+                  {contact.crmContactSource !== "anywhere_crm" && <button className="button compact" disabled={createCrm.isPending} onClick={() => createCrm.mutate(contact.id)}><UserPlus size={15} /> 建到 CRM</button>}
                   <button className="button compact" disabled={startConversation.isPending} onClick={() => startConversation.mutate(contact.id)}><MessageSquarePlus size={15} /> 发消息</button>
                 </div></td>
               </tr>
@@ -218,7 +218,7 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           onCreated={(result) => {
             setShowManualAdd(false);
             setError(null);
-            setFeedback(result.crmContact ? "联系人和 CRM Sandbox 建档已创建。" : "联系人已添加，可从列表发起会话。");
+            setFeedback(result.crmContact ? "联系人已添加，并已真建到 CRM 客户列表。" : "联系人已添加，可从列表发起会话。");
             onSelectAccount(result.contact.accountId);
             void queryClient.invalidateQueries({ queryKey: ["contacts"] });
             void queryClient.invalidateQueries({ queryKey: ["conversations"] });

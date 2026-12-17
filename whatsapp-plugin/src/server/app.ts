@@ -30,6 +30,7 @@ import { AutoChatService } from "./services/auto-chat-service.js";
 import { CliEngine } from "./services/cli-engine.js";
 import { FollowupSyncService } from "./services/followup-sync.js";
 import { CrmClient, CrmUnavailableError, ensureCrmCustomerForWhatsAppContact } from "./services/crm-client.js";
+import { CrmAutoCreateService } from "./services/crm-auto-create.js";
 import { ResourceHubClient } from "./services/crm-resources.js";
 import { ResourceRecommendService } from "./services/resource-recommend-service.js";
 import { TrainingService, trainingImportSchema } from "./services/training-service.js";
@@ -514,8 +515,15 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
    * 翻译与自动聊读到的就是文字，不用改它们。
    */
   const voiceMessage = new VoiceMessageService(callTranscribe, mediaStorage);
-  const baileys = new BaileysProvider(repository, encryption, realtime, translation, config, voiceMessage);
-  const meta = new MetaProvider(repository, encryption, realtime, translation, config, intelligence, onInbound);
+  // CRM 客户端提前构造：入站自动建档要在 provider 里真建客户。
+  const crmClient = new CrmClient({
+    baseUrl: config.crmBaseUrl ?? "http://127.0.0.1:4188",
+    pluginTokenSecret: config.pluginTokenSecret,
+    timeoutMs: config.crmTimeoutMs
+  });
+  const crmAutoCreate = new CrmAutoCreateService(repository, crmClient, realtime);
+  const baileys = new BaileysProvider(repository, encryption, realtime, translation, config, voiceMessage, crmAutoCreate.handleInbound);
+  const meta = new MetaProvider(repository, encryption, realtime, translation, config, intelligence, onInbound, crmAutoCreate.handleInbound);
   const providers = new ProviderManager(repository, demo, baileys, meta, demoProviderEnabled, officialOnly);
   // 本机 WorkBuddy CLI 引擎：自动回复的默认生成通道（与 CRM 的「默认走 CLI」一致）。
   const cliEngine = new CliEngine({
@@ -543,11 +551,6 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   // CRM 只读通道：把「这个客户的跟进/报价历史」与「知识检索命中」喂进回复提示词。
   // 用 owner 自己的身份去读（`GET /api/customers` 只返回他名下的客户，号码字段也只对 owner 可见），
   // 这就是「按手机号把 WhatsApp 会话关联到 CRM 客户」能成立的前提。
-  const crmClient = new CrmClient({
-    baseUrl: config.crmBaseUrl ?? "http://127.0.0.1:4188",
-    pluginTokenSecret: config.pluginTokenSecret,
-    timeoutMs: config.crmTimeoutMs
-  });
   /**
    * 把 WhatsApp 联系人真关联到 CRM 客户：先按号码找、没有就建，
    * 成功后才写插件侧关联（source=anywhere_crm）。CRM 不可用时抛人话错误，
