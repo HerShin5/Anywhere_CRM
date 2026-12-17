@@ -1865,3 +1865,61 @@ label { gap: 7px; }
 .setup-track li { grid-template-columns: 24px minmax(0, 1fr); }
 .setup-track li > span { width: 24px; height: 24px; font-size: var(--wa-meta); }
 .training-step-index { font-size: var(--wa-meta); }
+
+/* 接入/训练/自动化三页工作台排版：借 Linear 密度与 shadcn 分段控件，
+   内容优先、发丝线分组、自然高度；宽屏用满横向空间，不再卡片套空洞。 */
+:is(.page-access-settings, .page-training, .page-automation) .page-heading {
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.page-access-settings .access-layout {
+  grid-template-columns: minmax(0, 8fr) minmax(380px, 4fr); gap: 16px;
+}
+.page-access-settings .access-config-column { position: sticky; top: 14px; }
+.page-access-settings .strategy-segments { gap: 8px; border: 0; overflow: visible; }
+.page-access-settings .strategy-segments > button {
+  min-height: 76px; border: 1px solid var(--border); border-radius: 10px;
+}
+.page-access-settings .strategy-segments > button.is-selected {
+  border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand);
+}
+.page-access-settings .capability-comparison th { background: var(--surface-subtle); }
+.page-access-settings .capability-comparison tbody tr:hover { background: var(--surface-subtle); }
+.page-access-settings .setup-tracks { gap: 0; }
+.page-access-settings .setup-track + .setup-track { border-left: 1px solid var(--border); }
+
+.page-training .training-anchor-nav {
+  position: sticky; top: 10px; z-index: 5; width: fit-content; max-width: 100%;
+  padding: 4px; border: 1px solid var(--border); border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px);
+}
+.page-training .training-anchor-nav a { border: 0; background: transparent; }
+.page-training .training-steps { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
+.page-training .training-format-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.page-training .library-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.page-training .library-kind-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.page-automation .rhythm-hero { box-shadow: none; background: var(--surface); }
+.page-automation .automation-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.page-automation .automation-card { display: grid; align-content: start; gap: 10px; }
+.page-automation .automation-card-icon { width: 34px; height: 34px; }
+.page-automation .automation-stat-row {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  padding-top: 10px; border-top: 1px solid var(--border);
+}
+.page-automation .automation-history .automation-run-list { max-height: 420px; }
+@media (max-width: 1280px) {
+  .page-automation .automation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page-training .training-steps { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 1040px) {
+  .page-access-settings .access-layout { grid-template-columns: 1fr; }
+  .page-access-settings .access-config-column { position: static; }
+  .page-training .training-steps, .page-training .library-tools { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .page-automation .automation-grid,
+  .page-training .training-format-options,
+  .page-training .library-kind-options { grid-template-columns: 1fr; }
+  .page-access-settings .strategy-segments { grid-template-columns: 1fr; }
+  .page-access-settings .setup-track + .setup-track { border-left: 0; border-top: 1px solid var(--border); }
+}

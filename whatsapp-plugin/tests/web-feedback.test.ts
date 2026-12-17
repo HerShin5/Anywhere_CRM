@@ -122,4 +122,13 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".unread-count, .section-count { min-width: 22px; height: 22px; font-size: var(--wa-meta);");
     expect(css).toContain("--faint: #4f5b6e;");
   });
+
+  it("接入训练自动化三页工作台排版", () => {
+    const css = read("../src/web/styles.css");
+    expect(css).toContain(".page-access-settings .access-layout {");
+    expect(css).toContain("grid-template-columns: minmax(0, 8fr) minmax(380px, 4fr)");
+    expect(css).toContain(".page-training .training-steps { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr)");
+    expect(css).toContain(".page-automation .automation-grid { grid-template-columns: repeat(4, minmax(0, 1fr))");
+    expect(css).toContain("backdrop-filter: blur(10px)");
+  });
 });
