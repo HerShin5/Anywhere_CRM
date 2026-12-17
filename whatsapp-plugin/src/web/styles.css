@@ -1285,13 +1285,13 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 /* 控件统一（shadcn 口径）：42 高、10 圆角、hover 边框、焦点环 */
 :is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
     .page-training, .page-diagnostics, .page-automation, .page-readiness)
-  :is(input, select, textarea) {
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   min-height: 42px; border-radius: 10px; border-color: var(--border);
   padding: 9px 12px; transition: border-color .15s var(--ease-out), box-shadow .15s var(--ease-out);
 }
 :is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
     .page-training, .page-diagnostics, .page-automation, .page-readiness)
-  :is(input, select, textarea):hover:not(:disabled) { border-color: var(--border-hover); }
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) { border-color: var(--border-hover); }
 label { gap: 7px; }
 .check-row { border-radius: 10px; padding: 12px; align-items: center; }
 .check-row input { width: 18px; height: 18px; min-height: 18px; margin-top: 0; accent-color: var(--brand); }
@@ -1411,7 +1411,7 @@ label { gap: 7px; }
   .page-heading h1 { font-size: 20px; font-weight: 600; letter-spacing: 0; }
 :is(.page-accounts, .page-contacts, .page-routing, .page-access-settings, .page-ai,
     .page-training, .page-diagnostics, .page-automation, .page-readiness)
-  :is(input, select, textarea) { border-radius: 6px; min-height: 40px; }
+  :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { border-radius: 6px; min-height: 40px; }
 .button { border-radius: 6px; min-height: 36px; font-weight: 600; }
 .button.compact { border-radius: 6px; min-height: 32px; }
 .icon-button { border-radius: 6px; }
@@ -1441,3 +1441,15 @@ label { gap: 7px; }
 /* 路由页左栏两块贴紧：多余高度落到测试卡下方，不撑开列表与测试的间距 */
 .page-routing { grid-template-rows: auto auto 1fr; }
 .page-routing .route-tester { align-self: start; }
+
+/* 2026-12-17 大哥截图两处控件细节：
+   1. 页面级文本控件规则曾把复选框撑成 18×40 的高框，聚焦环成竖条；
+      上面三条页面规则已排除 checkbox/radio，这里再钉死尺寸与零内边距。
+   2. 页面级 padding 简写曾覆盖 .input-with-icon 的 padding-left:32px，
+      API Key 钥匙图标压住占位文字；图标位固定留 34px（选择器特异性须压过页面级 padding 简写）。 */
+.check-row input[type="checkbox"] {
+  flex: 0 0 auto; width: 18px; height: 18px; min-height: 18px;
+  margin: 0; padding: 0; cursor: pointer;
+}
+.input-with-icon > svg { pointer-events: none; }
+.page-ai .input-with-icon > input[type="password"] { padding-left: 34px; }

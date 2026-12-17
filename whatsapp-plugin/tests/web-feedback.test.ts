@@ -55,6 +55,12 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".comparison-table-wrap { overflow-x: visible; }");
     expect(css).toContain(".capability-comparison { width: 100%; min-width: 0; table-layout: fixed; }");
     expect(css).not.toContain(".capability-comparison { min-width: 720px");
+    // 控件细节：页面级文本控件规则不得套到复选框（曾撑成 18×40 高框），
+    // 带图标输入框必须给图标留位（API Key 钥匙图标曾压住占位文字）
+    expect(css).toContain(':is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)');
+    expect(css).toContain('.check-row input[type="checkbox"] {');
+    expect(css).toContain('width: 18px; height: 18px; min-height: 18px;');
+    expect(css).toContain('.page-ai .input-with-icon > input[type="password"] { padding-left: 34px; }');
   });
 
   it("自动化保存成功/失败都有反馈", () => {
