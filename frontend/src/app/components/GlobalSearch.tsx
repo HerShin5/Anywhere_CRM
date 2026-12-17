@@ -5,6 +5,7 @@
  * 客户结果深链 /customers?id=，其余跳对应列表页。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { apiClient } from "../api";
 import type { GlobalSearchItem, GlobalSearchResult } from "../api";
 import { navigate } from "../router";
@@ -146,7 +147,8 @@ export function GlobalSearch() {
         <kbd className="global-search-kbd">Ctrl K</kbd>
       </button>
 
-      {open && (
+      {/* Portal 到 body：入口在顶栏内，顶栏 backdrop-filter 会让 fixed 遮罩只盖顶栏一块（大哥截图分割灰），必须脱离顶栏才能全屏虚化 */}
+      {open && createPortal(
         <div className="gs-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSearch(); }}>
           <div className="gs-panel" role="dialog" aria-modal="true" aria-label="全局搜索">
             <div className="gs-input-row">
@@ -205,7 +207,8 @@ export function GlobalSearch() {
               })}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

@@ -262,6 +262,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/components/GlobalSearch.tsx").includes("isImeComposing(e)"), "全局搜索组词中上下/Esc 不得操作结果");
   check(read("./app/components/GlobalSearch.tsx").includes("entryRef.current?.blur()"), "全局搜索关闭后入口须失焦，防焦点框与回车复开");
   check(read("./app/app.css").includes(".global-search-entry:focus-visible"), "全局搜索入口键盘焦点须有可见样式");
+  check(read("./app/components/GlobalSearch.tsx").includes("createPortal("), "全局搜索遮罩须 Portal 到 body，防顶栏 backdrop-filter 把 fixed 困在顶栏一块");
+  check(/\.gs-backdrop \{[^}]*backdrop-filter: blur\(/.test(read("./app/app.css")), "全局搜索遮罩须全屏背景虚化 backdrop blur");
   check(read("./app/components/ui.tsx").includes("输入法组词中按 Esc 是取消选词"), "弹窗组词中 Esc 不得关弹窗");
 
   // dirty 快照：没改不拦、改了才拦、关掉 confirmClose 不拦。
