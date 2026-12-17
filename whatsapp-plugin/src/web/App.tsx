@@ -25,6 +25,9 @@ import { WorkspacePage } from "./pages/WorkspacePage";
 import { AutomationPage } from "./pages/AutomationPage";
 import { CommercialReadinessPage } from "./pages/CommercialReadinessPage";
 import { TrainingPage } from "./pages/TrainingPage";
+import * as Tabs from "@radix-ui/react-tabs";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { AnimatePresence, motion } from "motion/react";
 
 type View = "accounts" | "workspace" | "contacts" | "routing" | "access" | "ai" | "diagnostics" | "automation" | "training" | "readiness";
 
@@ -133,26 +136,25 @@ export function App() {
           <span className="product-logo"><MessageSquareText size={19} /></span>
           <span className="product-name">即刻沟通</span>
         </div>
-        <nav className="primary-nav" aria-label="主导航">
+        <Tooltip.Provider delayDuration={350}><Tabs.Root value={view} onValueChange={(v) => setView(v as View)}><Tabs.List className="primary-nav" aria-label="主导航">
           {visibleViews.map((item) => {
             const Icon = item.icon;
             return (
-              <button
-                key={item.id}
-                type="button"
+              <Tooltip.Root key={item.id}><Tooltip.Trigger asChild>
+              <Tabs.Trigger
+                value={item.id}
                 data-view={item.id}
                 className={view === item.id ? "is-active" : ""}
                 aria-label={item.label}
-                aria-current={view === item.id ? "page" : undefined}
-                title={item.label}
-                onClick={() => setView(item.id)}
               >
                 <Icon size={16} />
                 <span>{item.label}</span>
-              </button>
+                {view === item.id && <motion.i layoutId="nav-active" className="nav-active-bar" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+              </Tabs.Trigger></Tooltip.Trigger>
+              <Tooltip.Portal><Tooltip.Content className="radix-tooltip" sideOffset={6}>{item.label}</Tooltip.Content></Tooltip.Portal></Tooltip.Root>
             );
           })}
-        </nav>
+        </Tabs.List></Tabs.Root></Tooltip.Provider>
         <div className="header-status">
           <span className={`live-dot ${selectedAccount?.status === "connected" ? "is-online" : ""}`} />
           <span>{selectedAccount?.name ?? "未选择账号"}</span>
@@ -160,7 +162,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="app-main">
+      <main className="app-main"><AnimatePresence mode="wait" initial={false}><motion.div key={view} className="page-motion" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}>
         {view === "accounts" && (
           <AccountsPage selectedAccountId={selectedAccountId} onSelectAccount={setSelectedAccountId} onOpenWorkspace={() => setView("workspace")} onOpenAccessSettings={() => setView("access")} />
         )}
@@ -183,7 +185,7 @@ export function App() {
         {view === "diagnostics" && <DiagnosticsPage lastEvent={lastEvent} />}
         {view === "automation" && <AutomationPage />}
         {view === "readiness" && <CommercialReadinessPage onNavigate={setView} />}
-      </main>
+      </motion.div></AnimatePresence></main>
     </div>
   );
 }

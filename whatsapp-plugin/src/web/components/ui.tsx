@@ -1,4 +1,7 @@
-import { type PropsWithChildren, type ReactNode, useEffect, useId, useRef } from "react";
+import { type PropsWithChildren, type ReactNode, useId } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import * as Switch from "@radix-ui/react-switch";
+import { motion } from "motion/react";
 import { AlertTriangle, Trash2, X } from "lucide-react";
 import type { AccountStatus } from "@shared/types";
 
@@ -27,33 +30,23 @@ export function Modal({
   onClose,
   width = "520px"
 }: PropsWithChildren<{ title: string; onClose(): void; width?: string }>) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onClose]);
-
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ maxWidth: width }}>
-        <header className="modal-header">
-          <div className="modal-title-group"><span className="modal-title-mark" aria-hidden="true" /><h2>{title}</h2></div>
-          <button ref={closeRef} className="icon-button" type="button" onClick={onClose} title="关闭" aria-label="关闭弹窗">
-            <X size={18} />
-          </button>
-        </header>
-        <div className="modal-body">{children}</div>
-      </section>
-    </div>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-backdrop" />
+        <Dialog.Content className="modal radix-modal" style={{ maxWidth: width }} aria-describedby={undefined}>
+          <motion.div initial={{ opacity: 0, y: 10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="modal-motion">
+            <header className="modal-header">
+              <div className="modal-title-group"><span className="modal-title-mark" aria-hidden="true" /><Dialog.Title asChild><h2>{title}</h2></Dialog.Title></div>
+              <Dialog.Close asChild>
+                <button className="icon-button" type="button" title="关闭" aria-label="关闭弹窗"><X size={18} /></button>
+              </Dialog.Close>
+            </header>
+            <div className="modal-body">{children}</div>
+          </motion.div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -127,20 +120,12 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange(checked: boolean): void; label: string }) {
   const labelId = useId();
-
   return (
     <div className="toggle-row">
       <span id={labelId}>{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-labelledby={labelId}
-        className={`toggle ${checked ? "is-on" : ""}`}
-        onClick={() => onChange(!checked)}
-      >
-        <span aria-hidden="true" />
-      </button>
+      <Switch.Root checked={checked} onCheckedChange={onChange} aria-labelledby={labelId} className="toggle radix-switch">
+        <Switch.Thumb className="toggle-thumb" />
+      </Switch.Root>
     </div>
   );
 }
