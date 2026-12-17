@@ -1112,3 +1112,14 @@ input::placeholder, textarea::placeholder { color: #9aa29e; }
 .wa-web-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
 .wa-web-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
 .page-readiness { max-width: 1200px; margin: 0 auto; }
+
+/* AI 翻译页布局统一（2026-12-17 大哥指界面割裂）：同宽容器、左右同节奏、表单吸顶、行操作容纳编辑 */
+.page-ai .ai-layout { max-width: 1180px; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; }
+.page-ai .settings-section { border-radius: 12px; }
+.page-ai aside.settings-column { position: sticky; top: 14px; }
+.page-ai .provider-row { grid-template-columns: 34px minmax(160px, 1fr) 80px 70px auto; }
+.page-ai .provider-actions { gap: 6px; }
+@media (max-width: 900px) {
+  .page-ai .ai-layout { grid-template-columns: 1fr; }
+  .page-ai aside.settings-column { position: static; order: -1; }
+}
