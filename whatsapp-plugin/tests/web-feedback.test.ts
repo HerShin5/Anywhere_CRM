@@ -1,0 +1,36 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+// 2026-12-17 深挖：插件次级动作不许假空/无反馈——
+// 联系人页加载失败此前被吞成「没有符合条件的联系人」，每行建档/发消息
+// 进行中没有行内状态，自动化保存成功无提示。
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+
+describe("插件次级动作反馈", () => {
+  it("联系人页加载失败明示并可重试，不装空列表", () => {
+    const contacts = read("../src/web/pages/ContactsPage.tsx");
+    expect(contacts).toContain("联系人数据没加载出来");
+    expect(contacts).toContain("别当成没有联系人");
+    expect(contacts).toContain("contactsQuery.isError");
+  });
+
+  it("每行建档/发消息有行内进行中状态", () => {
+    const contacts = read("../src/web/pages/ContactsPage.tsx");
+    expect(contacts).toContain("建档中…");
+    expect(contacts).toContain("打开中…");
+    expect(contacts).toContain("createCrm.variables === contact.id");
+  });
+
+  it("禁用按钮说清原因，导入反馈不说 Sandbox 黑话", () => {
+    const contacts = read("../src/web/pages/ContactsPage.tsx");
+    expect(contacts).toContain("CRM 里还没有可导入的客户联系人");
+    expect(contacts).toContain("还没有 WhatsApp 账号，先添加账号再导入聊天记录");
+    expect(contacts).not.toContain("CRM Sandbox 联系人已导入");
+  });
+
+  it("自动化保存成功/失败都有反馈", () => {
+    const automation = read("../src/web/pages/AutomationPage.tsx");
+    expect(automation).toContain("运行节奏已保存并生效");
+    expect(automation).toContain("保存没成功");
+  });
+});

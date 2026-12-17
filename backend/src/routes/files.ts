@@ -1161,6 +1161,7 @@ export function registerFilesRoutes(app: Express) {
         ...fileClientView(file),
         ownerName: store.users.find((item) => item.id === file.ownerId)?.name || "",
         referenceCount: (file as StoredFile & { referenceCount?: number }).referenceCount ?? 0,
+        sameNameCount: (file as StoredFile & { sameNameCount?: number }).sameNameCount ?? 1,
         isCurrent: file.isCurrent,
         versionGroupId: file.versionGroupId
       }))

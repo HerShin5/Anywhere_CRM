@@ -127,13 +127,13 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           <select value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
             {accountsQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.provider}</option>)}
           </select>
-          <button className="button secondary" disabled={!account || account.status !== "connected" || sync.isPending} onClick={() => sync.mutate()}>
+          <button className="button secondary" disabled={!account || account.status !== "connected" || sync.isPending} title={!account ? "先选择一个 WhatsApp 账号" : account.status !== "connected" ? "当前账号未连接，连接后才能刷新同步结果" : undefined} onClick={() => sync.mutate()}>
             {sync.isPending ? <Spinner /> : <RefreshCw size={16} />} 刷新同步结果
           </button>
-          <button className="button secondary" disabled={provisionableAccounts.length === 0 || !crmQuery.data?.length} onClick={() => setShowCrmImport(true)}>
+          <button className="button secondary" disabled={provisionableAccounts.length === 0 || !crmQuery.data?.length} title={provisionableAccounts.length === 0 ? "没有已连接的 WhatsApp 账号，先扫码绑定或配置官方账号" : !crmQuery.data?.length ? "CRM 里还没有可导入的客户联系人" : undefined} onClick={() => setShowCrmImport(true)}>
             <ArrowDownToLine size={16} /> 从 CRM 导入
           </button>
-          <button className="button secondary" disabled={accountsQuery.data?.length === 0} onClick={() => setShowHistoryImport(true)}>
+          <button className="button secondary" disabled={!accountsQuery.data?.length} title={!accountsQuery.data?.length ? "还没有 WhatsApp 账号，先添加账号再导入聊天记录" : undefined} onClick={() => setShowHistoryImport(true)}>
             <FileUp size={16} /> 导入聊天记录
           </button>
           <button className="button primary" disabled={!manualAddReady} title={manualAddReady ? undefined : "免费通道未开通或账号未连接，暂时无法新增联系人；请配置 Meta 官方账号"} onClick={() => setShowManualAdd(true)}>
@@ -149,6 +149,12 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           <span>Baileys 在登录历史、联系人变更和客户来信时增量写入；“刷新同步结果”只重新读取已收到的数据，不承诺主动拉取完整手机通讯录。</span>
         </div>
       </div>
+      {(contactsQuery.isError || accountsQuery.isError || crmQuery.isError || preferenceQuery.isError || capabilitiesQuery.isError) && (
+        <div className="notice error-notice" role="alert">
+          <span>联系人数据没加载出来（{(contactsQuery.error ?? accountsQuery.error ?? crmQuery.error ?? preferenceQuery.error ?? capabilitiesQuery.error)?.message}），下面显示的不是完整列表，别当成没有联系人。</span>
+          <button onClick={() => { void contactsQuery.refetch(); void accountsQuery.refetch(); void crmQuery.refetch(); void preferenceQuery.refetch(); void capabilitiesQuery.refetch(); }}>重试</button>
+        </div>
+      )}
       {feedback && <div className="notice success-notice" role="status"><Check size={18} /><span>{feedback}</span><button onClick={() => setFeedback(null)}>关闭</button></div>}
       {error && <div className="notice error-notice" role="alert"><span>{error}</span><button onClick={() => setError(null)}>关闭</button></div>}
 
@@ -163,8 +169,8 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
         {preferenceQuery.data && (
           <Toggle
             checked={preferenceQuery.data.crmAutoCreate}
-            onChange={(crmAutoCreate) => updatePreference.mutate({ crmAutoCreate })}
-            label={preferenceQuery.data.crmAutoCreate ? "已开启" : "已关闭"}
+            onChange={(crmAutoCreate) => { if (!updatePreference.isPending) updatePreference.mutate({ crmAutoCreate }); }}
+            label={updatePreference.isPending ? "保存中…" : preferenceQuery.data.crmAutoCreate ? "已开启" : "已关闭"}
           />
         )}
       </section>
@@ -201,8 +207,8 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
                 <td>{contact.lastSeenAt ? new Date(contact.lastSeenAt).toLocaleString("zh-CN") : "暂无"}</td>
                 <td>{contact.crmContactSource === "anywhere_crm" ? <span className="linked-pill"><Check size={13} /> 已关联 CRM 客户</span> : <span className="pending-pill">待建档</span>}</td>
                 <td><div className="row-actions">
-                  {contact.crmContactSource !== "anywhere_crm" && <button className="button compact" disabled={createCrm.isPending} onClick={() => createCrm.mutate(contact.id)}><UserPlus size={15} /> 建到 CRM</button>}
-                  <button className="button compact" disabled={startConversation.isPending} onClick={() => startConversation.mutate(contact.id)}><MessageSquarePlus size={15} /> 发消息</button>
+                  {contact.crmContactSource !== "anywhere_crm" && <button className="button compact" disabled={createCrm.isPending} onClick={() => createCrm.mutate(contact.id)}>{createCrm.isPending && createCrm.variables === contact.id ? <Spinner /> : <UserPlus size={15} />} {createCrm.isPending && createCrm.variables === contact.id ? "建档中…" : "建到 CRM"}</button>}
+                  <button className="button compact" disabled={startConversation.isPending} onClick={() => startConversation.mutate(contact.id)}>{startConversation.isPending && startConversation.variables === contact.id ? <Spinner /> : <MessageSquarePlus size={15} />} {startConversation.isPending && startConversation.variables === contact.id ? "打开中…" : "发消息"}</button>
                 </div></td>
               </tr>
             ))}</tbody>
@@ -235,7 +241,7 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           onImported={(result) => {
             setShowCrmImport(false);
             setError(null);
-            setFeedback("CRM Sandbox 联系人已导入当前 WhatsApp 账号，可从列表发起会话。");
+            setFeedback("CRM 联系人已导入当前 WhatsApp 账号，可从列表点「发消息」发起会话。");
             onSelectAccount(result.contact.accountId);
             void queryClient.invalidateQueries({ queryKey: ["contacts"] });
             void queryClient.invalidateQueries({ queryKey: ["conversations"] });

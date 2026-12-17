@@ -31,6 +31,7 @@ interface FileItem {
   deriveStatus?: string;
   createdAt: string;
   referenceCount?: number;
+  sameNameCount?: number;
   previewable?: boolean;
 }
 
@@ -160,6 +161,7 @@ export function Files() {
     try {
       await apiClient(`/api/files/${encodeURIComponent(f.id)}/recycle`, { method: "POST", body: "{}" });
       await refreshList();
+      setNotice(`已把「${f.name}」移入回收站，可在回收站恢复。`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "移入回收站失败");
     } finally {
@@ -173,6 +175,7 @@ export function Files() {
     try {
       await apiClient(`/api/files/${encodeURIComponent(f.id)}/restore`, { method: "POST", body: "{}" });
       await refreshList();
+      setNotice(`已恢复「${f.name}」到文件列表。`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "恢复失败");
     } finally {
@@ -187,6 +190,7 @@ export function Files() {
     try {
       await apiClient(`/api/files/${encodeURIComponent(f.id)}`, { method: "DELETE" });
       await refreshList();
+      setNotice(`已彻底删除「${f.name}」。`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "彻底删除失败");
     } finally {
@@ -272,6 +276,11 @@ export function Files() {
         <Input placeholder="搜索文件名…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
+      {items.some((f) => (f.sameNameCount ?? 1) > 1) && (
+        <p role="status" className="inline-notice">
+          本页有同名文件，已逐行标「同名共 N 份」；点标签可筛出全部同名，对照大小、上传时间和上传人再决定留哪份（不会自动删除）。
+        </p>
+      )}
       <Card title={status === "active" ? "文件列表" : "回收站"}>
         {listQ.loading ? (
           <Spinner />
@@ -285,7 +294,22 @@ export function Files() {
         ) : (
           <Table<FileItem>
             columns={[
-              { key: "name", label: "文件名", render: (f) => <span className="cell-primary">{f.name}</span> },
+              { key: "name", label: "文件名", render: (f) => (
+                <span className="cell-primary">
+                  {f.name}
+                  {(f.sameNameCount ?? 1) > 1 && (
+                    <button
+                      type="button"
+                      className="badge badge-amber"
+                      style={{ marginLeft: 8, cursor: "pointer", border: "none" }}
+                      title="点一下筛出全部同名文件，对照大小、上传时间和上传人分清哪份是哪份"
+                      onClick={() => setKeyword(f.name)}
+                    >
+                      同名共 {f.sameNameCount} 份
+                    </button>
+                  )}
+                </span>
+              ) },
               { key: "size", label: "大小", render: (f) => fmtSize(f.size) },
               { key: "ownerName", label: "上传人", render: (f) => f.ownerName || "—" },
               { key: "createdAt", label: "上传时间", render: (f) => fmtTime(f.createdAt) },
