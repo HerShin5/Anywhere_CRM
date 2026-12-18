@@ -33,6 +33,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2026-12-18 | 听澜🌊 | 商机页空阶段文案去设计说明 | frontend/src/app/pages/Deals.tsx、AGENTS.md | 空阶段合并行文案由「暂无商机，空阶段收成一行」改只「暂无商机」，设计说明不漏界面。验证见部署行 |
 | 2026-12-18 | 听澜🌊 | 部署 72ca796 商机页 Apple 风（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive 72ca796 sha256 d38df8d3… 本地/服务器一致，正式重建 gateway 72ca796 并 --no-deps 部署，backend/communication 同 digest 重打标签未重建、mysql 未动，纯前端未做备份。验证 frontend build 过（index-B7RO7-Jj.js/index-DhsxwZnO.css 与线上一致）、test 289 项+其余套件全过、四容器 healthy、首页 200、/api/health ok、线上 CSS 含 deals-group 与 #0071e3。镜像各留当前 72ca796/上一版 74b7171/回滚三版，磁盘 62%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-18 | 听澜🌊 | 商机页 Apple 风改造：大标题 28/统计副标题/阶段分组默认/空阶段合并 | frontend/src/app/pages/Deals.tsx、app.css、self-test.ts、AGENTS.md | 按大哥确认的预览：标题 28，副标题真实计算在途/金额按币种/本周要跟（闲置>0 才附带，搜索时附筛选数）；搜索+阶段/列表/看板分段控件+新建胶囊按钮，蓝 #0071e3 只给主操作、阶段标签中性灰 12.5、小字下限 13；默认阶段视图按阶段分组圆角 18 卡、行式商机（标题/产品·客户·下一步/金额/阶段行内下拉胶囊/···菜单），空阶段合并收一行；列表与看板（拖拽改阶段）保留可切，视图偏好存本机新键 anywhere-deals-view-v2；编辑/归档（仅成交、禁用说明不变）/删除权限不变。验证见部署行。未做大哥登录态真点验收 |
 | 2026-12-18 | 听澜🌊 | 部署 74b7171 商机页模板改造（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive 74b7171 sha256 e82af45e…本地/服务器一致，正式重建 gateway 74b7171 并 --no-deps 部署，backend/communication 同 digest 重打标签未重建、mysql 未动，纯前端未做备份。验证四容器 healthy、首页 200 新包 index-CQvlbmjD.js、/api/health ok、线上 Deals-Ypf6BaZj.js 含 deals-stats。gateway 镜像留当前 74b7171/上一版 4f255db/回滚三版，磁盘 65%。未做大哥登录态真点验收。本行仅文档 |
