@@ -365,7 +365,7 @@ export function Deals() {
                 return (
                   <section key="empty-stages" className="deals-group deals-group-empty" aria-label="空阶段">
                     <div className="deals-group-head"><span>{emptyStages.join(" · ")}</span><span>0</span></div>
-                    <div className="deals-group-empty-text">暂无商机，空阶段收成一行</div>
+                    <div className="deals-group-empty-text">暂无商机</div>
                   </section>
                 );
               }
