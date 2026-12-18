@@ -1,5 +1,6 @@
 /**
- * 商机：看板视图（学 Twenty 的 Kanban）+ 新建 / 编辑 / 删除。
+ * 商机：默认阶段分组视图（Apple 风：大标题、统计副标题、分组圆角卡、行式商机、
+ * 空阶段合并收一行），可切列表 / 看板（拖拽改阶段）；新建 / 编辑 / 归档 / 删除。
  * 七个阶段：询盘 → 已联系 → 已报价 → 样品 → 谈判 → 成交 / 丢单。
  * 卡片可拖拽到目标阶段列改阶段，下拉保留作键盘/触屏兜底；顶部可搜索筛选。
  * 后端：GET /api/deals、POST /api/deals、PATCH /api/deals/:id、PATCH /api/deals/:id/stage、
@@ -44,13 +45,13 @@ interface FormState {
  * ↑↓/Home/End/打字定位、Esc 关闭、焦点归还触发按钮、贴边翻转防溢出都由
  * Radix 接管，不再自维护 portal 定位/外部点击/滚动关闭。modal=false：
  * 看板横滚与拖拽不被菜单的模态锁挡住。 */
-function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?: boolean; onPick: (s: DealStage) => void }) {
+function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disabled?: boolean; onPick: (s: DealStage) => void; pill?: boolean }) {
   // 2026-12-18 登录态真点：原 DropdownMenu 非模态时键盘高亮不移动、Tab 焦点跳走菜单仍开；
   // 改用全站统一下拉 Select（Radix Select），键盘上下/Home/End/Esc/Tab 关闭与其它下拉完全一致。
   return (
     <div className="stage-select" onDragStart={(e) => e.preventDefault()}>
       <Select
-        className="stage-select-btn"
+        className={pill ? "stage-select-btn stage-pill" : "stage-select-btn"}
         value={value}
         disabled={disabled}
         aria-label={`改阶段，当前${value}`}
@@ -132,8 +133,12 @@ export function Deals() {
   const routeQ = route.query.get("q") || "";
   const [keyword, setKeyword] = useState(routeQ);
   useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
-  const [view, setView] = useState<"board" | "list">(() => (localStorage.getItem("anywhere-deals-view") === "list" ? "list" : "board"));
-  const switchView = (v: "board" | "list") => { setView(v); localStorage.setItem("anywhere-deals-view", v); };
+  // 默认阶段视图；偏好存本机（新键，避免旧版默认看板的选择盖住新默认）。
+  const [view, setView] = useState<"stage" | "list" | "board">(() => {
+    const saved = localStorage.getItem("anywhere-deals-view-v2");
+    return saved === "list" || saved === "board" ? saved : "stage";
+  });
+  const switchView = (v: "stage" | "list" | "board") => { setView(v); localStorage.setItem("anywhere-deals-view-v2", v); };
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);
@@ -321,26 +326,23 @@ export function Deals() {
       <div className="deals-head">
         <div className="deals-head-title">
           <h1>商机</h1>
-          <p>{q.data ? `${deals.length} / ${allDeals.length} 个商机` : "加载中"} · {view === "board" ? "按阶段看板，可拖拽卡片改阶段" : "列表视图"}</p>
-        </div>
-        <div className="deals-toolbar">
-          <Input placeholder="搜索商机、产品、客户、下一步…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 260 }} />
-          <div className="deals-view-pill" role="group" aria-label="视图切换">
-            <button aria-pressed={view === "board"} className={view === "board" ? "is-on" : ""} onClick={() => switchView("board")}>看板</button>
-            <button aria-pressed={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => switchView("list")}>列表</button>
-          </div>
-          <Button magnetic onClick={openCreate}>新建商机</Button>
+          <p className="deals-subtitle" aria-label="商机统计">
+            {q.data
+              ? `在途 ${stats.openCount}${stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 ${stats.dueThisWeek}${stats.idle ? ` · 闲置超 7 天 ${stats.idle}` : ""}${keyword.trim() ? ` · 筛选后 ${deals.length} / ${allDeals.length}` : ""}`
+              : "加载中"}
+          </p>
         </div>
       </div>
-      {keyword.trim() && deals.length === 0 && !q.loading && <p className="deals-no-match">没有匹配的商机</p>}
-      {q.data && allDeals.length > 0 && (
-        <div className="deals-stats" aria-label="商机统计">
-          <span>在途 <b>{stats.openCount}</b></span>
-          {stats.amountText && <span>在途金额 <b>{stats.amountText}</b></span>}
-          <span title="下一步时间在本周日（含）之前，含已逾期">本周要跟 <b>{stats.dueThisWeek}</b></span>
-          {stats.idle !== null && <span title="阶段超过 7 天没有变化">闲置超 7 天 <b>{stats.idle}</b></span>}
+      <div className="deals-toolbar">
+        <Input className="deals-search" placeholder="搜索商机、产品、客户" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="搜索商机、产品、客户" />
+        <div className="deals-view-pill" role="group" aria-label="视图切换">
+          <button aria-pressed={view === "stage"} className={view === "stage" ? "is-on" : ""} onClick={() => switchView("stage")}>阶段</button>
+          <button aria-pressed={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => switchView("list")}>列表</button>
+          <button aria-pressed={view === "board"} className={view === "board" ? "is-on" : ""} onClick={() => switchView("board")}>看板</button>
         </div>
-      )}
+        <Button className="deals-new-btn" onClick={openCreate}>新建商机</Button>
+      </div>
+      {keyword.trim() && deals.length === 0 && !q.loading && <p className="deals-no-match">没有匹配的商机</p>}
 
       {q.loading ? (
         <Spinner />
@@ -350,6 +352,45 @@ export function Deals() {
         <Card>
           <EmptyState compact title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
         </Card>
+      ) : view === "stage" ? (
+        <div className="deals-groups">
+          {(() => {
+            const emptyStages = DEAL_STAGES.filter((stage) => byStage(stage).length === 0);
+            let emptyRendered = false;
+            return DEAL_STAGES.map((stage) => {
+              const list = byStage(stage);
+              if (list.length === 0) {
+                if (emptyRendered) return null;
+                emptyRendered = true;
+                return (
+                  <section key="empty-stages" className="deals-group deals-group-empty" aria-label="空阶段">
+                    <div className="deals-group-head"><span>{emptyStages.join(" · ")}</span><span>0</span></div>
+                    <div className="deals-group-empty-text">暂无商机，空阶段收成一行</div>
+                  </section>
+                );
+              }
+              const totalsByCurrency = new Map<string, number>();
+              for (const d of list) totalsByCurrency.set((d.currency || "USD").toUpperCase(), (totalsByCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
+              const totalText = [...totalsByCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
+              return (
+                <section key={stage} className="deals-group" aria-label={`${stage}阶段商机`}>
+                  <div className="deals-group-head"><span>{stage}</span><span>{list.length}{totalText ? ` · ${totalText}` : ""}</span></div>
+                  {list.map((d) => (
+                    <div key={d.id} data-deal-id={d.id} className={`deals-row${d.id === highlightId ? " is-highlight" : ""}`}>
+                      <div className="deals-row-main">
+                        <div className="deals-row-title">{d.title}<SampleBadge name={d.title} /></div>
+                        <div className="deals-row-meta">{[d.product || "—", companyById.get(d.customerId), d.nextAction ? `下一步${d.nextAction}` : ""].filter(Boolean).join(" · ")}</div>
+                      </div>
+                      <div className="deals-row-amount">{moneyText(d.amount, d.currency)}</div>
+                      <StageSelect pill value={d.stage} disabled={stageChangingId === d.id} onPick={(next) => changeStage(d, next)} />
+                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} />
+                    </div>
+                  ))}
+                </section>
+              );
+            });
+          })()}
+        </div>
       ) : view === "list" ? (
         <Card>
           <div className="table-wrap">
