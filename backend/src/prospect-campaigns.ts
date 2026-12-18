@@ -199,11 +199,12 @@ function resolveOwner(
       "业务员不能把项目分配给其他账号"
     );
   }
+  // 超管 teamId="all" 是全团队口径，本人作负责人应放行（原校验把超管自己误杀，
+  // 前端表单又没有负责人字段可改，报「负责人不存在」无从修正）。
   const owner = store.users.find((item) =>
     item.id === ownerId
-    && item.teamId === user.teamId
     && item.status === "active"
-    && item.teamId !== "all"
+    && item.teamId === user.teamId && (item.teamId !== "all" || ownerId === user.id)
   );
   if (!owner) {
     throw new ProspectCampaignRequestError(

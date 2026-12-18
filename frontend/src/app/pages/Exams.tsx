@@ -472,7 +472,7 @@ export function Exams() {
               { key: "questionCount", label: "题目", render: (e) => `${e.questionCount} 道` },
               { key: "durationMinutes", label: "时长", render: (e) => (e.durationMinutes ? `${e.durationMinutes} 分钟` : "—") },
               { key: "passScore", label: "及格分", render: (e) => (e.passScore !== undefined ? String(e.passScore) : "—") },
-              { key: "passRate", label: "通过率", render: (e) => `${Math.round((e.passRate || 0) <= 1 ? (e.passRate || 0) * 100 : e.passRate)}%` },
+              { key: "passRate", label: "通过率", render: (e) => `${Math.round(e.passRate || 0)}%` },
               {
                 key: "action",
                 label: "操作",

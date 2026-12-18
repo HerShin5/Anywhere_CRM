@@ -114,7 +114,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (kind: ToastItem["kind"], message: string, action?: ToastAction) => {
       const id = ++idRef.current;
-      setToasts((prev) => [...prev.slice(-3), { id, kind, message, action }]);
+      setToasts((prev) => {
+        // 同文案去重：保存成功不再 toast+横幅/重复 toast 叠两条，只留最新一条。
+        const deduped = prev.filter((t) => !(t.kind === kind && t.message === message));
+        return [...deduped.slice(-3), { id, kind, message, action }];
+      });
       scheduleDismiss(id, kind, Boolean(action));
     },
     [scheduleDismiss]

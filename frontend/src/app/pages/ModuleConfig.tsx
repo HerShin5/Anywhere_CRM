@@ -33,6 +33,7 @@ import { ConfigOptionCard, ConfigSection } from "../components/ConfigOption";
 import { SAMPLE_TREND, TrendChart } from "../components/TrendChart";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { useDashboardLayout } from "../modules/useDashboardLayout";
+import { visibleClockZones } from "../modules/clock-capacity";
 import {
   MODULES,
   applyDashboardLayout,
@@ -201,7 +202,7 @@ export function ModuleConfig() {
   function handleClockStyle(id: ClockStyleId) {
     if (id === config.clock.style) return;
     const next = { ...config.clock, style: id };
-    const m = next.zones.length;
+    const m = visibleClockZones(next).length;
     const label = CLOCK_STYLES.find((s) => s.id === id)?.label ?? id;
     const message = `已切换为${label}，已选 ${m} 个地区全部显示`;
     applyChange({ ...config, clock: next }, message);
@@ -251,7 +252,8 @@ export function ModuleConfig() {
 
   /** 保存地区：走现有 anywhere-module-config-changed 事件 + saveModuleConfig，仪表盘实时跟随。 */
   function saveDraftZones() {
-    applyChange({ ...config, clock: { ...config.clock, zones: draftZones } }, "已保存世界时间地区");
+    const hidden = config.clock.hidden.filter((tz) => draftZones.some((z) => z.tz === tz));
+    applyChange({ ...config, clock: { ...config.clock, zones: draftZones, hidden } }, "已保存世界时间地区");
   }
 
   const zonesDirty = JSON.stringify(draftZones) !== JSON.stringify(config.clock.zones);
@@ -770,7 +772,7 @@ export function ModuleConfig() {
             color: "var(--muted)",
           }}
         >
-          已选显示 {effectiveDraftCount} 个地区（卡片内可滚动）
+          共 {draftZones.length} 个地区，已选显示 {effectiveDraftCount} 个（卡片内可滚动）
         </p>
 
         {/* 已选地区列表：名字 + 时区 + 上移 / 下移 / 删除 */}
@@ -784,6 +786,7 @@ export function ModuleConfig() {
               <div className="mc-dash-row mc-clock-zone-row" key={`${zone.tz}-${index}`}>
                 <span className="mc-dash-label">
                   {zone.name} · <span style={{ color: "var(--muted)" }}>{zone.tz}</span>
+                  {config.clock.hidden.includes(zone.tz) && <span className="sample-badge">已隐藏</span>}
                 </span>
                 <span className="mc-dash-btns">
                   <button
@@ -820,7 +823,7 @@ export function ModuleConfig() {
                 <button
                   key={zone.tz}
                   type="button"
-                  className={`mc-mini-btn${draftZones.some((z) => z.tz === zone.tz) ? " is-active" : ""}`}
+                  className={`mc-mini-btn${draftZones.some((z) => z.tz === zone.tz) && !config.clock.hidden.includes(zone.tz) ? " is-active" : ""}`}
                   title={zone.tz}
                   onClick={() => addDraftZone(zone)}
                 >

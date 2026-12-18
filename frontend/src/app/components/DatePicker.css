@@ -20,7 +20,7 @@
 .dp-head { display: flex; align-items: center; justify-content: space-between; height: 32px; margin-bottom: 4px; }
 .dp-title { font-size: 14px; font-weight: 600; color: var(--ink); }
 .dp-nav {
-  width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent;
+  width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent;
   color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -32,7 +32,7 @@
 .dp-week span { text-align: center; font-size: 13px; color: var(--muted); padding: 4px 0; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dp-day-btn {
-  height: 34px; border: 0; border-radius: 8px; background: transparent;
+  height: 36px; min-height: 36px; border: 0; border-radius: 8px; background: transparent;
   font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; padding: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -43,7 +43,7 @@
 .dp-day-btn.selected:hover { background: var(--brand); filter: brightness(0.95); }
 .dp-time-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 .dp-time-row label { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-.dp-time { flex: 1; height: 34px; }
+.dp-time { flex: 1; height: 36px; min-height: 36px; }
 .dp-foot {
   display: flex; justify-content: space-between; align-items: center;
   margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft);

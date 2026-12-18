@@ -70,6 +70,7 @@ function collectSelectOptions(children: ReactNode, out: SelectOption[] = []): Se
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const { children, value, defaultValue, onChange, className, style, id, name, disabled, required, title } = props;
   const [open, setOpen] = useState(false);
+  const [innerValue, setInnerValue] = useState<string>(value !== undefined ? String(value ?? "") : String(defaultValue ?? ""));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => collectSelectOptions(children), [children]);
   const toRadix = (v: unknown) => (v === "" || v === undefined || v === null ? SELECT_EMPTY : String(v));
@@ -86,9 +87,9 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
       disabled={disabled}
       required={required}
-      name={name}
       onValueChange={(next) => {
         const real = next === SELECT_EMPTY ? "" : next;
+        setInnerValue(real);
         onChange?.({ target: { value: real }, currentTarget: { value: real } } as never);
       }}
     >
@@ -96,6 +97,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         <SelectPrimitive.Value placeholder={placeholder} />
         <SelectPrimitive.Icon className="select-icon" aria-hidden="true">▾</SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
+      {name ? <input type="hidden" name={name} value={value !== undefined ? String(value ?? "") : innerValue} /> : null}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
           onKeyDown={(e) => {

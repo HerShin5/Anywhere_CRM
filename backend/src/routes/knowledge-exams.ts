@@ -235,15 +235,16 @@ function examWithRuntimeStats(exam: Exam, user?: SessionUser) {
     if (attempt.examId !== exam.id) return false;
     if (!user) return true;
     if (!canManageTraining(user)) return attempt.userId === user.id;
-    const owner = store.users.find((item) => item.id === attempt.userId);
-    return Boolean(owner && canSeeOwner(user, owner.id, owner.teamId));
+    // 通过率是考试级聚合数：考试已在列表入口按团队过滤，管理者数全部已交作答，
+    // 不再按考生可见性二次过滤（超管考生 teamId=all 会被滤掉致通过率假 0）。
+    return true;
   });
   const submittedAttempts = attempts.filter(isSubmittedExamAttempt);
   const assignments = store.examAssignments.filter((item) => item.examId === exam.id && (!user || item.teamId === user.teamId));
   const assignment = user ? assignments.find((item) => item.userId === user.id) : undefined;
   const passRate = submittedAttempts.length
     ? Math.round((submittedAttempts.filter((attempt) => attempt.passed).length / submittedAttempts.length) * 100)
-    : canManageTraining(user) || !user ? exam.passRate : 0;
+    : exam.passRate;
   return {
     ...exam,
     questionCount: questions.length || exam.questionCount,

@@ -133,7 +133,7 @@ export function RoutingPage() {
         </section>
 
         <aside className="routing-sidebar">
-          <form key={editingRule?.id ?? "new"} className="settings-section form-stack" onSubmit={submitRule}>
+          <form key={`${editingRule?.id ?? "new"}-${accounts[0]?.id ?? "no-account"}`} className="settings-section form-stack" onSubmit={submitRule}>
             <header>
               {editingRule ? <Pencil size={18} /> : <Plus size={18} />}
               <div><h2>{editingRule ? "编辑规则" : "新增规则"}</h2><p>更新账号引用后即可安全停用旧通道。</p></div>
