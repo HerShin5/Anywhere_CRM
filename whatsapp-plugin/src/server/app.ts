@@ -233,17 +233,17 @@ const integrationPreferenceSchema = z
 
 const routingRuleSchema = z
   .object({
-    name: z.string().trim().min(1).max(80),
+    name: z.string().trim().min(1, "请填写规则名称").max(80),
     leadType: z.string().trim().max(80).default(""),
     region: z.string().trim().max(80).default(""),
-    preferredAccountId: z.string().uuid(),
-    fallbackAccountId: z.string().uuid().nullable().default(null),
+    preferredAccountId: z.string().uuid("请选择首选账号"),
+    fallbackAccountId: z.string().uuid("备用账号不正确，请重新选择").nullable().default(null),
     priority: z.number().int().min(0).max(10_000).default(100),
     enabled: z.boolean().default(true)
   })
   .refine((value) => value.fallbackAccountId !== value.preferredAccountId, {
     path: ["fallbackAccountId"],
-    message: "Fallback account must differ from the preferred account"
+    message: "备用账号不能和首选账号相同"
   });
 
 const metaAppSchema = z.object({
@@ -670,10 +670,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   const assertRoutingAccountsExist = async (input: z.infer<typeof routingRuleSchema>, ownerUserId?: string): Promise<void> => {
     if (!(await repository.getAccount(input.preferredAccountId, ownerUserId))) {
-      throw new DomainError("ROUTING_ACCOUNT_NOT_FOUND", 404, "Preferred routing account not found");
+      throw new DomainError("ROUTING_ACCOUNT_NOT_FOUND", 404, "首选账号不存在，请重新选择");
     }
     if (input.fallbackAccountId && !(await repository.getAccount(input.fallbackAccountId, ownerUserId))) {
-      throw new DomainError("ROUTING_ACCOUNT_NOT_FOUND", 404, "Fallback routing account not found");
+      throw new DomainError("ROUTING_ACCOUNT_NOT_FOUND", 404, "备用账号不存在，请重新选择");
     }
   };
 

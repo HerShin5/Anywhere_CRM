@@ -111,11 +111,11 @@ export function floatingPanelPosition(
 
 /**
  * Toast 自动消失时长（2026-12-17 借 Sonner 口径）：成功/信息 4 秒；
- * 带动作按钮（撤销/下一步）留 8 秒给人看清再点；错误不自动消失，
- * 必须看清后手动关（返回 0 = 不设定时器）。悬停/聚焦暂停由 Toast.tsx 接。
+ * 带动作按钮（撤销/下一步）留 8 秒给人看清再点；错误留 12 秒自动消失
+ * （原不自动消失会跨页长期停留遮挡表单）。悬停/聚焦暂停由 Toast.tsx 接。
  */
 export function toastAutoDismissMs(kind: "success" | "error" | "info", hasAction: boolean): number {
-  if (kind === "error") return 0;
+  if (kind === "error") return hasAction ? 16000 : 12000;
   return hasAction ? 8000 : 4000;
 }
 
@@ -398,6 +398,8 @@ function collectSelectOptions(children: ReactNode, group?: string, out: SelectOp
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const { children, value, defaultValue, onChange, className, style, id, name, disabled, required, title } = props;
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [innerValue, setInnerValue] = useState<string>(value !== undefined ? String(value ?? "") : String(defaultValue ?? ""));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => collectSelectOptions(children), [children]);
   const toRadix = (v: unknown) => (v === "" || v === undefined || v === null ? SELECT_EMPTY : String(v));
@@ -406,8 +408,12 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const matched = options.some((o) => toRadix(o.value) === current);
   const emptyLabel = options.find((o) => o.value === "")?.label;
   const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
+  const searchable = options.length > 12;
+  const visibleOptions = searchable && query.trim()
+    ? options.filter((o) => String(o.label ?? "").toLowerCase().includes(query.trim().toLowerCase()) || o.value.toLowerCase().includes(query.trim().toLowerCase()))
+    : options;
   const groups: Array<{ group?: string; items: SelectOption[] }> = [];
-  for (const o of options) {
+  for (const o of visibleOptions) {
     const last = groups[groups.length - 1];
     if (last && last.group === o.group) last.items.push(o);
     else groups.push({ group: o.group, items: [o] });
@@ -415,14 +421,14 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <SelectPrimitive.Root
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}
       value={current}
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
       disabled={disabled}
       required={required}
-      name={name}
       onValueChange={(next) => {
         const real = next === SELECT_EMPTY ? "" : next;
+        setInnerValue(real);
         onChange?.({ target: { value: real }, currentTarget: { value: real } } as never);
       }}
     >
@@ -437,6 +443,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         <SelectPrimitive.Value placeholder={placeholder} />
         <SelectPrimitive.Icon className="select-icon" aria-hidden="true">▾</SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
+      {name ? <input type="hidden" name={name} value={value !== undefined ? String(value ?? "") : innerValue} /> : null}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
           onKeyDown={(e) => {
@@ -451,7 +458,25 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
             const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])'));
             (e.key === "Home" ? items[0] : items[items.length - 1])?.focus();
           }}>
+          {searchable && (
+            <div className="select-search-wrap">
+              <input className="select-search" placeholder="搜索选项…" value={query} autoFocus
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Escape") { e.preventDefault(); setOpen(false); setQuery(""); triggerRef.current?.focus(); }
+                  if (e.key === "Tab") { e.preventDefault(); setOpen(false); setQuery(""); focusAdjacentToSelect(triggerRef.current, e.shiftKey); }
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const first = visibleOptions.find((o) => !o.disabled);
+                    if (first) { const real = first.value; setInnerValue(real); onChange?.({ target: { value: real }, currentTarget: { value: real } } as never); setOpen(false); setQuery(""); }
+                  }
+                  if (e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.closest('[role="listbox"]')?.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')?.focus(); }
+                }} />
+            </div>
+          )}
           <SelectPrimitive.Viewport className="select-viewport">
+            {searchable && visibleOptions.length === 0 && <div className="select-empty">没有匹配的选项</div>}
             {!hasEmptyOption && value === "" ? (
               <SelectPrimitive.Item value={SELECT_EMPTY} className="select-item">
                 <SelectPrimitive.ItemText>请选择</SelectPrimitive.ItemText>
@@ -517,7 +542,9 @@ export function Spinner() {
   }, []);
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 10, padding: 16 }}>
-      <div className="spinner" aria-hidden="true"><i /><i /><i /></div>
+      <div className="skeleton-wrap" aria-hidden="true" style={{ width: "100%" }}>
+        {[42, 88, 71, 80].map((w, i) => (<div key={i} className="skeleton" style={{ width: `${w}%`, height: 14, margin: "12px 0" }} />))}
+      </div>
       {slow && (
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
           加载有点久，可能是网络慢；再等几秒会自动重试，还不行就点页面上的刷新。
@@ -764,7 +791,7 @@ export function Modal({
             const dialog = dialogRef.current;
             if (!dialog) return;
             // 初始焦点给第一个输入框，没有输入框给取消按钮，绝不给右上 ✕（回车误关）
-            const firstInput = dialog.querySelector<HTMLElement>("input, select, textarea");
+            const firstInput = dialog.querySelector<HTMLElement>("input:not(.dp-input), select, textarea") ?? dialog.querySelector<HTMLElement>("input, select, textarea");
             const cancelBtn = Array.from(dialog.querySelectorAll<HTMLElement>("button")).find((b) => /取消|知道了|关闭/.test(b.textContent || "") && b.getAttribute("aria-label") !== "关闭");
             (firstInput ?? cancelBtn ?? dialog).focus();
           }}

@@ -2007,3 +2007,25 @@ label { font-size: 13px; }
   box-shadow: inset 0 0 0 2px var(--brand-ring);
 }
 .status-badge, .provider-label, .linked-pill, .pending-pill, .origin-label { font-size: 12.5px; }
+
+/* 2026-12-19 UI/交互整批：主色统一蓝、热区>=36、禁用明显灰、弹窗铺满 */
+:root { --brand: #0071e3; --brand-hover: #0077ed; --brand-soft: #eef6ff; --brand-ring: rgba(0,113,227,.28); }
+.button { min-height: 36px; border-radius: 980px; }
+.button.primary { background: #0071e3; border-color: #0071e3; }
+.button.primary:hover:not(:disabled) { background: #0077ed; border-color: #0077ed; }
+.button:disabled, .button.primary:disabled { background: var(--surface-subtle, #f3f4f6); color: var(--muted, #6b7280); border-color: var(--border, #e5e7eb); opacity: 1; cursor: not-allowed; }
+button:disabled { cursor: not-allowed; }
+.icon-button, [class*="icon-btn"] { min-width: 36px; min-height: 36px; }
+input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; }
+label:has(> input[type="checkbox"]) { min-height: 36px; }
+.modal label .input, .modal label input, .modal label select, .modal label textarea { width: 100% !important; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.16) !important; }
+.field-error { color: #dc2626; font-size: 13px; margin-top: 4px; }
+/* 训练粘性导航锚点偏移 + 禁用/热区收口 */
+.page-training section[id] { scroll-margin-top: 64px; }
+.icon-button:disabled, .send-button:disabled, .attach-button:disabled, .template-button:disabled { background: var(--surface-subtle, #f3f4f6); color: var(--muted, #6b7280); opacity: 1; cursor: not-allowed; }
+.icon-button:hover:not(:disabled) { background: var(--surface-subtle, #f3f4f6); }
+.button.compact, .select-item, .primary-nav button { min-height: 36px; }
+.notice-close, .message-file-card > a { min-width: 36px; min-height: 36px; }
+input:disabled, textarea:disabled { background: var(--surface-subtle, #f3f4f6); color: var(--muted, #6b7280); }
+@media (max-width: 760px) { .page-training section[id] { scroll-margin-top: 96px; } }

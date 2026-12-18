@@ -239,8 +239,8 @@ function appendEvent(
 }
 
 function missionUser(store: CrmStore, mission: ProspectSuperSearchMission): SessionUser {
-  const user = store.users.find((item) => item.id === mission.ownerId && item.teamId === mission.teamId && item.status === "active");
-  if (!user || user.teamId === "all") {
+  const user = store.users.find((item) => item.id === mission.ownerId && item.status === "active" && item.teamId === mission.teamId);
+  if (!user) {
     throw new ProspectSuperSearchError(409, "SUPER_SEARCH_OWNER_INVALID", "超级搜索任务负责人不存在或已停用");
   }
   return { ...user, authVersion: user.authVersion || 1 };

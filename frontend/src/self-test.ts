@@ -368,7 +368,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   // Toast：成功/信息 4 秒、带动作 8 秒、错误不自动消失；悬停/聚焦暂停。
   check(toastAutoDismissMs("success", false) === 4000, "成功 toast 应 4 秒自动消失");
   check(toastAutoDismissMs("info", true) === 8000, "带动作 toast 应留 8 秒");
-  check(toastAutoDismissMs("error", false) === 0 && toastAutoDismissMs("error", true) === 0, "错误 toast 不得自动消失");
+  check(toastAutoDismissMs("error", false) === 12000 && toastAutoDismissMs("error", true) === 16000, "错误 toast 应 12 秒自动消失不跨页遮挡");
   const toast = read("./app/components/Toast.tsx");
   check(toast.includes("onMouseEnter") && toast.includes("pauseDismiss"), "toast 悬停应暂停自动消失");
   check(toast.includes("onFocus") && toast.includes("onBlur"), "toast 键盘聚焦应暂停、移开再计时");

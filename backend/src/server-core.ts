@@ -1441,8 +1441,7 @@ export function examReport(user?: SessionUser) {
     if (!visibleExamIds.has(attempt.examId)) return false;
     if (!user) return true;
     if (!canManageTraining(user)) return attempt.userId === user.id;
-    const owner = store.users.find((item) => item.id === attempt.userId);
-    return Boolean(owner && canSeeOwner(user, owner.id, owner.teamId));
+    return true; // 考试级聚合，见 knowledge-exams examWithRuntimeStats 同口径
   });
   const totalAttempts = attempts.length;
   const passedAttempts = attempts.filter((attempt) => attempt.passed).length;
@@ -1462,7 +1461,7 @@ export function examReport(user?: SessionUser) {
   const categoryRows = visibleExams.map((exam) => {
     const examAttempts = attempts.filter((attempt) => attempt.examId === exam.id);
     const participants = new Set(examAttempts.map((attempt) => attempt.userId)).size;
-    const passRate = examAttempts.length ? Math.round((examAttempts.filter((attempt) => attempt.passed).length / examAttempts.length) * 100) : canManageTraining(user) || !user ? exam.passRate : 0;
+    const passRate = examAttempts.length ? Math.round((examAttempts.filter((attempt) => attempt.passed).length / examAttempts.length) * 100) : exam.passRate;
     const avgScore = examAttempts.length ? Math.round(examAttempts.reduce((sum, attempt) => sum + attempt.score, 0) / examAttempts.length) : 0;
     return { examId: exam.id, title: exam.title, category: exam.category, participants, passRate, avgScore };
   });
