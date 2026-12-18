@@ -356,14 +356,14 @@ export function Roles() {
                 label: "操作",
                 render: (r) =>
                   isLegacyRole(r) ? (
-                    <span style={{ fontSize: 12, color: "var(--muted)" }} title="系统预设角色不可编辑/停用，权限请到界面开通页调整">
+                    <span style={{ fontSize: 13, color: "var(--muted)" }} title="系统预设角色不可编辑/停用，权限请到界面开通页调整">
                       系统预设
                     </span>
                   ) : (
                     <span style={{ display: "inline-flex", gap: 8 }}>
                       <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => openEdit(r)}>编辑</button>
                       {r.status && r.status !== "active" ? (
-                        <span style={{ fontSize: 12, color: "var(--muted)" }}>已停用</span>
+                        <span style={{ fontSize: 13, color: "var(--muted)" }}>已停用</span>
                       ) : (
                         <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void disableRole(r)}>停用角色</button>
                       )}

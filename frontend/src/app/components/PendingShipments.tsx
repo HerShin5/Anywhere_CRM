@@ -121,7 +121,7 @@ export function PendingShipments({ dragHandle, editExtra }: { dragHandle?: React
                     <span style={{ color: "var(--muted)", fontSize: 12 }}> · {o.customerName}</span>
                   ) : null}
                 </span>
-                <span style={{ fontSize: 12, color: "var(--muted)", flex: "0 0 auto" }}>
+                <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>
                   {done}/7 · {currentStepName(done)}
                   {o.expectedShipAt ? ` · ${o.expectedShipAt.slice(0, 10)}` : ""}
                 </span>
@@ -130,12 +130,12 @@ export function PendingShipments({ dragHandle, editExtra }: { dragHandle?: React
             );
           })}
           {pendingCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {pendingCount - MAX_ROWS} 个，
               <button
                 type="button"
                 onClick={() => navigate("/orders")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去订单页查看全部
               </button>

@@ -259,7 +259,7 @@ export function Approvals() {
                 render: (r) => (
                   <span>
                     <span className="cell-primary">{r.title}</span>
-                    {r.summary && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{r.summary}</span>}
+                    {r.summary && <span style={{ display: "block", fontSize: 13, color: "var(--muted)" }}>{r.summary}</span>}
                   </span>
                 ),
               },
@@ -270,7 +270,7 @@ export function Approvals() {
                 render: (r) => (
                   <span>
                     {BUSINESS_LABEL[r.businessType || ""] || r.businessType || "通用审批"}
-                    {r.workflowName && <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{r.workflowName}</span>}
+                    {r.workflowName && <span style={{ display: "block", fontSize: 13, color: "var(--muted)" }}>{r.workflowName}</span>}
                   </span>
                 ),
               },

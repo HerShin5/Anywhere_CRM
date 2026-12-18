@@ -87,18 +87,18 @@ export function PendingMembers({ dragHandle, editExtra }: { dragHandle?: ReactNo
                   <span style={{ color: "var(--muted)", fontSize: 12 }}> · {m.username}</span>
                 ) : null}
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+              <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {ROLE_LABEL[m.role] || m.role}
               </span>
             </button>
           ))}
           {total > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {total - MAX_ROWS} 名，
               <button
                 type="button"
                 onClick={() => navigate("/members")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去成员管理查看全部
               </button>

@@ -142,7 +142,7 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {r.title}
                 </span>
-                <span style={{ fontSize: 12, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
+                <span style={{ fontSize: 13, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
                   {r.dueAt}
                 </span>
                 {overdue && (
@@ -154,12 +154,12 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
             );
           })}
           {rows.length > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {rows.length - MAX_ROWS} 条，
               <button
                 type="button"
                 onClick={() => navigate("/reminders")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去跟进提醒页查看全部
               </button>

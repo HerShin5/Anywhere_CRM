@@ -258,7 +258,7 @@ export function ProspectList() {
           <option value="article">疑似文章标题（{qualityCounts.article}）</option>
         </Select>
         {qualityCounts.incomplete > 0 && (
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>
             其中 {qualityCounts.incomplete} 条待补信息{qualityCounts.article ? `、${qualityCounts.article} 条疑似文章标题` : ""}，已逐条标注，不自动删除
           </span>
         )}

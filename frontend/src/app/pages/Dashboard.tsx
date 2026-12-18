@@ -479,7 +479,7 @@ export function Dashboard() {
             ) : (
               <TrendChart data={stats.trend.map((t) => ({ label: t.label, value: t.count }))} kind={config.trendKind} barStyle={config.barStyle} lineStyle={config.lineStyle} />
             )}
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>{summary}</p>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>{summary}</p>
           </Card>
         );
       }
@@ -518,7 +518,7 @@ export function Dashboard() {
                 ))}
               </div>
             )}
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>{funnelSummary}</p>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>{funnelSummary}</p>
           </Card>
         );
       }
@@ -681,7 +681,7 @@ export function Dashboard() {
       </div>
 
       {editing && (
-        <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
           布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。
         </p>
       )}

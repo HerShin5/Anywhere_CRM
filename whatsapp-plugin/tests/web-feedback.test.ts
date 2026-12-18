@@ -87,12 +87,15 @@ describe("插件次级动作反馈", () => {
   it("页面内排版：容器放宽、辅助字下限、空状态收高", () => {
     const css = read("../src/web/styles.css");
     expect(css).toContain("--settings-max: 1440px");
-    expect(css).toContain(".page label > small, .page small { font-size: 12.5px");
+    expect(css).toContain(".page label > small, .page small { font-size: 13px");
     expect(css).toContain(".empty-state { min-height: 112px");
     expect(css).toContain(".message-bubble > p { font-size: 14px");
     // 研究落地：辅助字下限覆盖徽标/时间戳，空状态紧凑，卡片自然高度
-    expect(css).toContain("--wa-aux: 12.5px");
+    expect(css).toContain("--wa-aux: 13px");
     expect(css).toContain(".empty-state { min-height: 88px");
+    // C 折中版：辅助字下限 13、统一下拉触发器/弹层
+    expect(css).toContain(".select-trigger");
+    expect(css).toContain(".select-item[data-highlighted]");
     expect(css).toContain(".automation-grid, .training-steps { align-items: start; }");
   });
 

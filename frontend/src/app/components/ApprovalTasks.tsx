@@ -106,18 +106,18 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
                 {i.title}
                 <span style={{ color: "var(--muted)", fontSize: 12 }}> · {i.applicantName || "—"}</span>
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+              <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {fmtTime(i.submittedAt)}
               </span>
             </button>
           ))}
           {pendingCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {pendingCount - MAX_ROWS} 项，
               <button
                 type="button"
                 onClick={() => navigate("/approvals")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去审批页查看全部
               </button>

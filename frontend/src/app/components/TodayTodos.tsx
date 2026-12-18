@@ -106,7 +106,7 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {t.title}
                 </span>
-                <span style={{ fontSize: 12, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
+                <span style={{ fontSize: 13, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
                   {t.dueAt}
                 </span>
                 {t.followUpType && <Badge tone="muted">{FOLLOW_UP_TYPE_LABELS[t.followUpType]}</Badge>}
@@ -122,12 +122,12 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
             );
           })}
           {rows.length > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {rows.length - MAX_ROWS} 项，
               <button
                 type="button"
                 onClick={() => navigate("/todo")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去待办页查看全部
               </button>

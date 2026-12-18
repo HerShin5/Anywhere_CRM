@@ -115,18 +115,18 @@ export function TodayReports({ dragHandle, editExtra }: { dragHandle?: ReactNode
                 {r.owner.name}
                 <span style={{ color: "var(--muted)", fontSize: 12 }}> · {snippet(r.completedWork)}</span>
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+              <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {fmtTime(r.submittedAt)}
               </span>
             </button>
           ))}
           {todayCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {todayCount - MAX_ROWS} 篇，
               <button
                 type="button"
                 onClick={() => navigate("/daily-reports")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去日报页查看全部
               </button>

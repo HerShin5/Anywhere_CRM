@@ -285,7 +285,7 @@ export function Knowledge() {
                 {newCategoryMode ? (
                   <>
                     <Input placeholder="新类目名称，如：售后政策" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ width: 200 }} autoFocus />
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>
                       保存时新类目自动加入词表。
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNewCategoryMode(false); setForm({ ...form, category: categories[0] || "" }); }}>
                         改选已有类目
@@ -311,7 +311,7 @@ export function Knowledge() {
                       )}
                     </span>
                     {categories.length === 0 && (
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                      <span style={{ fontSize: 13, color: "var(--muted)" }}>
                         {isMaintainer ? "词表还是空的，点「新建类目」建第一个。" : "词表还是空的，请先让资料维护人（主管/管理员）新建类目。"}
                       </span>
                     )}

@@ -75,13 +75,13 @@ export function MyPerformance({ dragHandle, editExtra }: { dragHandle?: ReactNod
         >
           <div style={{ display: "flex", gap: 12, alignItems: "stretch" }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>近 30 天成交额</div>
+              <div style={{ fontSize: 13, color: "var(--muted)" }}>近 30 天成交额</div>
               <div className="num" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
                 {money(mine!.wonAmount)}
               </div>
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>成交单数</div>
+              <div style={{ fontSize: 13, color: "var(--muted)" }}>成交单数</div>
               <div className="num" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
                 {mine!.wonCount} 单
               </div>
@@ -92,7 +92,7 @@ export function MyPerformance({ dragHandle, editExtra }: { dragHandle?: ReactNod
               </Badge>
             </div>
           </div>
-          <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
             点卡片去排行页查看明细
           </p>
         </button>

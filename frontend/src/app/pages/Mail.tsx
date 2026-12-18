@@ -229,7 +229,7 @@ export function Mail() {
 
       {preview && (
         <Modal title={preview.name} onClose={() => setPreview(null)}>
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+          <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 8px" }}>
             {CATEGORY_LABEL[preview.category] || preview.category} · {preview.language} · 已用 {preview.usageCount} 次
           </p>
           <p style={{ fontWeight: 600, color: "var(--ink)", margin: "0 0 12px" }}>{preview.subject}</p>

@@ -711,7 +711,7 @@ export function Exams() {
               )}
             </div>
             {editing && (
-              <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
                 已有作答记录的考试后端会拒绝修改（409），请新建一场考试。
               </p>
             )}

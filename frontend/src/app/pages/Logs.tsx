@@ -126,7 +126,7 @@ export function Logs() {
                       {l.sensitive && <span title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 12 }}>⚠ 敏感</span>}</span>
                     <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={l.message || "—"} kw={applied} /></span>
                     <span style={{ fontSize: 13 }}><Highlight text={l.actorName || "—"} kw={applied} /></span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{formatShanghaiDateTime(l.createdAt)}</span>
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>{formatShanghaiDateTime(l.createdAt)}</span>
                     <span style={{ transition: "transform .25s", transform: open ? "rotate(180deg)" : "none", color: "var(--muted)" }}>▾</span>
                   </button>
                   {open && (

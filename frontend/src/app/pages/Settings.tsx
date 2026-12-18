@@ -14,7 +14,7 @@ import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 // 第 5 集：设置行样式走 app.css 的 .setting-row（名称左、控件右，行间细线），
 // 不再用内联 inputRow/labelStyle；校验提示是整行通栏 <p>，不在半列里。
-const hintStyle: React.CSSProperties = { fontSize: 12, color: "var(--muted)", marginTop: 4, lineHeight: "18px" };
+const hintStyle: React.CSSProperties = { fontSize: 13, color: "var(--muted)", marginTop: 4, lineHeight: "18px" };
 
 export function Settings() {
   const { user, loading, refresh } = useAuth();
@@ -245,14 +245,14 @@ export function Settings() {
           同一枚密钥（gj_mcp_ 开头）两种用法：Claude Code / Codex 走 MCP；
           n8n 等外部系统直接调 REST API 读写业务数据，不用网页登录。
         </p>
-        <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--muted)", lineHeight: "18px" }}>
+        <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--muted)", lineHeight: "18px" }}>
           REST 用法（n8n HTTP 节点）：Authorization: Bearer 密钥，或 X-API-Key: 密钥。
           读（GET）要 crm:read 权限，写（POST/PUT/DELETE）要 crm:write 权限；
           可调客户 / 线索 / 商机 / 报表等业务接口。密钥等同于创建者本人，
           权限是多少就是多少；登录、改密、密钥管理、成员管理、发邮件 / 发 WhatsApp
           不接受密钥，必须网页登录。每密钥每分钟 300 次。
         </p>
-        <pre style={{ margin: 0, fontSize: 12, color: "var(--text)", background: "var(--surface-muted)", padding: 10, borderRadius: 6, overflowX: "auto" }}>
+        <pre style={{ margin: 0, fontSize: 13, color: "var(--text)", background: "var(--surface-muted)", padding: 10, borderRadius: 6, overflowX: "auto" }}>
 {`# 查客户（n8n 示例）
 curl https://你的CRM域名/api/customers \\
   -H "Authorization: Bearer gj_mcp_你的密钥"
@@ -261,7 +261,7 @@ curl -X POST https://你的CRM域名/api/leads \\
   -H "Authorization: Bearer gj_mcp_你的密钥" \\
   -H "Content-Type: application/json" -d '{"name":"张三"}'`}
         </pre>
-        <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)" }}>
+        <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--muted)" }}>
           密钥明文只在创建时显示一次；发邮件每天每密钥上限 50 封。
           创建与吊销请去「集成中心」页的密钥管理（或用 CLI：cli/crm.mjs）；旧版界面已退役，没有那个入口了。
         </p>

@@ -14,7 +14,7 @@ import {
 import type { RoutingResolution, RoutingRule } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts } from "../data";
-import { ConfirmModal, EmptyState, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
+import { Select, ConfirmModal, EmptyState, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface RoutingRuleInput {
   name: string;
@@ -144,8 +144,8 @@ export function RoutingPage() {
               <label><span>线索类型</span><input name="leadType" defaultValue={editingRule?.leadType ?? ""} placeholder="批发" /></label>
               <label><span>地区</span><input name="region" defaultValue={editingRule?.region ?? ""} placeholder="北美" /></label>
             </div>
-            <label><span>首选账号</span><select name="preferredAccountId" required defaultValue={editingRule?.preferredAccountId ?? accounts[0]?.id}>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {accountStatusLabel(item.status)}</option>)}</select></label>
-            <label><span>备用账号</span><select name="fallbackAccountId" defaultValue={editingRule?.fallbackAccountId ?? ""}><option value="">不配置备用账号</option>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {accountStatusLabel(item.status)}</option>)}</select></label>
+            <label><span>首选账号</span><Select name="preferredAccountId" required defaultValue={editingRule?.preferredAccountId ?? accounts[0]?.id}>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {accountStatusLabel(item.status)}</option>)}</Select></label>
+            <label><span>备用账号</span><Select name="fallbackAccountId" defaultValue={editingRule?.fallbackAccountId ?? ""}><option value="">不配置备用账号</option>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {accountStatusLabel(item.status)}</option>)}</Select></label>
             <label><span>优先级</span><input type="number" name="priority" defaultValue={editingRule?.priority ?? 100} min="0" /></label>
             <label className="check-row"><input name="enabled" type="checkbox" defaultChecked={editingRule?.enabled ?? true} /><span>启用这条规则</span></label>
             <button className="button primary full" disabled={save.isPending || accounts.length === 0}>{save.isPending ? <Spinner /> : editingRule ? <Pencil size={16} /> : <Plus size={16} />} {editingRule ? "更新规则" : "保存规则"}</button>

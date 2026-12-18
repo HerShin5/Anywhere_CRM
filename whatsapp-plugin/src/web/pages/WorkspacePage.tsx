@@ -37,7 +37,7 @@ import {
 import type { ChannelAccount, ChatMessage, Conversation, ConversationAnalysis, ConversationFollowUp } from "@shared/types";
 import { api, type ConversationIntelligenceSnapshot, type CrmCustomerSnapshot, type CrmTodoSnapshot } from "../api";
 import { queryKeys, useAccounts, useCapabilities } from "../data";
-import { EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink, accountStatusLabel } from "../components/ui";
+import { Select, EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink, accountStatusLabel } from "../components/ui";
 
 /**
  * 生成客户端消息 ID。
@@ -212,9 +212,9 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     <div className={`workspace ${selectedConversation ? "has-conversation" : ""} ${mobileListOpen ? "mobile-list-open" : ""}`}>
       <AccountRail accounts={accounts} selectedAccountId={selectedAccountId} onSelect={onSelectAccount} onManage={onManageAccounts} />
       <div className="mobile-account-select">
-        <select value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
+        <Select value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
           {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.status === "connected" ? "在线" : "离线"}</option>)}
-        </select>
+        </Select>
         <button className="icon-button" title="管理账号" onClick={onManageAccounts}><Settings size={17} /></button>
       </div>
 
@@ -444,7 +444,7 @@ function InspectorContent({
             {crmCustomer ? <>
               <div className="crm-metric-grid"><div><span>健康度</span><strong>{crmCustomer.health ?? "--"}<small>/100</small></strong></div><div><span>活跃商机</span><strong>{crmCustomer.activeDealCount ?? 0}<small> 个</small></strong></div><div><span>管道金额</span><strong>${Math.round((crmCustomer.pipelineAmount ?? 0) / 1000)}k</strong></div></div>
               <dl className="detail-list compact-details"><div><dt>公司</dt><dd>{crmCustomer.company}</dd></div><div><dt>负责人</dt><dd>{crmCustomer.ownerName || "未分配"}</dd></div><div><dt>下一提醒</dt><dd>{crmCustomer.nextReminder || "尚未安排"}</dd></div></dl>
-              {showActivityForm && <form className="activity-quick-form" onSubmit={submitActivity}><div className="form-grid two"><label><span>互动类型</span><select name="type" defaultValue="meeting"><option value="meeting">会议</option><option value="call">电话</option><option value="whatsapp">WhatsApp</option><option value="email">邮件</option><option value="note">备注</option></select></label><label><span>下次跟进</span><input name="nextReminder" type="datetime-local" /></label></div><label><span>结果与约定</span><textarea name="content" required rows={3} placeholder="例如：客户确认周四 15:00 评审报价，需提前发送规格对照表。" /></label><div className="activity-form-actions"><button type="button" className="button compact secondary" onClick={() => setShowActivityForm(false)}>取消</button><button className="button compact primary" disabled={addActivity.isPending}>{addActivity.isPending ? <Spinner /> : <Check size={14} />} 保存到 CRM</button></div>{addActivity.error && <span className="error-text">{addActivity.error.message}</span>}</form>}
+              {showActivityForm && <form className="activity-quick-form" onSubmit={submitActivity}><div className="form-grid two"><label><span>互动类型</span><Select name="type" defaultValue="meeting"><option value="meeting">会议</option><option value="call">电话</option><option value="whatsapp">WhatsApp</option><option value="email">邮件</option><option value="note">备注</option></Select></label><label><span>下次跟进</span><input name="nextReminder" type="datetime-local" /></label></div><label><span>结果与约定</span><textarea name="content" required rows={3} placeholder="例如：客户确认周四 15:00 评审报价，需提前发送规格对照表。" /></label><div className="activity-form-actions"><button type="button" className="button compact secondary" onClick={() => setShowActivityForm(false)}>取消</button><button className="button compact primary" disabled={addActivity.isPending}>{addActivity.isPending ? <Spinner /> : <Check size={14} />} 保存到 CRM</button></div>{addActivity.error && <span className="error-text">{addActivity.error.message}</span>}</form>}
             </> : <>{crmContactId && !crmLoading && !crmError && <div className="analysis-empty"><span>之前只记了关联标记，CRM 里还没这个客户。点下面按钮真建到 CRM 客户列表。</span></div>}{crmLoading ? <div className="analysis-empty"><span>正在读取 CRM 客户详情…</span></div> : crmError ? <div className="analysis-empty"><span>CRM 客户详情读取失败：{crmError}，点刷新重试。</span></div> : <button type="button" className="button secondary full" disabled={!canCreateCrm || creatingCrm} onClick={onCreateCrm}>{creatingCrm ? <Spinner /> : <UserPlus size={16} />} {creatingCrm ? "正在建到 CRM…" : "创建并关联 CRM 客户"}</button>}</>}
           </div>
           <div className="inspector-section intelligence-section">

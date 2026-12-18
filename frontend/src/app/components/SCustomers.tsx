@@ -90,12 +90,12 @@ export function SCustomers({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
             </button>
           ))}
           {total > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {total - MAX_ROWS} 位，
               <button
                 type="button"
                 onClick={() => navigate("/customers")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去客户页查看全部
               </button>

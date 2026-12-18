@@ -110,17 +110,17 @@ export function FormLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; /
                     </span>
                   ) : null}
                 </span>
-                <span style={{ fontSize: 12, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(l.createdAt)}</span>
+                <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(l.createdAt)}</span>
               </button>
             );
           })}
           {total > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {total - MAX_ROWS} 条，
               <button
                 type="button"
                 onClick={() => navigate("/lead-ads")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去表单线索页查看全部
               </button>

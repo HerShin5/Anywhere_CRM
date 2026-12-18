@@ -481,7 +481,7 @@ export function AiConfig() {
                 <Input value={modelForm.temperature} onChange={(e) => setModelForm({ ...modelForm, temperature: e.target.value })} style={{ width: 100 }} inputMode="decimal" />
               </label>
             </div>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
               接口地址只允许公网 HTTPS 地址；密钥只保存在服务端，本页永不回显。
             </p>
             {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}

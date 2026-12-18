@@ -130,7 +130,7 @@ export function MonthCollections({ dragHandle, editExtra }: { dragHandle?: React
       ) : (
         <div>
           {q.data && (
-            <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--muted)" }}>
               待收款 {moneyByCurrency(q.data.outstandingByCurrency)}
               {q.data.outstandingOrderCount > 0 ? ` · ${q.data.outstandingOrderCount} 单未结清` : " · 全部结清"}
             </p>
@@ -166,12 +166,12 @@ export function MonthCollections({ dragHandle, editExtra }: { dragHandle?: React
             </button>
           ))}
           {totalCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {totalCount - MAX_ROWS} 笔，
               <button
                 type="button"
                 onClick={() => navigate("/orders")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去订单页查看全部
               </button>

@@ -33,7 +33,7 @@ import {
   useMetaApps,
   useMetaConfigurations
 } from "../data";
-import { EmptyState, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
+import { Select, EmptyState, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -294,10 +294,10 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
                   </div>
                   <div className="default-provider-row">
                     <span><strong>默认新建通道</strong><small>{preferenceQuery.data.strategy === "hybrid" ? "混合模式可选择账号创建时的推荐项" : "当前策略已固定默认通道；不会改变现有账号"}</small></span>
-                    <select value={preferenceQuery.data.defaultProvider} onChange={(event) => selectDefaultProvider(event.target.value as IntegrationPreference["defaultProvider"])} disabled={updatePreference.isPending || preferenceQuery.data.strategy !== "hybrid"}>
+                    <Select value={preferenceQuery.data.defaultProvider} onChange={(event) => selectDefaultProvider(event.target.value as IntegrationPreference["defaultProvider"])} disabled={updatePreference.isPending || preferenceQuery.data.strategy !== "hybrid"}>
                       <option value="baileys">Baileys 免费通道</option>
                       <option value="meta">Meta 官方 API</option>
-                    </select>
+                    </Select>
                   </div>
                   <div className="behavior-note"><strong>无损切换边界</strong><span>保存策略不会自动登出、迁移、合并或删除任何账号。发送身份仍由会话绑定的 accountId 决定。</span></div>
                 </>
@@ -387,7 +387,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
             ) : (
               <>
                 <div className="meta-account-selector">
-                  <label><span>选择官方账号</span><select value={selectedMetaAccountId ?? ""} onChange={(event) => setSelectedMetaAccountId(event.target.value)}>{metaAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {accountStatusLabel(account.status)}</option>)}</select></label>
+                  <label><span>选择官方账号</span><Select value={selectedMetaAccountId ?? ""} onChange={(event) => setSelectedMetaAccountId(event.target.value)}>{metaAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {accountStatusLabel(account.status)}</option>)}</Select></label>
                   {selectedMetaAccount && <StatusBadge status={selectedMetaAccount.status} />}
                 </div>
                 {metaApps.length === 0 ? (
@@ -398,7 +398,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
                     className="settings-fields meta-account-form"
                     onSubmit={submitMetaConfiguration}
                   >
-                    <label><span>Meta App</span><select name="appConfigId" required defaultValue={selectedMetaConfiguration?.appConfigId ?? metaApps[0]?.id}>{metaApps.map((app) => <option key={app.id} value={app.id}>{app.name} · {app.appId}</option>)}</select></label>
+                    <label><span>Meta App</span><Select name="appConfigId" required defaultValue={selectedMetaConfiguration?.appConfigId ?? metaApps[0]?.id}>{metaApps.map((app) => <option key={app.id} value={app.id}>{app.name} · {app.appId}</option>)}</Select></label>
                     <label><span>WABA ID</span><input name="wabaId" required inputMode="numeric" autoComplete="off" defaultValue={selectedMetaConfiguration?.wabaId ?? ""} placeholder="WhatsApp Business Account ID" /></label>
                     <label><span>Phone Number ID</span><input name="phoneNumberId" required inputMode="numeric" autoComplete="off" defaultValue={selectedMetaConfiguration?.phoneNumberId ?? ""} placeholder="发送号码资源 ID，不是手机号" /></label>
                     <label><span>System User Access Token</span><input name="accessToken" type="password" required autoComplete="new-password" placeholder="每次保存必须重新输入，不会回显" />{selectedMetaConfiguration?.accessTokenMask && <small>当前已保存：<span className="secret-mask">{selectedMetaConfiguration.accessTokenMask}</span></small>}</label>

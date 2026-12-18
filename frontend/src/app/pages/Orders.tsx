@@ -173,7 +173,7 @@ function OrderPaymentsSection({ orderId }: { orderId: string }) {
         </div>
       ))}
       {q.data && Object.keys(q.data.receivedByCurrency).length > 0 && (
-        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
+        <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
           累计已回款：{Object.entries(q.data.receivedByCurrency).map(([c, v]) => `${c} ${Number(v || 0).toLocaleString()}`).join(" / ")}
         </p>
       )}
@@ -668,7 +668,7 @@ export function Orders() {
       {editing && (
         <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)} dirty={isFormDirty(editForm, editBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
               状态：{STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。
             </p>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -744,7 +744,7 @@ export function Orders() {
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: 11,
+                          fontSize: 13,
                           fontWeight: 700,
                           background: isDone ? "var(--green-tint)" : isCurrent ? "var(--brand-tint)" : "var(--surface-muted)",
                           color: isDone ? "var(--green)" : isCurrent ? "var(--brand-strong)" : "var(--muted)",
@@ -793,7 +793,7 @@ export function Orders() {
       {paying && (
         <Modal title={`记回款：${paying.companyOrderNo || paying.orderNo}`} onClose={() => setPaying(null)} dirty={isFormDirty(payForm, payBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
               订单总额 {paying.currency} {Number(paying.amount || 0).toLocaleString()} · 客户 {paying.customerName}。订金不是固定 30%，每单不一样，金额与种类按实际到账手填。
             </p>
             <div style={{ display: "flex", gap: 12 }}>

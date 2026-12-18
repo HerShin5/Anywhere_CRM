@@ -13,11 +13,11 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-step-no {
   flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 1px;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--line-strong); color: var(--muted); font-size: 12px; font-weight: 600;
+  border: 1px solid var(--line-strong); color: var(--muted); font-size: 13px; font-weight: 600;
 }
 .ua-step.is-current .ua-step-no { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .ua-step b { display: block; color: var(--ink); font-size: 14px; line-height: 20px; }
-.ua-step span { display: block; color: var(--muted); font-size: 12px; line-height: 18px; }
+.ua-step span { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
 
 .ua-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .ua-rolebar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -39,7 +39,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-seg button:last-child { border-right: 0; }
 .ua-seg button:hover { background: var(--surface-hover); color: var(--ink); }
 .ua-seg button.is-on { background: var(--brand); color: var(--on-brand); font-weight: 600; }
-.ua-seg .ua-count { opacity: 0.75; font-size: 12px; margin-left: 4px; }
+.ua-seg .ua-count { opacity: 0.75; font-size: 13px; margin-left: 4px; }
 
 .ua-groups { display: flex; flex-wrap: wrap; gap: 6px; }
 .ua-group-tab {
@@ -56,7 +56,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 
 .ua-group-head { display: flex; align-items: baseline; gap: 8px; margin: 4px 2px 8px; }
 .ua-group-head h2 { font-size: 15px; }
-.ua-group-head span { color: var(--muted); font-size: 12px; }
+.ua-group-head span { color: var(--muted); font-size: 13px; }
 
 .ua-list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .ua-module { border-bottom: 1px solid var(--line-soft); }
@@ -75,9 +75,9 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-chevron[aria-expanded="true"] .ua-chev { transform: rotate(90deg); }
 .ua-module-main { flex: 1; min-width: 0; }
 .ua-module-name { color: var(--ink); font-weight: 600; font-size: 14px; line-height: 20px; }
-.ua-module-desc { color: var(--muted); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ua-module-desc { color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ua-partial-note {
-  flex: none; font-size: 12px; line-height: 18px; padding: 1px 8px; border-radius: 999px;
+  flex: none; font-size: 13px; line-height: 18px; padding: 1px 8px; border-radius: 999px;
   color: var(--amber-strong, var(--amber)); background: var(--amber-tint);
   border: 1px solid var(--amber); white-space: nowrap; cursor: help;
 }
@@ -114,7 +114,7 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-perm:last-child { border-bottom: 0; }
 .ua-perm-name { flex: 1; min-width: 0; color: var(--text); }
 .ua-perm-name.is-danger { color: var(--rose); font-weight: 600; }
-.ua-perm-lock { color: var(--muted); font-size: 12px; }
+.ua-perm-lock { color: var(--muted); font-size: 13px; }
 .ua-perm-scope { flex: none; width: 132px; }
 .ua-perm-scope select { width: 100%; height: 32px; font-size: 13px; }
 .ua-perm-off { color: var(--faint); font-size: 13px; text-align: center; }
@@ -158,14 +158,14 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-preset-note summary { cursor: pointer; }
 .ua-preset-note p { margin: 6px 0 2px; }
 .ua-sticky { position: sticky; top: 0; z-index: 5; background: var(--bg, var(--surface)); padding: 8px 0; display: grid; gap: 6px; }
-.ua-group-tab { padding: 4px 10px; font-size: 12px; }
+.ua-group-tab { padding: 4px 10px; font-size: 13px; }
 .ua-group-head { margin: 2px 2px 4px; }
 .ua-group-head h2 { font-size: 13px; color: var(--muted); font-weight: 600; }
 .ua-module-row { padding: 7px 12px; min-height: 42px; gap: 8px; }
 .ua-module-main { display: flex; align-items: baseline; gap: 8px; }
 .ua-module-desc { flex: 1; }
 .ua-module-count { min-width: 52px; }
-.ua-lock-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ua-lock-note { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .ua-switch { background: var(--line-strong); }
 .ua-switch.is-on { background: var(--brand); border-color: var(--brand); }
 .ua-switch:disabled { opacity: 0.7; }
@@ -173,8 +173,8 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 /* 设计原则落地（shadcn/Radix Switch、Ant Design 4/8 网格与 14px 正文阶梯）：
    层级只靠字号/字重/颜色梯度，间距全取 4/8/12/16，开关 44×24、滑块 20、行热区 48。 */
 .ua-module-name { font-size: 14px; font-weight: 600; line-height: 20px; }
-.ua-module-desc { font-size: 12px; line-height: 20px; }
-.ua-module-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.ua-module-desc { font-size: 13px; line-height: 20px; }
+.ua-module-count { font-size: 13px; font-variant-numeric: tabular-nums; }
 .ua-module-row { min-height: 48px; padding: 8px 16px; }
 .ua-switch { width: 44px; height: 24px; padding: 2px; box-shadow: none; }
 .ua-switch .ua-knob { width: 20px; height: 20px; box-shadow: none; }
@@ -248,11 +248,11 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-group-head[aria-expanded="true"] { background: var(--surface-2); }
 .ua-group-name { flex: none; font-size: 15px; font-weight: 700; color: var(--ink); line-height: 22px; }
 .ua-group-preview {
-  flex: 1; min-width: 0; color: var(--faint, var(--muted)); font-size: 12px; line-height: 18px;
+  flex: 1; min-width: 0; color: var(--faint, var(--muted)); font-size: 13px; line-height: 18px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ua-group-counts {
-  flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .ua-group-body {
   display: grid; grid-template-rows: 0fr; visibility: hidden;

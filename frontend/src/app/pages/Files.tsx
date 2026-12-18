@@ -361,7 +361,7 @@ export function Files() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
         删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件自动走分片上传。
       </p>
       <AccordionSection title="文件高级功能" summary="分片上传 · 版本 · 分享 · 打包 · 审计" hideCardHead><FilesDeep /></AccordionSection>
