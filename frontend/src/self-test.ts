@@ -337,13 +337,12 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(nextMenuIndex(1, 3, "Home") === 0 && nextMenuIndex(1, 3, "End") === 2, "菜单 Home/End 应跳首尾");
   check(nextMenuIndex(1, 3, "Tab") === null && nextMenuIndex(0, 0, "ArrowDown") === null, "非导航键/空菜单不拦截");
   {
-    // 顶栏三菜单与商机阶段菜单都走 Radix DropdownMenu（键盘/焦点/防溢出由 Radix 接管）。
+    // 顶栏三菜单走 Radix DropdownMenu；商机阶段走全站统一下拉 Select（键盘与其它下拉一致）。
     const topbar = read("./app/components/TopbarActions.tsx");
     check(topbar.includes("@radix-ui/react-dropdown-menu"), "顶栏菜单应走 Radix DropdownMenu");
     const deals = read("./app/pages/Deals.tsx");
-    check(deals.includes("@radix-ui/react-dropdown-menu") && deals.includes("DropdownMenuPrimitive.RadioGroup"), "商机阶段菜单应走 Radix DropdownMenu 单选组");
-    check(!deals.includes("handleMenuKeyDown") && !deals.includes("createPortal"), "商机阶段菜单不得再手写键盘/portal 定位");
-    check(deals.includes("modal={false}"), "商机阶段菜单 modal=false，不挡看板横滚/拖拽");
+    check(deals.includes("<Select") && deals.includes("stage-select-btn"), "商机阶段应走全站统一下拉 Select");
+    check(!deals.includes("handleMenuKeyDown") && !deals.includes("createPortal") && !deals.includes("modal={false}"), "商机阶段不得再用非模态手写/DropdownMenu 菜单（键盘高亮不移、Tab 不关）");
     const ui = read("./app/components/ui.tsx");
     check(ui.includes("@radix-ui/react-dialog"), "Modal 应走 Radix Dialog 行为层");
   }

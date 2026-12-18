@@ -95,7 +95,7 @@ export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /**
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {d.title}
                 {customerName.get(d.customerId) ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {customerName.get(d.customerId)}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {customerName.get(d.customerId)}</span>
                 ) : null}
               </span>
               <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>

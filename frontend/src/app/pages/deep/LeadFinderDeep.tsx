@@ -570,7 +570,7 @@ function SourcesTab() {
                 ["能力", Array.isArray(p.capabilities) ? p.capabilities.map(s).join("、") : s(p.capabilities)],
                 ["授权策略", s(p.licensePolicy)],
               ]} />
-              {s(p.officialDocsUrl) ? <a href={s(p.officialDocsUrl)} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>官方文档</a> : null}
+              {s(p.officialDocsUrl) ? <a href={s(p.officialDocsUrl)} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>官方文档</a> : null}
             </div>
           ))}
           </div>

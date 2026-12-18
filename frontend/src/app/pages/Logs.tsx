@@ -123,7 +123,7 @@ export function Logs() {
                     <Badge tone={LEVEL_TONE[l.level]} dot>{LEVEL_LABEL[l.level] || l.level}</Badge>
                     <span style={{ fontSize: 13 }}>{l.businessCategoryLabel || BIZ[l.businessCategory || ""] || "系统其他"}</span>
                     <span style={{ fontSize: 13 }}><Highlight text={ACTION_LABEL[l.action] || (l.action.startsWith("iam_") ? "权限变更" : l.action || "—")} kw={applied} />
-                      {l.sensitive && <span title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 12 }}>⚠ 敏感</span>}</span>
+                      {l.sensitive && <span title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 13 }}>⚠ 敏感</span>}</span>
                     <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={l.message || "—"} kw={applied} /></span>
                     <span style={{ fontSize: 13 }}><Highlight text={l.actorName || "—"} kw={applied} /></span>
                     <span style={{ fontSize: 13, color: "var(--muted)" }}>{formatShanghaiDateTime(l.createdAt)}</span>
@@ -142,7 +142,7 @@ export function Logs() {
                         </div>) : <div style={{ color: "var(--muted)" }}>变更前后：这条日志未记录字段级变更（新建/登录类动作通常没有）。</div>}
                       <div><b>原因：</b>{l.reason || "未填写原因"}</div>
                       <div><b>建议：</b>{l.suggestion || "无需处理，留痕备查。"}</div>
-                      <div style={{ color: "var(--muted)", fontSize: 12 }}>操作人 {l.actorName || "—"} · {formatShanghaiDateTime(l.createdAt)}（上海） · 日志编号 {l.id}</div>
+                      <div style={{ color: "var(--muted)", fontSize: 13 }}>操作人 {l.actorName || "—"} · {formatShanghaiDateTime(l.createdAt)}（上海） · 日志编号 {l.id}</div>
                     </div>
                   )}
                 </div>

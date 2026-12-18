@@ -118,7 +118,7 @@ export function PendingShipments({ dragHandle, editExtra }: { dragHandle?: React
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {o.orderNo}
                   {o.customerName ? (
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}> · {o.customerName}</span>
+                    <span style={{ color: "var(--muted)", fontSize: 13 }}> · {o.customerName}</span>
                   ) : null}
                 </span>
                 <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>

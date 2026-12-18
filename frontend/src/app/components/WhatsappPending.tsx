@@ -135,7 +135,7 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
             >
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {c.contactName || c.contactPhone}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {snippet(c.lastMessage)}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {snippet(c.lastMessage)}</span>
               </span>
               <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(c.lastMessageAt)}</span>
               <Badge tone="rose" dot>

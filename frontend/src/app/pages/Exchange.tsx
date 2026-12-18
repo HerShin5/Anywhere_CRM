@@ -431,8 +431,8 @@ export function Exchange() {
                 style={{ width: "100%", ...(fieldError?.field === "baseUrl" ? { borderColor: "var(--rose)", outline: "1px solid var(--rose)" } : {}) }}
                 aria-invalid={fieldError?.field === "baseUrl"}
               />
-              {fieldError?.field === "baseUrl" && <span style={{ color: "var(--rose)", fontSize: 12 }}>{fieldError.message}</span>}
-              {form.direction === "inbound" && <span style={{ color: "var(--muted)", fontSize: 12 }}>入站不用填回调 URL：保存后用列表里的接收地址让对方推送即可。</span>}
+              {fieldError?.field === "baseUrl" && <span style={{ color: "var(--rose)", fontSize: 13 }}>{fieldError.message}</span>}
+              {form.direction === "inbound" && <span style={{ color: "var(--muted)", fontSize: 13 }}>入站不用填回调 URL：保存后用列表里的接收地址让对方推送即可。</span>}
             </label>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ width: 180, display: "grid", gap: 4, fontSize: 13 }}>
@@ -477,7 +477,7 @@ export function Exchange() {
                 style={{ width: "100%" }}
               />
             </label>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
               出于安全考虑，URL 只允许公网地址，内网地址与云元数据地址会被拒绝。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}

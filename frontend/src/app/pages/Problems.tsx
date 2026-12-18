@@ -214,7 +214,7 @@ export function Problems() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 13 }}>
         严重程度：{Object.entries(SEVERITY_LABEL).map(([k, v]) => `${v}`).join(" / ")}；状态：{Object.values(STATUS_LABEL).join(" / ")}
       </p>
 

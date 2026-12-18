@@ -436,11 +436,11 @@ export function SalesDistillation() {
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>有效样本</div><b>{selectedRun.sampleStats.valid}</b></div>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>淘汰样本</div><b>{selectedRun.sampleStats.rejected}</b></div>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>正向 / 负向</div><b>{selectedRun.sampleStats.positive} / {selectedRun.sampleStats.negative}</b></div>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>留出评测</div><b>{selectedRun.sampleStats.holdout}</b></div>
-              <div><div style={{ color: "var(--muted)", fontSize: 12 }}>离线评测</div><b>{selectedRun.sampleStats.valid === 0 ? "无样本，不评分" : `${selectedRun.evaluation.overall} 分${selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}`}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 13 }}>有效样本</div><b>{selectedRun.sampleStats.valid}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 13 }}>淘汰样本</div><b>{selectedRun.sampleStats.rejected}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 13 }}>正向 / 负向</div><b>{selectedRun.sampleStats.positive} / {selectedRun.sampleStats.negative}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 13 }}>留出评测</div><b>{selectedRun.sampleStats.holdout}</b></div>
+              <div><div style={{ color: "var(--muted)", fontSize: 13 }}>离线评测</div><b>{selectedRun.sampleStats.valid === 0 ? "无样本，不评分" : `${selectedRun.evaluation.overall} 分${selectedRun.evaluation.passed ? " · 通过" : " · 未通过"}`}</b></div>
             </div>
 
             {selectedRun.evaluation.blockers.length > 0 && (

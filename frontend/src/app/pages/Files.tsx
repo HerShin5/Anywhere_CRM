@@ -255,7 +255,7 @@ export function Files() {
                     style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: "1px solid var(--line-soft)" }}
                   >
                     <span style={{ color: "var(--ink)" }}>{c.category}</span>
-                    <span className="num" style={{ color: "var(--muted)", fontSize: 12 }}>
+                    <span className="num" style={{ color: "var(--muted)", fontSize: 13 }}>
                       {c.count} 个
                     </span>
                   </div>

@@ -88,7 +88,7 @@ export function MonthLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {lead.company}
                 {lead.country ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {lead.country}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {lead.country}</span>
                 ) : null}
               </span>
               <Badge tone={scoreTone(score)}>{score} 分</Badge>

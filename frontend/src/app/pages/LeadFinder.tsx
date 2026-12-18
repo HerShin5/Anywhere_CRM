@@ -607,7 +607,7 @@ export function LeadFinder() {
                     {p.name}
                     {p.requiresKey ? (p.ready ? " · 已配置" : " · 未配密钥") : ""}
                   </Badge>
-                  {p.category && <span style={{ color: "var(--muted)", fontSize: 12 }}>{p.category}</span>}
+                  {p.category && <span style={{ color: "var(--muted)", fontSize: 13 }}>{p.category}</span>}
                 </span>
                 <span style={{ display: "flex", gap: 6 }}>
                   <Button variant="subtle" disabled={busyId === p.id} onClick={() => openConfig(p)}>

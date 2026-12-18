@@ -9,7 +9,6 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { currencySymbol } from "../currency";
-import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
@@ -45,44 +44,21 @@ interface FormState {
  * Radix 接管，不再自维护 portal 定位/外部点击/滚动关闭。modal=false：
  * 看板横滚与拖拽不被菜单的模态锁挡住。 */
 function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?: boolean; onPick: (s: DealStage) => void }) {
+  // 2026-12-18 登录态真点：原 DropdownMenu 非模态时键盘高亮不移动、Tab 焦点跳走菜单仍开；
+  // 改用全站统一下拉 Select（Radix Select），键盘上下/Home/End/Esc/Tab 关闭与其它下拉完全一致。
   return (
     <div className="stage-select" onDragStart={(e) => e.preventDefault()}>
-      <DropdownMenuPrimitive.Root modal={false}>
-        <DropdownMenuPrimitive.Trigger asChild>
-          <button
-            type="button"
-            className="stage-select-btn"
-            disabled={disabled}
-            aria-label={`改阶段，当前${value}`}
-          >
-            <span>{value}</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-        </DropdownMenuPrimitive.Trigger>
-        <DropdownMenuPrimitive.Portal>
-          <DropdownMenuPrimitive.Content
-            className="stage-select-menu"
-            sideOffset={4}
-            align="start"
-            collisionPadding={8}
-            aria-label="选择阶段"
-            style={{ minWidth: "var(--radix-dropdown-menu-trigger-width)" }}
-          >
-            <DropdownMenuPrimitive.RadioGroup value={value} onValueChange={(v) => onPick(v as DealStage)}>
-              {DEAL_STAGES.map((s) => (
-                <DropdownMenuPrimitive.RadioItem
-                  key={s}
-                  value={s}
-                  className={`stage-select-item${s === value ? " is-current" : ""}`}
-                >
-                  <span>{s}</span>
-                  {s === value && <span aria-hidden="true">✓</span>}
-                </DropdownMenuPrimitive.RadioItem>
-              ))}
-            </DropdownMenuPrimitive.RadioGroup>
-          </DropdownMenuPrimitive.Content>
-        </DropdownMenuPrimitive.Portal>
-      </DropdownMenuPrimitive.Root>
+      <Select
+        className="stage-select-btn"
+        value={value}
+        disabled={disabled}
+        aria-label={`改阶段，当前${value}`}
+        onChange={(e) => onPick(e.target.value as DealStage)}
+      >
+        {DEAL_STAGES.map((s) => (
+          <option key={s} value={s}>{s}</option>
+        ))}
+      </Select>
     </div>
   );
 }

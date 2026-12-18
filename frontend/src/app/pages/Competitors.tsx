@@ -302,7 +302,7 @@ export function Competitors() {
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 13 }}>
         档案可编辑、删除（仅超级管理员），威胁等级可随时调整。
       </p>
 

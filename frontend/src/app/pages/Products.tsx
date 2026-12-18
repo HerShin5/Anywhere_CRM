@@ -189,7 +189,7 @@ export function Products() {
                 render: (r) => (
                   <span className="cell-primary">
                     {r.nameZh}
-                    {r.nameEn ? <span style={{ color: "var(--muted)", fontSize: 12 }}> · {r.nameEn}</span> : null}
+                    {r.nameEn ? <span style={{ color: "var(--muted)", fontSize: 13 }}> · {r.nameEn}</span> : null}
                   </span>
                 ),
               },

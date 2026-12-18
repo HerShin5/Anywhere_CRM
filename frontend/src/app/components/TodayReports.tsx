@@ -113,7 +113,7 @@ export function TodayReports({ dragHandle, editExtra }: { dragHandle?: ReactNode
             >
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {r.owner.name}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {snippet(r.completedWork)}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {snippet(r.completedWork)}</span>
               </span>
               <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {fmtTime(r.submittedAt)}

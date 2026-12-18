@@ -104,7 +104,7 @@ export function FormLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; /
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {title}
                   {contact || l.country ? (
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                    <span style={{ color: "var(--muted)", fontSize: 13 }}>
                       {" · "}
                       {[contact, l.country].filter(Boolean).join(" · ")}
                     </span>

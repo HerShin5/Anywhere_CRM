@@ -83,7 +83,7 @@ export function SCustomers({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {c.company}
                 {c.country ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {c.country}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {c.country}</span>
                 ) : null}
               </span>
               <Badge tone="brand">S 级</Badge>

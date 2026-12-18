@@ -84,7 +84,7 @@ export function PendingMembers({ dragHandle, editExtra }: { dragHandle?: ReactNo
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {m.name}
                 {m.username ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {m.username}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {m.username}</span>
                 ) : null}
               </span>
               <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>

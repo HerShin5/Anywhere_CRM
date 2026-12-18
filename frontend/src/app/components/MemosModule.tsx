@@ -95,7 +95,7 @@ export function MemosModule({ dragHandle, editExtra }: { dragHandle?: ReactNode;
                     <Badge tone="amber">置顶</Badge>
                   </>
                 ) : null}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {snippet(m.content)}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {snippet(m.content)}</span>
               </span>
               <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>{fmt(m.updatedAt)}</span>
             </button>
