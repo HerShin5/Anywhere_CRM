@@ -77,6 +77,7 @@ function publicPoolCustomersFor(user: SessionUser) {
 function customerPoolCounts(user: SessionUser) {
   const mine = ownedCustomersFor(user, "mine");
   const team = ownedCustomersFor(user, "team");
+  const publicPool = publicPoolCustomersFor(user);
   const tabCount = (list: typeof team, tab: string) => list.filter((c) => {
     if (tab === "won") return c.lifecycleStatus === "won";
     if (tab === "pending") return c.lifecycleStatus !== "won" && isPendingCustomerStage(c.stage);
@@ -88,11 +89,12 @@ function customerPoolCounts(user: SessionUser) {
   return {
     mineCount: mine.length,
     teamCount: team.length,
-    publicCount: publicPoolCustomersFor(user).length,
-    scopeCounts: { mine: mine.length, team: team.length, public: publicPoolCustomersFor(user).length },
+    publicCount: publicPool.length,
+    scopeCounts: { mine: mine.length, team: team.length, public: publicPool.length },
     tabCounts: {
       mine: { all: tabCount(mine, "all"), following: tabCount(mine, "following"), won: tabCount(mine, "won"), pending: tabCount(mine, "pending") },
       team: { all: tabCount(team, "all"), following: tabCount(team, "following"), won: tabCount(team, "won"), pending: tabCount(team, "pending") },
+      public: { all: tabCount(publicPool, "all"), following: tabCount(publicPool, "following"), won: tabCount(publicPool, "won"), pending: tabCount(publicPool, "pending") },
     },
   };
 }

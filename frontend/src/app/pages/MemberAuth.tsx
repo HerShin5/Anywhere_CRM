@@ -240,7 +240,7 @@ export function MemberAuth() {
                         : MEMBER_ROLES.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
                     </Select>
                     {baseRole(m.roleCode) === "super_admin" && (
-                      <span style={{ color: "var(--muted)", fontSize: 12 }}>超级管理员不在此降级</span>
+                      <span style={{ color: "var(--muted)", fontSize: 13 }}>超级管理员不在此降级</span>
                     )}
                   </div>
                 </div>

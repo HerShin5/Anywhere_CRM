@@ -358,7 +358,7 @@ export function WhatsApp() {
                           <button
                             type="button"
                             className="btn btn-ghost"
-                            style={{ marginLeft: 8, padding: "0 6px", fontSize: 11 }}
+                            style={{ marginLeft: 8, padding: "0 6px", fontSize: 12 }}
                             disabled={deletingId === m.id}
                             onClick={() => deleteMessage(m)}
                           >

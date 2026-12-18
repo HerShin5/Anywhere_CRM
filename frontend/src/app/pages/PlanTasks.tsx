@@ -291,7 +291,7 @@ export function PlanTasks() {
         )}
       </Card>
       {formError && !showCreate && !editing && !actionKind && <ErrorState error={new Error(formError)} />}
-      <p style={{ color: "var(--muted)", fontSize: 12 }}>
+      <p style={{ color: "var(--muted)", fontSize: 13 }}>
         状态：{Object.entries(STATUS_LABEL).map(([, v]) => v).join(" / ")}；优先级：{Object.entries(PRIORITY_LABEL).map(([, v]) => v).join(" / ")}
       </p>
 

@@ -116,7 +116,7 @@ export function FinderLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode;
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {o.company}
                 {o.country ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {o.country}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {o.country}</span>
                 ) : null}
               </span>
               <Badge tone={STATUS_TONE[o.status] || "muted"} dot>

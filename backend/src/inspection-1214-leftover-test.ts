@@ -110,6 +110,8 @@ try {
   const pub = await request("/api/customers?scope=public", { headers: auth(manager) });
   assert.ok(pub.json.customers.some((c: any) => c.id === "c_1214_public"), "公池客户应在 public 范围");
   assert.ok(pub.json.publicCount >= 1);
+  assert.equal(pub.json.scopeCounts.public, pub.json.publicCount, "公共池范围计数同源");
+  assert.equal(pub.json.tabCounts.public.all, pub.json.publicCount, "公共池页签全部应等于公共池数，不能借团队数");
 
   // --- ③ 销售 mine=team=本人（canSeeOwner 本来就只给本人，不放大）---
   const salesMine = await request("/api/customers?scope=mine", { headers: auth(shirley) });

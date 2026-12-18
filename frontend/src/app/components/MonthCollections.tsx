@@ -157,9 +157,9 @@ export function MonthCollections({ dragHandle, editExtra }: { dragHandle?: React
             >
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {r.companyOrderNo || r.orderNo}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {r.customerName || "—"}</span>
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · 到账 {(r.receivedAt || "").slice(0, 10)}</span>
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {r.recordedByName}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {r.customerName || "—"}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · 到账 {(r.receivedAt || "").slice(0, 10)}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {r.recordedByName}</span>
               </span>
               <span className="num" style={{ fontWeight: 600 }}>{money(r.currency, r.amount)}</span>
               <Badge tone={KIND_TONE[r.kind]} dot>{KIND_LABEL[r.kind]}</Badge>

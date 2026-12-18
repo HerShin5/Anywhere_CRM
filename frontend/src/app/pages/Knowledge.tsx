@@ -257,7 +257,7 @@ export function Knowledge() {
                       <Button variant="subtle" disabled={busyId === a.id} onClick={() => publish(a.id)}>发布</Button>
                     )}
                     {a.status === "archived" ? (
-                      <span style={{ color: "var(--muted)", fontSize: 12 }}>已归档，不能再发布/归档</span>
+                      <span style={{ color: "var(--muted)", fontSize: 13 }}>已归档，不能再发布/归档</span>
                     ) : (
                       <Button variant="subtle" disabled={busyId === a.id} onClick={() => archive(a)}>归档</Button>
                     )}

@@ -64,7 +64,7 @@ export function SystemStatus({ dragHandle, editExtra }: { dragHandle?: ReactNode
           <div className="feed-item" style={{ alignItems: "center" }}>
             <span style={{ flex: 1, minWidth: 0 }}>
               数据存储模式
-              <span style={{ color: "var(--muted)", fontSize: 12 }}> · 口径：/api/health 的 store 字段</span>
+              <span style={{ color: "var(--muted)", fontSize: 13 }}> · 口径：/api/health 的 store 字段</span>
             </span>
             <span className="num" style={{ fontWeight: 600 }}>{storeText}</span>
           </div>
@@ -72,7 +72,7 @@ export function SystemStatus({ dragHandle, editExtra }: { dragHandle?: ReactNode
             <span style={{ flex: 1, minWidth: 0 }}>
               获客队列
               {queue && (
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · 模式 {queue.mode}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · 模式 {queue.mode}</span>
               )}
             </span>
             {queue ? (
@@ -81,7 +81,7 @@ export function SystemStatus({ dragHandle, editExtra }: { dragHandle?: ReactNode
                 <Badge tone={queue.degraded ? "amber" : "green"} dot>{queue.degraded ? "已降级" : "未降级"}</Badge>
               </>
             ) : (
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>无队列数据</span>
+              <span style={{ color: "var(--muted)", fontSize: 13 }}>无队列数据</span>
             )}
           </div>
           <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>

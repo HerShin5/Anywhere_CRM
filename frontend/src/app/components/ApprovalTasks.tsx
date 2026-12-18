@@ -104,7 +104,7 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
             >
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {i.title}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {i.applicantName || "—"}</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {i.applicantName || "—"}</span>
               </span>
               <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {fmtTime(i.submittedAt)}

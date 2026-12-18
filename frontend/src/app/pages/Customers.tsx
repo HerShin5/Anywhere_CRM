@@ -145,7 +145,7 @@ export function Customers() {
   );
   const total = q.data?.total ?? 0;
   const scopeCounts = q.data?.scopeCounts;
-  const tabCounts = q.data?.tabCounts?.[scope === "public" ? "team" : scope];
+  const tabCounts = q.data?.tabCounts?.[scope];
   const dealsQ = useQuery("deals", () => api.deals.list());
   const nextAtByCustomer = useMemo(() => {
     const map = new Map<string, string>();
@@ -404,7 +404,7 @@ export function Customers() {
                   const color = rank === 0 ? "var(--rose)" : rank === 1 ? "var(--green, #16a34a)" : rank === 2 ? "#B45309" : "var(--muted)";
                   const idleColor = idle === null ? "var(--muted)" : idle >= 14 ? "var(--rose)" : idle >= 7 ? "#B45309" : "var(--muted)";
                   return (
-                    <span style={{ display: "grid", gap: 2, fontSize: 12 }}>
+                    <span style={{ display: "grid", gap: 2, fontSize: 13 }}>
                       <span style={{ color, fontWeight: rank <= 1 ? 600 : 400 }}>
                         {rank === 0 ? `逾期 ${nextAt?.slice(0, 10)}` : rank === 1 ? "今天跟进" : rank === 2 ? "无下一步" : nextAt?.slice(0, 10)}
                       </span>
@@ -554,7 +554,7 @@ export function Customers() {
                     type="button"
                     aria-label={`删除标签 ${t}`}
                     onClick={() => setForm({ ...form, tags: form.tags.filter((x) => x !== t) })}
-                    style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", padding: 0, fontSize: 12 }}
+                    style={{ border: 0, background: "none", cursor: "pointer", color: "var(--muted)", padding: 0, fontSize: 13 }}
                   >
                     ×
                   </button>
@@ -574,7 +574,7 @@ export function Customers() {
               placeholder="输入标签后按回车，例如：VIP 客户"
             />
           </div>
-          {saveError && <p style={{ color: "var(--rose)", fontSize: 12 }}>{saveError}</p>}
+          {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <ModalCancelButton disabled={saving} />
             <Button onClick={create} disabled={saving}>

@@ -112,7 +112,7 @@ export function MonthCustomers({ dragHandle, editExtra }: { dragHandle?: ReactNo
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {c.company}
                 {c.country ? (
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}> · {c.country}</span>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}> · {c.country}</span>
                 ) : null}
               </span>
               <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>

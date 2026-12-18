@@ -92,7 +92,7 @@ export function PerfRanking({ dragHandle, editExtra }: { dragHandle?: ReactNode;
               <Badge tone={rankTone(i + 1)}>第 {i + 1} 名</Badge>
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {r.userName}
-                <span style={{ color: "var(--muted)", fontSize: 12 }}> · {r.wonCount} 单</span>
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {r.wonCount} 单</span>
               </span>
               <span className="num" style={{ fontWeight: 600 }}>{money(r.wonAmount)}</span>
             </button>

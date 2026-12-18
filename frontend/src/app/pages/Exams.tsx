@@ -495,7 +495,7 @@ export function Exams() {
                       <Button magnetic disabled={busyId === e.id} onClick={() => startExam(e)}>开始答题</Button>
                     )}
                     {e.status !== "published" && (
-                      <span style={{ color: "var(--muted)", fontSize: 12 }}>{e.status === "draft" ? "发布后才能答题" : e.status === "closed" ? "已关闭，不能答题" : "未开始"}</span>
+                      <span style={{ color: "var(--muted)", fontSize: 13 }}>{e.status === "draft" ? "发布后才能答题" : e.status === "closed" ? "已关闭，不能答题" : "未开始"}</span>
                     )}
                     {canManage && e.status === "published" && (
                       <Button variant="subtle" disabled={busyId === e.id} onClick={() => examAction(e, "close")}>
