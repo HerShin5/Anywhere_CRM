@@ -2314,3 +2314,37 @@ select.input {
 .sidebar.collapsed .nav-count, .sidebar.collapsed .nav-count-group { font-size: 11px; }
 .sample-badge { font-size: 12.5px; color: var(--muted); }
 .badge, .tag, .chip, .count-pill { font-size: 13px; }
+
+/* 2026-12-18 商机页按模板改造：顶栏一行、统计一行、看板列高跟内容、卡片操作收进 ···
+   借 Linear 发丝线密度、shadcn 控件口径、Radix 菜单；扁平无立体，小字下限 13 */
+.deals-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.deals-head-title h1 { font-size: var(--fs-display); line-height: var(--lh-display); letter-spacing: -0.02em; margin: 0; }
+.deals-head-title p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.deals-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.deals-view-pill { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 3px; }
+.deals-view-pill button { border: 0; background: transparent; padding: 5px 14px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; font-family: inherit; transition: background-color 160ms var(--ease-standard), color 160ms var(--ease-standard); }
+.deals-view-pill button.is-on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
+.deals-view-pill button:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
+.deals-no-match { margin: 0; font-size: 13px; color: var(--muted); }
+.deals-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.deals-stats b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.kanban { align-items: start; }
+.kanban-col { height: auto; align-self: start; min-height: 0; }
+.kanban-col-empty { padding: 14px 4px; }
+.kanban-card { transition: border-color 160ms var(--ease-standard), transform 160ms var(--ease-standard); }
+.kanban-card:hover { transform: translateY(-1px); box-shadow: none; }
+.kanban-card-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; }
+.kanban-card-actions .stage-select { flex: 1; min-width: 0; }
+.deal-dots { flex: none; border: 0; background: transparent; color: var(--muted); letter-spacing: 2px; font-size: 13px; line-height: 1; padding: 8px 6px; border-radius: 8px; cursor: pointer; font-family: inherit; }
+.deal-dots:hover, .deal-dots[data-state="open"] { background: var(--surface-hover); color: var(--ink); }
+.deal-dots:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
+.deal-menu { min-width: 168px; }
+.deal-menu .topbar-menu-item { font-size: 13px; gap: 8px; }
+.deal-menu .topbar-menu-item[data-disabled] { color: var(--faint); cursor: not-allowed; }
+.deal-menu .topbar-menu-item.is-danger { color: var(--rose); }
+.deal-menu-hint { margin-left: auto; font-size: 13px; color: var(--faint); }
+.deals-table td { vertical-align: middle; font-size: 13px; }
+.deals-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.deals-table-stage { min-width: 120px; }
+.deals-table tr.is-highlight td { background: var(--brand-tint); }
+@media (prefers-reduced-motion: reduce) { .kanban-card:hover { transform: none; } .deals-view-pill button { transition: none; } }

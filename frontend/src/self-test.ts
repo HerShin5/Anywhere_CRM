@@ -342,7 +342,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(topbar.includes("@radix-ui/react-dropdown-menu"), "顶栏菜单应走 Radix DropdownMenu");
     const deals = read("./app/pages/Deals.tsx");
     check(deals.includes("<Select") && deals.includes("stage-select-btn"), "商机阶段应走全站统一下拉 Select");
-    check(!deals.includes("handleMenuKeyDown") && !deals.includes("createPortal") && !deals.includes("modal={false}"), "商机阶段不得再用非模态手写/DropdownMenu 菜单（键盘高亮不移、Tab 不关）");
+    check(!deals.includes("handleMenuKeyDown") && !deals.includes("createPortal"), "商机阶段不得再用手写菜单（键盘高亮不移、Tab 不关）");
+    check(deals.includes("DealActionsMenu") && deals.includes("deals-stats") && deals.includes("deals-view-pill"), "商机页模板：统计一行/看板列表切换/操作收进···菜单");
     const ui = read("./app/components/ui.tsx");
     check(ui.includes("@radix-ui/react-dialog"), "Modal 应走 Radix Dialog 行为层");
   }

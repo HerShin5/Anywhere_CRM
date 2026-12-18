@@ -18,6 +18,7 @@ import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
+import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 
 export function moneyText(amount: number, currency?: string): string {
   const code = (currency || "USD").toUpperCase();
@@ -63,6 +64,39 @@ function StageSelect({ value, disabled, onPick }: { value: DealStage; disabled?:
   );
 }
 
+/** 卡片/列表行操作菜单：编辑/归档/删除收进 ···（Radix DropdownMenu，
+ * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
+function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove }: {
+  deal: Deal; canDelete: boolean;
+  onEdit: (d: Deal) => void; onArchive: (d: Deal) => void; onRemove: (d: Deal) => void;
+}) {
+  return (
+    <DropdownMenuPrimitive.Root modal={false}>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <button className="deal-dots" aria-label={`商机操作：${deal.title}`} title="编辑 / 归档 / 删除"
+          onDragStart={(e) => e.preventDefault()}>···</button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content className="topbar-dropdown deal-menu" sideOffset={6} align="end" aria-label="商机操作">
+          <DropdownMenuPrimitive.Item className="topbar-menu-item" onSelect={() => onEdit(deal)}>编辑</DropdownMenuPrimitive.Item>
+          <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage !== "成交"}
+            onSelect={() => onArchive(deal)}>
+            归档{deal.stage !== "成交" && <span className="deal-menu-hint">只有已成交可归档</span>}
+          </DropdownMenuPrimitive.Item>
+          {canDelete && (
+            <DropdownMenuPrimitive.Item className="topbar-menu-item is-danger" onSelect={() => onRemove(deal)}>删除</DropdownMenuPrimitive.Item>
+          )}
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
+  );
+}
+
+/** 上海时区今天的日期串（YYYY-MM-DD），统计口径与全站一致。 */
+function shanghaiToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
+}
+
 const EMPTY_FORM: FormState = {
   customerId: "",
   title: "",
@@ -98,6 +132,8 @@ export function Deals() {
   const routeQ = route.query.get("q") || "";
   const [keyword, setKeyword] = useState(routeQ);
   useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
+  const [view, setView] = useState<"board" | "list">(() => (localStorage.getItem("anywhere-deals-view") === "list" ? "list" : "board"));
+  const switchView = (v: "board" | "list") => { setView(v); localStorage.setItem("anywhere-deals-view", v); };
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);
@@ -117,6 +153,22 @@ export function Deals() {
     );
   }, [allDeals, keyword, companyById]);
   const byStage = (stage: string) => deals.filter((d) => d.stage === stage);
+  // 一行统计（真实计算，基于当前搜索筛选结果）：在途=未成交/未丢单/未归档；
+  // 本周要跟=下一步时间在本周日（含）之前（含已逾期）；闲置=阶段超 7 天未变（无时间数据不显示该项）。
+  const stats = useMemo(() => {
+    const open = deals.filter((d) => d.stage !== "成交" && d.stage !== "丢单" && !d.archivedAt);
+    const byCurrency = new Map<string, number>();
+    for (const d of open) byCurrency.set((d.currency || "USD").toUpperCase(), (byCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
+    const amountText = [...byCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
+    const today = shanghaiToday();
+    const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+    const sunday = new Date(`${today}T00:00:00Z`); sunday.setUTCDate(sunday.getUTCDate() + ((7 - dow) % 7));
+    const sundayText = sunday.toISOString().slice(0, 10);
+    const dueThisWeek = open.filter((d) => d.nextActionAt && d.nextActionAt.slice(0, 10) <= sundayText).length;
+    const withStageTime = open.filter((d) => d.stageChangedAt && !Number.isNaN(Date.parse(d.stageChangedAt)));
+    const idle = withStageTime.filter((d) => Date.now() - Date.parse(d.stageChangedAt!) > 7 * 24 * 3600 * 1000).length;
+    return { openCount: open.length, amountText, dueThisWeek, idle: withStageTime.length ? idle : null };
+  }, [deals]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -266,18 +318,29 @@ export function Deals() {
 
   return (
     <div className="page-grid">
-      <div className="page-head">
-        <div>
+      <div className="deals-head">
+        <div className="deals-head-title">
           <h1>商机</h1>
-          <p>{q.data ? `${deals.length} / ${allDeals.length} 个商机` : "加载中"} · 按阶段看板，可拖拽卡片改阶段</p>
+          <p>{q.data ? `${deals.length} / ${allDeals.length} 个商机` : "加载中"} · {view === "board" ? "按阶段看板，可拖拽卡片改阶段" : "列表视图"}</p>
         </div>
-        <Button magnetic onClick={openCreate}>新建商机</Button>
+        <div className="deals-toolbar">
+          <Input placeholder="搜索商机、产品、客户、下一步…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 260 }} />
+          <div className="deals-view-pill" role="group" aria-label="视图切换">
+            <button aria-pressed={view === "board"} className={view === "board" ? "is-on" : ""} onClick={() => switchView("board")}>看板</button>
+            <button aria-pressed={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => switchView("list")}>列表</button>
+          </div>
+          <Button magnetic onClick={openCreate}>新建商机</Button>
+        </div>
       </div>
-
-      <div className="toolbar">
-        <Input placeholder="搜索商机、产品、客户、下一步…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 300 }} />
-        {keyword.trim() && deals.length === 0 && !q.loading && <span style={{ color: "var(--muted)", fontSize: 13 }}>没有匹配的商机</span>}
-      </div>
+      {keyword.trim() && deals.length === 0 && !q.loading && <p className="deals-no-match">没有匹配的商机</p>}
+      {q.data && allDeals.length > 0 && (
+        <div className="deals-stats" aria-label="商机统计">
+          <span>在途 <b>{stats.openCount}</b></span>
+          {stats.amountText && <span>在途金额 <b>{stats.amountText}</b></span>}
+          <span title="下一步时间在本周日（含）之前，含已逾期">本周要跟 <b>{stats.dueThisWeek}</b></span>
+          {stats.idle !== null && <span title="阶段超过 7 天没有变化">闲置超 7 天 <b>{stats.idle}</b></span>}
+        </div>
+      )}
 
       {q.loading ? (
         <Spinner />
@@ -286,6 +349,29 @@ export function Deals() {
       ) : allDeals.length === 0 ? (
         <Card>
           <EmptyState compact title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
+        </Card>
+      ) : view === "list" ? (
+        <Card>
+          <div className="table-wrap">
+            <table className="table deals-table">
+              <thead><tr><th>商机</th><th>客户</th><th>阶段</th><th>金额</th><th>下一步</th><th>下一步时间</th><th aria-label="操作" /></tr></thead>
+              <tbody>
+                {deals.map((d) => (
+                  <tr key={d.id} data-deal-id={d.id} className={d.id === highlightId ? "is-highlight" : undefined}>
+                    <td><div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
+                      <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div></td>
+                    <td>{companyById.get(d.customerId) || "—"}</td>
+                    <td className="deals-table-stage"><StageSelect value={d.stage} disabled={stageChangingId === d.id} onPick={(s) => changeStage(d, s)} /></td>
+                    <td className="num"><b>{moneyText(d.amount, d.currency)}</b></td>
+                    <td>{d.nextAction || "—"}</td>
+                    <td>{d.nextActionAt ? d.nextActionAt.slice(0, 10) : "—"}</td>
+                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {deals.length === 0 && <EmptyState compact title="没有匹配的商机" hint="换个关键词试试。" />}
+          </div>
         </Card>
       ) : (
         <div className="kanban">
@@ -331,15 +417,11 @@ export function Deals() {
                     <div className="kanban-card-meta">
                       {d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}
                     </div>
-                    <div className="kanban-card-meta num">{moneyText(d.amount, d.currency)}{d.currency ? ` ${d.currency.toUpperCase()}` : ""}</div>
+                    <div className="kanban-card-meta num">{moneyText(d.amount, d.currency)}</div>
                     {d.nextAction && <div className="kanban-card-meta">下一步：{d.nextAction}</div>}
                     <div className="kanban-card-actions">
                       <StageSelect value={d.stage} disabled={stageChangingId === d.id} onPick={(s) => changeStage(d, s)} />
-                      <div className="kanban-card-btns">
-                        <button className="btn btn-ghost" onClick={() => openEdit(d)}>编辑</button>
-                        <button className="btn btn-ghost" disabled={d.stage !== "成交"} title={d.stage === "成交" ? "归档已成交商机" : "只有已成交商机可以归档"} onClick={() => archiveDeal(d)}>归档</button>
-                        {canDeleteDeal && <button className="btn btn-ghost" onClick={() => remove(d)}>删除</button>}
-                      </div>
+                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} />
                     </div>
                   </div>
                 ))}
