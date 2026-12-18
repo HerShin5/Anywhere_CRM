@@ -137,19 +137,19 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
                 {c.contactName || c.contactPhone}
                 <span style={{ color: "var(--muted)", fontSize: 12 }}> · {snippet(c.lastMessage)}</span>
               </span>
-              <span style={{ fontSize: 12, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(c.lastMessageAt)}</span>
+              <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(c.lastMessageAt)}</span>
               <Badge tone="rose" dot>
                 {c.unreadCount} 未读
               </Badge>
             </button>
           ))}
           {pendingCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {pendingCount - MAX_ROWS} 个会话，
               <button
                 type="button"
                 onClick={() => navigate("/whatsapp-plugin-embedded")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去 WhatsApp 页查看全部
               </button>

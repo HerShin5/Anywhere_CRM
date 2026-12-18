@@ -212,7 +212,7 @@ export function Tools() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
         翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
       </p>
 

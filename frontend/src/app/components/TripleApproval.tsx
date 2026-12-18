@@ -53,7 +53,7 @@ export function TripleApprovalProgress({ votes }: { votes?: TripleApprovalVote[]
             key={role}
             title={vote?.note ? `意见：${vote.note}` : undefined}
             style={{
-              fontSize: 12,
+              fontSize: 13,
               color,
               border: "1px solid var(--border, #e5e7eb)",
               borderRadius: 999,

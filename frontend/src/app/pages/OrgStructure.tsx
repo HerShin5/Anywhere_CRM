@@ -381,7 +381,7 @@ export function OrgStructure() {
                 placeholder="例如：zhangsan，只能用字母、数字、. _ -"
                 disabled={!!editing && !!editing.username}
               />
-              {editing && editing.username && <span style={{ fontSize: 12, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>}
+              {editing && editing.username && <span style={{ fontSize: 13, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               邮箱（选填）
@@ -390,7 +390,7 @@ export function OrgStructure() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 8 位" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
+              {showCreate && <span style={{ fontSize: 13, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
@@ -411,7 +411,7 @@ export function OrgStructure() {
                 ))}
               </Select>
               {form.role.startsWith("custom:") && (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>自定义角色保存时走角色指派；基础角色按业务员落账，权限以自定义角色为准。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>自定义角色保存时走角色指派；基础角色按业务员落账，权限以自定义角色为准。</span>
               )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

@@ -111,7 +111,7 @@ export function Notifications() {
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                     {unreadItem && <span className="topbar-notif-dot is-on" aria-hidden="true" style={{ marginTop: 0 }} />}
                     <span className="notif-subject" style={{ fontSize: 15 }}>{maskPhoneNumbers(m.subject) || "（无主题）"}</span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>
                       {senderLabel(m)} · {fmtNotificationTime(m.createdAt)} · {unreadItem ? "未读" : "已读"}
                     </span>
                   </div>

@@ -179,9 +179,9 @@ export function Profile() {
                 disabled={Boolean(user.username)}
               />
               {user.username ? (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>用户名一旦注册即锁定，不可修改。</span>
               ) : (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>未设置用户名时可填一次，保存后即锁定；留空则不设置。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>未设置用户名时可填一次，保存后即锁定；留空则不设置。</span>
               )}
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

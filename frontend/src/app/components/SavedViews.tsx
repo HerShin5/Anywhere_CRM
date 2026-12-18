@@ -135,7 +135,7 @@ export function SavedViewsBar({
               autoFocus
             />
           </div>
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 0" }}>
+          <p style={{ fontSize: 13, color: "var(--muted)", margin: "4px 0 0" }}>
             只保存筛选条件（范围/签页/关键词等），不复制数据；视图只你自己能看到，最多 20 个。
           </p>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}

@@ -396,7 +396,7 @@ export function AutoFlow() {
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建自动搜客规则" : `编辑规则：${editing?.name}`} onClose={closeModal}>
           <div style={{ display: "grid", gap: 12 }}>
-            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>① 搜谁<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>想找什么样的客户</span></div>
+            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>① 搜谁<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>想找什么样的客户</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 规则名称 *
@@ -443,17 +443,17 @@ export function AutoFlow() {
               />
             </label>
             <div style={{ fontSize: 13 }}>
-              <div style={{fontWeight:700,fontSize:14,marginTop:6}}>② 去哪搜<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>至少选一个；没开通的源跑不出结果</span></div><div style={{ marginBottom: 6 }}>搜索源 *</div>
+              <div style={{fontWeight:700,fontSize:14,marginTop:6}}>② 去哪搜<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>至少选一个；没开通的源跑不出结果</span></div><div style={{ marginBottom: 6 }}>搜索源 *</div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {Object.entries(SOURCE_LABEL).map(([id, label]) => (
                   <label key={id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     <input type="checkbox" checked={form.sources.includes(id)} onChange={() => toggleSource(id)} />
-                    <span>{label}<span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>{SOURCE_DESC[id]}</span></span>
+                    <span>{label}<span style={{ display: "block", fontSize: 13, color: "var(--muted)" }}>{SOURCE_DESC[id]}</span></span>
                   </label>
                 ))}
               </div>
             </div>
-            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>③ 结果怎么处理<span style={{display:"block",fontWeight:400,fontSize:12,color:"var(--muted)",marginTop:2}}>找到以后怎么办</span></div>
+            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>③ 结果怎么处理<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>找到以后怎么办</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 每次最多条数
@@ -481,7 +481,7 @@ export function AutoFlow() {
               </label>
               <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
                 <input type="checkbox" checked={form.autoSync} onChange={(e) => setForm({ ...form, autoSync: e.target.checked })} />
-                <span>自动同步为线索<span style={{ display: "block", fontSize: 12, color: "var(--muted)", fontWeight: 400 }}>不勾（推荐）：只进候选清单，你看过再转线索；勾上：找到的直接进线索，可能带进不准的。</span></span>
+                <span>自动同步为线索<span style={{ display: "block", fontSize: 13, color: "var(--muted)", fontWeight: 400 }}>不勾（推荐）：只进候选清单，你看过再转线索；勾上：找到的直接进线索，可能带进不准的。</span></span>
               </label>
             </div>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}

@@ -448,7 +448,7 @@ export function Members() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 8 位" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 12, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
+              {showCreate && <span style={{ fontSize: 13, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
@@ -469,10 +469,10 @@ export function Members() {
                 ))}
               </Select>
               {form.role.startsWith("custom:") && (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>自定义角色保存时走角色指派；基础角色按业务员落账，权限以自定义角色为准。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>自定义角色保存时走角色指派；基础角色按业务员落账，权限以自定义角色为准。</span>
               )}
               {!canSeeOverview && (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>自定义角色只有管理员能指派（去「成员授权」页），这里只能选基础角色。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>自定义角色只有管理员能指派（去「成员授权」页），这里只能选基础角色。</span>
               )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

@@ -17,7 +17,7 @@ import {
 import type { Contact } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts, useCapabilities } from "../data";
-import { EmptyState, Modal, Spinner, StatusBadge, Toggle, WhatsAppNumberLink } from "../components/ui";
+import { Select, EmptyState, Modal, Spinner, StatusBadge, Toggle, WhatsAppNumberLink } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -124,9 +124,9 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
           <p>WhatsApp、手动录入和 CRM 导入按账号隔离，并统一使用 E.164 手机号匹配。</p>
         </div>
         <div className="heading-actions">
-          <select className="heading-account-select" aria-label="选择 WhatsApp 账号" value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
+          <Select className="heading-account-select" aria-label="选择 WhatsApp 账号" value={selectedAccountId ?? ""} onChange={(event) => onSelectAccount(event.target.value)}>
             {accountsQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.provider}</option>)}
-          </select>
+          </Select>
           <button className="button secondary" disabled={!account || account.status !== "connected" || sync.isPending} title={!account ? "先选择一个 WhatsApp 账号" : account.status !== "connected" ? "当前账号未连接，连接后才能刷新同步结果" : undefined} onClick={() => sync.mutate()}>
             {sync.isPending ? <Spinner /> : <RefreshCw size={16} />} 刷新同步结果
           </button>
@@ -178,10 +178,10 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
       <div className="table-toolbar">
         <div className="contact-filters">
           <div className="search-box wide"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索联系人姓名或号码" /></div>
-          <select value={origin} onChange={(event) => setOrigin(event.target.value as Contact["origin"] | "all")} aria-label="筛选联系人来源">
+          <Select value={origin} onChange={(event) => setOrigin(event.target.value as Contact["origin"] | "all")} aria-label="筛选联系人来源">
             <option value="all">全部来源</option>
             {Object.entries(originLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </Select>
         </div>
         <span className="muted">同一号码可存在于不同账号；会话固定到创建它的账号</span>
       </div>
@@ -315,9 +315,9 @@ function HistoryImportModal({
   };
   return <Modal title="导入 WhatsApp 聊天记录" width="620px" onClose={onClose}><form className="form-stack" onSubmit={submit}>
     <div className="notice subtle-notice"><FileUp size={16} /><span>使用 WhatsApp“导出聊天”生成的文本文件。导入只写入历史记录，不会向客户发送消息；重复文件会自动去重。</span></div>
-    <div className="form-grid two"><label><span>日期格式</span><select value={dateOrder} onChange={(event) => { const next = event.target.value as "dmy" | "mdy"; setDateOrder(next); if (content) preview.mutate({ content, dateOrder: next }); }}><option value="dmy">日/月/年</option><option value="mdy">月/日/年</option></select></label><label><span>聊天文件</span><input type="file" accept=".txt,text/plain" onChange={(event) => void selectFile(event.target.files?.[0])} /><small>{fileName || "最大 1.5 MB"}</small></label></div>
+    <div className="form-grid two"><label><span>日期格式</span><Select value={dateOrder} onChange={(event) => { const next = event.target.value as "dmy" | "mdy"; setDateOrder(next); if (content) preview.mutate({ content, dateOrder: next }); }}><option value="dmy">日/月/年</option><option value="mdy">月/日/年</option></Select></label><label><span>聊天文件</span><input type="file" accept=".txt,text/plain" onChange={(event) => void selectFile(event.target.files?.[0])} /><small>{fileName || "最大 1.5 MB"}</small></label></div>
     {preview.isPending && <div className="history-import-loading"><Spinner /> 正在解析聊天记录</div>}
-    {preview.data && <><div className="history-preview-summary"><span><strong>{preview.data.messageCount}</strong> 条消息</span><span><strong>{preview.data.participants.length}</strong> 位参与者</span><span>{preview.data.firstMessageAt ? new Date(preview.data.firstMessageAt).toLocaleDateString("zh-CN") : "-"} 至 {preview.data.lastMessageAt ? new Date(preview.data.lastMessageAt).toLocaleDateString("zh-CN") : "-"}</span></div><div className="form-grid two"><label><span>导入到账号</span><select name="accountId" defaultValue={defaultAccountId}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label><label><span>客户在记录中的名称</span><select value={customerSender} onChange={(event) => setCustomerSender(event.target.value)}>{preview.data.participants.map((participant) => <option key={participant} value={participant}>{participant}</option>)}</select></label><label><span>CRM 显示名称</span><input name="displayName" required defaultValue={customerSender} placeholder="例如 Maria Garcia" /></label><label><span>客户 WhatsApp 号码</span><input name="phone" required placeholder="例如 +491234567890" /></label></div><div className="history-sample"><strong>解析预览</strong>{preview.data.sample.slice(0, 3).map((message, index) => <div key={`${message.occurredAt}-${index}`}><span>{message.sender}</span><time>{new Date(message.occurredAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time><p>{message.body}</p></div>)}</div></>}
+    {preview.data && <><div className="history-preview-summary"><span><strong>{preview.data.messageCount}</strong> 条消息</span><span><strong>{preview.data.participants.length}</strong> 位参与者</span><span>{preview.data.firstMessageAt ? new Date(preview.data.firstMessageAt).toLocaleDateString("zh-CN") : "-"} 至 {preview.data.lastMessageAt ? new Date(preview.data.lastMessageAt).toLocaleDateString("zh-CN") : "-"}</span></div><div className="form-grid two"><label><span>导入到账号</span><Select name="accountId" defaultValue={defaultAccountId}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</Select></label><label><span>客户在记录中的名称</span><Select value={customerSender} onChange={(event) => setCustomerSender(event.target.value)}>{preview.data.participants.map((participant) => <option key={participant} value={participant}>{participant}</option>)}</Select></label><label><span>CRM 显示名称</span><input name="displayName" required defaultValue={customerSender} placeholder="例如 Maria Garcia" /></label><label><span>客户 WhatsApp 号码</span><input name="phone" required placeholder="例如 +491234567890" /></label></div><div className="history-sample"><strong>解析预览</strong>{preview.data.sample.slice(0, 3).map((message, index) => <div key={`${message.occurredAt}-${index}`}><span>{message.sender}</span><time>{new Date(message.occurredAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time><p>{message.body}</p></div>)}</div></>}
     {error && <div className="form-error">{error}</div>}
     <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={!preview.data || !customerSender || importHistory.isPending}>{importHistory.isPending ? <Spinner /> : <FileUp size={16} />} 确认导入</button></div>
   </form></Modal>;
@@ -354,8 +354,8 @@ function CrmImportModal({
   return (
     <Modal title="从 Anywhere CRM 导入联系人" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>CRM 联系人</span><select name="crmContactId" required>{crmContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.phone}</option>)}</select></label>
-        <label><span>目标 WhatsApp 账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
+        <label><span>CRM 联系人</span><Select name="crmContactId" required>{crmContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.phone}</option>)}</Select></label>
+        <label><span>目标 WhatsApp 账号</span><Select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</Select></label>
         <div className="notice subtle-notice"><ArrowDownToLine size={16} /><span>导入会校验号码并创建账号级渠道身份与会话；CRM 主联系人仍按 E.164 手机号复用，不复制客户档案。</span></div>
         {error && <div className="form-error">{error}</div>}
         <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={importContact.isPending || eligibleAccounts.length === 0}>{importContact.isPending ? <Spinner /> : <ArrowDownToLine size={16} />} 导入联系人</button></div>
@@ -396,7 +396,7 @@ function ManualContactModal({
   return (
     <Modal title="手动添加 WhatsApp 联系人" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>发送账号</span><select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</select></label>
+        <label><span>发送账号</span><Select name="accountId" defaultValue={initialAccountId} disabled={eligibleAccounts.length === 0}>{accounts.map((account) => <option key={account.id} value={account.id} disabled={!canProvisionContact(account, capabilitiesQuery.data)}>{account.name} · {account.provider} · {canProvisionContact(account, capabilitiesQuery.data) ? "在线" : "未开通/需先连接"}</option>)}</Select></label>
         <div className="form-grid two">
           <label><span>联系人姓名</span><input name="displayName" required maxLength={80} placeholder="例如：Maria Garcia" /></label>
           <label><span>WhatsApp 号码</span><input name="phone" required inputMode="tel" placeholder="例如：+34612123456" /><small>必须包含国家区号，服务端按 E.164 校验；真实 Baileys 账号还会检查该号码是否注册 WhatsApp。</small></label>

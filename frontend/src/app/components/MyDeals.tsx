@@ -98,19 +98,19 @@ export function MyDeals({ dragHandle, editExtra }: { dragHandle?: ReactNode; /**
                   <span style={{ color: "var(--muted)", fontSize: 12 }}> · {customerName.get(d.customerId)}</span>
                 ) : null}
               </span>
-              <span style={{ fontSize: 12, color: "var(--muted)", flex: "0 0 auto" }}>
+              <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>
                 {formatMoney(d.currency || "USD", Number(d.amount || 0))}
               </span>
               <Badge tone="muted">{d.stage}</Badge>
             </button>
           ))}
           {activeCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {activeCount - MAX_ROWS} 个，
               <button
                 type="button"
                 onClick={() => navigate("/deals")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去商机页查看全部
               </button>

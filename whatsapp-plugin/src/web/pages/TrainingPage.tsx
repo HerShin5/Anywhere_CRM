@@ -39,7 +39,7 @@ import type {
 } from "@shared/types";
 import { api, type TrainingExportClientResult } from "../api";
 import { queryKeys, useAccounts } from "../data";
-import { ConfirmModal, EmptyState, Spinner, Toggle } from "../components/ui";
+import { Select, ConfirmModal, EmptyState, Spinner, Toggle } from "../components/ui";
 
 const languages = [
   ["auto", "跟随客户语言"], ["zh-CN", "简体中文"], ["en", "English"], ["es", "Español"],
@@ -295,7 +295,7 @@ export function TrainingPage() {
         <article className="training-step">
           <div className="training-step-head"><span className="training-step-index">01</span><div><h2>导出聊天记录</h2><p>按账号和时间范围打包，导出内容就是训练原料。</p></div></div>
           <div className="training-fields">
-            <label><span>账号范围</span><select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">全部账号</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+            <label><span>账号范围</span><Select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">全部账号</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</Select></label>
             <div className="training-field-pair">
               <label><span>起始日期</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
               <label><span>结束日期</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
@@ -348,10 +348,10 @@ export function TrainingPage() {
             <Toggle checked={useAi} onChange={setUseAi} label="使用 AI 深度提炼（需要可用的 Provider）" />
             {useAi && (
               <label><span>提炼用 Provider</span>
-                <select value={aiProviderId} onChange={(event) => setAiProviderId(event.target.value)}>
+                <Select value={aiProviderId} onChange={(event) => setAiProviderId(event.target.value)}>
                   <option value="">请选择 Provider</option>
                   {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name} · {provider.model}{provider.lastTestStatus === "success" ? " · 已测试" : " · 未验证"}</option>)}
-                </select>
+                </Select>
                 {providers.length === 0 && <small>还没有 Provider，请先到「AI 翻译」页添加。</small>}
               </label>
             )}
@@ -445,48 +445,48 @@ export function TrainingPage() {
             <div className="settings-fields auto-chat-fields">
               <div className="auto-chat-group-head"><strong>生成通道</strong><span>话术依据、生成引擎与模型</span></div>
               <label className="auto-chat-wide"><span>生成引擎</span>
-                <select value={settings.engine} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, engine: event.target.value as AutoChatEngine })}>
+                <Select value={settings.engine} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, engine: event.target.value as AutoChatEngine })}>
                   {engines.map((engine) => <option key={engine.value} value={engine.value}>{engine.label}</option>)}
-                </select>
+                </Select>
                 <small>{engines.find((engine) => engine.value === settings.engine)?.hint}　当前实际使用：<strong>{effectiveEngineLabels[effectiveEngine]}</strong>{settings.engine === "auto" && effectiveEngine !== "cli" && cli?.available ? "（配了 AI Provider，CLI 让位）" : ""}</small>
               </label>
               <label><span>训练档案</span>
-                <select value={settings.profileId ?? ""} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, profileId: event.target.value || null })}>
+                <Select value={settings.profileId ?? ""} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, profileId: event.target.value || null })}>
                   <option value="">尚未选择</option>
                   {readyProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}{profile.accountName ? ` · ${profile.accountName}` : ""}</option>)}
-                </select>
+                </Select>
                 {readyProfiles.length === 0 && <small>还没有可用的训练档案，请先完成第 2 步。</small>}
               </label>
               <label><span>AI Provider（引擎选 AI 或自动时生效）</span>
-                <select value={settings.providerId ?? ""} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, providerId: event.target.value || null })}>
+                <Select value={settings.providerId ?? ""} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, providerId: event.target.value || null })}>
                   <option value="">未配置（跳过 AI 通道）</option>
                   {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name} · {provider.model}</option>)}
-                </select>
+                </Select>
                 <small>{providers.length === 0 ? "还没有 AI Provider。不用配也能自动回复：本机 CLI 或训练话术库都能顶。" : "留空则自动选择时不走 AI 通道。"}</small>
               </label>
               {(settings.engine === "cli" || settings.engine === "auto") && (
                 <>
                   <label><span>CLI 模型</span>
-                    <select value={settings.cliModel} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, cliModel: event.target.value })}>
+                    <Select value={settings.cliModel} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, cliModel: event.target.value })}>
                       <option value="">跟随 CLI 默认</option>
                       {(cli?.models ?? []).map((model) => <option key={model} value={model}>{model}{model === cli?.defaultModel ? " · 系统默认" : ""}</option>)}
-                    </select>
+                    </Select>
                     <small>跟随默认时用哪个模型由当前登录的 CLI 账号决定，换账号就会变；要稳定就显式选一个。</small>
                   </label>
                   <label><span>思考档位</span>
-                    <select value={settings.cliEffort} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, cliEffort: event.target.value })}>
+                    <Select value={settings.cliEffort} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, cliEffort: event.target.value })}>
                       <option value="">跟随 CLI 默认</option>
                       {(cli?.efforts ?? []).map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-                    </select>
+                    </Select>
                     <small>自动回复是短任务；档位越低越快，单次生成超时上限 60 秒。</small>
                   </label>
                 </>
               )}
               <div className="auto-chat-group-head"><strong>回复内容</strong><span>生成时使用的语言</span></div>
               <label className="auto-chat-wide"><span>回复语言</span>
-                <select value={settings.language} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, language: event.target.value })}>
+                <Select value={settings.language} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, language: event.target.value })}>
                   {languages.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
+                </Select>
               </label>
               <div className="auto-chat-group-head"><strong>发送节流</strong><span>控制自动发送的频率与条数</span></div>
               <label><span>每日自动发送上限</span><input type="number" min={0} max={1000} value={settings.dailyLimit} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, dailyLimit: Number(event.target.value) })} /></label>
@@ -497,12 +497,12 @@ export function TrainingPage() {
                 <label><span>活跃结束（时）</span><input type="number" min={0} max={23} value={settings.activeHoursEnd} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, activeHoursEnd: Number(event.target.value) })} /></label>
               </div>
               <label className="auto-chat-wide"><span>时区</span>
-                <select value={settings.timezone} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, timezone: event.target.value })}>
+                <Select value={settings.timezone} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, timezone: event.target.value })}>
                   <option value="Asia/Shanghai">中国标准时间 · Asia/Shanghai</option>
                   <option value="Asia/Tokyo">日本标准时间 · Asia/Tokyo</option>
                   <option value="Europe/London">英国时间 · Europe/London</option>
                   <option value="America/New_York">纽约时间 · America/New_York</option>
-                </select>
+                </Select>
               </label>
               <div className="auto-chat-group-head"><strong>安全边界</strong><span>达到什么标准才敢替人把话发出去</span></div>
               <label className="auto-chat-wide"><span>自动发送置信度门槛（{settings.confidenceThreshold.toFixed(2)}）</span><input type="range" min={0.3} max={0.95} step={0.05} value={settings.confidenceThreshold} disabled={saveSettings.isPending || settings.mode !== "auto"} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, confidenceThreshold: Number(event.target.value) })} />
@@ -772,10 +772,10 @@ function TrainingLibrarySection({ accounts, profiles }: { accounts: ChannelAccou
             <textarea rows={3} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={kindMeta.answerPlaceholder} />
           </label>
           <label><span>适用账号</span>
-            <select value={scopeAccountId} onChange={(event) => setScopeAccountId(event.target.value)}>
+            <Select value={scopeAccountId} onChange={(event) => setScopeAccountId(event.target.value)}>
               <option value="">全部账号（通用）</option>
               {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-            </select>
+            </Select>
             <small>选某账号时，这条只在那个账号收到消息时生效。</small>
           </label>
           <label><span>优先级（越大越靠前）</span>
@@ -798,10 +798,10 @@ function TrainingLibrarySection({ accounts, profiles }: { accounts: ChannelAccou
           <div className="library-tool-head"><Upload size={15} /><strong>从训练档案导入</strong></div>
           <p>把某份档案的问答样板与护栏一次性搬进训练库（重复的自动跳过）。档案是一次性快照，入库后才好维护。</p>
           <div className="library-tool-row">
-            <select value={importProfileId} onChange={(event) => setImportProfileId(event.target.value)}>
+            <Select value={importProfileId} onChange={(event) => setImportProfileId(event.target.value)}>
               <option value="">请选择训练档案</option>
               {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.examples.length} 组样板</option>)}
-            </select>
+            </Select>
             <button className="button compact" type="button" disabled={!importProfileId || importFromProfile.isPending} onClick={() => importFromProfile.mutate()}>
               {importFromProfile.isPending ? <Spinner /> : <Upload size={14} />} 导入
             </button>

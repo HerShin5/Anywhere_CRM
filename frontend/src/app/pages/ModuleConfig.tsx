@@ -28,7 +28,7 @@ import "./ModuleConfig.css";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, EmptyState } from "../components/ui";
+import { Select, Button, EmptyState } from "../components/ui";
 import { ConfigOptionCard, ConfigSection } from "../components/ConfigOption";
 import { SAMPLE_TREND, TrendChart } from "../components/TrendChart";
 import { useModuleConfig } from "../modules/useModuleConfig";
@@ -832,12 +832,12 @@ export function ModuleConfig() {
           <div className="mc-clock-add-row">
             <span className="mc-dash-label">自定义时区</span>
             <span className="mc-dash-btns mc-clock-custom">
-              <select
+              <Select
                 value={customTz}
                 aria-label="自定义时区"
                 style={{
                   font: "inherit",
-                  fontSize: 12,
+                  fontSize: 13,
                   padding: "6px 8px",
                   borderRadius: 8,
                   border: "1px solid var(--line)",
@@ -856,14 +856,14 @@ export function ModuleConfig() {
                     {tz}
                   </option>
                 ))}
-              </select>
+              </Select>
               <input
                 value={customName}
                 aria-label="地区显示名"
                 placeholder="显示名，如 美西"
                 style={{
                   font: "inherit",
-                  fontSize: 12,
+                  fontSize: 13,
                   padding: "6px 8px",
                   borderRadius: 8,
                   border: "1px solid var(--line)",

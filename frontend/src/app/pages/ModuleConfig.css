@@ -60,14 +60,14 @@
   color: var(--ink);
 }
 .mc-option-hint {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   margin-top: 2px;
   line-height: 1.5;
 }
 .mc-badge {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
   padding: 5px 8px;
@@ -81,7 +81,7 @@
   border-radius: 8px;
 }
 .mc-mini-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .mc-mini-num {
@@ -230,7 +230,7 @@
   padding: 12px 14px;
 }
 .mc-layout-preview-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   margin-bottom: 8px;
@@ -252,7 +252,7 @@
   padding: 0 4px;
   overflow: hidden;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text);
   background: var(--brand-tint);
   border: 1px solid var(--brand);
@@ -268,7 +268,7 @@
   color: var(--muted);
 }
 .mc-grid-empty {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .mc-grid-hidden {
@@ -279,12 +279,12 @@
   margin-top: 10px;
 }
 .mc-grid-hidden-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
 .mc-grid-hidden-pill {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -306,7 +306,7 @@
   gap: 8px;
 }
 .mc-dash-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   flex: 0 0 auto;
 }
@@ -318,7 +318,7 @@
 }
 .mc-mini-btn {
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   padding: 7px 10px;
   border-radius: 999px;
@@ -343,13 +343,13 @@
 
 /* 模块卡内的网格位置：只读显示，位置与大小去仪表盘编辑模式里调 */
 .mc-dash-pos {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 .mc-dash-guide {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.5;
 }
@@ -360,7 +360,7 @@
   align-items: center;
   gap: 6px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   padding: 5px 10px 5px 5px;
   border-radius: 999px;
@@ -394,7 +394,7 @@
   gap: 10px;
 }
 .mc-dash-actions-hint {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.5;
 }
@@ -546,7 +546,7 @@
   cursor: pointer;
   text-align: left;
 }
-.mc-advanced-hint { font-size: 12px; font-weight: 400; color: var(--muted); flex: 1; }
+.mc-advanced-hint { font-size: 13px; font-weight: 400; color: var(--muted); flex: 1; }
 .mc-advanced-body {
   display: flex;
   flex-direction: column;
@@ -572,7 +572,7 @@
   min-width: 220px;
   flex: 0 1 320px;
 }
-.mc-module-count { font-size: 12px; color: var(--muted); }
+.mc-module-count { font-size: 13px; color: var(--muted); }
 .mc-module-group-head {
   grid-column: 1 / -1;
   font-size: 13px;

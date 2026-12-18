@@ -322,7 +322,7 @@ export function Shipments() {
                 ))}
               </Select>
               {orderOptions.some((o) => o.status === "pending") && (
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>灰色的待确认订单不能关联：先去「订单」页点行内「确认订单」。</span>
+                <span style={{ fontSize: 13, color: "var(--muted)" }}>灰色的待确认订单不能关联：先去「订单」页点行内「确认订单」。</span>
               )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

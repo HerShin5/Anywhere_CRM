@@ -282,10 +282,10 @@ export function WhatsApp() {
                     <strong>{t.company}</strong>
                     {t.unreadCount > 0 && <Badge tone="rose">{t.unreadCount} 条未读</Badge>}
                   </div>
-                  <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 4 }}>
                     {t.contact || t.phoneNumber || "—"} · {t.country || ""}
                   </div>
-                  <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 4 }}>
                     {t.lastMessage ? (t.lastMessage.length > 40 ? `${t.lastMessage.slice(0, 40)}…` : t.lastMessage) : "暂无消息"}
                   </div>
                   <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -348,11 +348,11 @@ export function WhatsApp() {
                     >
                       <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.content}</div>
                       {m.contentTranslated && m.contentTranslated !== m.content && (
-                        <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                        <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 4 }}>
                           译：{m.contentTranslated}
                         </div>
                       )}
-                      <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 4 }}>
+                      <div style={{ color: "var(--muted)", fontSize: 13, marginTop: 4 }}>
                         {m.direction === "outbound" ? "我" : "对方"} · {fmt(m.createdAt)}（上海） · {MESSAGE_STATUS_LABEL[m.status] || m.status}
                         {canManage && (
                           <button

@@ -98,12 +98,12 @@ export function PerfRanking({ dragHandle, editExtra }: { dragHandle?: ReactNode;
             </button>
           ))}
           {ranked.length > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {ranked.length - MAX_ROWS} 人，
               <button
                 type="button"
                 onClick={() => navigate("/leaderboard")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去排行页看全部
               </button>

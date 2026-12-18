@@ -329,7 +329,7 @@ export function Wecom() {
               消息加密密钥（43 位）*
               <Input type="password" autoComplete="new-password" placeholder="企业微信后台生成的 43 位密钥" value={encodingAesKey} onChange={(e) => setEncodingAesKey(e.target.value)} />
             </label>
-            <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
               选已有连接重复提交会更新凭证并重新启用该端点；口令与密钥只保存在服务端加密存储，本页不回显。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}

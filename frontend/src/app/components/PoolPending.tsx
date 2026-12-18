@@ -99,18 +99,18 @@ export function PoolPending({ dragHandle, editExtra }: { dragHandle?: ReactNode;
                   <span style={{ color: "var(--muted)", fontSize: 12 }}> · {c.country}</span>
                 ) : null}
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+              <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>
                 {fmtPoolTime(c.releasedAt)}
               </span>
             </button>
           ))}
           {total > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {total - MAX_ROWS} 个，
               <button
                 type="button"
                 onClick={() => navigate("/pool")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去公池页查看全部
               </button>

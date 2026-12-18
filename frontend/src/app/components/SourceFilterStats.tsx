@@ -75,7 +75,7 @@ export function SourceFilterStatsList({ stats }: { stats: SourceFilterStat[] }) 
             </span>
           </div>
           {stat.skippedReasons && stat.skippedReasons.length > 0 && (
-            <div style={{ fontSize: 12, color: "var(--muted)", paddingLeft: 8 }}>
+            <div style={{ fontSize: 13, color: "var(--muted)", paddingLeft: 8 }}>
               被剔示例：
               {stat.skippedReasons.slice(0, 5).map((item, i) => (
                 <span key={i}>

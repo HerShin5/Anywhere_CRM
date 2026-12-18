@@ -125,12 +125,12 @@ export function FinderLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode;
             </button>
           ))}
           {monthCount > MAX_ROWS && (
-            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
               还有 {monthCount - MAX_ROWS} 条，
               <button
                 type="button"
                 onClick={() => navigate("/prospect-list")}
-                style={{ background: "none", border: 0, padding: 0, fontSize: 12, color: "var(--brand)", cursor: "pointer" }}
+                style={{ background: "none", border: 0, padding: 0, fontSize: 13, color: "var(--brand)", cursor: "pointer" }}
               >
                 去搜客清单页查看全部
               </button>

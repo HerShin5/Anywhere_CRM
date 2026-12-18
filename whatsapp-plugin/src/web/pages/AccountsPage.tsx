@@ -20,7 +20,7 @@ import {
 import type { ChannelAccount, ProviderKind } from "@shared/types";
 import { api } from "../api";
 import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference } from "../data";
-import { ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
+import { Select, ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -249,10 +249,10 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
       <section className="media-retention-bar">
         <div className="media-retention-title"><HardDrive size={18} /><span><strong>附件保留</strong><small>仅控制 CRM 本地副本</small></span></div>
         <div className="media-retention-controls">
-          <select value={retentionMode} onChange={(event) => setRetentionMode(event.target.value as "immediate" | "days")} aria-label="附件保留方式">
+          <Select value={retentionMode} onChange={(event) => setRetentionMode(event.target.value as "immediate" | "days")} aria-label="附件保留方式">
             <option value="immediate">发送后立即清理</option>
             <option value="days">保留指定天数</option>
-          </select>
+          </Select>
           {retentionMode === "days" && <label className="retention-days"><input type="number" min="1" max="365" value={retentionDays} onChange={(event) => setRetentionDays(Number(event.target.value))} aria-label="附件保留天数" /><span>天</span></label>}
           <button className="button secondary" disabled={saveMediaRetention.isPending || !retentionDirty} onClick={() => saveMediaRetention.mutate({ mode: retentionMode, days: retentionMode === "immediate" ? 0 : Math.min(365, Math.max(1, retentionDays || 1)) })}>{saveMediaRetention.isPending ? <Spinner /> : <Save size={15} />} 保存</button>
         </div>
@@ -372,7 +372,7 @@ function CreateAccountModal({ demoProviderEnabled, officialOnly, defaultProvider
   return (
     <Modal title="添加 WhatsApp 账号" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>通道</span><select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys" disabled={officialOnly}>Baileys 免费非官方通道{officialOnly ? "（未开通）" : ""}</option><option value="meta">Meta Cloud API 官方通道</option>{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</select></label>
+        <label><span>通道</span><Select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys" disabled={officialOnly}>Baileys 免费非官方通道{officialOnly ? "（未开通）" : ""}</option><option value="meta">Meta Cloud API 官方通道</option>{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</Select></label>
         <div className="form-grid two"><label><span>账号名称</span><input name="name" required placeholder="例如：北美销售" /></label><label><span>号码（可选）</span><input name="phone" placeholder="登录后可自动获取" /></label></div>
         <div className="form-grid two"><label><span>用途标签</span><input name="purposeLabel" placeholder="例如：批发询盘" /></label><label><span>地区</span><input name="region" placeholder="例如：北美" /></label></div>
         <label><span>线索类型</span><input name="leadTypes" placeholder="批发，经销商，样品" /><small>使用逗号分隔，用于后续账号路由。</small></label>

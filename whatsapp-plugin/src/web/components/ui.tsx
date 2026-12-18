@@ -1,6 +1,7 @@
-import { type PropsWithChildren, type ReactNode, useId } from "react";
+import { Children, isValidElement, type PropsWithChildren, type ReactNode, type SelectHTMLAttributes, useId, useMemo } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
+import * as SelectPrimitive from "@radix-ui/react-select";
 import { motion } from "motion/react";
 import { AlertTriangle, Trash2, X } from "lucide-react";
 import type { AccountStatus } from "@shared/types";
@@ -18,6 +19,73 @@ export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
 
 export function accountStatusLabel(status: string): string {
   return ACCOUNT_STATUS_LABELS[status as AccountStatus] ?? "未知状态";
+}
+
+
+/** 统一下拉（2026-12-18 C 折中版）：与主站同口径 Radix Select，保留原生
+ * <option> 子节点、value/defaultValue/name/required 与 onChange(e.target.value)，
+ * 表单 FormData 仍能取到值（Radix 隐藏域）。空值选项用哨兵映射。 */
+const SELECT_EMPTY = "__anywhere_empty__";
+type SelectOption = { value: string; label: ReactNode; disabled?: boolean };
+function collectSelectOptions(children: ReactNode, out: SelectOption[] = []): SelectOption[] {
+  Children.forEach(children, (child) => {
+    if (!isValidElement(child)) return;
+    const props = child.props as { value?: unknown; disabled?: boolean; children?: ReactNode };
+    if (child.type === "option") out.push({ value: String(props.value ?? ""), label: props.children, disabled: props.disabled });
+    else if (props.children) collectSelectOptions(props.children, out);
+  });
+  return out;
+}
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  const { children, value, defaultValue, onChange, className, style, id, name, disabled, required, title } = props;
+  const options = useMemo(() => collectSelectOptions(children), [children]);
+  const toRadix = (v: unknown) => (v === "" || v === undefined || v === null ? SELECT_EMPTY : String(v));
+  const hasEmptyOption = options.some((o) => o.value === "");
+  const current = value !== undefined ? toRadix(value) : undefined;
+  const matched = options.some((o) => toRadix(o.value) === current);
+  const emptyLabel = options.find((o) => o.value === "")?.label;
+  const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
+  return (
+    <SelectPrimitive.Root
+      value={current}
+      defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
+      disabled={disabled}
+      required={required}
+      name={name}
+      onValueChange={(next) => {
+        const real = next === SELECT_EMPTY ? "" : next;
+        onChange?.({ target: { value: real }, currentTarget: { value: real } } as never);
+      }}
+    >
+      <SelectPrimitive.Trigger id={id} title={title} aria-label={props["aria-label"]} className={`select-trigger ${className || ""}`} style={style}>
+        <SelectPrimitive.Value placeholder={placeholder} />
+        <SelectPrimitive.Icon className="select-icon" aria-hidden="true">▾</SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
+          onKeyDown={(e) => {
+            if (e.key !== "Home" && e.key !== "End") return;
+            e.preventDefault();
+            const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])'));
+            (e.key === "Home" ? items[0] : items[items.length - 1])?.focus();
+          }}>
+          <SelectPrimitive.Viewport className="select-viewport">
+            {!hasEmptyOption && value === "" ? (
+              <SelectPrimitive.Item value={SELECT_EMPTY} className="select-item">
+                <SelectPrimitive.ItemText>请选择</SelectPrimitive.ItemText>
+              </SelectPrimitive.Item>
+            ) : null}
+            {options.map((o) => (
+              <SelectPrimitive.Item key={toRadix(o.value)} value={toRadix(o.value)} disabled={o.disabled} className="select-item">
+                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemIndicator className="select-check">✓</SelectPrimitive.ItemIndicator>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
 }
 
 export function StatusBadge({ status }: { status: AccountStatus }) {

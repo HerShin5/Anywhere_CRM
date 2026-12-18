@@ -314,7 +314,7 @@ export function Leads() {
                   智能评分：{calcLeadScore(editing).total} / 100（只做展示，不改意向分级）
                 </div>
                 {calcLeadScore(editing).details.map((d) => (
-                  <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                  <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
                     <span style={{ width: 72, flex: "none" }}>{d.label}</span>
                     <span className="num" style={{ width: 28, textAlign: "right", color: "var(--ink)", fontWeight: 600 }}>{d.score}</span>
                     <span style={{ width: 80, height: 6, borderRadius: 3, background: "var(--surface-muted)", overflow: "hidden", display: "inline-block" }}>

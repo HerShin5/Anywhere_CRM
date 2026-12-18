@@ -400,7 +400,7 @@ export function SalesDistillation() {
           />
         )}
       </Card></AccordionSection>
-      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
         训练任务暂不支持彻底删除（后端未提供删除训练任务的接口）；不需要的任务请用“取消”结束，记录会保留在列表中。
       </p>
 
@@ -417,7 +417,7 @@ export function SalesDistillation() {
               <div style={{ height: 8, borderRadius: 4, background: "var(--surface-2)", marginTop: 6 }}>
                 <div style={{ width: `${selectedRun.sampleStats.valid === 0 ? 0 : Math.max(0, Math.min(100, selectedRun.progress))}%`, height: "100%", borderRadius: 4, background: "var(--brand)" }} />
               </div>
-              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--muted)" }}>
+              <p style={{ margin: "8px 0 0", fontSize: 13, color: "var(--muted)" }}>
                 {selectedRun.modelLabel} · 近 {selectedRun.periodDays} 天 · 成熟度 {MATURITY_LABEL[selectedRun.maturity] || selectedRun.maturity}
                 {selectedRun.error ? ` · 失败原因：${selectedRun.error}` : ""}
               </p>

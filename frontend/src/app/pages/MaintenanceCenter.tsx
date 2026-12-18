@@ -453,7 +453,7 @@ export function MaintenanceCenter() {
       {/* 发站内信：系统管理区，仅超级管理员（本页路由+后端接口双重限制） */}
       <SystemDeep section="send" />
 
-      <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
         守护策略创建后暂不支持修改（后端未提供修改接口）；如需调整巡检条件，请取消该策略后重新新建。取消即本页的删除操作，已取消的策略保留在列表中，不再巡检。
       </p>
 

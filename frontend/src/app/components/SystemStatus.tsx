@@ -84,7 +84,7 @@ export function SystemStatus({ dragHandle, editExtra }: { dragHandle?: ReactNode
               <span style={{ color: "var(--muted)", fontSize: 12 }}>无队列数据</span>
             )}
           </div>
-          <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
             没有单独的 MySQL 连通性字段，不展示“MySQL 正常”；要看备份与队列详情去维护中心。
           </p>
         </div>
