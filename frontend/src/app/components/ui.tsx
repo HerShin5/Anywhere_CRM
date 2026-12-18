@@ -350,9 +350,40 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 
 /** 统一下拉（2026-12-18 C 折中版）：内部换 Radix Select，全站 149 处用法不变。
  * 仍收原生 <option> 子节点与 onChange(e.target.value)，调用方零改动；
- * 键盘上下/Home/End/Esc、贴边翻转、焦点归还由 Radix 接管，扁平无阴影感。
+ * 键盘上下/Home/End/Esc、贴边翻转由 Radix 接管；Tab 关闭移焦见 focusAdjacentToSelect，扁平无阴影感。
  * Radix 不许选项值为空串，空值选项用哨兵映射，进出组件时互转，对外仍是 ""。 */
 const SELECT_EMPTY = "__anywhere_empty__";
+/** Radix Select 默认模态：Content 对 Tab 直接 preventDefault（源码如此设计），
+ * 焦点困在下拉里，与原生 select 的 Tab 关闭并移到下一控件不一致。
+ * 全站统一口径：Tab/Shift+Tab 关闭下拉、不改值（不触发 onValueChange），
+ * 焦点移到触发按钮相邻的下一个/上一个可聚焦控件；弹窗内只在弹窗里找并循环。 */
+function focusAdjacentToSelect(trigger: HTMLElement | null, backwards: boolean) {
+  if (!trigger) return;
+  const dialog = trigger.closest<HTMLElement>('[role="dialog"]');
+  const scope: ParentNode = dialog ?? document.body;
+  const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const items = Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter((el) => {
+    if (el.closest('[role="listbox"], [role="option"], [data-radix-select-viewport]')) return false;
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  });
+  const index = items.indexOf(trigger);
+  let target = index >= 0 ? items[index + (backwards ? -1 : 1)] : undefined;
+  if (!target && dialog && items.length) target = backwards ? items[items.length - 1] : items[0];
+  const destination = target ?? trigger;
+  // Radix 关闭卸载时还会把焦点还给触发按钮（实测晚于两帧），分几次落位；
+  // 只在焦点仍停在触发按钮/页面时才抢，用户已自己移走就不打扰。
+  const land = () => {
+    if (document.activeElement === trigger || document.activeElement === document.body) destination.focus();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(land));
+  window.setTimeout(land, 80);
+  window.setTimeout(land, 200);
+}
+
 type SelectOption = { value: string; label: ReactNode; disabled?: boolean; group?: string };
 function collectSelectOptions(children: ReactNode, group?: string, out: SelectOption[] = []): SelectOption[] {
   Children.forEach(children, (child) => {
@@ -366,6 +397,8 @@ function collectSelectOptions(children: ReactNode, group?: string, out: SelectOp
 }
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const { children, value, defaultValue, onChange, className, style, id, name, disabled, required, title } = props;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => collectSelectOptions(children), [children]);
   const toRadix = (v: unknown) => (v === "" || v === undefined || v === null ? SELECT_EMPTY : String(v));
   const hasEmptyOption = options.some((o) => o.value === "");
@@ -381,6 +414,8 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   }
   return (
     <SelectPrimitive.Root
+      open={open}
+      onOpenChange={setOpen}
       value={current}
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
       disabled={disabled}
@@ -392,6 +427,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
       }}
     >
       <SelectPrimitive.Trigger
+        ref={triggerRef}
         id={id}
         title={title}
         aria-label={props["aria-label"]}
@@ -404,6 +440,12 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
           onKeyDown={(e) => {
+            if (e.key === "Tab") {
+              e.preventDefault();
+              setOpen(false);
+              focusAdjacentToSelect(triggerRef.current, e.shiftKey);
+              return;
+            }
             if (e.key !== "Home" && e.key !== "End") return;
             e.preventDefault();
             const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])'));
