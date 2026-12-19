@@ -1042,6 +1042,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     store.examQuestionLinks.unshift(...uniqueQuestionIds.map((questionId, index) => ({ examId: exam.id, questionId, sortOrder: index + 1 })));
     refreshExamStats(exam);
     await store.persist();
+    auditOp(store, req.user!, "新建考试", `新建考试「${exam.title}」（${uniqueQuestionIds.length} 道题）`, { objectLabel: exam.title, objectHref: "#/exams" });
     res.json({ exam: examWithRuntimeStats(exam, req.user!), questions: examQuestionsFor(exam.id, req.user!), report: examReport(req.user!) });
   }));
 

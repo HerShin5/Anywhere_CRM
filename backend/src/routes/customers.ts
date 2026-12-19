@@ -1146,6 +1146,7 @@ export function registerCustomersRoutes(app: Express) {
         ...body,
         source: body.source || "手动新增"
       } satisfies SupplierInput);
+      auditOp(getStore(), req.user!, "新建供应商", `新建供应商「${supplier.company}」`, { objectLabel: supplier.company, objectHref: "#/suppliers" });
       res.json({ supplier });
     } catch (error) {
       if (!(error instanceof SupplierCodeConflictError)) throw error;
@@ -1160,6 +1161,7 @@ export function registerCustomersRoutes(app: Express) {
     try {
       const supplier = await repository.update(req.user!.teamId, req.params.id, body);
       if (!supplier) { res.status(404).json({ message: "供应商不存在或无权访问" }); return; }
+      auditOp(getStore(), req.user!, "编辑供应商", `编辑供应商「${supplier.company}」`, { objectLabel: supplier.company, objectHref: "#/suppliers" });
       res.json({ supplier });
     } catch (error) {
       if (!(error instanceof SupplierCodeConflictError)) throw error;

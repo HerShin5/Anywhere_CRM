@@ -577,7 +577,7 @@ export function Skeleton({ width, height, style }: { width?: number | string; he
 }
 
 /** 视频2 细节1：表格骨架——行数、列宽与真实表格对应，加载时先看到表的形状。 */
-export function TableSkeleton({ rows = 8 }: { rows?: number }) {
+export function TableSkeleton({ rows = 5 }: { rows?: number }) {
   const widths = ["22%", "12%", "16%", "10%", "8%", "14%"];
   return (
     <div role="status" aria-label="加载中">
