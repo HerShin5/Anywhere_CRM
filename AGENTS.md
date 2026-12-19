@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-19 | 听澜🌊 | 压测残留修：WhatsApp真分页搜索/搜0条清窗/仪表盘口径标注/待办逾期组内排序/单据默认序与底部同步 | whatsapp-plugin repository/app/api/WorkspacePage+分页测试、frontend WhatsappPending/TodayTodos/TodayLeads/dashboard-layout/Todo/Documents/DocumentDeep、backend trade-documents、AGENTS.md | 会话联系人服务端COUNT+LIMIT/OFFSET q/page/pageSize与limit/offset total，旧无参数组兼容；前端50/页加载更多、搜0清选中；仪表盘标本人账号/未读会话与消息/今日逾期/今日新增口径；逾期组上海墙钟截止升序；单据新建倒序id兜底、底部随搜索筛选。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 b07ba83 压测整批（backend+gateway+communication正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 fcb1e28e本地/服务器一致，部署前明文备份 /root/backups-pre-b07ba83-20261219/db.sql.gz（1.4M、600、gzip校验过），--no-deps部署mysql未动，四容器healthy、首页200、health ok、backend error0，镜像当前b07ba83/上一版847d07c/回滚aa10c41三版，磁盘43%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 压测问题整批修 | frontend/backend/whatsapp-plugin、AGENTS.md | WhatsApp限量200/渲染100/retry0/遮罩20秒；商机限量显示更多、待办日报备忘分页20；客户金额线索评分订单全局服务端排序三态、翻页回顶、默认序id兜底；单据旧图恢复每用户一次、useQuery保留旧表、计数口径、去stagger。未做大哥登录态真点验收 |
 |-------|------|------|------|

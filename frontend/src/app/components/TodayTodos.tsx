@@ -13,6 +13,8 @@ import {
   FOLLOW_UP_TYPE_LABELS,
   PRIORITY_LABELS,
   PRIORITY_TONES,
+  compareTodoDueAt,
+  formatTodoDueAt,
   isOverdue,
 } from "../pages/Todo";
 import type { Todo } from "../pages/Todo";
@@ -39,24 +41,18 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
     const list = q.data?.todos ?? [];
     return list
       .filter((t) => !t.done && t.dueAt && (isOverdue(t, now) || isDueToday(t, now)))
-      .sort((a, b) => {
-        const ta = new Date(a.dueAt).getTime();
-        const tb = new Date(b.dueAt).getTime();
-        if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
-        if (Number.isNaN(ta)) return 1;
-        if (Number.isNaN(tb)) return -1;
-        return ta - tb;
-      });
+      .sort(compareTodoDueAt);
   }, [q.data, now]);
 
   const overdueCount = rows.filter((t) => isOverdue(t, now)).length;
+  const dueTodayCount = rows.length - overdueCount;
   const shown = rows.slice(0, MAX_ROWS);
 
   return (
     <Card
       dragHandle={dragHandle}
       title="今日待办"
-      sub={q.data ? (rows.length > 0 ? `${rows.length} 项待处理${overdueCount > 0 ? ` · ${overdueCount} 项已逾期` : ""}` : "今天的待办都处理完了") : "今日到期与逾期的待办"}
+      sub={q.data ? (rows.length > 0 ? `共 ${rows.length} 项（已逾期 ${overdueCount} · 今日到期 ${dueTodayCount}）· 按截止时间列最靠前 ${shown.length} 项` : "已逾期与今日到期的待办都处理完了") : "已逾期与今日到期的未完成待办"}
       extra={
         <>
           {editExtra}
@@ -72,7 +68,7 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
         <div>
-          <EmptyState title="今天没有待办" hint="新建一条待办，或等提醒规则自动生成跟进任务。" />
+          <EmptyState title="没有已逾期或今日到期的待办" hint="未来到期的待办不在这里列；新建一条待办，或等提醒规则自动生成跟进任务。" />
           <div style={{ marginTop: 12 }}>
             <Button magnetic onClick={() => navigate("/todo")}>
               新建待办
@@ -107,15 +103,19 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
                   {t.title}
                 </span>
                 <span style={{ fontSize: 13, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
-                  {t.dueAt}
+                  截止 {formatTodoDueAt(t.dueAt)}
                 </span>
                 {t.followUpType && <Badge tone="muted">{FOLLOW_UP_TYPE_LABELS[t.followUpType]}</Badge>}
                 <Badge tone={PRIORITY_TONES[t.priority]} dot>
                   {PRIORITY_LABELS[t.priority]}
                 </Badge>
-                {overdue && (
+                {overdue ? (
                   <Badge tone="rose" dot>
-                    逾期
+                    已逾期
+                  </Badge>
+                ) : (
+                  <Badge tone="green" dot>
+                    今日到期
                   </Badge>
                 )}
               </button>
@@ -123,7 +123,7 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
           })}
           {rows.length > MAX_ROWS && (
             <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
-              还有 {rows.length - MAX_ROWS} 项，
+              还有 {rows.length - MAX_ROWS} 项已逾期/今日到期未列出，
               <button
                 type="button"
                 onClick={() => navigate("/todo")}

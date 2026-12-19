@@ -328,6 +328,25 @@ function applyDocumentAssetSelection(document: TradeDocument, user: SessionUser,
   return document;
 }
 
+/**
+ * 单据新建时间键（默认序：新建倒序、id 兜底）。
+ * TradeDocument 没有 createdAt 字段、库里也没这一列；新建 id 形如 td_<毫秒时间戳>_…，
+ * 时间戳就是新建时刻且随 id 持久化，编辑不会把它顶到最前。
+ * 老种子/克隆数据 id 里没有时间戳时，退到最早一条审计时间，再退 updatedAt。
+ */
+function documentCreatedKey(document: TradeDocument): string {
+  const fromId = document.id.match(/^td_(\d{12,})_/);
+  if (fromId) return new Date(Number(fromId[1])).toISOString();
+  const auditTimes = (document.audits || []).map((a) => a.createdAt).filter(Boolean).sort();
+  return auditTimes[0] || document.updatedAt || "";
+}
+
+/** 单据默认序：新建时间倒序；同刻（批量克隆/同毫秒新建）以 id 倒序兜底，翻页不跳行。 */
+function compareDocumentsByCreatedDesc(left: TradeDocument, right: TradeDocument): number {
+  return documentCreatedKey(right).localeCompare(documentCreatedKey(left))
+    || String(right.id).localeCompare(String(left.id));
+}
+
 function normalizeDocument(body: z.infer<typeof documentBodySchema>, user: SessionUser, existing?: TradeDocument): TradeDocument {
   const status = existing
     ? (["draft", "ready", "rejected"].includes(existing.status) && ["draft", "ready"].includes(body.status) ? body.status : existing.status)
@@ -1341,7 +1360,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
       .filter((document) => !orderId || document.orderId === orderId)
       .filter((document) => !keyword || [document.number, document.buyer, document.title, document.type, document.status]
         .some((value) => (value || "").toLowerCase().includes(keyword)))
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      .sort(compareDocumentsByCreatedDesc);
     const page = paginate(filtered, parsePagination(req.query as Record<string, unknown>, { defaultPageSize: 50, maxPageSize: 200 }));
     const documents = page.items
       // 存量单据卖方为空时，读取时用默认抬头/公司资料回填显示（不改库）。
@@ -1599,7 +1618,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
         return [document.title, document.number, document.buyer, document.seller, customer?.billingName, customer?.companyFullName, customer?.company, deal?.title]
           .filter(Boolean).join(" ").toLowerCase().includes(query);
       })
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      .sort(compareDocumentsByCreatedDesc);
     const total = visible.length;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const safePage = Math.min(page, pageCount);

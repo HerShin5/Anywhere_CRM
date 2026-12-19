@@ -280,7 +280,7 @@ export function Documents() {
       <div className="page-head">
         <div>
           <h1>单据</h1>
-          <p>{q.data ? `${total} 张单据 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
+          <p>{q.data ? `${total} 张单据 · 按新建时间倒序 · PI 形式发票是报价确认单，CI 商业发票是出货收款单` : "加载中"}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
@@ -427,7 +427,7 @@ export function Documents() {
           </div>
         </Modal>
       )}
-      <DocumentDeep locateNumber={routeQ} />
+      <DocumentDeep locateNumber={routeQ} searchTerm={searchTerm} />
     </div>
   );
 }

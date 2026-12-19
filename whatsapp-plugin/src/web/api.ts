@@ -184,6 +184,24 @@ export interface CrmMe {
   role: string;
 }
 
+/** 会话/联系人真分页信封：带 q/page/pageSize（或 limit/offset）时服务端返回。 */
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export interface ListPageParams {
+  accountId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
 /** 英文报错统一中文：后端 error 原文不直接上屏。 */
 export function humanizeWaError(message: string, status?: number): string {
   const m = String(message || "");
@@ -245,6 +263,14 @@ class ApiClient {
 
   contacts = (accountId?: string) =>
     this.request<Contact[]>(`/v1/contacts${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ""}`);
+  contactsPage = (params: ListPageParams) => {
+    const query = new URLSearchParams();
+    if (params.accountId) query.set("accountId", params.accountId);
+    query.set("q", params.q ?? "");
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 50));
+    return this.request<PagedResult<Contact>>(`/v1/contacts?${query.toString()}`);
+  };
   createContact = (input: { accountId: string; displayName: string; phone: string; createCrmContact?: boolean }) =>
     this.request<{ contact: Contact; conversation: Conversation; crmContact: CrmSandboxContact | null }>("/v1/contacts", {
       method: "POST",
@@ -254,6 +280,14 @@ class ApiClient {
     this.request<Conversation>(`/v1/contacts/${contactId}/conversation`, { method: "POST" });
   conversations = (accountId?: string) =>
     this.request<Conversation[]>(`/v1/conversations${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ""}`);
+  conversationsPage = (params: ListPageParams) => {
+    const query = new URLSearchParams();
+    if (params.accountId) query.set("accountId", params.accountId);
+    query.set("q", params.q ?? "");
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 50));
+    return this.request<PagedResult<Conversation>>(`/v1/conversations?${query.toString()}`);
+  };
   messages = (conversationId: string) => this.request<ChatMessage[]>(`/v1/conversations/${conversationId}/messages`);
   conversationIntelligence = async (conversationId: string): Promise<ConversationIntelligenceSnapshot> => {
     const snapshot = await this.request<Partial<ConversationIntelligenceSnapshot>>(`/v1/conversations/${conversationId}/intelligence`);

@@ -16,6 +16,15 @@ import { calcLeadScore } from "../modules/lead-score";
 
 const MAX_ROWS = 5;
 
+/** 创建时间写成 HH:mm（本地时间，与「今天」口径一致）。 */
+function fmtCreatedTime(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** createdAt 是不是今天（本地日期）。 */
 function isToday(iso: string | undefined, now: Date): boolean {
   if (!iso) return false;
@@ -56,7 +65,7 @@ export function TodayLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
     <Card
       dragHandle={dragHandle}
       title="今日新增线索"
-      sub={q.data ? (rows.length > 0 ? `今天新增 ${todayCount} 条线索` : "今天暂无新线索") : "今天新增的线索，按创建时间倒序"}
+      sub={q.data ? (rows.length > 0 ? `按创建时间算，今天新增 ${todayCount} 条 · 按创建时间倒序列最新 ${rows.length} 条` : "按创建时间算，今天暂无新增线索") : "按创建时间算的今日新增线索，最新在前"}
       extra={
         <>
           {editExtra}
@@ -71,7 +80,7 @@ export function TodayLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState title="今天暂无新线索" hint="新建线索后，这里会按创建时间列出今天新增的线索。" />
+        <EmptyState title="今天暂无新增线索" hint="按创建时间算；新建线索后，这里会按创建时间倒序列出今天新增的线索。" />
       ) : (
         <div>
           {rows.map(({ lead, score }) => (
@@ -100,12 +109,15 @@ export function TodayLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
                   <span style={{ color: "var(--muted)", fontSize: 13 }}> · {lead.country}</span>
                 ) : null}
               </span>
+              {fmtCreatedTime(lead.createdAt) && (
+                <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>创建 {fmtCreatedTime(lead.createdAt)}</span>
+              )}
               <Badge tone={scoreTone(score)}>{score} 分</Badge>
             </button>
           ))}
           {todayCount > MAX_ROWS && (
             <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
-              还有 {todayCount - MAX_ROWS} 条，
+              还有 {todayCount - MAX_ROWS} 条今日新增未列出，
               <button
                 type="button"
                 onClick={() => navigate("/leads")}

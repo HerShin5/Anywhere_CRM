@@ -88,7 +88,7 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
     <Card
       dragHandle={dragHandle}
       title="WhatsApp 待回复"
-      sub={q.data ? (rows.length > 0 ? `${pendingCount} 个会话待回复 · 共 ${totalUnread} 条未读` : "没有待回复的 WhatsApp 消息") : "未读的 WhatsApp 会话"}
+      sub={q.data ? (rows.length > 0 ? `本人账号 ${pendingCount} 个会话有未读 · 共 ${totalUnread} 条未读消息 · 按最后消息时间列最近 ${rows.length} 个` : "本人账号暂无未读会话 · 共 0 条未读消息") : "本人账号有未读的会话，按最后消息时间倒序"}
       extra={
         <>
           {editExtra}
@@ -104,7 +104,7 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
         <div>
-          <EmptyState title="没有待回复的 WhatsApp 消息" hint="客户发来新消息未读时，会话会列在这里。" />
+          <EmptyState title="本人账号暂无未读会话" hint="客户发来新消息且未读时，会话会列在这里；已读会话不计入未读数。" />
           <div style={{ marginTop: 12 }}>
             <Button magnetic onClick={() => navigate("/whatsapp-plugin-embedded")}>
               打开 WhatsApp
@@ -139,13 +139,13 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
               </span>
               <span style={{ fontSize: 13, color: "var(--muted)", flex: "0 0 auto" }}>{fmtTime(c.lastMessageAt)}</span>
               <Badge tone="rose" dot>
-                {c.unreadCount} 未读
+                {c.unreadCount} 条未读
               </Badge>
             </button>
           ))}
           {pendingCount > MAX_ROWS && (
             <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--muted)" }}>
-              还有 {pendingCount - MAX_ROWS} 个会话，
+              还有 {pendingCount - MAX_ROWS} 个有未读的会话未列出，
               <button
                 type="button"
                 onClick={() => navigate("/whatsapp-plugin-embedded")}
