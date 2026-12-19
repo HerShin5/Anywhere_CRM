@@ -16,20 +16,32 @@
       document.documentElement.dataset.colorScheme = scheme;
       document.documentElement.classList.toggle("dark", scheme === "dark");
       document.documentElement.style.colorScheme = scheme;
+      // 骨架按真实布局对齐：侧栏展开 248 / 收起 64，与 Layout 同一 localStorage 键。
+      document.documentElement.style.setProperty("--boot-sidebar-w", localStorage.getItem("anywhere-sidebar-collapsed") === "1" ? "64px" : "248px");
     } catch (e) { /* 存储不可用时由 themes.ts 回落到跟随系统 */ }
   </script>
   <style>
-    /* JS 下载/执行前的首帧骨架，React 挂载后整块替换，避免刷新先空白 */
-    body{margin:0;background:#f7f8fa}.boot-skeleton{height:calc(100vh - 56px);margin:28px 32px;border-radius:12px;background:
-      linear-gradient(#dfe5ee,#dfe5ee) 0 0/min(280px,45%) 30px no-repeat,
-      linear-gradient(#e3e7ee,#e3e7ee) 0 44px/min(460px,70%) 16px no-repeat,
-      linear-gradient(#e3e7ee,#e3e7ee) 0 82px/100% 40px no-repeat,
-      repeating-linear-gradient(to bottom,#e8ecf2 0 18px,transparent 18px 56px) 0 158px/100% calc(100% - 158px) no-repeat}
-    html.dark body{background:#17191d}html.dark .boot-skeleton{background:
-      linear-gradient(#343a44,#343a44) 0 0/min(280px,45%) 30px no-repeat,
-      linear-gradient(#2c313a,#2c313a) 0 44px/min(460px,70%) 16px no-repeat,
-      linear-gradient(#2c313a,#2c313a) 0 82px/100% 40px no-repeat,
-      repeating-linear-gradient(to bottom,#262b33 0 18px,transparent 18px 56px) 0 158px/100% calc(100% - 158px) no-repeat}
+    /* JS 下载/执行前的首帧骨架，React 挂载后整块替换。几何与真实列表页逐段对齐，
+       防内容到达时卡片下移：顶栏60+内容上边距16起，页头50+12、工具栏44+12、
+       视图条32+12 后卡片顶在相对162，卡内标题36+10、签页38+12、表头30、行52。 */
+    html{--boot-sidebar-w:248px;--boot-bg:#f7f8fa;--boot-side:#eceef2;--boot-top:#fff;--boot-a:#dfe5ee;--boot-b:#e3e7ee;--boot-line:#e3e7ee}
+    html.dark{--boot-bg:#17191d;--boot-side:#1e2126;--boot-top:#1e2126;--boot-a:#343a44;--boot-b:#2c313a;--boot-line:#2c313a}
+    body{margin:0;background:
+      linear-gradient(var(--boot-side),var(--boot-side)) 0 0/var(--boot-sidebar-w) 100vh no-repeat,
+      linear-gradient(var(--boot-top),var(--boot-top)) var(--boot-sidebar-w) 0/calc(100vw - var(--boot-sidebar-w)) 60px no-repeat,
+      var(--boot-bg)}
+    .boot-skeleton{position:fixed;top:76px;left:calc(var(--boot-sidebar-w) + 20px);right:20px;bottom:16px;background:
+      linear-gradient(var(--boot-a),var(--boot-a)) 0 0/180px 28px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 36px/min(460px,70%) 14px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 62px/280px 44px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 288px 62px/160px 44px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 118px/240px 32px no-repeat,
+      linear-gradient(var(--boot-a),var(--boot-a)) 16px 176px/160px 22px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 16px 208px/min(420px,80%) 38px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 16px 264px/calc(100% - 32px) 14px no-repeat,
+      repeating-linear-gradient(to bottom,var(--boot-b) 0 18px,transparent 18px 52px) 16px 305px/calc(100% - 32px) calc(100% - 305px) no-repeat}
+    .boot-skeleton::before{content:"";position:absolute;left:0;right:0;top:162px;bottom:0;border:1px solid var(--boot-line);border-radius:12px}
+    @media (max-width:768px){body{background:var(--boot-bg)}.boot-skeleton{left:16px;right:16px}}
   </style>
 </head>
 <body>
