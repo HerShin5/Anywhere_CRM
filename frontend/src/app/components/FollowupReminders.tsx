@@ -134,7 +134,7 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
                   cursor: "pointer",
                   font: "inherit",
                   color: "inherit",
-                  alignItems: "center",
+                  alignItems: "flex-start",
                 }}
                 onClick={() => navigate("/reminders")}
                 title={r.title}

@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 通知/待办骨架下半空白+仪表盘提醒卡单条居中改顶部对齐 | frontend ui.tsx/app.css/Notifications/Todo/FollowupReminders、AGENTS.md | Spinner加fill模式（12行均分、min-height铺到首屏底），仅通知/待办整页启用，小卡不变；提醒列表行改自然高度flex-start顶部对齐，单条不再均分拉满卡高居中。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 aa10c41 二次验收剩余（backend+gateway正式重建，communication同digest重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 239470d1本地/服务器一致，部署前明文备份 /root/backups-pre-aa10c41-20261219/db.sql.gz（730K、600、gzip校验过），--no-deps部署mysql未动，四容器healthy、首页200新包index-D6c_shHY.js与本地一致、health ok、backend error0，镜像当前aa10c41/上一版1d3f0f7/回滚029a02d三版，磁盘41%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 二次验收剩余：新建客户必须置顶/留白骨架全站一致/通知×1省略/仪表盘提醒空白与趋势饱和蓝 | backend customers、frontend Notifications/ui/app.css/FollowupReminders/TrendChart.css、AGENTS.md | 今日新建/领取客户越过逾期档绝对置顶多条按时间倒序；通用Spinner改全宽分列骨架与TableSkeleton同形状去384空高、空状态居中、提醒列表行均分填满卡高；通知dupCount=1不显示×1且合并保留后端计数；趋势柱改浅蓝#c7def8/最高#7fb3ec（含app.css !important覆盖）。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 1d3f0f7 验收问题整批（backend+gateway正式重建，communication同digest重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 87304a0d本地/服务器一致，部署前明文备份 /root/backups-pre-1d3f0f7-20261219/db.sql.gz（730K、600、270表），--no-deps部署mysql未动，四容器healthy、首页200新包index-B9o5HGs7.js与本地一致、health ok、backend error0，镜像当前1d3f0f7/上一版029a02d/回滚bc20aa7三版，磁盘43%。未做大哥登录态真点验收。本行仅文档 |
