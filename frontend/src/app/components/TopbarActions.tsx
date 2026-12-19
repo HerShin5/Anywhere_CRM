@@ -136,7 +136,7 @@ function NotificationBell() {
     setError("");
     try {
       const r = await apiClient<{ messages?: InternalMessage[]; unreadCount?: number }>("/api/internal-messages");
-      setItems((r.messages ?? []).slice(0, RECENT_LIMIT));
+      setItems([...new Map((r.messages ?? []).map((m) => [`${m.subject}|${m.content ?? ""}`, m])).values()].slice(0, RECENT_LIMIT));
       if (typeof r.unreadCount === "number") setUnread(Math.max(0, r.unreadCount));
     } catch {
       setError("通知没加载出来，检查一下网络，再点一次铃铛试试。");

@@ -9,6 +9,7 @@
  * 2. 金额只做合同口径，由明细汇总，不接受外部覆盖。
  * 3. 订单模块不得写客户跟进记录（那是业绩考核的数据源，写入不可逆）。
  */
+import { shanghaiDateKey } from "./local-date.js";
 import type { CrmStore } from "./store.js";
 import { randomIdSuffix } from "./ids.js";
 import type {
@@ -118,8 +119,9 @@ export function sumOrderItems(items: Array<Pick<OrderItem, "amount">>): number {
  * MySQL 唯一索引是最后一道兜底，撞号时由调用方重试。
  */
 export function nextOrderNo(store: Pick<CrmStore, "orders">, now = new Date()): string {
-  const year = String(now.getFullYear()).slice(-2);
-  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const key = shanghaiDateKey(now);
+  const year = key.slice(2, 4);
+  const month = key.slice(5, 7);
   const prefix = `AW-SO-${year}${month}-`;
   let max = 0;
   for (const order of store.orders) {

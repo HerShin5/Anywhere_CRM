@@ -2471,3 +2471,34 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 .saved-view-chip.on, .saved-view-chip-wrap.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 .sidebar .nav-item.active { background: var(--brand); color: #fff; }
 .sidebar .nav-item.active .nav-count { background: rgba(255,255,255,.22); color: #fff; }
+
+/* ===== 2026-12-19 全站点检整批 ===== */
+/* 选中态全统一蓝：deep页签黑pill/商机白pill/文件分类/通用tab */
+.deep-tab.is-active, [role="tab"][aria-selected="true"] { background: var(--brand); color: #fff; border-color: var(--brand); box-shadow: none; }
+.deals-view-pill button.is-on { background: var(--brand); color: #fff; box-shadow: none; }
+.seg button.on, .seg button.is-on, .chip.on, .chip.is-active, .filter-chip.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+/* 空状态/卡片底部留白收敛 */
+.empty { padding: 14px 16px; }
+.skeleton-wrap { min-height: 120px; }
+.card { min-height: 0; }
+/* 表格列宽/截断：单元格限宽换行，首列更宽 */
+.table td, .table th { max-width: 300px; overflow-wrap: anywhere; }
+.table td:first-child, .table th:first-child { max-width: 380px; }
+/* 骨架闪烁：扫光放慢降对比 */
+.skeleton::after { animation-duration: 2.6s; opacity: .5; }
+/* 通知截断放宽 */
+.topbar-notif-item { max-width: 420px; }
+.topbar-notif-subject, .topbar-notif-body { overflow-wrap: anywhere; white-space: normal; }
+/* 仪表盘趋势柱去橙走蓝，时钟留白收 */
+.trend-bar, .dash-trend-bar, [class*="trend"] [class*="bar"] { background-color: var(--brand); }
+.world-clock, .clock-card { min-height: 0; }
+/* 侧栏收起角标不裁切 */
+.sidebar.collapsed .nav-item { overflow: visible; }
+.sidebar.collapsed .nav-count { position: absolute; top: 2px; right: 2px; z-index: 2; }
+.sidebar.collapsed .nav-item { position: relative; }
+/* 角色复选热区 */
+.modal-body input[type="checkbox"], .modal-body input[type="radio"] { width: 20px; height: 20px; min-width: 20px; }
+.modal-body label:has(> input[type="checkbox"]) { min-height: 36px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+/* 日期/备忘截断 */
+.memo-card, .feed-item, .dash-feed-item { overflow-wrap: anywhere; }
+:root, :root[data-palette], html[data-palette] { --chart-bar: #0071e3; --chart-bar-dim: #bcd9fb; --chart-line: #0071e3; }

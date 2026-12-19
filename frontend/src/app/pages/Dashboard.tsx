@@ -432,6 +432,8 @@ export function Dashboard() {
               value={String(stats.customers)}
               countTo={stats.customers}
               delta="团队范围"
+              progress={100}
+              target="团队范围全部客户"
               icon={ICONS.customers ? <ICONS.customers /> : undefined}
             />
             <StatCard
