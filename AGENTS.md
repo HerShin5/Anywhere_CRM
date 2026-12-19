@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 刷新首帧骨架铺满修复 | frontend index.html/main.tsx/app.css | 真根因：刷新首帧依次为空#root、auth纯文字加载中、路由Suspense仅3条14px淡线，TableSkeleton要等Customers chunk+接口才出现；改index内联boot骨架铺满视口、auth与Suspense统一PageSkeleton（标题+工具条+8行表骨架）。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 8e67340 复验四修+esbuild修复（gateway正式重建，未注入dist） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 13dda432本地/服务器一致，正式重建gateway 8e67340成功（esbuild install.js对齐后），backend/communication同digest重打标签未重建、mysql未动，--no-deps部署四容器healthy、首页200新包index-KjX_bVt_.js与本地一致、Customers chunk含width6%、health ok、backend error0，镜像当前8e67340/上一版50cf2bc/回滚e23080f三版，磁盘42%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | gateway正式重建esbuild版本不一致修复 | deploy/docker-compose/Dockerfile.gateway | npm ci --ignore-scripts后vite嵌套esbuild0.25.12借顶层0.28.2二进制致构建失败（上批被迫注入dist）；Dockerfile补跑两处esbuild install.js对齐二进制，whatsapp-plugin同理。未做登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 复验四修：标签列仍约1/6/骨架只顶部 | frontend Customers/ui.tsx/app.css | 客户页用TableSkeleton非Spinner，旧.skeleton-row grid4列塞6块+行高18+骨架色# f3f4f6太淡致只剩顶部淡线→TableSkeleton独立6列8行min-height448行高56、骨架色加深、Spinner8行高20；标签8%→6%钉死data-col、公司19→22联系人9→10操作16→14。本地Chromium真实CSS量测标签72/1200=6% fixed、骨架448px。验证 frontend build+test289。未做登录态真点验收 |

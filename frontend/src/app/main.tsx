@@ -74,18 +74,34 @@ const SalesDistillation = lazy(() => import("./pages/SalesDistillation").then((m
 const ModuleConfig = lazy(() => import("./pages/ModuleConfig").then((m) => ({ default: m.ModuleConfig })));
 const PlatformDeep = lazy(() => import("./pages/deep/PlatformDeep").then((m) => ({ default: m.PlatformDeep })));
 
+function PageSkeleton({ full = false }: { full?: boolean }) {
+  return (
+    <div className={`route-skeleton${full ? " route-skeleton-full" : ""}`} role="status" aria-label="加载中">
+      <div className="route-skeleton-head"><div className="skeleton" /><div className="skeleton" /></div>
+      <div className="route-skeleton-tools"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
+      <div className="route-skeleton-table" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div className="route-skeleton-row" key={i}>
+            <div className="skeleton" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AppInner() {
   const route = useRoute();
   const { user, loading } = useAuth();
   const loginPage = (
     <ErrorBoundary key="login" variant="page">
-      <Suspense fallback={<div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>}>
+      <Suspense fallback={<PageSkeleton full />}>
         <Login />
       </Suspense>
     </ErrorBoundary>
   );
   if (route.name === "login") return loginPage;
-  if (loading) return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>加载中…</div>;
+  if (loading) return <PageSkeleton full />;
   if (!user) return loginPage;
   // 直达 hash 也要过角色名单：菜单看不到的页面不渲染（后端接口闸同口径 403 兜底）。
   const routeDef = ROUTES.find((r) => r.name === route.name);
@@ -103,7 +119,7 @@ function AppInner() {
   return (
     <Layout>
       <ErrorBoundary key={route.name} variant="page">
-      <Suspense fallback={<div className="skeleton-wrap" role="status" aria-label="加载中" style={{ padding: 32 }}><div className="skeleton" style={{ width: "42%", height: 14 }} /><div className="skeleton" style={{ width: "88%", height: 14 }} /><div className="skeleton" style={{ width: "71%", height: 14 }} /></div>}>
+      <Suspense fallback={<PageSkeleton />}>
       {route.name === "dashboard" && <Dashboard />}
       {route.name === "customers" && <Customers />}
       {route.name === "leads" && <Leads />}
