@@ -10,12 +10,12 @@
 .trend-bars { position: relative; display: flex; align-items: flex-end; gap: 18px; height: 180px; padding: 8px 4px 0 36px; border-bottom: 1px solid var(--line); }
 .trend-bar-col { flex: 1; display: grid; grid-template-rows: 18px 1fr 22px; height: 100%; }
 .trend-bar-val { font-size: 13px; font-weight: 700; justify-self: center; align-self: end; line-height: 18px; }
-.trend-bar { transition: height 500ms cubic-bezier(.22,1,.36,1); width: 100%; max-width: 36px; background: var(--chart-bar-dim); justify-self: center; align-self: end; }
-.trend-bar.is-max { background: var(--chart-bar); }
+.trend-bar { transition: height 500ms cubic-bezier(.22,1,.36,1); width: 100%; max-width: 36px; background: #c7def8; justify-self: center; align-self: end; }
+.trend-bar.is-max { background: #7fb3ec; }
 .trend-bar--rounded { border-radius: 6px 6px 0 0; }
-.trend-bar--flat { border-radius: 0; background: var(--chart-bar-dim); }
-.trend-bar--flat.is-max { background: var(--chart-bar); }
-.trend-bar--gradient { border-radius: 6px 6px 0 0; background: linear-gradient(180deg, var(--chart-bar), var(--chart-bar-dim)); }
+.trend-bar--flat { border-radius: 0; background: #c7def8; }
+.trend-bar--flat.is-max { background: #7fb3ec; }
+.trend-bar--gradient { border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #7fb3ec, #c7def8); }
 .trend-bar-label { font-size: 13px; color: #64748b; justify-self: center; align-self: start; line-height: 22px; }
 
 /* ---- Y 轴刻度线与网格线（柱状竖条用；曲线用 SVG 里的 .trend-grid，同一口径） ---- */
@@ -29,8 +29,8 @@
 .trend-hbar-row { display: flex; align-items: center; gap: 10px; }
 .trend-hbar-label { font-size: 13px; color: var(--muted); width: 28px; flex: 0 0 28px; }
 .trend-hbar-track { flex: 1; height: 18px; background-color: transparent; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; }
-.trend-hbar-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); height: 100%; background: var(--chart-bar-dim); border-radius: 0 4px 4px 0; }
-.trend-hbar-fill.is-max { background: var(--chart-bar); }
+.trend-hbar-fill { transition: width 500ms cubic-bezier(.22,1,.36,1); height: 100%; background: #c7def8; border-radius: 0 4px 4px 0; }
+.trend-hbar-fill.is-max { background: #7fb3ec; }
 .trend-hbar-val { font-size: 13px; font-weight: 700; width: 24px; text-align: right; }
 
 /* ---- 曲线（SVG）：线 / 面积 / 圆点 / 数值 / 月份标签 ----

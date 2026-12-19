@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 二次验收剩余：新建客户必须置顶/留白骨架全站一致/通知×1省略/仪表盘提醒空白与趋势饱和蓝 | backend customers、frontend Notifications/ui/app.css/FollowupReminders/TrendChart.css、AGENTS.md | 今日新建/领取客户越过逾期档绝对置顶多条按时间倒序；通用Spinner改全宽分列骨架与TableSkeleton同形状去384空高、空状态居中、提醒列表行均分填满卡高；通知dupCount=1不显示×1且合并保留后端计数；趋势柱改浅蓝#c7def8/最高#7fb3ec（含app.css !important覆盖）。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 1d3f0f7 验收问题整批（backend+gateway正式重建，communication同digest重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 87304a0d本地/服务器一致，部署前明文备份 /root/backups-pre-1d3f0f7-20261219/db.sql.gz（730K、600、270表），--no-deps部署mysql未动，四容器healthy、首页200新包index-B9o5HGs7.js与本地一致、health ok、backend error0，镜像当前1d3f0f7/上一版029a02d/回滚bc20aa7三版，磁盘43%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 验收问题整批修：数据口径/客户排序/自动流停用禁用/日志覆盖/留白列宽骨架/线索操作列/角色分组全选 | frontend Dashboard/AutoFlow/Leads/UiAccess/Orders/Products/Files/DailyReports/Cases/PlanTasks/app.css、backend workspace/customers/trade-documents/mail/reports/knowledge-exams、AGENTS.md | 仪表盘线索用接口total+缓存键v3、通知角标与列表同去重口径；客户同档今日新建置顶；停用规则立即运行禁用；日志补单据日报待办备忘邮件模板案例资料计划提醒报表备注；线索已转化占位对齐、角色分组全选与展开分离走确认弹窗、通知全宽/空状态收紧/订单明细与产品单价列宽/商机操作间距/日报案例计划骨架fill/文件骨架去重。订单createdAt为服务器now生成，2025为测试填值非时钟。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 029a02d 骨架衔接对齐（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 808b6a31本地/服务器一致，正式重建gateway 029a02d --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-DFF2qjlR.js与本地一致、health ok、backend error0，镜像当前029a02d/上一版bc20aa7/回滚8770d5d三版，磁盘42%。未做大哥登录态真点验收。本行仅文档 |

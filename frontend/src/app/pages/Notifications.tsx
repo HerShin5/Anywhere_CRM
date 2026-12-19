@@ -34,7 +34,7 @@ export function Notifications() {
       for (const m of r.messages ?? []) {
         const k = `${m.subject}|${m.content}`;
         const prev = merged.get(k);
-        if (prev) prev.dupCount = (prev.dupCount ?? 1) + 1;
+        if (prev) prev.dupCount = (prev.dupCount ?? 1) + ((m as { dupCount?: number }).dupCount ?? 1);
         else merged.set(k, { ...m });
       }
       setItems([...merged.values()]);
@@ -118,7 +118,7 @@ export function Notifications() {
                 >
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                     {unreadItem && <span className="topbar-notif-dot is-on" aria-hidden="true" style={{ marginTop: 0 }} />}
-                    <span className="notif-subject" style={{ fontSize: 15 }}>{maskPhoneNumbers(m.subject) || "（无主题）"}{(m as { dupCount?: number }).dupCount ? ` ×${(m as { dupCount?: number }).dupCount}` : ""}</span>
+                    <span className="notif-subject" style={{ fontSize: 15 }}>{maskPhoneNumbers(m.subject) || "（无主题）"}{((m as { dupCount?: number }).dupCount ?? 1) > 1 ? ` ×${(m as { dupCount?: number }).dupCount}` : ""}</span>
                     <span style={{ fontSize: 13, color: "var(--muted)" }}>
                       {senderLabel(m)} · {fmtNotificationTime(m.createdAt)} · {unreadItem ? "未读" : "已读"}
                     </span>

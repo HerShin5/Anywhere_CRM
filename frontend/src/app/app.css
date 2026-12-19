@@ -2506,9 +2506,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 /* 趋势图：柱分深浅可辨（最高实心蓝、其余浅蓝），坐标/网格中性灰去橙。
    html:root 特异性压过配色块 :root[data-palette="graphite-amber"] 的橙 chart 变量。 */
 html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-line:#0071e3; --chart-area:rgba(0,113,227,.12); }
-.trend-bar, .trend-hbar-fill { background: var(--chart-bar-dim) !important; }
-.trend-bar.is-max, .trend-hbar-fill.is-max { background: var(--chart-bar) !important; }
-.trend-bar--gradient { background: linear-gradient(180deg,var(--chart-bar),var(--chart-bar-dim)) !important; }
+.trend-bar, .trend-hbar-fill { background: #c7def8 !important; }
+.trend-bar.is-max, .trend-hbar-fill.is-max { background: #7fb3ec !important; }
+.trend-bar--gradient { background: linear-gradient(180deg,#7fb3ec,#c7def8) !important; }
 .trend-ylabel, .trend-bar-label, .trend-grid-label, .trend-point-label { color: #64748b !important; fill: #64748b !important; }
 .trend-gridline { background: var(--line) !important; }
 .trend-grid, .trend-axis { stroke: var(--line) !important; }
@@ -2649,3 +2649,27 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .card-body > [role="status"] { width: 100%; box-sizing: border-box; }
 .skeleton-wrap { width: 100%; box-sizing: border-box; }
 .skeleton-wrap > .skeleton { max-width: 100%; }
+
+/* ===== 2026-12-19 二次验收：留白/骨架全站一致 + 仪表盘提醒填满 ===== */
+/* 通用 Spinner 改与 TableSkeleton 同形状：全宽分列行 + 发丝分隔，
+   不再是左侧参差淡条 + 384px 空高；小卡内也不撑出大片空白。 */
+.skeleton-wrap.skeleton-list { min-height: 0; gap: 0; }
+.skeleton-list-row { display: grid; grid-template-columns: 34% 22% 22% 22%; gap: 3%; align-items: center; min-height: 52px; padding: 14px 10px; border-bottom: 1px solid var(--line-soft); box-sizing: border-box; }
+.skeleton-list-row:last-child { border-bottom: 0; }
+.card-body > [role="status"] { padding: 0 !important; }
+@media (max-width: 768px) { .skeleton-list-row { grid-template-columns: 46% 27% 27%; } .skeleton-list-row .skeleton:nth-child(n+4) { display: none; } }
+/* 空状态/短卡：内容自然高、上下对称，不再靠 min-height 硬撑下半屏；
+   仪表盘格内空状态居中填满格高（提醒卡无到期时不留大空白）。 */
+.empty { display: grid; place-content: center; gap: 2px; }
+.dash-cell .card-body:has(> .empty:only-child),
+.dash-cell .card-body:has(> .dash-reminder-empty:only-child) { display: flex; flex-direction: column; justify-content: center; }
+.dash-reminder-empty { display: grid; place-content: center; gap: 12px; text-align: center; min-height: 100%; }
+.dash-reminder-empty > div:last-child { text-align: center; }
+/* 提醒列表填满卡高：行均分剩余高，少条数时不全挤顶部留大空白。 */
+.dash-reminder-list { display: flex; flex-direction: column; min-height: 100%; }
+.dash-reminder-list > .feed-item { flex: 1 1 auto; min-height: 44px; }
+.dash-cell .card-body:has(> .dash-reminder-list:only-child) { display: flex; flex-direction: column; }
+.dash-cell .card-body > .dash-reminder-list { flex: 1 1 auto; }
+/* 页面留白统一：页头/卡片节奏一致，短页内容靠上不拉伸。 */
+.page-grid { align-content: start; }
+.card-body { padding-bottom: 14px; }

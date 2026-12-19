@@ -107,7 +107,7 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <div>
+        <div className="dash-reminder-empty">
           <EmptyState title="没有到期的跟进" hint="今天到期或已逾期的跟进提醒会列在这里。" />
           <div style={{ marginTop: 12 }}>
             <Button magnetic onClick={() => navigate("/reminders")}>
@@ -116,7 +116,7 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
           </div>
         </div>
       ) : (
-        <div>
+        <div className="dash-reminder-list">
           {shown.map((r) => {
             const overdue = isOverdueReminder(r, now);
             return (

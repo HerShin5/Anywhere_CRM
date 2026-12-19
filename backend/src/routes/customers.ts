@@ -566,8 +566,9 @@ export function registerCustomersRoutes(app: Express) {
         const t = Date.parse((c as { updatedAt?: string }).updatedAt || c.createdAt || "");
         return Number.isNaN(t) ? -1 : Math.max(0, Math.floor((Date.now() - t) / 86400000));
       };
-      // 今天新建/领取的客户同档置顶（「先跟谁」分档不变：逾期仍在今天/无下一步/未来之前）；
-      // 非今日新建仍按原口径：有下一步按时间升序，无下一步按闲置降序。
+      // 今天新建/领取的客户必须置顶（验收口径：新建完刷新第一行就是它，
+      // 不被逾期档压下去）；多个今日新建按新建时间倒序。
+      // 非今日新建仍按原口径：逾期→今天→无下一步→未来。
       const freshAt = (c: Customer) => {
         const at = [c.createdAt || "", c.claimedAt || ""]
           .filter((v) => shanghaiDateKey(v) === today)
@@ -576,10 +577,10 @@ export function registerCustomersRoutes(app: Express) {
         return Number.isNaN(t) ? 0 : t;
       };
       ordered = [...filtered].sort((a, b) => {
-        const ra = rank(a.id); const rb = rank(b.id);
-        if (ra !== rb) return ra - rb;
         const fa = freshAt(a); const fb = freshAt(b);
         if (fa || fb) return fb - fa;
+        const ra = rank(a.id); const rb = rank(b.id);
+        if (ra !== rb) return ra - rb;
         const na = nextAt.get(a.id); const nb = nextAt.get(b.id);
         if (na && nb && na !== nb) return na < nb ? -1 : 1;
         if (!na && !nb && idle(a) !== idle(b)) return idle(b) - idle(a);
