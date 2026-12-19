@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-19 | 听澜🌊 | 部署 b07ba83 压测整批（backend+gateway+communication正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 fcb1e28e本地/服务器一致，部署前明文备份 /root/backups-pre-b07ba83-20261219/db.sql.gz（1.4M、600、gzip校验过），--no-deps部署mysql未动，四容器healthy、首页200、health ok、backend error0，镜像当前b07ba83/上一版847d07c/回滚aa10c41三版，磁盘43%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 压测问题整批修 | frontend/backend/whatsapp-plugin、AGENTS.md | WhatsApp限量200/渲染100/retry0/遮罩20秒；商机限量显示更多、待办日报备忘分页20；客户金额线索评分订单全局服务端排序三态、翻页回顶、默认序id兜底；单据旧图恢复每用户一次、useQuery保留旧表、计数口径、去stagger。未做大哥登录态真点验收 |
 |-------|------|------|------|
 | 2026-12-19 | 听澜🌊 | 部署 847d07c 通知/待办骨架+提醒顶部对齐（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 07d64fdd本地/服务器一致，正式重建gateway 847d07c --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-MOBB5DWK.js与本地一致、health ok、backend error0，镜像当前847d07c/上一版aa10c41/回滚1d3f0f7三版，磁盘42%。未做大哥登录态真点验收。本行仅文档 |
