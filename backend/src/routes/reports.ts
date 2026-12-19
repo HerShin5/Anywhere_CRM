@@ -22,7 +22,7 @@ import {
   roundMoneyValue
 } from "../server-core.js";
 import { addDaysToDateKey, monthEndDateKey, shanghaiDateKey, shanghaiToday } from "../local-date.js";
-import { auditOp } from "../audit-log.js";
+import { auditOp, auditOpLogged } from "../audit-log.js";
 
 function isHistoricalTodo(todo: Todo) {
   return Boolean(todo.historyAt);
@@ -584,6 +584,8 @@ export function registerReportsRoutes(app: Express) {
     }
     user.reportNote = body.note.trim();
     await store.persist();
+    // 只记动作与长度，不把备注原文写进系统日志。
+    await auditOpLogged(store, req.user!, "保存报表备注", "保存经营报表备注", { objectLabel: "经营报表备注", objectHref: "#/reports", noteLength: user.reportNote.length });
     res.json({ note: user.reportNote });
   }));
 }

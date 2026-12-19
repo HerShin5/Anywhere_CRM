@@ -22,6 +22,7 @@ import { runCliSummary } from "../cli-ai.js";
 import { cleanTranslatedText } from "../translation-plugin.js";
 import { type MailTemplate, type OutboundEmailLog } from "../types.js";
 import { getStore } from "../store.js";
+import { auditOpLogged } from "../audit-log.js";
 import { assertCrmOutreachEligible, assertProspectEmailOutreachEligible } from "../prospect-outreach-eligibility.js";
 import { findOutboundTouchpointByMessageId, recordProspectEngagementEvent } from "../prospect-outreach.js";
 import { emailTrackingSecret, emailTrackingStatus, extractInlineDataImages, messageIdDomain, normalizeMessageIdValue, sanitizeEmailHtml, setEmailTrackingRuntimeBaseUrl, TRANSPARENT_GIF, verifyClickToken, verifyOpenToken } from "../email-tracking.js";
@@ -935,6 +936,7 @@ export function registerMailRoutes(app: Express) {
     };
     store.mailTemplates.unshift(template);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建邮件模板", `新建邮件模板「${template.name}」`, { objectLabel: template.name, objectHref: "#/mail" });
     res.json({ template: mailTemplateView(template) });
   }));
 
@@ -969,6 +971,7 @@ export function registerMailRoutes(app: Express) {
     };
     store.mailTemplates[index] = updated;
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存邮件模板", `保存邮件模板「${updated.name}」`, { objectLabel: updated.name, objectHref: "#/mail" });
     res.json({ template: mailTemplateView(updated) });
   }));
 

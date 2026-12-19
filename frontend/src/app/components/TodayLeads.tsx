@@ -1,6 +1,6 @@
 /**
  * 今日新增线索（仪表盘模块，H2 批）。
- * 数据复用仪表盘已有的线索缓存：useQuery("dashboard-leads-v2")，不另发请求。
+ * 数据复用仪表盘已有的线索缓存：useQuery("dashboard-leads-v3")，不另发请求。
  * 口径：createdAt 是今天的线索（MonthLeads.tsx 的本月写法改成今天），
  * 按 createdAt 倒序取 5 条；每行公司名 + 国家 + 分数徽章（复用 MonthLeads
  * 的 calcLeadScore 与评分色：≥80 brand / ≥60 amber / 其余 muted）；
@@ -35,7 +35,7 @@ function scoreTone(score: number): "brand" | "amber" | "muted" {
 }
 
 export function TodayLeads({ dragHandle, editExtra }: { dragHandle?: ReactNode; /** F2：编辑模式标题栏控件（尺寸预设 + 删除），Dashboard 传；不传时标题栏与原来一模一样 */ editExtra?: ReactNode }) {
-  const q = useQuery("dashboard-leads-v2", () => api.leads.list());
+  const q = useQuery("dashboard-leads-v3", () => api.leads.list());
   const now = useMemo(() => new Date(), []);
 
   const { rows, todayCount } = useMemo(() => {

@@ -425,6 +425,41 @@ export function UiAccess() {
     }
   }
 
+  /**
+   * 分组标题行全选框：与展开按钮分离（点框不展开/收起）。
+   * 未全开 → 整组补齐未开项；已全开 → 整组关闭可关项（基础权限保留）。
+   * 两条路都先弹窗列清每一项，与模块开关同口径，不直接落库。
+   */
+  function onGroupToggle(group: string, groupModules: ModuleView[]) {
+    if (!selected || busy) return;
+    const perms = groupModules.flatMap((m) => m.perms);
+    const missing = perms.filter((p) => grantOf(p) === "none");
+    if (missing.length) {
+      setPending({
+        title: `全选开通「${group}」分组（新增 ${missing.length} 项）`,
+        kind: "grant",
+        items: missing,
+        retained: [],
+        scopes: Object.fromEntries(missing.map((p) => [p.code, defaultScope(p)])),
+        reason: `界面开通：全选开通分组 ${group}`,
+        successMsg: `「${group}」分组已全选开通，角色「${selected.name}」新增 ${missing.length} 项权限。`,
+      });
+      return;
+    }
+    const retained = perms.filter((p) => baselineOf(p));
+    const items = perms.filter((p) => !baselineOf(p) && grantOf(p) !== "none");
+    if (!items.length) return;
+    setPending({
+      title: `取消全选「${group}」分组（关闭 ${items.length} 项）`,
+      kind: "revoke",
+      items,
+      retained,
+      scopes: {},
+      reason: `界面开通：取消全选分组 ${group}`,
+      successMsg: `「${group}」分组已取消全选，角色「${selected.name}」失去 ${items.length} 项权限。`,
+    });
+  }
+
   /** 细项开关：危险项开通先弹窗确认；关闭直接生效；基础权限锁定。 */
   function onPermSwitch(m: ModuleView, p: OverviewPermission) {
     if (!selected || busy || baselineOf(p)) return;
@@ -670,11 +705,37 @@ export function UiAccess() {
                 const rows = visibleModules.filter((m) => m.group === group);
                 if (!rows.length) return null;
                 const allRows = modules.filter((m) => m.group === group);
+                const groupPerms = allRows.flatMap((m) => m.perms);
+                const groupGranted = groupPerms.filter((p) => grantOf(p) !== "none").length;
+                const groupAll = groupPerms.length > 0 && groupGranted === groupPerms.length;
+                const groupSome = groupGranted > 0 && !groupAll;
+                const groupRemovable = groupPerms.some((p) => !baselineOf(p) && grantOf(p) !== "none");
                 const groupOpen = isGroupOpen(group);
                 const panelId = `ua-group-panel-${group}`;
                 return (
                   <section key={group} className="ua-group" aria-label={`${group}分组`}>
                     <h2 className="ua-group-title">
+                      <label
+                        className="ua-group-check"
+                        title={
+                          groupAll
+                            ? groupRemovable
+                              ? `取消全选「${group}」分组（先弹窗确认，基础权限保留）`
+                              : `「${group}」分组全是预设基础权限，不能整组关闭`
+                            : `全选开通「${group}」分组全部 ${groupPerms.length} 项权限（先弹窗确认）`
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={groupAll}
+                          ref={(el) => {
+                            if (el) el.indeterminate = groupSome;
+                          }}
+                          disabled={!selected || Boolean(busy) || (groupAll && !groupRemovable)}
+                          aria-label={`全选「${group}」分组权限`}
+                          onChange={() => onGroupToggle(group, allRows)}
+                        />
+                      </label>
                       <button
                         type="button"
                         className="ua-group-head"

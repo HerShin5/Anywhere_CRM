@@ -96,7 +96,10 @@ export function Dashboard() {
   // v2 key：旧缓存里的商机可能缺 currency，首帧会把跨币种误算成单币种合计；
   // 换 key 直接丢旧形状，首帧走骨架，新数回来即按币种分列。
   const customers = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
-  const leads = useQuery("dashboard-leads-v2", () => api.leads.list());
+  // v3 key：线索总数改用接口 total（不再拿分页/缓存数组长度冒充总数），
+  // 换 key 丢掉没有 total 的旧缓存形状，首帧走骨架、新数回来即为真总数。
+  // 趋势/本月新增仍按返回数组算（接口只回一页时为该页口径，与此前一致）。
+  const leads = useQuery("dashboard-leads-v3", () => api.leads.list());
   const deals = useQuery("dashboard-deals-v2", () => api.deals.list());
 
   // 有缓存先显示（stale-while-revalidate）：失效/过期只在后台刷新，
@@ -107,6 +110,7 @@ export function Dashboard() {
   const stats = useMemo(() => {
     const cs = customers.data?.customers ?? [];
     const ls = leads.data?.leads ?? [];
+    const leadsTotal = leads.data?.total ?? 0;
     const ds = deals.data?.deals ?? [];
     const events = (deals.data?.events ?? []) as DealEventRow[];
     const now = new Date();
@@ -169,9 +173,9 @@ export function Dashboard() {
     const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
     return {
       customers: cs.length,
-      leads: ls.length,
+      leads: leadsTotal,
       leadsThisMonth: leadsThisMonth.length,
-      leadsPct: pct(leadsThisMonth.length, ls.length),
+      leadsPct: pct(leadsThisMonth.length, leadsTotal),
       active: active.length,
       won: won.length,
       newDealsActive: newDealsActive.length,

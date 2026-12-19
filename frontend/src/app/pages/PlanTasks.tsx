@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, TableSkeleton, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DateTimePicker } from "../components/DatePicker";
 
@@ -253,7 +253,7 @@ export function PlanTasks() {
 
       <Card>
         {q.loading ? (
-          <Spinner />
+          <TableSkeleton fill />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (

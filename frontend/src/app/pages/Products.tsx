@@ -244,8 +244,8 @@ export function Products() {
                 ))}
               </datalist>
             </label>
-            <div style={{ display: "flex", gap: 12 }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+            <div className="product-price-row" style={{ display: "flex", gap: 12 }}>
+              <label className="product-price-field" style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 单价
                 <Input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} inputMode="decimal" placeholder="0" />
               </label>
