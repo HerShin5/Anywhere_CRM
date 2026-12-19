@@ -2567,7 +2567,8 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .table.table-fixed th[data-col="tags"], .table.table-fixed td[data-col="tags"] { width: 6% !important; padding-inline: 6px; }
 .table-skeleton { display: grid; width: 100%; min-height: 448px; align-content: start; }
 /* 列表页卡内骨架铺到首屏底：卡顶距视口顶238+卡头36+卡体上10，底留内容下边距16+卡体下14 */
-.table-skeleton-fill { min-height: calc(100dvh - 314px); grid-auto-rows: 1fr; align-content: stretch; }
+.table-skeleton-fill { min-height: calc(100dvh - 386px); grid-auto-rows: 1fr; align-content: stretch; }
+.table-skeleton-thead { display:flex; align-items:center; height:48px; padding:0 10px; border-bottom:1px solid var(--line); box-sizing:border-box; }
 .table-skeleton-row { display: grid; grid-template-columns: 22% 10% 14% 10% 8% 12%; gap: 4%; align-items: center; min-height: 52px; padding: 14px 10px; border-bottom: 1px solid var(--line-soft); box-sizing: border-box; }
 .table-skeleton .skeleton, .skeleton-wrap .skeleton { background: #e3e7ee; }
 :root[data-color-scheme="dark"] .table-skeleton .skeleton, :root[data-color-scheme="dark"] .skeleton-wrap .skeleton { background: #2c313a; }
@@ -2582,17 +2583,17 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .route-skeleton-head { display:grid; gap:8px; height:50px; flex:none; }
 .route-skeleton-head .skeleton:first-child { width:180px; height:28px; }
 .route-skeleton-head .skeleton:last-child { width:min(460px,70%); height:14px; }
-.route-skeleton-tools { display:grid; grid-template-columns:280px 160px 1fr; gap:8px; height:44px; margin-top:12px; flex:none; }
+.route-skeleton-tools { display:grid; grid-template-columns:280px 160px 1fr; gap:8px; height:44px; margin-top:24px; flex:none; }
 .route-skeleton-tools .skeleton { height:44px; }
 .route-skeleton-tools .skeleton:last-child { width:120px; justify-self:end; }
-.route-skeleton-views { height:32px; margin-top:12px; flex:none; }
+.route-skeleton-views { height:32px; margin-top:24px; flex:none; }
 .route-skeleton-views .skeleton { width:240px; height:32px; }
-.route-skeleton-table { display:flex; flex-direction:column; flex:1; min-height:0; margin-top:12px; padding:14px 16px; border:1px solid var(--line-soft); border-radius:12px; overflow:hidden; box-sizing:border-box; }
+.route-skeleton-table { display:flex; flex-direction:column; flex:1; min-height:0; margin-top:24px; padding:14px 16px 12px; border:1px solid var(--line-soft); border-radius:12px; overflow:hidden; box-sizing:border-box; }
 .route-skeleton-cardhead { height:22px; flex:none; }
 .route-skeleton-cardhead .skeleton { width:160px; height:22px; }
 .route-skeleton-seg { height:38px; margin-top:10px; flex:none; }
 .route-skeleton-seg .skeleton { width:min(420px,80%); height:38px; }
-.route-skeleton-thead { height:30px; margin-top:12px; flex:none; display:flex; align-items:center; border-bottom:1px solid var(--line-soft); }
+.route-skeleton-thead { height:48px; margin-top:12px; flex:none; display:flex; align-items:center; border-bottom:1px solid var(--line-soft); }
 .route-skeleton-thead .skeleton { width:100%; height:14px; }
 .route-skeleton-row { display:grid; grid-template-columns:26% 16% 18% 16% 12%; gap:3%; align-items:center; flex:1; min-height:52px; padding:14px 10px; border-bottom:1px solid var(--line-soft); box-sizing:border-box; }
 .route-skeleton-row:last-child { border-bottom:0; }

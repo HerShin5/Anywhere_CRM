@@ -352,28 +352,28 @@ export function Customers() {
       />
 
       <Card spotlight title={<>客户 <span className="count-pill">{q.data ? total : "—"}</span></>}>
+          <div className="seg-row">
+            <div className="seg" role="tablist" aria-label="按状态筛选客户">
+              {CUSTOMER_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  className={tab === t.key ? "on" : undefined}
+                  onClick={() => setTab(t.key)}
+                >
+                  {t.label}{tabCounts ? ` ${tabCounts[t.key] ?? 0}` : ""}
+                </button>
+              ))}
+            </div>
+          </div>
         {q.loading ? (
           <TableSkeleton rows={12} fill />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : (
           <>
-            <div className="seg-row">
-              <div className="seg" role="tablist" aria-label="按状态筛选客户">
-                {CUSTOMER_TABS.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t.key}
-                    className={tab === t.key ? "on" : undefined}
-                    onClick={() => setTab(t.key)}
-                  >
-                    {t.label}{tabCounts ? ` ${tabCounts[t.key] ?? 0}` : ""}
-                  </button>
-                ))}
-              </div>
-            </div>
             {filtered.length === 0 ? (
               <EmptyState compact title="当前筛选下没有客户" hint={tabCounts ? `本范围共 ${tabCounts.all ?? 0} 个（跟进中 ${tabCounts.following ?? 0} · 已成交 ${tabCounts.won ?? 0} · 待联系 ${tabCounts.pending ?? 0}），换个签页看看。` : "换个签页、范围或关键词试试，也可以新建一个客户。"} />
             ) : (
