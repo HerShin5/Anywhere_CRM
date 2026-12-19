@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-19 | 听澜🌊 | 部署 1d2a325 WhatsApp加载更多常显+待办图标修复（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c919a0f6本地/服务器一致，正式重建gateway 1d2a325 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200、health ok、线上插件CSS/JS含conversation-load-more，镜像当前1d2a325/上一版edbe5fd/回滚b07ba83三版，磁盘53%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | WhatsApp加载更多固定底部常显大按钮+右栏跟进待办图标压字修复 | whatsapp-plugin WorkspacePage/styles、AGENTS.md | 加载更多原在会话列表滚动区底部首屏看不见→移出滚动区固定会话栏底部常显全宽44px主按钮显示剩余数；crm-todo首子CalendarClock被旧3px列覆盖挤压图标压字→改20px图标列+文字列。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 edbe5fd 压测残留（backend+gateway+communication正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 8019e64e本地/服务器一致，部署前明文备份 /root/backups-pre-edbe5fd-20261219/db.sql.gz（1.4M、600、gzip校验过），--no-deps部署mysql未动，四容器healthy、首页200新包index-BbWyy3YD.js与本地一致、health ok、backend error0，镜像当前edbe5fd/上一版b07ba83，磁盘51%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 压测残留修：WhatsApp真分页搜索/搜0条清窗/仪表盘口径标注/待办逾期组内排序/单据默认序与底部同步 | whatsapp-plugin repository/app/api/WorkspacePage+分页测试、frontend WhatsappPending/TodayTodos/TodayLeads/dashboard-layout/Todo/Documents/DocumentDeep、backend trade-documents、AGENTS.md | 会话联系人服务端COUNT+LIMIT/OFFSET q/page/pageSize与limit/offset total，旧无参数组兼容；前端50/页加载更多、搜0清选中；仪表盘标本人账号/未读会话与消息/今日逾期/今日新增口径；逾期组上海墙钟截止升序；单据新建倒序id兜底、底部随搜索筛选。未做大哥登录态真点验收 |
