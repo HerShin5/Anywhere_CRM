@@ -2673,3 +2673,12 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 /* 页面留白统一：页头/卡片节奏一致，短页内容靠上不拉伸。 */
 .page-grid { align-content: start; }
 .card-body { padding-bottom: 14px; }
+
+/* ===== 2026-12-19 通知/待办骨架铺满 + 提醒卡顶部对齐 ===== */
+/* 整页列表骨架（通知/待办）铺到首屏底：12 行均分剩余高，
+   不再固定 8 行只占上半、下半大片空白。小卡 Spinner 不受影响。 */
+.skeleton-wrap.skeleton-list-fill { min-height: max(520px, calc(100dvh - 320px)); grid-auto-rows: 1fr; align-content: stretch; }
+.skeleton-list-fill .skeleton-list-row { min-height: 52px; }
+/* 提醒卡：行自然高度顶部对齐，单条不再被均分拉满卡高居中留白。 */
+.dash-reminder-list { justify-content: flex-start; }
+.dash-reminder-list > .feed-item { flex: 0 0 auto; align-items: flex-start; }

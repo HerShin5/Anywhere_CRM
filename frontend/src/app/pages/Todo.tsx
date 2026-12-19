@@ -232,7 +232,7 @@ export function Todo() {
 
       <Card>
         {q.loading ? (
-          <Spinner />
+          <Spinner fill />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (

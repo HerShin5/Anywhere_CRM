@@ -550,7 +550,7 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export function Spinner() {
+export function Spinner({ fill = false }: { fill?: boolean } = {}) {
   // 转超过 3.5 秒给一句人话：是网络慢而不是页面死了（读请求 8 秒超时会自动重试/报错）。
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -559,8 +559,8 @@ export function Spinner() {
   }, []);
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 8, padding: "8px 16px" }}>
-      <div className="skeleton-wrap skeleton-list" aria-hidden="true" style={{ width: "100%" }}>
-        {Array.from({ length: 8 }, (_, i) => (
+      <div className={`skeleton-wrap skeleton-list${fill ? " skeleton-list-fill" : ""}`} aria-hidden="true" style={{ width: "100%" }}>
+        {Array.from({ length: fill ? 12 : 8 }, (_, i) => (
           <div key={i} className="skeleton-list-row">
             <div className="skeleton" style={{ width: "82%", height: 18 }} />
             <div className="skeleton" style={{ width: "68%", height: 18 }} />

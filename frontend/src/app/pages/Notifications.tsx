@@ -102,7 +102,7 @@ export function Notifications() {
       {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: "var(--rose)" }}>{error}</p>}
       <Card title="收件箱">
         {loading ? (
-          <Spinner />
+          <Spinner fill />
         ) : !items || items.length === 0 ? (
           <EmptyState title="收件箱是空的" hint="公告、商机提醒和站内信会出现在这里。" />
         ) : (
