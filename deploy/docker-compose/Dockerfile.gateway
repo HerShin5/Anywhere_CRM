@@ -8,12 +8,14 @@ COPY integration-worker/package.json integration-worker/package.json
 COPY anywhere-runner/package.json anywhere-runner/package.json
 COPY vendor vendor
 RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.prepare \
-    && npm ci --ignore-scripts --no-audit --no-fund
+    && npm ci --ignore-scripts --no-audit --no-fund \
+    && node node_modules/vite/node_modules/esbuild/install.js \
+    && node node_modules/esbuild/install.js
 COPY frontend frontend
 RUN npm run build --workspace frontend
 WORKDIR /app/whatsapp-plugin
 COPY whatsapp-plugin/package.json whatsapp-plugin/package-lock.json ./
-RUN npm ci --ignore-scripts --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund && (node node_modules/esbuild/install.js || true)
 COPY whatsapp-plugin ./
 RUN npm run build:web
 
