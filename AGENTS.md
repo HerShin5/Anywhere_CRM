@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 部署 50af3da 长下拉搜索修复（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 77de06bd 本地/服务器一致，正式重建 gateway 50af3da --no-deps 部署，backend/communication 同 digest 重打标签未重建、mysql 未动，纯前端未备份。四容器 healthy、首页200新包 index-Zs7cLqaO.js、/api/health ok、backend error 0，镜像当前/上一版/回滚三版，磁盘77%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 长下拉搜索真根因修复+选中态统一蓝 | frontend ui.tsx/app.css | 根因：弹窗内 Select Portal 挂 body 在 Dialog 模态层外，焦点被拉回触发按钮、键入只首字母定位；改 Portal 挂弹窗容器。另 onKeyDownCapture stopPropagation 杀自己回车/Esc 已去。默认视图 pill 黑底、侧栏当前深灰改主色蓝。验证本地 Playwright 真键盘弹窗内/外搜索过滤回车选中 PASS、frontend build+test289。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 dfe2f05 复验六修（backend+communication+gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 aa2353d1 本地/服务器一致，正式重建三镜像 --no-deps 部署，mysql 未动，四容器 healthy、首页200新包 index-D0Hn1isQ.js、/api/health ok、backend error 0，镜像当前/上一版/回滚三版，磁盘77%。部署前备份脚本 mysqldump 密码变量未展开致备份为空（20B），上一份 8120cda 备份仍在。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 复验六修：客户弹窗两列/热区36/日报Esc与dirty/长下拉搜索聚焦/主色蓝统一/搜客负责人可见可指定+骨架闪字/考试无人—/路由保存清空 | frontend app.css/ui.tsx/main.tsx/Customers/DailyReports/Exams/ProspectList、backend prospect-campaigns/routes prospect-list/organizations/knowledge-exams、whatsapp-plugin RoutingPage/styles | 根因：弹窗label flex-basis纵向撑高、主题选择器特异性压蓝、Radix抢搜索焦点、日报未接dirty、超管teamId=all滤空分配名单。验证 frontend build+test289、backend build、plugin build:web。未做大哥登录态真点验收 |
