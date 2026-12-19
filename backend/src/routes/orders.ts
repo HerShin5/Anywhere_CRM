@@ -191,9 +191,10 @@ export function registerOrdersRoutes(app: Express) {
         }
         if (!left.expectedShipAt && right.expectedShipAt) return 1;
         if (left.expectedShipAt && !right.expectedShipAt) return -1;
-        return String(right.createdAt).localeCompare(String(left.createdAt));
+        return String(right.createdAt).localeCompare(String(left.createdAt)) || String(right.id).localeCompare(String(left.id));
       });
 
+    const sortKey=String(req.query.sort||""); if(sortKey==="amount"||sortKey==="createdAt"){const dir=String(req.query.dir||"desc")==="asc"?1:-1; filtered.sort((a,b)=>((sortKey==="amount"?Number(a.amount||0)-Number(b.amount||0):String(a.createdAt).localeCompare(String(b.createdAt)))*dir)||String(b.id).localeCompare(String(a.id)));}
     const result = paginate(filtered, { paginated: true, page, pageSize });
 
     // 成交未建单：deal.orderId 为空且 orders 里也没有对应单（补偿锚点）

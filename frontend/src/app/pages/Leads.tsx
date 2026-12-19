@@ -62,11 +62,12 @@ export function Leads() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState("");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [debouncedKeyword, status]);
-  const q = useQuery(`leads-${debouncedKeyword}-${status}-${page}`, () =>
+  const q = useQuery(`leads-${debouncedKeyword}-${status}-${page}-${sort.key}-${sort.dir}`, () =>
     apiClient<{ leads: Lead[]; total: number }>(
-      `/api/leads?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
+      `/api/leads?page=${page}&pageSize=20${sort.key?`&sort=score&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}${status ? `&status=${encodeURIComponent(status)}` : ""}`,
     ),
   );
   // 保存视图：线索页现有筛选只有关键词+状态（均在后端白名单内），应用时恢复这两项。
@@ -264,8 +265,7 @@ export function Leads() {
               },
             ]}
             rows={rows}
-            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
-            stagger
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }} serverSort={{key:sort.key,dir:sort.dir,onChange:(key,dir)=>{setSort({key,dir});setPage(1);}}}
             selectedRowId={route.query.get("id") || rows.find((r) => routeQ && r.company === routeQ)?.id}
           />
         )}

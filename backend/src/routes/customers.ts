@@ -74,10 +74,12 @@ function publicPoolCustomersFor(user: SessionUser) {
   );
 }
 
-function customerPoolCounts(user: SessionUser) {
-  const mine = ownedCustomersFor(user, "mine");
-  const team = ownedCustomersFor(user, "team");
-  const publicPool = publicPoolCustomersFor(user);
+function customerPoolCounts(user: SessionUser, keyword = "") {
+  const match=(c:any)=>!keyword||[c.company,c.companyFullName,c.contact,c.country,c.whatsapp,c.telegram,c.wechat,c.phone,c.email,c.customerNumber].some((v:any)=>(v||"").toLowerCase().includes(keyword));
+  const mineAll = ownedCustomersFor(user, "mine"); const teamAll = ownedCustomersFor(user, "team"); const publicAll = publicPoolCustomersFor(user);
+  const mine = mineAll.filter(match);
+  const team = teamAll.filter(match);
+  const publicPool = publicAll.filter(match);
   const tabCount = (list: typeof team, tab: string) => list.filter((c) => {
     if (tab === "won") return c.lifecycleStatus === "won";
     if (tab === "pending") return c.lifecycleStatus !== "won" && isPendingCustomerStage(c.stage);
@@ -90,7 +92,7 @@ function customerPoolCounts(user: SessionUser) {
     mineCount: mine.length,
     teamCount: team.length,
     publicCount: publicPool.length,
-    scopeCounts: { mine: mine.length, team: team.length, public: publicPool.length },
+    scopeCounts: { mine: mineAll.length, team: teamAll.length, public: publicAll.length },
     tabCounts: {
       mine: { all: tabCount(mine, "all"), following: tabCount(mine, "following"), won: tabCount(mine, "won"), pending: tabCount(mine, "pending") },
       team: { all: tabCount(team, "all"), following: tabCount(team, "following"), won: tabCount(team, "won"), pending: tabCount(team, "pending") },
@@ -585,14 +587,15 @@ export function registerCustomersRoutes(app: Express) {
         if (na && nb && na !== nb) return na < nb ? -1 : 1;
         if (!na && !nb && idle(a) !== idle(b)) return idle(b) - idle(a);
         // 同档同口径再按新建时间倒序，顺序稳定不随库内行序漂移。
-        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || String(b.id).localeCompare(String(a.id));
       });
     }
+    if (String(req.query.sort||"")==="amount") { const dir=String(req.query.dir||"desc")==="asc"?1:-1; ordered=[...ordered].sort((a,b)=>((Number(a.amount||0)-Number(b.amount||0))*dir)||String(b.createdAt||"").localeCompare(String(a.createdAt||""))||String(b.id).localeCompare(String(a.id))); }
     const result = paginate(ordered, parsed);
     res.json({
       // 只对本页做 customerWithPipeline 拼装（此前全量逐个拼，是列表慢的主因之一）
       customers: result.items.map((customer) => customerWithPipeline(customer, req.user!)),
-      ...customerPoolCounts(req.user!),
+      ...customerPoolCounts(req.user!, keyword),
       ...pageMeta(result)
     });
   });

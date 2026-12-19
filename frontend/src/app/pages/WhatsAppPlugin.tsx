@@ -30,26 +30,8 @@ export function WhatsAppPlugin() {
   useEffect(() => {
     setLoaded(false);
     setTimedOut(false);
-    const timer = window.setTimeout(() => setTimedOut(true), 8000);
-    // iframe 加载了但内容是空白（插件未配置/未启动时常见）也要提示：
-    // 同源可读时检查正文，8 秒内有真实内容才算加载成功。
-    const checker = window.setInterval(() => {
-      try {
-        const doc = frameRef.current?.contentDocument;
-        const text = doc?.body?.innerText?.trim() ?? "";
-        const els = doc?.body?.querySelectorAll("button, input, a, [role=button]").length ?? 0;
-        if (text.length > 0 || els > 0) {
-          setLoaded(true);
-          window.clearInterval(checker);
-          window.clearTimeout(timer);
-        }
-      } catch {
-        // 跨域读不到就按已加载处理，不误报。
-        setLoaded(true);
-        window.clearInterval(checker);
-        window.clearTimeout(timer);
-      }
-    }, 1000);
+    const timer = window.setTimeout(() => setTimedOut(true), 20000);
+    const checker = window.setInterval(() => { if (frameRef.current?.contentDocument?.readyState === "complete") { setLoaded(true); window.clearInterval(checker); window.clearTimeout(timer); } }, 1000);
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(checker);
@@ -70,7 +52,7 @@ export function WhatsAppPlugin() {
             <>
               <EmptyState
                 title="WhatsApp 还没加载出来"
-                hint="可能是 WhatsApp 插件服务未启动或未配置（未扫码绑定/未开通）。先点重试；还不行请联系管理员检查插件服务，绑定账号后再回来。"
+                hint="加载超过 20 秒，可能是数据多或网络慢，也可能插件未启动。先点重试；还不行请联系管理员检查插件服务。"
               />
               <Button variant="subtle" onClick={() => setReloadKey((k) => k + 1)}>重试加载</Button>
             </>

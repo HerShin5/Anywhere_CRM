@@ -10,7 +10,7 @@ installHostTheme();
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 3_000, retry: 1 },
+    queries: { staleTime: 3_000, retry: 0 },
     mutations: { retry: 0 }
   }
 });

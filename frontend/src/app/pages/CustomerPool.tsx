@@ -152,7 +152,7 @@ export function CustomerPool() {
       <div className="page-head">
         <div>
           <h1>客户公池</h1>
-          <p>{q.data ? `${rows.length} 位待领取客户` : "加载中"} · 同团队可领取，领取后归到自己名下</p>
+          <p>{q.data ? `${total} 位待领取客户` : "加载中"} · 同团队可领取，领取后归到自己名下</p>
         </div>
         <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
       </div>

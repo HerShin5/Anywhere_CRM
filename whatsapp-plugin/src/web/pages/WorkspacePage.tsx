@@ -231,7 +231,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
               title="暂无会话"
               description={hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
             />
-          ) : filteredConversations.map((conversation) => (
+          ) : filteredConversations.slice(0,100).map((conversation) => (
             <ConversationRow key={conversation.id} conversation={conversation} selected={conversation.id === selectedConversationId} onClick={() => { setSelectedConversationId(conversation.id); setMobileListOpen(false); setInspectorOpen(true); }} />
           ))}
         </div>

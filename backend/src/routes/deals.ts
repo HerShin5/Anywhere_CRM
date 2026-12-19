@@ -161,7 +161,7 @@ export function registerDealsRoutes(app: Express) {
     const ids = new Set(result.items.map((deal) => deal.id));
     const events = dealEvents
       .filter((event) => ids.has(event.dealId))
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .sort((left, right) => String(right.createdAt||"").localeCompare(String(left.createdAt||"")) || String(right.id).localeCompare(String(left.id)))
       .map((event) => ({ ...event, operatorName: users.find((user) => user.id === event.operatorId)?.name || "未知操作人" }));
     res.json({ deals: result.items, events, ...pageMeta(result) });
   });

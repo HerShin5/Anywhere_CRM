@@ -179,7 +179,7 @@ export function Products() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有产品" hint="点右上角「新增产品」录入第一个产品档案。" />
+          <EmptyState title={keyword.trim()?"没有匹配的产品":"没有产品"} hint={keyword.trim()?"换个关键词试试。":"点右上角「新增产品」录入第一个产品档案。"} />
         ) : (
           <Table<Product>
             columns={[

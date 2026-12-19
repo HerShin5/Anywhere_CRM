@@ -91,7 +91,7 @@ export function Todo() {
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
     const kw = keyword.trim().toLowerCase();
-    return list.filter(
+    return [...list].sort((a,b)=>Number(isOverdue(b,now))-Number(isOverdue(a,now))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))||String(b.id).localeCompare(String(a.id))).filter(
       (t) =>
         (showDone || !t.done) &&
         (followUpFilter === "all" || t.followUpType === followUpFilter) &&
@@ -205,7 +205,7 @@ export function Todo() {
         <div>
           <h1>待办</h1>
           <p>
-            {q.data ? `${pendingCount} 项待处理` : "加载中"} · 提醒规则命中的跟进任务也会出现在这里
+            {q.data ? `${pendingCount} 项待处理 · 当前筛选 ${rows.length} 项` : "加载中"} · 提醒规则命中的跟进任务也会出现在这里
             {overdueCount > 0 && <span style={{ color: "var(--rose)", fontWeight: 600 }}> · {overdueCount} 项已逾期</span>}
           </p>
         </div>
@@ -303,7 +303,7 @@ export function Todo() {
                 ),
               },
             ]}
-            rows={rows}
+            rows={rows} pageSize={20}
           />
         )}
       </Card>

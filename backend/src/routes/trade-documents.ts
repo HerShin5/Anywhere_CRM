@@ -732,7 +732,7 @@ async function restoreLegacyImportedDocumentImages(user: SessionUser) {
     }
     if (restored) await store.persist();
     return restored;
-  })().finally(() => legacyDocumentImageRecoveryByUser.delete(recoveryKey));
+  })(); // 每用户进程内只恢复一次，避免每次列表搜索全表扫+重解析
   legacyDocumentImageRecoveryByUser.set(recoveryKey, recovery);
   return recovery;
 }
@@ -897,7 +897,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
   app.get("/api/trade-document-imports", requireAuth, (req, res) => {
     const analyses = getStore().tradeDocumentImportAnalyses
       .filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId))
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .sort((left, right) => String(right.createdAt||"").localeCompare(String(left.createdAt||"")) || String(right.id).localeCompare(String(left.id)))
       .slice(0, 30)
       .map(publicTradeDocumentImportAnalysis);
     res.json({ analyses });
@@ -916,7 +916,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     const includeArchived = req.query.includeArchived === "true";
     const templates = getStore().tradeDocumentRecognitionTemplates
       .filter((item) => item.teamId === req.user!.teamId && (includeArchived || item.status === "active"))
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      .sort((left, right) => String(right.createdAt||"").localeCompare(String(left.createdAt||"")) || String(right.id).localeCompare(String(left.id)));
     res.json({ templates });
   });
 
