@@ -325,20 +325,20 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
               {conversations.map((conversation) => (
                 <ConversationRow key={conversation.id} conversation={conversation} selected={conversation.id === selectedConversationId} onClick={() => { setSelectedConversationId(conversation.id); setSelectedConversationCache(conversation); setMobileListOpen(false); setInspectorOpen(true); }} />
               ))}
-              {conversationsTotal > CONVERSATION_PAGE_SIZE && (
-                <div style={{ padding: "10px 12px", display: "grid", gap: 6, justifyItems: "center" }}>
-                  <span style={{ color: "var(--muted)", fontSize: 13 }}>已显示 {conversations.length} / 共 {conversationsTotal} 个会话</span>
-                  {conversationsQuery.isError && <span className="error-text" role="alert">加载更多失败：{(conversationsQuery.error as Error).message}</span>}
-                  {conversationsQuery.hasNextPage && (
-                    <button type="button" className="button secondary compact" disabled={conversationsQuery.isFetchingNextPage} onClick={() => void conversationsQuery.fetchNextPage()}>
-                      {conversationsQuery.isFetchingNextPage ? "加载中…" : "加载更多"}
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>
+        {conversationsTotal > CONVERSATION_PAGE_SIZE && conversations.length > 0 && (
+          <div className="conversation-load-more">
+            <span>已显示 {conversations.length} / 共 {conversationsTotal} 个会话</span>
+            {conversationsQuery.isError && <span className="error-text" role="alert">加载更多失败：{(conversationsQuery.error as Error).message}</span>}
+            {conversationsQuery.hasNextPage ? (
+              <button type="button" className="button primary conversation-load-more-button" disabled={conversationsQuery.isFetchingNextPage} onClick={() => void conversationsQuery.fetchNextPage()}>
+                {conversationsQuery.isFetchingNextPage ? "加载中…" : `加载更多（还剩 ${conversationsTotal - conversations.length} 个）`}
+              </button>
+            ) : <span>已全部显示</span>}
+          </div>
+        )}
       </aside>
 
       <section className={`chat-pane ${messagesQuery.isError ? "has-error" : ""}`}>
