@@ -399,6 +399,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const { children, value, defaultValue, onChange, className, style, id, name, disabled, required, title } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [innerValue, setInnerValue] = useState<string>(value !== undefined ? String(value ?? "") : String(defaultValue ?? ""));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => collectSelectOptions(children), [children]);
@@ -428,7 +429,13 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <SelectPrimitive.Root
       open={open}
-      onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}
+      onOpenChange={(next) => {
+        // 弹窗内下拉：Portal 默认挂 body，在 Radix Dialog 模态层之外，
+        // Dialog 的焦点陷阱/指针禁用会把搜索框焦点拉回触发按钮、键入只走首字母定位。
+        // 挂进弹窗容器内才与弹窗同层，搜索框可聚焦输入（弹窗外仍挂 body）。
+        if (next) setPortalContainer(triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+        setOpen(next); if (!next) setQuery("");
+      }}
       value={current}
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
       disabled={disabled}
@@ -451,7 +458,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         <SelectPrimitive.Icon className="select-icon" aria-hidden="true">▾</SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       {name ? <input type="hidden" name={name} value={value !== undefined ? String(value ?? "") : innerValue} /> : null}
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal container={portalContainer ?? undefined}>
         <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
           onCloseAutoFocus={(e) => e.preventDefault()}
           onKeyDown={(e) => {
@@ -468,7 +475,9 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
           }}>
           {searchable && (
             <div className="select-search-wrap">
-              <input className="select-search" placeholder="搜索选项…" value={query} autoFocus onPointerDown={(e) => e.stopPropagation()} onKeyDownCapture={(e) => e.stopPropagation()}
+              {/* 不要 onKeyDownCapture stopPropagation：会连自己的 onKeyDown(回车/Esc/Tab)一起杀掉；
+                  onKeyDown 里 stopPropagation 已足够挡 Radix 首字母定位 */}
+              <input className="select-search" placeholder="搜索选项…" value={query} autoFocus onPointerDown={(e) => e.stopPropagation()}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   e.stopPropagation();
