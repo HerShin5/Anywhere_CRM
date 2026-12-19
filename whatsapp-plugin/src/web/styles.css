@@ -2043,3 +2043,12 @@ input:disabled, textarea:disabled { background: var(--surface-subtle, #f3f4f6); 
 .followup-item.crm-todo { grid-template-columns: 20px minmax(0, 1fr); align-items: start; }
 .followup-item.crm-todo > svg { width: 16px; height: 16px; margin-top: 2px; justify-self: center; }
 .followup-item.crm-todo > span { min-width: 0; }
+
+/* 2026-12-19 WhatsApp 容器高度收口：嵌入 CRM 时 iframe 高度小于整屏，
+   app-shell 不能再用 100dvh 把底部顶出 iframe；只认父级高度并封顶视口。
+   会话栏加载更多与聊天输入框是 grid 最后一行 auto，列表区 minmax(0,1fr) 收缩滚动，二者常显。 */
+html, body, #root { height: 100%; max-height: 100dvh; }
+.app-shell { height: 100%; max-height: 100dvh; min-height: 0; overflow: hidden; }
+.app-main, .page-motion, .workspace, .conversation-pane, .chat-pane { min-height: 0; }
+.conversation-list, .message-list { min-height: 0; }
+.conversation-load-more, .composer { flex: none; }
