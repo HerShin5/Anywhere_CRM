@@ -2570,3 +2570,19 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .table-skeleton .skeleton, .skeleton-wrap .skeleton { background: #e3e7ee; }
 :root[data-color-scheme="dark"] .table-skeleton .skeleton, :root[data-color-scheme="dark"] .skeleton-wrap .skeleton { background: #2c313a; }
 .skeleton-wrap { width: 100%; min-height: 384px; }
+
+/* 首帧/路由懒加载骨架：铺满内容区，避免刷新只剩顶部三条淡线 */
+.route-skeleton { display:grid; gap:18px; width:100%; min-height:calc(100vh - 120px); padding:28px 32px; box-sizing:border-box; align-content:start; }
+.route-skeleton-full { min-height:100vh; max-width:1440px; margin:0 auto; }
+.route-skeleton-head { display:grid; gap:12px; }
+.route-skeleton-head .skeleton:first-child { width:min(280px,45%); height:30px; }
+.route-skeleton-head .skeleton:last-child { width:min(460px,70%); height:16px; }
+.route-skeleton-tools { display:grid; grid-template-columns:minmax(220px,1fr) 150px 150px; gap:12px; }
+.route-skeleton-tools .skeleton { height:40px; }
+.route-skeleton-table { display:grid; border:1px solid var(--line-soft); border-radius:12px; overflow:hidden; }
+.route-skeleton-row { display:grid; grid-template-columns:26% 16% 18% 16% 12%; gap:3%; align-items:center; min-height:56px; padding:14px 16px; border-bottom:1px solid var(--line-soft); box-sizing:border-box; }
+.route-skeleton-row:last-child { border-bottom:0; }
+.route-skeleton-row .skeleton { height:18px; }
+.route-skeleton .skeleton { background:#dfe5ee; }
+:root[data-color-scheme="dark"] .route-skeleton .skeleton { background:#2c313a; }
+@media (max-width:720px){.route-skeleton{padding:20px 16px}.route-skeleton-tools{grid-template-columns:1fr 110px}.route-skeleton-tools .skeleton:last-child{display:none}.route-skeleton-row{grid-template-columns:42% 24% 22%;gap:6%}.route-skeleton-row .skeleton:nth-child(n+4){display:none}}

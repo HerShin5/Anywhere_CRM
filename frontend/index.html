@@ -18,9 +18,22 @@
       document.documentElement.style.colorScheme = scheme;
     } catch (e) { /* 存储不可用时由 themes.ts 回落到跟随系统 */ }
   </script>
+  <style>
+    /* JS 下载/执行前的首帧骨架，React 挂载后整块替换，避免刷新先空白 */
+    body{margin:0;background:#f7f8fa}.boot-skeleton{height:calc(100vh - 56px);margin:28px 32px;border-radius:12px;background:
+      linear-gradient(#dfe5ee,#dfe5ee) 0 0/min(280px,45%) 30px no-repeat,
+      linear-gradient(#e3e7ee,#e3e7ee) 0 44px/min(460px,70%) 16px no-repeat,
+      linear-gradient(#e3e7ee,#e3e7ee) 0 82px/100% 40px no-repeat,
+      repeating-linear-gradient(to bottom,#e8ecf2 0 18px,transparent 18px 56px) 0 158px/100% calc(100% - 158px) no-repeat}
+    html.dark body{background:#17191d}html.dark .boot-skeleton{background:
+      linear-gradient(#343a44,#343a44) 0 0/min(280px,45%) 30px no-repeat,
+      linear-gradient(#2c313a,#2c313a) 0 44px/min(460px,70%) 16px no-repeat,
+      linear-gradient(#2c313a,#2c313a) 0 82px/100% 40px no-repeat,
+      repeating-linear-gradient(to bottom,#262b33 0 18px,transparent 18px 56px) 0 158px/100% calc(100% - 158px) no-repeat}
+  </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div class="boot-skeleton" role="status" aria-label="加载中"></div></div>
   <script type="module" src="/src/app/main.tsx"></script>
 </body>
 </html>
