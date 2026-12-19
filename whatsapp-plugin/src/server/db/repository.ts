@@ -698,6 +698,54 @@ function mapAutoChatDraft(row: AutoChatDraftRow): AutoChatDraft {  return {
   };
 }
 
+/** 会话/联系人真分页入参：q 在服务端匹配，limit/offset 切页（不再先截 200 再前端搜）。 */
+export interface ListPageOptions {
+  q?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+function pagedResult<T>(items: T[], total: number, options: ListPageOptions): PagedResult<T> {
+  const limit = Math.max(1, Math.floor(options.limit) || 1);
+  const offset = Math.max(0, Math.floor(options.offset) || 0);
+  return {
+    items,
+    total,
+    page: Math.floor(offset / limit) + 1,
+    pageSize: limit,
+    limit,
+    offset,
+    hasMore: offset + items.length < total
+  };
+}
+
+/**
+ * 搜索词转 LIKE 模式（已小写，配合 LOWER(col) 跨 MySQL/Postgres 大小写一致）。
+ * %/_/\ 必须转义，否则用户搜 "%" 会匹配全部。号码类输入（+86 138-…）再补一条
+ * 纯数字模式，存的号码是 +86138… 也能搜到。
+ */
+function searchLikePatterns(q?: string): string[] {
+  const needle = (q ?? "").trim().toLowerCase();
+  if (!needle) return [];
+  const toPattern = (value: string) => `%${value.replace(/[\\%_]/gu, (ch) => `\\${ch}`)}%`;
+  const patterns = [toPattern(needle)];
+  if (/^\+?[\d\s\-()]+$/u.test(needle)) {
+    const digits = needle.replace(/\D/gu, "");
+    if (digits && digits !== needle) patterns.push(toPattern(digits));
+  }
+  return patterns;
+}
+
 export class Repository {
   constructor(private readonly database: Database) {}
 
@@ -1220,15 +1268,32 @@ export class Repository {
   }
 
   async listContacts(accountId?: string, ownerUserId?: string): Promise<Contact[]> {
+    // 旧调用（同步计数等）保持「前 200 条数组」口径；真分页/搜索走 listContactsPage。
+    return (await this.listContactsPage(accountId, ownerUserId, { limit: 200, offset: 0 })).items;
+  }
+
+  async listContactsPage(accountId: string | undefined, ownerUserId: string | undefined, options: ListPageOptions): Promise<PagedResult<Contact>> {
+    const limit = Math.max(1, Math.min(1000, Math.floor(options.limit) || 50));
+    const offset = Math.max(0, Math.floor(options.offset) || 0);
+    const patterns = searchLikePatterns(options.q);
+    const params: unknown[] = [accountId ?? null, ownerUserId ?? null, ...patterns];
+    const searchClause = patterns.length
+      ? ` AND (${patterns.map((_, index) => `(LOWER(c.display_name) LIKE $${index + 3} OR c.phone LIKE $${index + 3})`).join(" OR ")})`
+      : "";
+    const where = `WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)${searchClause}`;
+    const countResult = await this.database.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total FROM contacts c JOIN channel_accounts a ON a.id=c.account_id ${where}`,
+      params
+    );
     const result = await this.database.query<ContactRow>(
       `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
-       JOIN channel_accounts a ON a.id=c.account_id
-       LEFT JOIN crm_contacts crm ON crm.phone=c.phone
-       WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)
-       ORDER BY c.display_name LIMIT 200`,
-      [accountId ?? null, ownerUserId ?? null]
+         JOIN channel_accounts a ON a.id=c.account_id
+         LEFT JOIN crm_contacts crm ON crm.phone=c.phone
+         ${where}
+         ORDER BY c.display_name, c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
     );
-    return result.rows.map(mapContact);
+    return pagedResult(result.rows.map(mapContact), Number(countResult.rows[0]?.total ?? 0), { limit, offset });
   }
 
   async getContact(id: string, ownerUserId?: string): Promise<Contact | null> {
@@ -1303,17 +1368,36 @@ export class Repository {
   }
 
   async listConversations(accountId?: string, ownerUserId?: string): Promise<Conversation[]> {
+    // 旧调用保持「前 200 条数组」口径；真分页/搜索走 listConversationsPage。
+    return (await this.listConversationsPage(accountId, ownerUserId, { limit: 200, offset: 0 })).items;
+  }
+
+  async listConversationsPage(accountId: string | undefined, ownerUserId: string | undefined, options: ListPageOptions): Promise<PagedResult<Conversation>> {
+    const limit = Math.max(1, Math.min(1000, Math.floor(options.limit) || 50));
+    const offset = Math.max(0, Math.floor(options.offset) || 0);
+    const patterns = searchLikePatterns(options.q);
+    const params: unknown[] = [accountId ?? null, ownerUserId ?? null, ...patterns];
+    // 搜姓名/号码/任意一条消息内容（旧前端只搜已加载 200 条的最后一条消息，200 以外搜不到）。
+    const searchClause = patterns.length
+      ? ` AND (${patterns.map((_, index) => `(LOWER(c.display_name) LIKE $${index + 3} OR c.phone LIKE $${index + 3} OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=v.id AND LOWER(m.body) LIKE $${index + 3}))`).join(" OR ")})`
+      : "";
+    const where = `WHERE ($1::text IS NULL OR v.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)${searchClause}`;
+    const from = `FROM conversations v JOIN contacts c ON c.id=v.contact_id JOIN channel_accounts a ON a.id=v.account_id`;
+    const countResult = await this.database.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total ${from} ${where}`,
+      params
+    );
     const result = await this.database.query<ConversationRow>(
       `SELECT v.id,v.account_id,v.contact_id,v.provider_conversation_id,v.unread_count,v.last_message_at,
-        v.created_at,v.updated_at,c.display_name AS contact_name,c.phone AS contact_phone,c.avatar_url AS contact_avatar_url,
-        (SELECT m.body FROM messages m WHERE m.conversation_id=v.id ORDER BY m.occurred_at DESC LIMIT 1) AS last_message
-       FROM conversations v JOIN contacts c ON c.id=v.contact_id
-       JOIN channel_accounts a ON a.id=v.account_id
-       WHERE ($1::text IS NULL OR v.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)
-       ORDER BY (v.last_message_at IS NULL), v.last_message_at DESC, v.created_at DESC, v.id DESC LIMIT 200`,
-      [accountId ?? null, ownerUserId ?? null]
+          v.created_at,v.updated_at,c.display_name AS contact_name,c.phone AS contact_phone,c.avatar_url AS contact_avatar_url,
+          (SELECT m.body FROM messages m WHERE m.conversation_id=v.id ORDER BY m.occurred_at DESC LIMIT 1) AS last_message
+         ${from}
+         ${where}
+         ORDER BY (v.last_message_at IS NULL), v.last_message_at DESC, v.created_at DESC, v.id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
     );
-    return result.rows.map(mapConversation);
+    return pagedResult(result.rows.map(mapConversation), Number(countResult.rows[0]?.total ?? 0), { limit, offset });
   }
 
   async listAutomationConversations(ownerUserId?: string): Promise<Conversation[]> {

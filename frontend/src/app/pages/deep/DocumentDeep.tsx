@@ -27,7 +27,7 @@ const DOC_TYPES: Array<[string, string]> = [
   ["CONTRACT", "合同"], ["QUOTATION", "报价单"], ["CUSTOMS", "报关资料"], ["COO", "原产地证"], ["SHIPPING", "船运单据"],
 ];
 
-export function DocumentDeep({ locateNumber = "" }: { locateNumber?: string }) {
+export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNumber?: string; /** 上方单据搜索词（已防抖）：底部选择单据/选择订单随它同步筛选 */ searchTerm?: string }) {
   const [tab, setTab] = useState<Tab>("ops");
   return (
     <Card title="做单据" sub="PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走">
@@ -42,7 +42,7 @@ export function DocumentDeep({ locateNumber = "" }: { locateNumber?: string }) {
           value={tab}
           onChange={setTab}
         />
-        {tab === "ops" && <OpsTab locateNumber={locateNumber} />}
+        {tab === "ops" && <OpsTab locateNumber={locateNumber} searchTerm={searchTerm} />}
         {tab === "import" && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
         {tab === "assets" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
         {tab === "history" && <><p className="deep-notice">以前做过的单据和报过的价都在这里，只看不改，方便回查当时报了多少。</p><HistoryTab /></>}
@@ -55,19 +55,25 @@ function useDocs() {
   return useLoader(() => apiClient<AnyObj>("/api/trade-documents"), []);
 }
 
-function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
+function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string; searchTerm?: string }) {
   const { user } = useAuth();
   const docsQ = useDocs();
   const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), []);
   const dealsQ = useLoader(() => apiClient<AnyObj>("/api/deals"), []);
-  const ordersQ = useLoader(() => apiClient<AnyObj>("/api/orders?page=1&pageSize=100"), []);
+  const ordersQ = useLoader(() => apiClient<AnyObj>(`/api/orders?page=1&pageSize=100${searchTerm ? `&q=${encodeURIComponent(searchTerm)}` : ""}`), [searchTerm]);
   const dealOptions = asArr(dealsQ.data?.deals);
   const orderOptions = asArr(ordersQ.data?.orders);
   const assetsQ = useLoader(() => apiClient<AnyObj>("/api/document-assets"), []);
   const docs = asArr(docsQ.data?.documents);
+  // 底部「选择单据」随上方搜索同步：同后端列表口径（单号/客户/标题/类型/状态）筛选，
+  // 当前选中不在筛选结果里时自动落到第一张匹配的，不再停在搜索外的单据上。
+  const visibleDocs = searchTerm
+    ? docs.filter((d) => [d.number, d.buyer, d.title, d.type, d.status]
+        .some((v) => s(v).toLowerCase().includes(searchTerm.toLowerCase())))
+    : docs;
   const templates = asArr(templatesQ.data?.templates);
   const [docId, setDocId] = useState("");
-  const doc = docs.find((d) => s(d.id) === docId) || docs[0];
+  const doc = visibleDocs.find((d) => s(d.id) === docId) || visibleDocs[0];
   // ?q=单据号 深链定位（系统日志点进来）：列表加载后把「选择单据」下拉与下方详情同步到该单，
   // 不能只高亮上方表格行、详情还停在另一张。每个 q 值只同步一次，用户之后手动换单不被抢回。
   const appliedLocateRef = useRef("");
@@ -89,6 +95,11 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
   const [message, setMessage] = useState("");
   const [genSource, setGenSource] = useState<"deal" | "order">("deal");
   const [genId, setGenId] = useState("");
+  // 搜索把已选订单筛掉后清掉选择，避免拿搜索外的订单生成单据。
+  useEffect(() => {
+    if (genSource === "order" && genId && !ordersQ.loading
+      && !orderOptions.some((o) => s(o.id) === genId)) setGenId("");
+  }, [genSource, genId, ordersQ.loading, orderOptions]);
   const [genType, setGenType] = useState("PI");
   const [customsDealId, setCustomsDealId] = useState("");
   const [busy, setBusy] = useState("");
@@ -126,13 +137,15 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
   return (
     <div className="deep-grid">
       <Notice text={notice} error={error || docsQ.error} />
-      {docs.length === 0 ? (
-        <div className="empty-inline">还没有单据——先在上方新建一张，或到「导入识别」把客户发来的文件变成单据；下方也能从商机/订单直接生成。</div>
+      {visibleDocs.length === 0 ? (
+        <div className="empty-inline">{docs.length === 0
+          ? "还没有单据——先在上方新建一张，或到「导入识别」把客户发来的文件变成单据；下方也能从商机/订单直接生成。"
+          : `上方搜索「${searchTerm}」没有匹配的单据，清空搜索可看全部；下方仍可从商机/订单直接生成。`}</div>
       ) : (
         <>
-          <Field label="选择单据">
+          <Field label={searchTerm ? `选择单据（已按上方搜索「${searchTerm}」筛选 ${visibleDocs.length} 张）` : "选择单据"}>
             <Select value={s(doc?.id)} onChange={(e) => setDocId(e.target.value)}>
-              {docs.map((d) => (
+              {visibleDocs.map((d) => (
                 <option key={s(d.id)} value={s(d.id)}>
                   {s(d.number)} · {DOC_TYPES.find(([v]) => v === s(d.type))?.[1] || "单据"} · {s(d.title)} · {statusLabel(s(d.status))}
                 </option>
@@ -302,7 +315,7 @@ function OpsTab({ locateNumber = "" }: { locateNumber?: string }) {
             <Select value={genId} onChange={(e) => setGenId(e.target.value)}>
               <option value="">{genSource === "deal"
                 ? (dealsQ.loading ? "商机加载中…" : dealOptions.length ? "请选择商机" : "暂无商机，先去商机页新建")
-                : (ordersQ.loading ? "订单加载中…" : orderOptions.length ? "请选择订单" : "暂无订单，先去订单页新建")}</option>
+                : (ordersQ.loading ? "订单加载中…" : orderOptions.length ? (searchTerm ? `请选择订单（已按上方搜索「${searchTerm}」筛选）` : "请选择订单") : searchTerm ? `没有与上方搜索「${searchTerm}」匹配的订单，清空搜索可看全部` : "暂无订单，先去订单页新建")}</option>
               {(genSource === "deal" ? dealOptions : orderOptions).map((o) => (
                 <option key={s(o.id)} value={s(o.id)}>
                   {genSource === "deal"

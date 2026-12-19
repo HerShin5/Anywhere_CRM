@@ -44,6 +44,28 @@ export function isOverdue(t: Todo, now: Date): boolean {
   return d < today;
 }
 
+/**
+ * 截止时间排序键：统一成上海墙钟 "YYYY-MM-DD HH:mm:ss" 再比字符串。
+ * 纯日期按当天 00:00 算；带 Z/偏移的真实时刻先换算上海时间；
+ * 解析不了的排最后（不猜日期）。
+ */
+function todoDueSortKey(value: string): string {
+  const raw = (value || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw} 00:00:00`;
+  const naive = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (naive) return `${naive[1]} ${naive[2].padStart(2, "0")}:${naive[3]}:${naive[4] || "00"}`;
+  const d = new Date(raw.replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return "9999-12-31 23:59:59";
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(d).replace("T", " ");
+}
+
+/** 截止时间严格升序（逾期组内/仪表盘今日待办共用）；同截止时间新建在前，再以 id 兜底保证稳定。 */
+export function compareTodoDueAt(a: Todo, b: Todo): number {
+  return todoDueSortKey(a.dueAt).localeCompare(todoDueSortKey(b.dueAt))
+    || String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    || String(b.id).localeCompare(String(a.id));
+}
+
 export const PRIORITY_LABELS: Record<string, string> = { high: "高", medium: "中", normal: "中", low: "低" };
 /** 截止时间统一展示：ISO/带时分/纯日期都转上海时间人话，不原样甩 T...Z。 */
 export function formatTodoDueAt(value: string): string {
@@ -91,7 +113,14 @@ export function Todo() {
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
     const kw = keyword.trim().toLowerCase();
-    return [...list].sort((a,b)=>Number(isOverdue(b,now))-Number(isOverdue(a,now))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))||String(b.id).localeCompare(String(a.id))).filter(
+    // 逾期组置顶且组内严格按截止时间升序（越早到期越靠前）；非逾期组保持新建倒序、id 兜底。
+    return [...list].sort((a, b) => {
+      const aOverdue = isOverdue(a, now);
+      const bOverdue = isOverdue(b, now);
+      if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
+      if (aOverdue) return compareTodoDueAt(a, b);
+      return String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || String(b.id).localeCompare(String(a.id));
+    }).filter(
       (t) =>
         (showDone || !t.done) &&
         (followUpFilter === "all" || t.followUpType === followUpFilter) &&

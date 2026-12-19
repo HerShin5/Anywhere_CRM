@@ -417,6 +417,28 @@ const asyncRoute =
 
 const routeParam = (value: string | string[]): string => (Array.isArray(value) ? value[0] : value);
 
+/**
+ * 会话/联系人真分页参数：q + page/pageSize 或 limit/offset（二选一，limit/offset 优先）。
+ * 任一分页/搜索参数出现才返回 {items,total,page,pageSize,limit,offset,hasMore} 信封；
+ * 无参数时保持旧版纯数组（前 200 条），CRM 待办组件、联系人页等旧调用方不破。
+ */
+const parseListPageQuery = (query: Request["query"]): { q: string; limit: number; offset: number } | null => {
+  const keys = ["q", "page", "pageSize", "limit", "offset"] as const;
+  if (!keys.some((key) => query[key] !== undefined)) return null;
+  const intParam = (key: (typeof keys)[number]): number | undefined => {
+    const raw = Array.isArray(query[key]) ? query[key][0] : query[key];
+    if (typeof raw !== "string" || raw.trim() === "") return undefined;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.floor(value) : undefined;
+  };
+  const clampLimit = (value: number | undefined) => Math.max(1, Math.min(1000, value ?? 50));
+  const page = Math.max(1, intParam("page") ?? 1);
+  const limit = clampLimit(intParam("limit") ?? intParam("pageSize"));
+  const offset = Math.max(0, intParam("offset") ?? (page - 1) * limit);
+  const q = typeof query.q === "string" ? query.q.trim().slice(0, 200) : "";
+  return { q, limit, offset };
+};
+
 const inboundRequestId = (request: Request): string => {
   const candidate = request.header("x-request-id")?.trim();
   return candidate && /^[A-Za-z0-9._:-]{1,100}$/u.test(candidate) ? candidate : randomUUID();
@@ -1254,7 +1276,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     asyncRoute(async (request, response) => {
       const accountId = typeof request.query.accountId === "string" ? request.query.accountId : undefined;
       if (accountId) await ownedAccount(request, accountId);
-      response.json(await repository.listContacts(accountId, request.crmIdentity!.userId));
+      const pageQuery = parseListPageQuery(request.query);
+      response.json(pageQuery
+        ? await repository.listContactsPage(accountId, request.crmIdentity!.userId, pageQuery)
+        : await repository.listContacts(accountId, request.crmIdentity!.userId));
     })
   );
   app.post(
@@ -1291,7 +1316,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     asyncRoute(async (request, response) => {
       const accountId = typeof request.query.accountId === "string" ? request.query.accountId : undefined;
       if (accountId) await ownedAccount(request, accountId);
-      response.json(await repository.listConversations(accountId, request.crmIdentity!.userId));
+      const pageQuery = parseListPageQuery(request.query);
+      response.json(pageQuery
+        ? await repository.listConversationsPage(accountId, request.crmIdentity!.userId, pageQuery)
+        : await repository.listConversations(accountId, request.crmIdentity!.userId));
     })
   );
   app.post("/api/v1/imports/whatsapp-text/preview", asyncRoute(async (request, response) => {

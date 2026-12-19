@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bot,
@@ -80,23 +80,67 @@ function formatDueAt(value: string): string {
   return `${relative} · ${due.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
 }
 
+const CONVERSATION_PAGE_SIZE = 50;
+
 export function WorkspacePage({ selectedAccountId, requestedConversationId, onRequestedConversationHandled, onSelectAccount, onManageAccounts }: Props) {
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const capabilitiesQuery = useCapabilities();
   const [selectedConversationId, setSelectedConversationId] = useState<string>();
+  // 选中会话的快照：搜到 200 以外/深页的会话后清空搜索或列表刷新时，
+  // 它可能不在已加载页里，中间窗靠快照续命，不被拽回第一条；搜 0 条时快照一并清掉。
+  const [selectedConversationCache, setSelectedConversationCache] = useState<Conversation>();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [showSimulator, setShowSimulator] = useState(false);
   const [mobileListOpen, setMobileListOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const requestedConversationIdRef = useRef(requestedConversationId);
   requestedConversationIdRef.current = requestedConversationId;
 
-  const conversationsQuery = useQuery({
-    queryKey: queryKeys.conversations(selectedAccountId),
-    queryFn: () => api.conversations(selectedAccountId),
-    enabled: Boolean(selectedAccountId)
+  // 搜索走服务端真分页（q/page/pageSize 返回 total），不再拿前 200 条在前端过滤。
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // 从联系人页/链接指定打开某会话时先清搜索，分页才能翻到它。
+  useEffect(() => {
+    if (requestedConversationId) {
+      setSearch("");
+      setDebouncedSearch("");
+    }
+  }, [requestedConversationId]);
+
+  const conversationsQuery = useInfiniteQuery({
+    queryKey: [...queryKeys.conversations(selectedAccountId), debouncedSearch],
+    queryFn: ({ pageParam }) => api.conversationsPage({
+      accountId: selectedAccountId,
+      q: debouncedSearch,
+      page: pageParam,
+      pageSize: CONVERSATION_PAGE_SIZE
+    }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    enabled: Boolean(selectedAccountId),
+    // 同账号换搜索词时先保留旧列表（不闪空、不误清选中）；切账号不保留，避免串号。
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === (selectedAccountId ?? "all") ? previousData : undefined
   });
+  const conversations = useMemo(() => {
+    const seen = new Set<string>();
+    return (conversationsQuery.data?.pages ?? []).flatMap((page) => page.items).filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [conversationsQuery.data]);
+  const conversationsTotal = conversationsQuery.data?.pages[0]?.total ?? conversations.length;
+  const selectedConversation = conversations.find((item) => item.id === selectedConversationId)
+    ?? (selectedConversationCache?.id === selectedConversationId && selectedConversationCache?.accountId === selectedAccountId
+      ? selectedConversationCache
+      : undefined);
+
   const preferenceQuery = useQuery({ queryKey: queryKeys.preference, queryFn: api.translationPreference });
   const messagesQuery = useQuery({
     queryKey: queryKeys.messages(selectedConversationId),
@@ -109,37 +153,88 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     queryFn: () => api.conversationIntelligence(selectedConversationId!),
     enabled: Boolean(selectedConversationId)
   });
-  const contactsQuery = useQuery({ queryKey: queryKeys.contacts(selectedAccountId), queryFn: () => api.contacts(selectedAccountId), enabled: Boolean(selectedAccountId) });
+  // 联系人不再整表拉（前 200 以外找不到）：按选中会话号码服务端搜，再按 contactId 对上。
+  const contactsQuery = useQuery({
+    queryKey: [...queryKeys.contacts(selectedAccountId), selectedConversation?.contactId ?? "none"],
+    queryFn: () => api.contactsPage({
+      accountId: selectedAccountId,
+      q: selectedConversation!.contactPhone,
+      page: 1,
+      pageSize: CONVERSATION_PAGE_SIZE
+    }),
+    enabled: Boolean(selectedAccountId && selectedConversation)
+  });
   const crmCustomersQuery = useQuery({ queryKey: queryKeys.crmCustomers, queryFn: api.crmCustomers, enabled: Boolean(selectedConversationId), staleTime: 30_000 });
   const crmTodosQuery = useQuery({ queryKey: queryKeys.crmTodos, queryFn: api.crmTodos, enabled: Boolean(selectedConversationId), staleTime: 15_000 });
 
   useEffect(() => {
-    const conversations = conversationsQuery.data ?? [];
+    // 搜索请求未回（占位旧数据）/首屏未加载时不 reconciling，避免误清或误切会话。
+    if (!selectedAccountId || conversationsQuery.isPlaceholderData || !conversationsQuery.data) return;
     const requestedConversation = requestedConversationId
       ? conversations.find((item) => item.id === requestedConversationId)
+        ?? (selectedConversationCache?.id === requestedConversationId && selectedConversationCache.accountId === selectedAccountId
+          ? selectedConversationCache
+          : undefined)
       : undefined;
     if (requestedConversation) {
       setSelectedConversationId(requestedConversation.id);
+      setSelectedConversationCache(requestedConversation);
       setMobileListOpen(false);
       onRequestedConversationHandled?.();
       return;
     }
-    if (!selectedConversationId || !conversations.some((item) => item.id === selectedConversationId)) {
-      setSelectedConversationId(conversations[0]?.id);
+    if (requestedConversationId) {
+      // 指定会话可能在深页：自动翻页找，翻完还没有才放弃（不先乱选第一条）。
+      if (conversationsQuery.hasNextPage) {
+        if (!conversationsQuery.isFetchingNextPage) void conversationsQuery.fetchNextPage();
+        return;
+      }
+      onRequestedConversationHandled?.();
     }
-  }, [conversationsQuery.data, onRequestedConversationHandled, requestedConversationId, selectedConversationId]);
+    if (conversationsTotal === 0) {
+      // 搜 0 条：清选中+快照，中间会话窗和客户详情不残留上一会话。
+      if (selectedConversationId) {
+        setSelectedConversationId(undefined);
+        setSelectedConversationCache(undefined);
+        setInspectorOpen(false);
+        setMobileListOpen(true);
+      }
+      return;
+    }
+    if (!selectedConversationId && conversations[0]) {
+      setSelectedConversationId(conversations[0].id);
+      setSelectedConversationCache(conversations[0]);
+    }
+    // 选中会话不在已加载页（搜索结果/深页）时保留快照，不拽回第一条。
+  }, [
+    conversations,
+    conversationsQuery.data,
+    conversationsQuery.fetchNextPage,
+    conversationsQuery.hasNextPage,
+    conversationsQuery.isFetchingNextPage,
+    conversationsQuery.isPlaceholderData,
+    conversationsTotal,
+    onRequestedConversationHandled,
+    requestedConversationId,
+    selectedAccountId,
+    selectedConversationCache,
+    selectedConversationId
+  ]);
 
   useEffect(() => {
     if (!requestedConversationIdRef.current) setMobileListOpen(true);
   }, [selectedAccountId]);
 
-  useEffect(() => setInspectorOpen(false), [selectedAccountId]);
+  useEffect(() => {
+    setInspectorOpen(false);
+    setSelectedConversationId(undefined);
+    setSelectedConversationCache(undefined);
+  }, [selectedAccountId]);
 
   const accounts = accountsQuery.data ?? [];
   const hasDemoAccount = Boolean(capabilitiesQuery.data?.demoProviderEnabled) && accounts.some((account) => account.provider === "demo");
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
-  const selectedConversation = conversationsQuery.data?.find((item) => item.id === selectedConversationId);
-  const selectedContact = contactsQuery.data?.find((item) => item.id === selectedConversation?.contactId);
+  const selectedContact = contactsQuery.data?.items.find((item) => item.id === selectedConversation?.contactId);
   const normalizePhone = (v?: string) => (v || "").replace(/\D/g, "");
   const crmCustomer = crmCustomersQuery.data?.find((item) => item.id === selectedContact?.crmContactId || (normalizePhone(item.whatsapp) && normalizePhone(item.whatsapp) === normalizePhone(selectedConversation?.contactPhone)));
   const followupIds = new Set((intelligenceQuery.data?.followups ?? []).map((item) => item.id));
@@ -150,12 +245,6 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     // 否则创建成功也显示不出来，按钮一直停在「转待办」像没反应。
     || (item.triggerKey?.startsWith("whatsapp-insight:") && followupIds.has(item.triggerKey.split(":").at(-1) ?? ""))
   )).sort((left, right) => left.dueAt.localeCompare(right.dueAt)).slice(0, 4) ?? [];
-  const filteredConversations = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return (conversationsQuery.data ?? []).filter(
-      (item) => !needle || item.contactName.toLowerCase().includes(needle) || item.contactPhone.includes(needle) || item.lastMessage?.toLowerCase().includes(needle)
-    );
-  }, [conversationsQuery.data, search]);
 
   const [createCrmFeedback, setCreateCrmFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => setCreateCrmFeedback(null), [selectedConversationId]);
@@ -220,26 +309,45 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
 
       <aside className="conversation-pane">
         <div className="pane-header">
-          <div><h2>会话</h2><span>{filteredConversations.length} 个客户</span></div>
+          <div><h2>会话</h2><span>{conversationsQuery.isPlaceholderData || search.trim() !== debouncedSearch ? "搜索中…" : conversationsQuery.data ? `${conversationsTotal} 个客户` : "加载中"}</span></div>
           {capabilitiesQuery.data?.demoProviderEnabled && selectedAccount?.provider === "demo" && <button className="icon-button" title="模拟客户发来消息" onClick={() => setShowSimulator(true)}><MessageCirclePlus size={18} /></button>}
         </div>
         <div className="search-box"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索姓名、号码或消息" /></div>
         <div className="conversation-list">
-          {conversationsQuery.isLoading ? <div className="center-loading"><Spinner /> 加载会话</div> : conversationsQuery.isError ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : filteredConversations.length === 0 ? (
+          {conversationsQuery.isLoading ? <div className="center-loading"><Spinner /> 加载会话</div> : conversationsQuery.isError && conversations.length === 0 ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : conversations.length === 0 ? (
             <EmptyState
               icon={<MessageSquareText size={22} />}
-              title="暂无会话"
-              description={hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
+              title={debouncedSearch ? "没有找到会话" : "暂无会话"}
+              description={debouncedSearch ? `没有匹配“${debouncedSearch}”的姓名、号码或消息，换个关键词试试。` : hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
             />
-          ) : filteredConversations.slice(0,100).map((conversation) => (
-            <ConversationRow key={conversation.id} conversation={conversation} selected={conversation.id === selectedConversationId} onClick={() => { setSelectedConversationId(conversation.id); setMobileListOpen(false); setInspectorOpen(true); }} />
-          ))}
+          ) : (
+            <>
+              {conversations.map((conversation) => (
+                <ConversationRow key={conversation.id} conversation={conversation} selected={conversation.id === selectedConversationId} onClick={() => { setSelectedConversationId(conversation.id); setSelectedConversationCache(conversation); setMobileListOpen(false); setInspectorOpen(true); }} />
+              ))}
+              {conversationsTotal > CONVERSATION_PAGE_SIZE && (
+                <div style={{ padding: "10px 12px", display: "grid", gap: 6, justifyItems: "center" }}>
+                  <span style={{ color: "var(--muted)", fontSize: 13 }}>已显示 {conversations.length} / 共 {conversationsTotal} 个会话</span>
+                  {conversationsQuery.isError && <span className="error-text" role="alert">加载更多失败：{(conversationsQuery.error as Error).message}</span>}
+                  {conversationsQuery.hasNextPage && (
+                    <button type="button" className="button secondary compact" disabled={conversationsQuery.isFetchingNextPage} onClick={() => void conversationsQuery.fetchNextPage()}>
+                      {conversationsQuery.isFetchingNextPage ? "加载中…" : "加载更多"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </div>
       </aside>
 
       <section className={`chat-pane ${messagesQuery.isError ? "has-error" : ""}`}>
         {!selectedConversation || !selectedAccount ? (
-          <EmptyState icon={<MessageSquareText size={26} />} title="选择一条会话" description="账号和会话永久绑定，发送时不会使用其他账号替代。" />
+          debouncedSearch && conversationsQuery.data && !conversationsQuery.isPlaceholderData && conversationsTotal === 0 ? (
+            <EmptyState icon={<MessageSquareText size={26} />} title="没有找到会话" description={`没有匹配“${debouncedSearch}”的会话，换个关键词或清空搜索。`} />
+          ) : (
+            <EmptyState icon={<MessageSquareText size={26} />} title="选择一条会话" description="账号和会话永久绑定，发送时不会使用其他账号替代。" />
+          )
         ) : (
           <>
             <header className="chat-header">
