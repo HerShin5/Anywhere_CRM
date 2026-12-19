@@ -2601,3 +2601,51 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .route-skeleton .skeleton { background:#dfe5ee; }
 :root[data-color-scheme="dark"] .route-skeleton .skeleton { background:#2c313a; }
 @media (max-width:768px){.route-skeleton-full{padding:76px 16px 16px}.route-skeleton-tools{grid-template-columns:1fr 110px}.route-skeleton-tools .skeleton:last-child{display:none}.route-skeleton-row{grid-template-columns:42% 24% 22%;gap:6%}.route-skeleton-row .skeleton:nth-child(n+4){display:none}}
+
+/* ===== 2026-12-19 验收收敛：留白/列宽/骨架一致（全局口径，不逐页打补丁） ===== */
+/* 空状态/卡片底部：空状态自身内边距 + 卡体底边距不再叠成大片空白；
+   卡内只有空状态时底边距收到 8px，空状态上下对称。 */
+.empty { padding: 12px 16px 8px; min-height: 0; }
+.empty-compact { padding: 8px 14px 4px; }
+.card-body:has(> .empty:only-child) { padding-bottom: 8px; }
+.card-body > :last-child { margin-bottom: 0; }
+/* 通知卡全宽：列表不再限 880px 靠左，通知条随卡片铺满（旧限宽致右侧大片空白） */
+.notif-list { max-width: none; width: 100%; }
+.notif-item { width: 100%; box-sizing: border-box; }
+/* 线索操作列：转成客户/已转化占位同宽，编辑/删除在每行同一 x 位置 */
+.lead-actions { align-items: center; }
+.lead-convert-action { min-width: 88px; justify-content: center; text-align: center; flex: none; }
+/* 订单明细列宽：产品弹性、数量/单价定宽，弹窗变窄时数字列同步收窄不挤爆产品列 */
+.modal-body .order-detail-row { display: grid !important; grid-template-columns: minmax(0, 1fr) 96px 128px; gap: 8px; }
+.modal-body .order-detail-row > label { width: auto !important; min-width: 0; flex: none; }
+@media (max-width: 560px) {
+  .modal-body .order-detail-row { grid-template-columns: minmax(0, 1fr) 76px 104px; }
+}
+/* 产品单价框：单价+币种整行铺满两列表单，单价框不再被挤在半列里 */
+.form-grid-2 .product-price-row {
+  grid-column: 1 / -1; display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 140px; gap: 12px;
+}
+.form-grid-2 .product-price-row > label { width: auto !important; min-width: 0; flex: none; }
+@media (max-width: 640px) {
+  .form-grid-2 .product-price-row { grid-template-columns: minmax(0, 1fr) 112px; }
+}
+/* 商机操作间距：金额定宽右对齐、阶段胶囊定宽、··· 贴齐，三者间距统一 8px，
+   每行操作区起点一致；看板卡操作行同口径。 */
+.deals-row { gap: 8px; }
+.deals-row-amount { min-width: 96px; flex: none; }
+.deals-row .stage-select { flex: none; width: 104px; }
+.deals-row .stage-pill { width: 100%; justify-content: center; }
+.deals-row .deal-dots, .kanban-card-actions .deal-dots { flex: none; margin-left: 0; }
+.kanban-card-actions { gap: 8px; }
+@media (max-width: 720px) {
+  .deals-row-amount { min-width: 0; }
+  .deals-row .stage-select { width: auto; }
+}
+/* 骨架一致：列表骨架铺满卡宽与首屏高（日报/案例/计划与客户页同口径 TableSkeleton fill）；
+   通用 Spinner 骨架同宽不溢出。文件页双骨架已在页面层去重，只剩一处。 */
+.table-skeleton { width: 100%; box-sizing: border-box; }
+.table-skeleton-fill { min-height: max(448px, calc(100dvh - 386px)); }
+.card-body > [role="status"] { width: 100%; box-sizing: border-box; }
+.skeleton-wrap { width: 100%; box-sizing: border-box; }
+.skeleton-wrap > .skeleton { max-width: 100%; }

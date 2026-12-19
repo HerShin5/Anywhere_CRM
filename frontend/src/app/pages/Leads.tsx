@@ -243,10 +243,14 @@ export function Leads() {
                 key: "actions",
                 label: "操作",
                 render: (r) => (
-                  <span style={{ display: "inline-flex", gap: 8 }}>
-                    {r.status !== "converted" && (
+                  <span className="lead-actions" style={{ display: "inline-flex", gap: 8 }}>
+                    {r.status === "converted" ? (
+                      <button type="button" className="btn btn-ghost lead-convert-action" disabled title="已转化，不能重复转化">
+                        已转化
+                      </button>
+                    ) : (
                       <button
-                        className="btn btn-ghost"
+                        className="btn btn-ghost lead-convert-action"
                         disabled={convertingId === r.id}
                         onClick={() => convert(r)}
                       >

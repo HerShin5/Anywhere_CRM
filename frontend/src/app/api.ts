@@ -436,7 +436,7 @@ export const api = {
       }),
   },
   leads: {
-    list: () => apiClient<{ leads: Lead[] }>("/api/leads"),
+    list: () => apiClient<{ leads: Lead[]; total: number }>("/api/leads"),
     assign: (id: string, memberId: string) =>
       apiClient(`/api/leads/${id}/assign`, { method: "POST", body: JSON.stringify({ memberId }) }),
   },

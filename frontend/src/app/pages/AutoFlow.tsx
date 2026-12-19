@@ -372,7 +372,12 @@ export function AutoFlow() {
                 label: "操作",
                 render: (c) => (
                   <span style={{ display: "flex", gap: 6 }}>
-                    <Button variant="subtle" disabled={busyId === c.id} onClick={() => runNow(c)}>
+                    <Button
+                      variant="subtle"
+                      disabled={busyId === c.id || c.status === "paused"}
+                      title={c.status === "paused" ? "规则已停用，先点「启用」再运行" : undefined}
+                      onClick={() => runNow(c)}
+                    >
                       立即运行
                     </Button>
                     <Button variant="subtle" disabled={busyId === c.id} onClick={() => openEdit(c)}>

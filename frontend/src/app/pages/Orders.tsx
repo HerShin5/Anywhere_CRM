@@ -642,16 +642,16 @@ export function Orders() {
               <Input value={createForm.paymentTerm} onChange={(e) => setCreateForm({ ...createForm, paymentTerm: e.target.value })} placeholder="例如：30% TT in advance" />
             </label>
             <div style={{ fontSize: 13, fontWeight: 600 }}>订单明细（先填一项，更多明细可在编辑里补）</div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 2 }}>
+            <div className="order-detail-row" style={{ display: "flex", gap: 8 }}>
+              <label className="order-detail-product" style={{ display: "grid", gap: 4, fontSize: 13, flex: 2 }}>
                 产品 *
                 <Input value={createForm.product} onChange={(e) => setCreateForm({ ...createForm, product: e.target.value })} placeholder="产品名" />
               </label>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 80 }}>
+              <label className="order-detail-qty" style={{ display: "grid", gap: 4, fontSize: 13, width: 80 }}>
                 数量
                 <Input value={createForm.qty} onChange={(e) => setCreateForm({ ...createForm, qty: e.target.value })} inputMode="decimal" />
               </label>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
+              <label className="order-detail-price" style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
                 单价
                 <Input value={createForm.unitPrice} onChange={(e) => setCreateForm({ ...createForm, unitPrice: e.target.value })} inputMode="decimal" />
               </label>

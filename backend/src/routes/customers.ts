@@ -37,7 +37,7 @@ import {
   ownedCustomersFor,
   uploadsDir
 } from "../server-core.js";
-import { shanghaiDateKeyPlusDays, shanghaiToday } from "../local-date.js";
+import { shanghaiDateKey, shanghaiDateKeyPlusDays, shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { auditOp } from "../audit-log.js";
 
@@ -561,15 +561,30 @@ export function registerCustomersRoutes(app: Express) {
         return at < today ? 0 : at === today ? 1 : 3;
       };
       const idle = (c: Customer) => {
-        const t = Date.parse((c as { updatedAt?: string }).updatedAt || "");
+        // 新建客户没有 updatedAt：回退 createdAt，否则闲置算 -1、同档排最后，
+        // 新建完刷新就沉底找不到。
+        const t = Date.parse((c as { updatedAt?: string }).updatedAt || c.createdAt || "");
         return Number.isNaN(t) ? -1 : Math.max(0, Math.floor((Date.now() - t) / 86400000));
+      };
+      // 今天新建/领取的客户同档置顶（「先跟谁」分档不变：逾期仍在今天/无下一步/未来之前）；
+      // 非今日新建仍按原口径：有下一步按时间升序，无下一步按闲置降序。
+      const freshAt = (c: Customer) => {
+        const at = [c.createdAt || "", c.claimedAt || ""]
+          .filter((v) => shanghaiDateKey(v) === today)
+          .sort().at(-1) || "";
+        const t = Date.parse(at);
+        return Number.isNaN(t) ? 0 : t;
       };
       ordered = [...filtered].sort((a, b) => {
         const ra = rank(a.id); const rb = rank(b.id);
         if (ra !== rb) return ra - rb;
+        const fa = freshAt(a); const fb = freshAt(b);
+        if (fa || fb) return fb - fa;
         const na = nextAt.get(a.id); const nb = nextAt.get(b.id);
-        if (na && nb) return na < nb ? -1 : na > nb ? 1 : 0;
-        return idle(b) - idle(a);
+        if (na && nb && na !== nb) return na < nb ? -1 : 1;
+        if (!na && !nb && idle(a) !== idle(b)) return idle(b) - idle(a);
+        // 同档同口径再按新建时间倒序，顺序稳定不随库内行序漂移。
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
       });
     }
     const result = paginate(ordered, parsed);

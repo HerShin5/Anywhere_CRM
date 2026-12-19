@@ -25,7 +25,7 @@ import {
   shouldArchiveTodo,
   synchronizeWhatsAppFollowup
 } from "../server-core.js";
-import { auditOp } from "../audit-log.js";
+import { auditOp, auditOpLogged } from "../audit-log.js";
 import { addDaysToDateKey, shanghaiToday } from "../local-date.js";
 
 /** 待办截止归一：ISO/相对时间统一成上海 yyyy-MM-dd HH:mm，纯日期保留。 */
@@ -100,6 +100,21 @@ export function maskPhoneNumbersInText(text: string): string {
       const digits = m.replace(/\D/g, "");
       return digits.length < 10 ? m : `+${digits.slice(0, 2)} ****${digits.slice(-2)}`;
     });
+}
+
+/** 未读数去重口径（与通知列表一致）：同主题+同内容只算 1 条，
+ *  角标接口与列表共用，避免角标 5、列表 1 对不上。 */
+function dedupedUnreadCount(messages: ReturnType<typeof getStore>["internalMessages"], recipientId: string): number {
+  const seen = new Set<string>();
+  let count = 0;
+  for (const item of messages) {
+    if (item.recipientId !== recipientId || item.readAt) continue;
+    const key = `${item.subject}|${item.content}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    count += 1;
+  }
+  return count;
 }
 
 function publicInternalMessage(message: ReturnType<typeof getStore>["internalMessages"][number]) {
@@ -354,6 +369,7 @@ export function registerWorkspaceRoutes(app: Express) {
       relatedId: report!.id
     }));
     await store.persist();
+    await auditOpLogged(store, req.user!, created ? "新建日报" : "保存日报", `${created ? "新建" : "保存"}日报「${body.reportDate}」`, { objectLabel: body.reportDate, objectHref: "#/daily-reports" });
     res.status(created ? 201 : 200).json({ report: publicDailyReport(report), created });
   }));
 
@@ -435,8 +451,8 @@ export function registerWorkspaceRoutes(app: Express) {
   });
 
   app.get("/api/internal-messages/unread-count", requireAuth, (req, res) => {
-    const unreadCount = getStore().internalMessages.filter((item) => item.recipientId === req.user!.id && !item.readAt).length;
-    res.json({ unreadCount });
+    // 与列表同口径去重（同主题+同内容算 1 条），角标不再比列表多。
+    res.json({ unreadCount: dedupedUnreadCount(getStore().internalMessages, req.user!.id) });
   });
 
   app.get("/api/internal-messages", requireAuth, (req, res) => {
@@ -450,15 +466,8 @@ export function registerWorkspaceRoutes(app: Express) {
       if (counts.get(k)===1) deduped.push(item);
     }
     const messages = deduped.slice(0,300).map((m)=>({...publicInternalMessage(m), dupCount: counts.get(`${m.subject}|${m.content}`)||1}));
-    // 未读数与列表同口径去重，免得角标 5、列表 1 对不上
-    const unreadSeen = new Set<string>();
-    const unreadCount = store.internalMessages.filter((item) => {
-      if (item.recipientId !== req.user!.id || item.readAt) return false;
-      const k = `${item.subject}|${item.content}`;
-      if (unreadSeen.has(k)) return false;
-      unreadSeen.add(k); return true;
-    }).length;
-    res.json({ messages, unreadCount });
+    // 未读数与列表同口径去重，免得角标 5、列表 1 对不上（与 unread-count 共用函数）
+    res.json({ messages, unreadCount: dedupedUnreadCount(store.internalMessages, req.user!.id) });
   });
 
   app.post("/api/internal-messages/read-all", requireAuth, asyncRoute(async (req, res) => {
@@ -668,6 +677,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     store.todos.unshift(todo);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建待办", `新建待办「${todo.title}」`, { objectLabel: todo.title, objectHref: "#/todo" });
     res.json({ todo });
   }));
 
@@ -703,6 +713,7 @@ export function registerWorkspaceRoutes(app: Express) {
     };
     store.planTasks.unshift(task);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建计划任务", `新建计划任务「${task.title}」`, { objectLabel: task.title, objectHref: "#/plan-tasks" });
     res.json({ task });
   }));
 
@@ -732,6 +743,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     Object.assign(task, body, refs, { updatedAt: new Date().toISOString() });
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存计划任务", `保存计划任务「${task.title}」`, { objectLabel: task.title, objectHref: "#/plan-tasks" });
     res.json({ task });
   }));
 
@@ -757,6 +769,7 @@ export function registerWorkspaceRoutes(app: Express) {
       updatedAt: now
     });
     await store.persist();
+    await auditOpLogged(store, req.user!, "完成计划任务", `完成计划任务「${task.title}」`, { objectLabel: task.title, objectHref: "#/plan-tasks" });
     res.json({ task });
   }));
 
@@ -782,6 +795,7 @@ export function registerWorkspaceRoutes(app: Express) {
       updatedAt: now
     });
     await store.persist();
+    await auditOpLogged(store, req.user!, "取消计划任务", `取消计划任务「${task.title}」`, { objectLabel: task.title, objectHref: "#/plan-tasks" });
     res.json({ task });
   }));
 
@@ -809,6 +823,7 @@ export function registerWorkspaceRoutes(app: Express) {
       updatedAt: now
     });
     await store.persist();
+    await auditOpLogged(store, req.user!, "计划任务改期", `计划任务「${task.title}」改期到 ${task.dueAt}`, { objectLabel: task.title, objectHref: "#/plan-tasks" });
     res.json({ task });
   }));
 
@@ -1013,6 +1028,7 @@ export function registerWorkspaceRoutes(app: Express) {
       todo.pinState = "";
     }
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存待办", `保存待办「${todo.title}」`, { objectLabel: todo.title, objectHref: "#/todo" });
     if (typeof body.done === "boolean") await synchronizeWhatsAppFollowup(todo, req.user!, body.done ? "completed" : "pending");
     res.json({ todo });
   }));
@@ -1197,6 +1213,7 @@ export function registerWorkspaceRoutes(app: Express) {
     };
     store.memos.unshift(memo);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建备忘", `新建备忘「${memo.title}」`, { objectLabel: memo.title, objectHref: "#/memos" });
     res.json({ memo });
   }));
 
@@ -1248,6 +1265,7 @@ export function registerWorkspaceRoutes(app: Express) {
     if (typeof body.archived === "boolean") memo.archived = body.archived;
     memo.updatedAt = new Date().toISOString();
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存备忘", `保存备忘「${memo.title}」`, { objectLabel: memo.title, objectHref: "#/memos" });
     res.json({ memo });
   }));
 
@@ -1592,6 +1610,7 @@ export function registerWorkspaceRoutes(app: Express) {
     };
     store.caseStudies.unshift(caseStudy);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建案例", `新建案例「${caseStudy.title}」`, { objectLabel: caseStudy.title, objectHref: "#/cases" });
     res.json({ caseStudy });
   }));
 
@@ -1612,6 +1631,7 @@ export function registerWorkspaceRoutes(app: Express) {
     }
     Object.assign(caseStudy, body, { updatedAt: new Date().toISOString() });
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存案例", `保存案例「${caseStudy.title}」`, { objectLabel: caseStudy.title, objectHref: "#/cases" });
     res.json({ caseStudy });
   }));
 
@@ -1636,6 +1656,7 @@ export function registerWorkspaceRoutes(app: Express) {
     caseStudy.status = "published";
     caseStudy.updatedAt = new Date().toISOString();
     await store.persist();
+    await auditOpLogged(store, req.user!, "发布案例", `发布案例「${caseStudy.title}」`, { objectLabel: caseStudy.title, objectHref: "#/cases" });
     res.json({ caseStudy });
   }));
 
@@ -1692,6 +1713,7 @@ export function registerWorkspaceRoutes(app: Express) {
     };
     store.reminders.unshift(reminder);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建提醒规则", `新建提醒规则「${reminder.title}」`, { objectLabel: reminder.title, objectHref: "#/reminders" });
     res.json({ reminder });
   }));
 
@@ -1725,6 +1747,7 @@ export function registerWorkspaceRoutes(app: Express) {
     Object.assign(reminder, body, { targetOwnerId, channel: "站内", status: body.enabled === false || (body.enabled === undefined && reminder.enabled === false) ? "disabled" : "enabled" });
     reminder.generatedCount = matchReminderRule(targetOwnerId, reminder).length;
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存提醒规则", `保存提醒规则「${reminder.title}」`, { objectLabel: reminder.title, objectHref: "#/reminders" });
     res.json({ reminder });
   }));
 
@@ -1785,6 +1808,7 @@ export function registerWorkspaceRoutes(app: Express) {
     reminder.enabled = reminder.enabled === false;
     reminder.status = reminder.enabled ? "enabled" : "disabled";
     await store.persist();
+    await auditOpLogged(store, req.user!, reminder.enabled ? "启用提醒规则" : "停用提醒规则", `${reminder.enabled ? "启用" : "停用"}提醒规则「${reminder.title}」`, { objectLabel: reminder.title, objectHref: "#/reminders" });
     res.json({ reminder });
   }));
 }

@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, TableSkeleton, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 
@@ -161,7 +161,7 @@ export function DailyReports() {
 
       <Card>
         {q.loading ? (
-          <Spinner />
+          <TableSkeleton fill />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (

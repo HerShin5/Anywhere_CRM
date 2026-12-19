@@ -20,7 +20,7 @@ import { canSeeOwner, hasIamPermission, requireAuth } from "../auth.js";
 import { isTradeDocumentOcrMime, recognizeConfiguredTradeDocument, recognizeTradeDocument } from "../trade-document-ocr.js";
 import { type Customer, type Deal, type DocumentDefaultProfile, type DocumentLetterhead, type DocumentSignature, type DocumentStamp, normalizeDocumentAssetPlacement, normalizeDocumentLogoPlacements, type QuoteHistoryItem, type QuoteHistoryRecord, type SessionUser, type TradeDocument, type TradeDocumentImportAnalysis, type TradeDocumentSendRecord } from "../types.js";
 import { getStore } from "../store.js";
-import { auditOp } from "../audit-log.js";
+import { auditOp, auditOpLogged } from "../audit-log.js";
 import { customsDocumentExportIssues, exportCustomsDocumentToExcel } from "../customs-export.js";
 import {
   asyncRoute,
@@ -1324,6 +1324,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     }
     const dealSync = syncDealPricingFromDocument(document, req.user!);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据", `新建单据 ${document.number}（导入确认）`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.status(201).json({ analysis: publicTradeDocumentImportAnalysis(analysis), document, dealSync, duplicate: false });
   }));
 
@@ -1816,6 +1817,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     }
     const dealSync = syncDealPricingFromDocument(document, req.user!);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据", `新建单据 ${document.number}`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document, dealSync });
   }));
 
@@ -1911,6 +1913,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     }
     const dealSync = syncDealPricingFromDocument(result.document, req.user!);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据", `新建单据 ${result.document.number}（由商机一键生成）`, { objectLabel: result.document.number, objectHref: `#/documents?q=${encodeURIComponent(result.document.number)}` });
     res.json({ document: result.document, dealSync });
   }));
 
@@ -1942,6 +1945,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     }
     const dealSync = deal ? syncDealPricingFromDocument(result.document, req.user!) : null;
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据", `新建单据 ${result.document.number}（由订单一键生成）`, { objectLabel: result.document.number, objectHref: `#/documents?q=${encodeURIComponent(result.document.number)}` });
     res.json({ document: result.document, dealSync });
   }));
 
@@ -2001,6 +2005,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     store.tradeDocuments[index] = document;
     const dealSync = syncDealPricingFromDocument(document, req.user!);
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存单据", `保存单据 ${document.number}`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document, dealSync });
   }));
 
@@ -2036,6 +2041,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     store.tradeDocuments.unshift(document);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据版本", `单据 ${source.number} 另存新版本 ${document.number}`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document });
   }));
 
@@ -2084,6 +2090,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     };
     store.tradeDocuments.unshift(document);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建单据", `新建单据 ${document.number}（由 ${source.type} ${source.number} 转换）`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document });
   }));
 
@@ -2130,6 +2137,7 @@ export function registerTradeDocumentsRoutes(app: Express) {
     document.updatedAt = new Date().toISOString();
     appendDocumentAudit(document, "excelOptions", oldSelection, `${document.letterheadId || ""}|${document.stampId || ""}|${document.signatureId || ""}|${Boolean(document.includeProductImages)}`, req.user!);
     await store.persist();
+    if (changed) await auditOpLogged(store, req.user!, "保存单据", `保存单据 ${document.number}（Excel 选项）`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document });
   }));
 

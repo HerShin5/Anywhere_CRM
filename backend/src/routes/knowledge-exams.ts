@@ -33,7 +33,7 @@ import {
   orderVisible,
   recordResourceHubEvents
 } from "../server-core.js";
-import { auditOp } from "../audit-log.js";
+import { auditOp, auditOpLogged } from "../audit-log.js";
 
 function canEditKnowledgeAsset(user: SessionUser, asset: ReturnType<typeof getStore>["knowledgeAssets"][number]) {
   const teamId = knowledgeAssetTeamId(getStore(), asset);
@@ -426,6 +426,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
     };
     store.knowledgeAssets.unshift(asset);
     await store.persist();
+    await auditOpLogged(store, req.user!, "新建资料", `新建资料「${asset.title}」`, { objectLabel: asset.title, objectHref: "#/knowledge" });
     await tagRepository.bumpUsage(req.user!.teamId, "category", [asset.category]);
     if (tags.length) await tagRepository.bumpUsage(req.user!.teamId, "tag", tags);
     res.json({ asset: publicKnowledgeAsset(asset), qualityFlags: knowledgeQualityFlags(asset), warnings });
@@ -523,6 +524,7 @@ export function registerKnowledgeExamsRoutes(app: Express) {
       updatedAt: new Date().toISOString()
     });
     await store.persist();
+    await auditOpLogged(store, req.user!, "保存资料", `保存资料「${asset.title}」`, { objectLabel: asset.title, objectHref: "#/knowledge" });
     if (body.tags !== undefined && nextTags.length) await tagRepository.bumpUsage(req.user!.teamId, "tag", nextTags);
     res.json({ asset: publicKnowledgeAsset(asset), qualityFlags: knowledgeQualityFlags(asset), warnings });
   }));

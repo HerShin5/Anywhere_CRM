@@ -282,7 +282,7 @@ export function Files() {
         </p>
       )}
       <Card title={status === "active" ? "文件列表" : "回收站"}>
-        {listQ.loading ? (
+        {q.loading ? null : listQ.loading ? (
           <Spinner />
         ) : listQ.error ? (
           <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
