@@ -32,7 +32,7 @@ export function Notifications() {
       // 历史重复（同主题+同内容）合并成一条并标次数，不再连排 5 条一样的
       const merged = new Map<string, InternalMessage & { dupCount?: number }>();
       for (const m of r.messages ?? []) {
-        const k = `${m.subject}|${m.content}|${m.relatedId || ""}`;
+        const k = `${m.subject}|${m.content}`;
         const prev = merged.get(k);
         if (prev) prev.dupCount = (prev.dupCount ?? 1) + 1;
         else merged.set(k, { ...m });

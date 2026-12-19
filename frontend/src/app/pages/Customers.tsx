@@ -379,7 +379,7 @@ export function Customers() {
             ) : (
           <Table<Customer>
             columns={[
-              { key: "company", label: "公司", width: "17%", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
+              { key: "company", label: "公司", width: "19%", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
               { key: "country", label: "国家", width: "7%" },
               { key: "contact", label: "联系人", width: "9%" },
               {
@@ -416,7 +416,7 @@ export function Customers() {
               { key: "grade", label: "分级", width: "5%", render: (r) => <span className={`grade grade-${r.grade.toLowerCase()}`}>{r.grade}</span> },
               {
                 key: "tags",
-                label: "标签", width: "11%",
+                label: "标签", width: "8%",
                 render: (r) =>
                   (r.tags || []).length === 0 ? (
                     "—"
@@ -432,7 +432,7 @@ export function Customers() {
               { key: "source", label: "来源", width: "7%" },
               {
                 key: "actions",
-                label: "操作", width: "15%",
+                label: "操作", width: "16%",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     {!r.ownerId && (

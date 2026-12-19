@@ -560,7 +560,7 @@ export function Spinner() {
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 8, padding: "8px 16px" }}>
       <div className="skeleton-wrap" aria-hidden="true" style={{ width: "100%" }}>
-        {[42, 88, 71].map((w, i) => (<div key={i} className="skeleton" style={{ width: `${w}%`, height: 14, margin: "10px 0" }} />))}
+        {[42,88,71,80,64,88,52,76].map((w,i)=>(<div key={i} className="skeleton" style={{width:`${w}%`,height:16,margin:"12px 0"}} />))}
       </div>
       {slow && (
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
