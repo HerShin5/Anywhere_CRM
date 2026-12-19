@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 复验剩余整批：留白列宽截断/骨架收矮/通知重复去重/趋势柱深浅蓝坐标灰/考试弹窗两列/日志补供应商考试/侧栏收起角标/角色复选整行36 | frontend app.css/Exams/ui.tsx、backend server-core/routes workspace/customers/knowledge-exams/audit-log | 趋势橙根因配色块特异性压chart变量+全柱实心覆盖；通知无幂等键系统通知同标题内容关联未读去重+历史列表去重。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 b73ef77 全站点检整批（backend+communication+gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 48cccd0c 本地/服务器一致，正式重建三镜像 --no-deps 部署，mysql 未动，四容器 healthy、首页200、/api/health ok含serverTime 2026-12-19（服务器时钟正常，订单2025为测试填值）、镜像当前/上一版/回滚三版，磁盘78%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 全站点检整批修：选中全蓝/留白列宽截断/骨架/通知去重/KPI趋势蓝/弹窗两列/订单日期上海口径/问题下一步限长/日志覆盖新建/角标/复选热区 | frontend app.css/TopbarActions/Dashboard/Orders/Products/Suppliers/Exams、backend audit-log/order-service/routes deals/orders/tools/workspace/system | 订单2025疑服务器时钟与浏览器差一年，health加serverTime待核对不代码+1年；问题nextAction链路对齐加max255。验证 frontend build+test289、backend build。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 50af3da 长下拉搜索修复（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 77de06bd 本地/服务器一致，正式重建 gateway 50af3da --no-deps 部署，backend/communication 同 digest 重打标签未重建、mysql 未动，纯前端未备份。四容器 healthy、首页200新包 index-Zs7cLqaO.js、/api/health ok、backend error 0，镜像当前/上一版/回滚三版，磁盘77%。未做大哥登录态真点验收。本行仅文档 |

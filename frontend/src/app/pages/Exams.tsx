@@ -662,7 +662,7 @@ export function Exams() {
       )}
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建考试" : `编辑考试：${editing?.title}`} onClose={closeExamForm}>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               考试标题 *
               <Input placeholder="如：产品知识月考" value={examForm.title} onChange={(e) => setExamForm({ ...examForm, title: e.target.value })} />
@@ -671,8 +671,7 @@ export function Exams() {
               分类 *
               <Input value={examForm.category} onChange={(e) => setExamForm({ ...examForm, category: e.target.value })} />
             </label>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 时长（分钟）
                 <Input value={examForm.duration} onChange={(e) => setExamForm({ ...examForm, duration: e.target.value })} style={{ width: 120 }} inputMode="numeric" />
               </label>
@@ -688,8 +687,7 @@ export function Exams() {
                   <option value="all">全部成员</option>
                 </Select>
               </label>
-            </div>
-            <div>
+            <div className="field-wide">
               <h4 style={{ margin: "0 0 8px" }}>选择题目（{selectedQuestions.length} 道已选）</h4>
               {questionsQ.loading ? (
                 <Spinner />
@@ -700,7 +698,7 @@ export function Exams() {
               ) : (
                 <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
                   {questions.map((t) => (
-                    <label key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                    <label key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, minHeight: 36, cursor: "pointer" }}>
                       <input type="checkbox" checked={selectedQuestions.includes(t.id)} onChange={() => toggleQuestion(t.id)} />
                       <span>{questionText(t)}</span>
                       <span style={{ color: "var(--muted)" }}>
@@ -729,7 +727,7 @@ export function Exams() {
 
       {showQuestionForm && (
         <Modal title={editingQuestion ? "编辑题目" : "新建题目"} onClose={closeQuestionForm}>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               题干 *
               <textarea

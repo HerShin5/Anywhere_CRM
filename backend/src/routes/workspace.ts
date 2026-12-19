@@ -448,6 +448,10 @@ export function registerWorkspaceRoutes(app: Express) {
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       // 同 id / 同幂等键只留最新一条，历史重复写入不在收件箱重复出现。
       .filter((item) => {
+        // 历史重复系统通知（同标题+同内容+同关联）只显最新一条
+        const dupKey = item.type === "system" ? `dup:${item.recipientId}:${item.subject}|${item.content}|${item.relatedId || ""}` : "";
+        if (dupKey && seen.has(dupKey)) return false;
+        if (dupKey) seen.add(dupKey);
         const key = item.idempotencyKey ? `k:${item.recipientId}:${item.idempotencyKey}` : `id:${item.id}`;
         if (seen.has(key) || seen.has(`id:${item.id}`)) return false;
         seen.add(key); seen.add(`id:${item.id}`);

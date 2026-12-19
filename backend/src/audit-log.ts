@@ -176,7 +176,7 @@ export function businessCategoryOf(e: LogEntry): BusinessCategory {
   // 线索转化即使顺带建了商机，本质仍是客户与线索流转。
   if (/线索转化|转化为客户/iu.test(a)) return "customer";
   if (/商机|订单|成交|产品/iu.test(a)) return "deal";
-  if (/客户|线索|竞争公司|导入|背调|ai_background_research/iu.test(a)) return "customer";
+  if (/客户|线索|竞争公司|供应商|考试|题目|导入|背调|ai_background_research/iu.test(a)) return "customer";
   if (/对接|集成|exchange|api|密钥/iu.test(a)) return "integration";
   if (e.category === "product") return "deal";
   return "system";
