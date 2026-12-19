@@ -353,7 +353,7 @@ export function Customers() {
 
       <Card spotlight title={<>客户 <span className="count-pill">{q.data ? total : "—"}</span></>}>
         {q.loading ? (
-          <TableSkeleton rows={8} />
+          <TableSkeleton rows={12} fill />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : (

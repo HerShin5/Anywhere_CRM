@@ -79,8 +79,12 @@ function PageSkeleton({ full = false }: { full?: boolean }) {
     <div className={`route-skeleton${full ? " route-skeleton-full" : ""}`} role="status" aria-label="加载中">
       <div className="route-skeleton-head"><div className="skeleton" /><div className="skeleton" /></div>
       <div className="route-skeleton-tools"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
+      <div className="route-skeleton-views"><div className="skeleton" /></div>
       <div className="route-skeleton-table" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => (
+        <div className="route-skeleton-cardhead"><div className="skeleton" /></div>
+        <div className="route-skeleton-seg"><div className="skeleton" /></div>
+        <div className="route-skeleton-thead"><div className="skeleton" /></div>
+        {Array.from({ length: 12 }, (_, i) => (
           <div className="route-skeleton-row" key={i}>
             <div className="skeleton" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
           </div>

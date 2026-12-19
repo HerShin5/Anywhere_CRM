@@ -577,10 +577,10 @@ export function Skeleton({ width, height, style }: { width?: number | string; he
 }
 
 /** 视频2 细节1：表格骨架——行数、列宽与真实表格对应，加载时先看到表的形状。 */
-export function TableSkeleton({ rows = 8 }: { rows?: number }) {
+export function TableSkeleton({ rows = 8, fill = false }: { rows?: number; fill?: boolean }) {
   const cols = ["22%", "10%", "14%", "10%", "8%", "12%"];
   return (
-    <div role="status" aria-label="加载中" className="table-skeleton">
+    <div role="status" aria-label="加载中" className={`table-skeleton${fill ? " table-skeleton-fill" : ""}`}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="table-skeleton-row">
           {cols.map((w, j) => (
