@@ -558,9 +558,9 @@ export function Spinner() {
     return () => window.clearTimeout(t);
   }, []);
   return (
-    <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 10, padding: 16 }}>
+    <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 8, padding: "8px 16px" }}>
       <div className="skeleton-wrap" aria-hidden="true" style={{ width: "100%" }}>
-        {[42, 88, 71, 80].map((w, i) => (<div key={i} className="skeleton" style={{ width: `${w}%`, height: 14, margin: "12px 0" }} />))}
+        {[42, 88, 71].map((w, i) => (<div key={i} className="skeleton" style={{ width: `${w}%`, height: 14, margin: "10px 0" }} />))}
       </div>
       {slow && (
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
@@ -887,6 +887,8 @@ export interface TableColumn<T> {
   numeric?: boolean;
   /** 排序用的值（渲染值是算出来的时用，比如线索智能评分） */
   sortValue?: (row: T) => string | number;
+  /** 列宽（%）：给了就走 colgroup + fixed 布局，防 auto 布局把剩余宽全塞给某一列（如标签列） */
+  width?: string;
 }
 
 export function Table<T extends { id: string }>({
@@ -969,7 +971,8 @@ export function Table<T extends { id: string }>({
 
   return (
     <div>
-      <table className={`table${tintedHead ? " table-tint-head" : ""}`}>
+      <table className={`table${tintedHead ? " table-tint-head" : ""}${columns.some((c) => c.width) ? " table-fixed" : ""}`}>
+        {columns.some((c) => c.width) && (<colgroup>{columns.map((c) => <col key={c.key} style={c.width ? { width: c.width } : undefined} />)}</colgroup>)}
         <thead>
           <tr>
             {columns.map((c) => (

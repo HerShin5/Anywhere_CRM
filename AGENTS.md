@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 复验仍不过二修：客户表列宽/通知去重合并/趋势实心蓝坐标橙/侧栏角标裁切/骨架留白 | frontend ui.tsx/Customers/Notifications/notifications/TrendChart/app.css、backend workspace/server-core | 真根因：表格auto布局剩余宽全塞标签列→Table加width+colgroup fixed、客户十列定宽；通知历史重复列表未合并→前后端同主题同内容去重+×N、未读同口径；趋势全等值全is-max+宽选择器实心brand→唯一最高才实心、删宽选择器、坐标改蓝灰；角标被滚动条吃右缘→收起藏滚动条角标内收红底。本地Chromium真实CSS量测标签列132/1200=11%、角标right52<侧栏64。验证 frontend build+test、backend build。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 92f4133 复验剩余整批（backend+gateway 重建，communication 同 digest 重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 2e997a1e 本地/服务器一致，部署前明文备份 /root/backups-pre-92f4133-20261219/db.sql.gz（729K、600、270表），--no-deps 部署 mysql 未动，四容器 healthy、首页200新包 index-B00CBq9r.js、/api/health ok、backend error 0，镜像当前/上一版/回滚三版，磁盘83%偏高。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 复验剩余整批：留白列宽截断/骨架收矮/通知重复去重/趋势柱深浅蓝坐标灰/考试弹窗两列/日志补供应商考试/侧栏收起角标/角色复选整行36 | frontend app.css/Exams/ui.tsx、backend server-core/routes workspace/customers/knowledge-exams/audit-log | 趋势橙根因配色块特异性压chart变量+全柱实心覆盖；通知无幂等键系统通知同标题内容关联未读去重+历史列表去重。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 b73ef77 全站点检整批（backend+communication+gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 48cccd0c 本地/服务器一致，正式重建三镜像 --no-deps 部署，mysql 未动，四容器 healthy、首页200、/api/health ok含serverTime 2026-12-19（服务器时钟正常，订单2025为测试填值）、镜像当前/上一版/回滚三版，磁盘78%。未做大哥登录态真点验收。本行仅文档 |

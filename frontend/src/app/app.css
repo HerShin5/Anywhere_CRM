@@ -2490,7 +2490,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 .topbar-notif-item { max-width: 420px; }
 .topbar-notif-subject, .topbar-notif-body { overflow-wrap: anywhere; white-space: normal; }
 /* 仪表盘趋势柱去橙走蓝，时钟留白收 */
-.trend-bar, .dash-trend-bar, [class*="trend"] [class*="bar"] { background-color: var(--brand); }
 .world-clock, .clock-card { min-height: 0; }
 /* 侧栏收起角标不裁切 */
 .sidebar.collapsed .nav-item { overflow: visible; }
@@ -2510,7 +2509,7 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .trend-bar, .trend-hbar-fill { background: var(--chart-bar-dim) !important; }
 .trend-bar.is-max, .trend-hbar-fill.is-max { background: var(--chart-bar) !important; }
 .trend-bar--gradient { background: linear-gradient(180deg,var(--chart-bar),var(--chart-bar-dim)) !important; }
-.trend-ylabel, .trend-bar-label, .trend-grid-label, .trend-point-label { color: var(--muted) !important; fill: var(--muted) !important; }
+.trend-ylabel, .trend-bar-label, .trend-grid-label, .trend-point-label { color: #64748b !important; fill: #64748b !important; }
 .trend-gridline { background: var(--line) !important; }
 .trend-grid, .trend-axis { stroke: var(--line) !important; }
 /* 留白/列宽/截断：空状态不撑高、卡片底收紧、长文本两行截断不撑行高 */
@@ -2534,3 +2533,27 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .perm-module-items label { min-height:36px; width:100%; padding:4px 8px; border-radius:8px; cursor:pointer; box-sizing:border-box; }
 .perm-module-items label:hover { background: var(--surface-muted); }
 .perm-module-items input[type="checkbox"] { width:20px; height:20px; flex:none; }
+
+/* ===== 2026-12-19 复验仍不过二修（真实 DOM 对照） ===== */
+/* 客户表：fixed 布局吃 colgroup 列宽，标签列不再吞剩余宽 */
+.table-fixed { table-layout: fixed; }
+.table-fixed td, .table-fixed th { max-width: none; overflow: hidden; text-overflow: ellipsis; }
+.table-fixed td .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* 通知列表收窄压紧，正文最多 3 行，底部不再大片空白感 */
+.notif-list { max-width: 880px; gap: 8px; }
+.notif-item { padding: 10px 14px; }
+.notif-body { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* 文件/考试等短页：统计卡不撑高，空状态压紧 */
+.stats-row .stat-card { min-height: 0; }
+.empty { padding: 10px 16px; }
+/* 骨架感知：扫光更淡更快，占位不撑高 */
+.skeleton::after { animation-duration: 1.4s; opacity: .28; }
+.skeleton-wrap { min-height: 0; }
+/* 侧栏收起角标：滚动条吃右缘致半裁——收起态藏滚动条、角标内收并实心红白字 */
+.sidebar.collapsed .nav { scrollbar-width: none; }
+.sidebar.collapsed .nav::-webkit-scrollbar { width: 0; }
+.sidebar.collapsed .nav-count, .sidebar.collapsed .nav-count-group {
+  right: 4px; top: 2px; min-width: 18px; height: 18px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #d70015; color: #fff; font-size: 11px; line-height: 1; z-index: 5;
+}

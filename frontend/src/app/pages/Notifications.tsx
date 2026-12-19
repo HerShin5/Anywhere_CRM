@@ -29,7 +29,15 @@ export function Notifications() {
     setError("");
     try {
       const r = await apiClient<{ messages?: InternalMessage[]; unreadCount?: number }>("/api/internal-messages");
-      setItems([...new Map((r.messages ?? []).map((m) => [m.id, m])).values()]);
+      // 历史重复（同主题+同内容）合并成一条并标次数，不再连排 5 条一样的
+      const merged = new Map<string, InternalMessage & { dupCount?: number }>();
+      for (const m of r.messages ?? []) {
+        const k = `${m.subject}|${m.content}|${m.relatedId || ""}`;
+        const prev = merged.get(k);
+        if (prev) prev.dupCount = (prev.dupCount ?? 1) + 1;
+        else merged.set(k, { ...m });
+      }
+      setItems([...merged.values()]);
       setUnread(Math.max(0, Number(r.unreadCount) || 0));
     } catch {
       setError("通知没加载出来，检查一下网络，点刷新再试。");
@@ -98,7 +106,7 @@ export function Notifications() {
         ) : !items || items.length === 0 ? (
           <EmptyState title="收件箱是空的" hint="公告、商机提醒和站内信会出现在这里。" />
         ) : (
-          <div className="deep-grid">
+          <div className="deep-grid notif-list">
             {items.map((m) => {
               const unreadItem = isUnread(m);
               const isTarget = m.id === targetId;
@@ -110,12 +118,12 @@ export function Notifications() {
                 >
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                     {unreadItem && <span className="topbar-notif-dot is-on" aria-hidden="true" style={{ marginTop: 0 }} />}
-                    <span className="notif-subject" style={{ fontSize: 15 }}>{maskPhoneNumbers(m.subject) || "（无主题）"}</span>
+                    <span className="notif-subject" style={{ fontSize: 15 }}>{maskPhoneNumbers(m.subject) || "（无主题）"}{(m as { dupCount?: number }).dupCount ? ` ×${(m as { dupCount?: number }).dupCount}` : ""}</span>
                     <span style={{ fontSize: 13, color: "var(--muted)" }}>
                       {senderLabel(m)} · {fmtNotificationTime(m.createdAt)} · {unreadItem ? "未读" : "已读"}
                     </span>
                   </div>
-                  <p style={{ margin: 0, fontSize: 14, lineHeight: "22px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  <p className="notif-body" style={{ margin: 0, fontSize: 14, lineHeight: "22px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                     {maskPhoneNumbers(m.content)}
                   </p>
                   {unreadItem && (
