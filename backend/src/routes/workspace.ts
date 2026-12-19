@@ -442,28 +442,19 @@ export function registerWorkspaceRoutes(app: Express) {
   app.get("/api/internal-messages", requireAuth, (req, res) => {
     const box = z.enum(["inbox", "sent"]).catch("inbox").parse(req.query.box);
     const store = getStore();
-    const seen = new Set<string>();
-    const messages = store.internalMessages
-      .filter((item) => box === "sent" ? item.senderId === req.user!.id : item.recipientId === req.user!.id)
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-      // 同 id / 同幂等键只留最新一条，历史重复写入不在收件箱重复出现。
-      .filter((item) => {
-        // 历史重复系统通知（同标题+同内容+同关联）只显最新一条
-        const dupKey = `dup:${item.recipientId}:${item.subject}|${item.content}|${item.relatedId || ""}`;
-        if (dupKey && seen.has(dupKey)) return false;
-        if (dupKey) seen.add(dupKey);
-        const key = item.idempotencyKey ? `k:${item.recipientId}:${item.idempotencyKey}` : `id:${item.id}`;
-        if (seen.has(key) || seen.has(`id:${item.id}`)) return false;
-        seen.add(key); seen.add(`id:${item.id}`);
-        return true;
-      })
-      .slice(0, 300)
-      .map(publicInternalMessage);
+    const counts = new Map<string, number>();
+    const deduped: typeof store.internalMessages = [];
+    for (const item of store.internalMessages.filter((i)=>box==="sent"?i.senderId===req.user!.id:i.recipientId===req.user!.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))) {
+      const k = `${item.subject}|${item.content}`;
+      counts.set(k,(counts.get(k)||0)+1);
+      if (counts.get(k)===1) deduped.push(item);
+    }
+    const messages = deduped.slice(0,300).map((m)=>({...publicInternalMessage(m), dupCount: counts.get(`${m.subject}|${m.content}`)||1}));
     // 未读数与列表同口径去重，免得角标 5、列表 1 对不上
     const unreadSeen = new Set<string>();
     const unreadCount = store.internalMessages.filter((item) => {
       if (item.recipientId !== req.user!.id || item.readAt) return false;
-      const k = `${item.subject}|${item.content}|${item.relatedId || ""}`;
+      const k = `${item.subject}|${item.content}`;
       if (unreadSeen.has(k)) return false;
       unreadSeen.add(k); return true;
     }).length;

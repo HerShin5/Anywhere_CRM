@@ -33,6 +33,7 @@ export interface InternalMessage {
   isRead?: boolean;
   createdAt?: string;
   relatedId?: string;
+  dupCount?: number;
 }
 
 export function isUnread(m: InternalMessage): boolean {

@@ -2557,3 +2557,8 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
   display: inline-flex; align-items: center; justify-content: center;
   background: #d70015; color: #fff; font-size: 11px; line-height: 1; z-index: 5;
 }
+
+/* 复验三修：fixed 特异性钉死，防 .table auto 覆盖；骨架铺满 */
+.table.table-fixed { table-layout: fixed !important; width: 100%; }
+.skeleton-page { display:grid; gap:12px; width:100%; }
+.skeleton-row { display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:12px; }
