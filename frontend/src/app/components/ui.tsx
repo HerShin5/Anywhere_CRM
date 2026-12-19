@@ -409,6 +409,13 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const emptyLabel = options.find((o) => o.value === "")?.label;
   const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
   const searchable = options.length > 12;
+  useEffect(() => {
+    if (!open || !searchable) return;
+    const focusSearch = () => document.querySelector<HTMLInputElement>(".select-search")?.focus();
+    const t1 = window.setTimeout(focusSearch, 0);
+    const t2 = window.setTimeout(focusSearch, 60);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, [open, searchable]);
   const visibleOptions = searchable && query.trim()
     ? options.filter((o) => String(o.label ?? "").toLowerCase().includes(query.trim().toLowerCase()) || o.value.toLowerCase().includes(query.trim().toLowerCase()))
     : options;
@@ -446,6 +453,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
       {name ? <input type="hidden" name={name} value={value !== undefined ? String(value ?? "") : innerValue} /> : null}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content className="select-content" position="popper" sideOffset={4} collisionPadding={8}
+          onCloseAutoFocus={(e) => e.preventDefault()}
           onKeyDown={(e) => {
             if (e.key === "Tab") {
               e.preventDefault();
@@ -460,7 +468,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
           }}>
           {searchable && (
             <div className="select-search-wrap">
-              <input className="select-search" placeholder="搜索选项…" value={query} autoFocus
+              <input className="select-search" placeholder="搜索选项…" value={query} autoFocus onPointerDown={(e) => e.stopPropagation()} onKeyDownCapture={(e) => e.stopPropagation()}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   e.stopPropagation();
@@ -779,6 +787,8 @@ export function Modal({
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
+            // 日历/下拉浮层开着时 Esc 只关浮层，不关弹窗、不丢已填内容
+            if (document.querySelector(".dp-panel, .select-content")) return;
             // 输入法组词中按 Esc 是取消选词，不是关弹窗。
             if (isImeComposing(e as unknown as ImeKeyboardEventLike)) return;
             if (confirmingDiscardRef.current) cancelDiscard();

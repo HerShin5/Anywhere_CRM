@@ -24,8 +24,8 @@
      嵌入 CRM 时，宿主会把当前主题（含自定义取色）算好的取值通过
      ?brand= / ?brandStrong= / ?brandTint= / ?brandRing= 与本文件末尾的
      postMessage 通道覆盖掉这里的默认值。 */
-  --brand: #6366f1;
-  --brand-hover: #4f46e5;
+  --brand: #0071e3;
+  --brand-hover: #0077ed;
   --brand-soft: #eef0ff;
   --brand-ring: rgba(99, 102, 241, 0.2);
   --green: #168044;
@@ -2029,3 +2029,6 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .notice-close, .message-file-card > a { min-width: 36px; min-height: 36px; }
 input:disabled, textarea:disabled { background: var(--surface-subtle, #f3f4f6); color: var(--muted, #6b7280); }
 @media (max-width: 760px) { .page-training section[id] { scroll-margin-top: 96px; } }
+
+.icon-button { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+.button.compact, .row-actions button { min-height: 36px; }

@@ -18,7 +18,8 @@ interface Exam {
   title: string;
   category: string;
   status: "published" | "draft" | "scheduled" | "closed";
-  passRate: number;
+  passRate: number | null;
+  attemptsUsed?: number;
   questionCount: number;
   durationMinutes?: number;
   passScore?: number;
@@ -472,7 +473,7 @@ export function Exams() {
               { key: "questionCount", label: "题目", render: (e) => `${e.questionCount} 道` },
               { key: "durationMinutes", label: "时长", render: (e) => (e.durationMinutes ? `${e.durationMinutes} 分钟` : "—") },
               { key: "passScore", label: "及格分", render: (e) => (e.passScore !== undefined ? String(e.passScore) : "—") },
-              { key: "passRate", label: "通过率", render: (e) => `${Math.round(e.passRate || 0)}%` },
+              { key: "passRate", label: "通过率", render: (e) => (e.passRate === null || e.passRate === undefined || !e.attemptsUsed ? "—" : `${Math.round(e.passRate)}%`) },
               {
                 key: "action",
                 label: "操作",

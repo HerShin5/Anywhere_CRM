@@ -244,7 +244,7 @@ function examWithRuntimeStats(exam: Exam, user?: SessionUser) {
   const assignment = user ? assignments.find((item) => item.userId === user.id) : undefined;
   const passRate = submittedAttempts.length
     ? Math.round((submittedAttempts.filter((attempt) => attempt.passed).length / submittedAttempts.length) * 100)
-    : exam.passRate;
+    : null;
   return {
     ...exam,
     questionCount: questions.length || exam.questionCount,

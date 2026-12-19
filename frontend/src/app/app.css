@@ -2385,7 +2385,7 @@ select.input {
 
 /* ===== 2026-12-19 UI/交互整批（按预览）：主色统一蓝、热区、骨架、弹窗铺满 =====
    主色 #0071e3 只给主操作；其余中性。主题变体不再换主色，避免商机蓝/其余橙跳变。 */
-:root, html[data-palette] {
+:root, :root[data-palette], html[data-palette] {
   --brand: #0071e3; --brand-strong: #0077ed; --brand-active: #006edb;
   --brand-tint: #eef6ff; --brand-ring: rgba(0, 113, 227, 0.28);
   --amber: #b45309;
@@ -2444,3 +2444,26 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-heig
 @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
 .ua-seg .ua-count { background: transparent; padding: 0; }
 .ua-seg button { min-height: 36px; }
+
+/* ===== 2026-12-19 复验六修 ===== */
+/* 弹窗 label flex-basis 在纵向 .field 里变高度 220px 撑出大空白：只给横排 label 弹性 */
+.modal-body .field label { flex: none; }
+.modal-body label:has(> .input), .modal-body label:has(> .select-trigger) { flex: 1 1 220px; }
+.form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.form-grid-2 .field-wide { grid-column: 1 / -1; }
+@media (max-width: 640px) { .form-grid-2 { grid-template-columns: 1fr; } }
+/* 热区 >=36：行内文字按钮/页签/小按钮/日历底栏 */
+.btn-ghost, .btn-sm, .refresh-btn-small, .deep-tab, .seg button, [role="tab"] { min-height: 36px; }
+.table td button, .table td a { min-height: 36px; display: inline-flex; align-items: center; padding-inline: 10px; }
+.dp-foot button { min-height: 36px; padding-inline: 12px; }
+.badge button { min-width: 36px; min-height: 36px; }
+/* 主色统一蓝：选中页签/复选/聚焦/下拉勾选/Logo/头像全走 --brand(蓝)，时钟选中态去橙 */
+.clock-style-opt.is-selected { border-color: var(--brand); background: var(--brand-tint); }
+.clock-zone-check { accent-color: var(--brand); }
+.clock-switch.is-on { border-color: var(--brand); background: var(--brand-tint); }
+.brand-mark, .user-card .avatar, .topbar-avatar-btn { background: var(--brand); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
+.select-check { color: var(--brand); }
+/* 下拉不溢出弹窗/视口：限高滚动，搜索栏吸顶 */
+.select-content { max-height: min(var(--radix-select-content-available-height), 420px); display: flex; flex-direction: column; }
+.select-viewport { overflow-y: auto; min-height: 0; }

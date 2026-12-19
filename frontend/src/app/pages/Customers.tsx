@@ -478,6 +478,7 @@ export function Customers() {
 
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建客户" : `编辑客户：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
+          <div className="form-grid-2">
           <div className="field">
             <label>公司 *</label>
             <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="公司名" />
@@ -573,6 +574,7 @@ export function Customers() {
               }}
               placeholder="输入标签后按回车，例如：VIP 客户"
             />
+          </div>
           </div>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

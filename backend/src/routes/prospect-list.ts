@@ -75,7 +75,7 @@ function canManageProspectAssignments(user?: SessionUser) {
 
 function prospectAssigneesFor(user: SessionUser) {
   return getStore().users
-    .filter((item) => item.status === "active" && item.teamId === user.teamId)
+    .filter((item) => item.status === "active" && (user.role === "super_admin" || item.teamId === user.teamId))
     .map((item) => ({ id: item.id, name: item.name, role: item.role, teamId: item.teamId }));
 }
 

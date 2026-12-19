@@ -47,6 +47,7 @@ export function RoutingPage() {
   const [testResult, setTestResult] = useState<RoutingResolution>();
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [formNonce, setFormNonce] = useState(0);
 
   const save = useMutation({
     mutationFn: ({ id, input }: { id?: string; input: RoutingRuleInput }) => id
@@ -56,6 +57,7 @@ export function RoutingPage() {
       setError(null);
       setFeedback(editingRule ? `路由规则“${rule.name}”已更新。` : `路由规则“${rule.name}”已创建。`);
       setEditingRule(null);
+      setFormNonce((n) => n + 1); // 保存后清空表单，防重复点保存重复建规则
       void queryClient.invalidateQueries({ queryKey: queryKeys.routingRules });
     },
     onError: (reason) => setError(reason.message)
@@ -133,7 +135,7 @@ export function RoutingPage() {
         </section>
 
         <aside className="routing-sidebar">
-          <form key={`${editingRule?.id ?? "new"}-${accounts[0]?.id ?? "no-account"}`} className="settings-section form-stack" onSubmit={submitRule}>
+          <form key={`${editingRule?.id ?? "new"}-${accounts[0]?.id ?? "no-account"}-${formNonce}`} className="settings-section form-stack" onSubmit={submitRule}>
             <header>
               {editingRule ? <Pencil size={18} /> : <Plus size={18} />}
               <div><h2>{editingRule ? "编辑规则" : "新增规则"}</h2><p>更新账号引用后即可安全停用旧通道。</p></div>
