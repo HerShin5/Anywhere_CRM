@@ -22,8 +22,8 @@
   </script>
   <style>
     /* JS 下载/执行前的首帧骨架，React 挂载后整块替换。几何与真实列表页逐段对齐，
-       防内容到达时卡片下移：顶栏60+内容上边距16起，页头50+12、工具栏44+12、
-       视图条32+12 后卡片顶在相对162，卡内标题36+10、签页38+12、表头30、行52。 */
+       防内容到达时卡片下移：顶栏60+内容上边距16起，页头50、工具栏44、视图条32，各段 margin12+grid gap12 叠加24，
+       卡片顶相对198（视口274）；卡内标题36+10、签页38+12、表头48、行52。 */
     html{--boot-sidebar-w:248px;--boot-bg:#f7f8fa;--boot-side:#eceef2;--boot-top:#fff;--boot-a:#dfe5ee;--boot-b:#e3e7ee;--boot-line:#e3e7ee}
     html.dark{--boot-bg:#17191d;--boot-side:#1e2126;--boot-top:#1e2126;--boot-a:#343a44;--boot-b:#2c313a;--boot-line:#2c313a}
     body{margin:0;background:
@@ -32,15 +32,15 @@
       var(--boot-bg)}
     .boot-skeleton{position:fixed;top:76px;left:calc(var(--boot-sidebar-w) + 20px);right:20px;bottom:16px;background:
       linear-gradient(var(--boot-a),var(--boot-a)) 0 0/180px 28px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 0 36px/min(460px,70%) 14px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 0 62px/280px 44px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 288px 62px/160px 44px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 0 118px/240px 32px no-repeat,
-      linear-gradient(var(--boot-a),var(--boot-a)) 16px 176px/160px 22px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 16px 208px/min(420px,80%) 38px no-repeat,
-      linear-gradient(var(--boot-b),var(--boot-b)) 16px 264px/calc(100% - 32px) 14px no-repeat,
-      repeating-linear-gradient(to bottom,var(--boot-b) 0 18px,transparent 18px 52px) 16px 305px/calc(100% - 32px) calc(100% - 305px) no-repeat}
-    .boot-skeleton::before{content:"";position:absolute;left:0;right:0;top:162px;bottom:0;border:1px solid var(--boot-line);border-radius:12px}
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 32px/min(460px,70%) 14px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 74px/280px 44px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 288px 74px/160px 44px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 142px/240px 32px no-repeat,
+      linear-gradient(var(--boot-a),var(--boot-a)) 16px 212px/160px 22px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 16px 244px/min(420px,80%) 38px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 16px 311px/calc(100% - 32px) 14px no-repeat,
+      repeating-linear-gradient(to bottom,var(--boot-b) 0 18px,transparent 18px 52px) 16px 359px/calc(100% - 32px) calc(100% - 359px) no-repeat}
+    .boot-skeleton::before{content:"";position:absolute;left:0;right:0;top:198px;bottom:0;border:1px solid var(--boot-line);border-radius:12px}
     @media (max-width:768px){body{background:var(--boot-bg)}.boot-skeleton{left:16px;right:16px}}
   </style>
 </head>

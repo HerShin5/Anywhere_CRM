@@ -581,6 +581,7 @@ export function TableSkeleton({ rows = 8, fill = false }: { rows?: number; fill?
   const cols = ["22%", "10%", "14%", "10%", "8%", "12%"];
   return (
     <div role="status" aria-label="加载中" className={`table-skeleton${fill ? " table-skeleton-fill" : ""}`}>
+      <div className="table-skeleton-thead" aria-hidden="true"><Skeleton width="100%" height={14} /></div>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="table-skeleton-row">
           {cols.map((w, j) => (
