@@ -560,7 +560,7 @@ export function Spinner() {
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 8, padding: "8px 16px" }}>
       <div className="skeleton-wrap" aria-hidden="true" style={{ width: "100%" }}>
-        {[42,88,71,80,64,88,52,76].map((w,i)=>(<div key={i} className="skeleton" style={{width:`${w}%`,height:16,margin:"12px 0"}} />))}
+        {[42,88,71,80,64,88,52,76].map((w,i)=>(<div key={i} className="skeleton" style={{width:`${w}%`,height:20,margin:"14px 0"}} />))}
       </div>
       {slow && (
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
@@ -577,14 +577,14 @@ export function Skeleton({ width, height, style }: { width?: number | string; he
 }
 
 /** 视频2 细节1：表格骨架——行数、列宽与真实表格对应，加载时先看到表的形状。 */
-export function TableSkeleton({ rows = 5 }: { rows?: number }) {
-  const widths = ["22%", "12%", "16%", "10%", "8%", "14%"];
+export function TableSkeleton({ rows = 8 }: { rows?: number }) {
+  const cols = ["22%", "10%", "14%", "10%", "8%", "12%"];
   return (
-    <div role="status" aria-label="加载中">
+    <div role="status" aria-label="加载中" className="table-skeleton">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="skeleton-row">
-          {widths.map((w, j) => (
-            <Skeleton key={j} width={w} height={14} />
+        <div key={i} className="table-skeleton-row">
+          {cols.map((w, j) => (
+            <Skeleton key={j} width={j === 0 ? "82%" : "68%"} height={18} style={{ maxWidth: w }} />
           ))}
         </div>
       ))}
@@ -976,7 +976,7 @@ export function Table<T extends { id: string }>({
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={c.numeric ? "num-r" : undefined} aria-sort={sortKey === c.key ? (sortDir === 1 ? "ascending" : "descending") : undefined}>
+              <th key={c.key} data-col={c.key} className={c.numeric ? "num-r" : undefined} aria-sort={sortKey === c.key ? (sortDir === 1 ? "ascending" : "descending") : undefined}>
                 {c.sortable ? (
                   <button type="button" className="th-sort" onClick={() => toggleSort(c.key)} aria-label={`按${c.label}排序`}>
                     {c.label}
@@ -998,7 +998,7 @@ export function Table<T extends { id: string }>({
               style={stagger ? ({ "--i": i } as React.CSSProperties) : undefined}
             >
               {columns.map((c) => (
-                <td key={c.key} className={c.numeric ? "num-r" : undefined}>
+                <td key={c.key} data-col={c.key} className={c.numeric ? "num-r" : undefined}>
                   {c.render ? c.render(row) : String((row as unknown as Record<string, unknown>)[c.key] ?? "")}
                 </td>
               ))}

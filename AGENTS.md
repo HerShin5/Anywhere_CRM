@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 复验四修：标签列仍约1/6/骨架只顶部 | frontend Customers/ui.tsx/app.css | 客户页用TableSkeleton非Spinner，旧.skeleton-row grid4列塞6块+行高18+骨架色# f3f4f6太淡致只剩顶部淡线→TableSkeleton独立6列8行min-height448行高56、骨架色加深、Spinner8行高20；标签8%→6%钉死data-col、公司19→22联系人9→10操作16→14。本地Chromium真实CSS量测标签72/1200=6% fixed、骨架448px。验证 frontend build+test289。未做登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 50cf2bc 复验三修（backend重建，gateway本地dist注入旧镜像因服务器esbuild版本不一致构建失败，communication同digest重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 7df2caac一致，清理旧包+构建缓存磁盘87%→43%，四容器healthy、首页200新包index-Bydngf2-.js、health ok、线上标签列width8%与table-fixed CSS核实，镜像当前50cf2bc/上一版e23080f/回滚92f4133。未做登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 复验三修未生效三项：标签列/通知×N/骨架只顶部 | frontend Customers/app.css/ui/Notifications、backend workspace | 线上包已含width/notif-list/table-fixed但标签11%仍宽→8%+fixed特异性钉死；后端先去重致前端dupCount永不>1且键含relatedId→后端回dupCount、键去relatedId；骨架3行只顶部→8行铺满。验证 frontend build+test289、backend build。未做登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 e23080f 复验仍不过二修（backend+gateway 重建，communication 同 digest 重打标签） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive sha256 fd99267d 本地/服务器一致，部署前明文备份 /root/backups-pre-e23080f-20261219/db.sql.gz（729K、600、gzip校验过），--no-deps 部署 mysql 未动，四容器 healthy、首页200新包 index-DgjC7Dkg.js、/api/health ok、backend error 0，镜像当前e23080f/上一版92f4133/回滚b73ef77三版，磁盘87%偏高。未做大哥登录态真点验收。本行仅文档 |
