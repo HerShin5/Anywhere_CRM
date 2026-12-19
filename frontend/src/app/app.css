@@ -2562,3 +2562,11 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .table.table-fixed { table-layout: fixed !important; width: 100%; }
 .skeleton-page { display:grid; gap:12px; width:100%; }
 .skeleton-row { display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:12px; }
+
+/* 复验四修：标签列 6% 钉死；骨架行高/对比铺满内容区（旧 .skeleton-row grid 4列塞6块且高18致只剩淡线） */
+.table.table-fixed th[data-col="tags"], .table.table-fixed td[data-col="tags"] { width: 6% !important; padding-inline: 6px; }
+.table-skeleton { display: grid; width: 100%; min-height: 448px; align-content: start; }
+.table-skeleton-row { display: grid; grid-template-columns: 22% 10% 14% 10% 8% 12%; gap: 4%; align-items: center; min-height: 56px; padding: 14px 10px; border-bottom: 1px solid var(--line-soft); box-sizing: border-box; }
+.table-skeleton .skeleton, .skeleton-wrap .skeleton { background: #e3e7ee; }
+:root[data-color-scheme="dark"] .table-skeleton .skeleton, :root[data-color-scheme="dark"] .skeleton-wrap .skeleton { background: #2c313a; }
+.skeleton-wrap { width: 100%; min-height: 384px; }
