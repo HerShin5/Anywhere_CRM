@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 
@@ -69,6 +69,7 @@ export function DailyReports() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("daily-reports", () =>
     apiClient<{ reports: DailyReport[]; owners: { id: string; name: string }[]; canViewTeam: boolean }>("/api/daily-reports"),
   );
@@ -82,13 +83,15 @@ export function DailyReports() {
   }, [q.data, keyword]);
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM, reportDate: shanghaiToday() });
+    const initial = { ...EMPTY_FORM, reportDate: shanghaiToday() };
+    setForm(initial);
+    setFormBaseline(formSnapshot(initial));
     setFormError("");
     setShowCreate(true);
   }
 
   function openEdit(r: DailyReport) {
-    setForm({
+    const initial = {
       reportDate: r.reportDate,
       completedWork: r.completedWork || "",
       customerProgress: r.customerProgress || "",
@@ -96,7 +99,9 @@ export function DailyReports() {
       risks: r.risks || "",
       nextPlan: r.nextPlan || "",
       supportNeeded: r.supportNeeded || "",
-    });
+    };
+    setForm(initial);
+    setFormBaseline(formSnapshot(initial));
     setFormError("");
     setEditing(r);
   }
@@ -193,7 +198,7 @@ export function DailyReports() {
       </Card>
 
       {(showCreate || editing) && (
-        <Modal title={showCreate ? "写日报" : `编辑日报：${editing?.reportDate}`} onClose={closeModal}>
+        <Modal title={showCreate ? "写日报" : `编辑日报：${editing?.reportDate}`} onClose={closeModal} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               日期 *
@@ -274,7 +279,7 @@ export function DailyReports() {
             )}
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <Button onClick={closeModal}>取消</Button>
+              <ModalCancelButton disabled={saving} />
               <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
                 {saving ? "提交中…" : "提交日报"}
               </Button>

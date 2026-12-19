@@ -30,6 +30,8 @@ interface Opportunity {
   contactInfo?: string;
   description?: string;
   status: "preview" | "contactable" | "contacted" | "synced" | "excluded";
+  ownerId?: string;
+  ownerName?: string;
   sourceLabel?: string;
   confidence?: number;
   createdAt: string;
@@ -61,11 +63,13 @@ export function ProspectList() {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [qualityFilter, setQualityFilter] = useState("all");
+  const [ownerFilter, setOwnerFilter] = useState("all");
+  const assigneesQ = useQuery("prospect-assignees", () => apiClient<{ assignees: { id: string; name: string; role: string }[] }>("/api/prospect-list/assignees"));
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
   const [formError, setFormError] = useState("");
   const [editing, setEditing] = useState<Opportunity | null>(null);
-  const [editForm, setEditForm] = useState({ company: "", business: "", country: "", website: "", contact: "", contactInfo: "", description: "" });
+  const [editForm, setEditForm] = useState({ company: "", business: "", country: "", website: "", contact: "", contactInfo: "", description: "", ownerId: "" });
   const [saving, setSaving] = useState(false);
   const [deep, setDeep] = useState<Opportunity | null>(null);
 
@@ -78,6 +82,7 @@ export function ProspectList() {
     const kw = keyword.trim().toLowerCase();
     return list.filter((o) => {
       if (statusFilter !== "all" && o.status !== statusFilter) return false;
+      if (ownerFilter !== "all" && o.ownerId !== ownerFilter) return false;
       if (qualityFilter !== "all") {
         const quality = assessProspectQuality(o);
         if (qualityFilter === "contactable" && !quality.contactable) return false;
@@ -88,7 +93,7 @@ export function ProspectList() {
       return [o.company, o.country, o.website, o.contact, o.contactInfo, o.sourceLabel]
         .some((v) => (v || "").toLowerCase().includes(kw));
     });
-  }, [q.data, keyword, statusFilter, qualityFilter]);
+  }, [q.data, keyword, statusFilter, qualityFilter, ownerFilter]);
 
   const counts = useMemo(() => {
     const list = q.data?.opportunities ?? [];
@@ -124,6 +129,7 @@ export function ProspectList() {
       contact: o.contact || "",
       contactInfo: o.contactInfo || "",
       description: o.description || "",
+      ownerId: o.ownerId || "",
     });
     setFormError("");
     setNotice("");
@@ -151,6 +157,9 @@ export function ProspectList() {
           requestId: safeRandomUUID(),
         }),
       });
+      if (editForm.ownerId && editForm.ownerId !== editing.ownerId) {
+        await apiClient("/api/prospect-list/batch", { method: "PATCH", body: JSON.stringify({ ids: [editing.id], action: "assign", ownerId: editForm.ownerId, reason: "", requestId: safeRandomUUID(), effectiveAt: new Date().toISOString() }) });
+      }
       setNotice("候选资料已更新。");
       setEditing(null);
       await refresh();
@@ -257,6 +266,11 @@ export function ProspectList() {
           <option value="incomplete">待补信息（{qualityCounts.incomplete}）</option>
           <option value="article">疑似文章标题（{qualityCounts.article}）</option>
         </Select>
+        <Select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} style={{ width: 170 }} aria-label="按负责人筛选">
+          <option value="all">全部负责人</option>
+          {(assigneesQ.data?.assignees ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          {[...new Map((q.data?.opportunities ?? []).filter((o) => o.ownerId && !(assigneesQ.data?.assignees ?? []).some((a) => a.id === o.ownerId)).map((o) => [o.ownerId, o])).values()].map((o) => <option key={o.ownerId} value={o.ownerId}>{o.ownerName || o.ownerId}</option>)}
+        </Select>
         {qualityCounts.incomplete > 0 && (
           <span style={{ fontSize: 13, color: "var(--muted)" }}>
             其中 {qualityCounts.incomplete} 条待补信息{qualityCounts.article ? `、${qualityCounts.article} 条疑似文章标题` : ""}，已逐条标注，不自动删除
@@ -302,6 +316,7 @@ export function ProspectList() {
                 label: "来源",
                 render: (o) => <Badge tone="muted">{o.sourceLabel || o.business || "公开来源"}</Badge>,
               },
+              { key: "ownerName", label: "负责人", render: (o) => o.ownerName || o.ownerId || "—" },
               {
                 key: "status",
                 label: "状态",
@@ -398,6 +413,14 @@ export function ProspectList() {
                 <Input value={editForm.contactInfo} onChange={(e) => setEditForm({ ...editForm, contactInfo: e.target.value })} style={{ width: 220 }} />
               </label>
             </div>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              负责人
+              {(assigneesQ.data?.assignees ?? []).length ? (
+                <Select value={editForm.ownerId} onChange={(e) => setEditForm({ ...editForm, ownerId: e.target.value })}>
+                  {(assigneesQ.data?.assignees ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}（{a.role}）</option>)}
+                </Select>
+              ) : <span>{editing.ownerName || editing.ownerId || "—"}（当前账号不能改派）</span>}
+            </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               备注
               <textarea className="input" rows={3} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />

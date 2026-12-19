@@ -217,6 +217,7 @@ export function registerOrganizationsRoutes(app: Express) {
         const verified = ensureProspectVerificationReport(scored);
         return {
         ...verified,
+        ownerName: store.users.find((u) => u.id === item.ownerId)?.name || item.ownerId,
         researchRunning: runningResearchSet.has(item.id),
         verificationReport: verified.verificationReport,
         searchReport: prospectSearchReport(verified),

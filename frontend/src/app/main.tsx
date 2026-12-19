@@ -103,7 +103,7 @@ function AppInner() {
   return (
     <Layout>
       <ErrorBoundary key={route.name} variant="page">
-      <Suspense fallback={<div style={{ padding: 32 }}>页面加载中…</div>}>
+      <Suspense fallback={<div className="skeleton-wrap" role="status" aria-label="加载中" style={{ padding: 32 }}><div className="skeleton" style={{ width: "42%", height: 14 }} /><div className="skeleton" style={{ width: "88%", height: 14 }} /><div className="skeleton" style={{ width: "71%", height: 14 }} /></div>}>
       {route.name === "dashboard" && <Dashboard />}
       {route.name === "customers" && <Customers />}
       {route.name === "leads" && <Leads />}

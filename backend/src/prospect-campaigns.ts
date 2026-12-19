@@ -204,7 +204,7 @@ function resolveOwner(
   const owner = store.users.find((item) =>
     item.id === ownerId
     && item.status === "active"
-    && item.teamId === user.teamId && (item.teamId !== "all" || ownerId === user.id)
+    && (user.role === "super_admin" || item.teamId === user.teamId)
   );
   if (!owner) {
     throw new ProspectCampaignRequestError(
