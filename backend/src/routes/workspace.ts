@@ -128,7 +128,7 @@ const planTaskDueAtSchema = z.string().refine(
 );
 
 const planTaskSchema = z.object({
-  title: z.string().min(1),
+  title: z.string().trim().min(1).max(255),
   phase: z.string().min(1).default("计划任务"),
   category: z.string().min(1).default("客户开发"),
   priority: z.enum(["high", "medium", "normal"]).default("normal"),
@@ -225,7 +225,7 @@ async function ensurePlanTemplatesForUser(user: SessionUser) {
 
 const planTemplateSchema = z.object({
   section: z.enum(["knowledge", "persona", "execution"]).default("knowledge"),
-  title: z.string().min(1),
+  title: z.string().trim().min(1).max(255),
   summary: z.string().default(""),
   output: z.string().default(""),
   badge: z.string().default(""),
@@ -631,7 +631,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.post("/api/todos", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({
-      title: z.string().min(1),
+      title: z.string().trim().min(1).max(255),
       type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).default("other"),
       followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
       priority: z.enum(["high", "medium", "normal"]).default("normal"),
@@ -1069,14 +1069,14 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.post("/api/problems", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({
-      title: z.string().min(1),
+      title: z.string().trim().min(1).max(255),
       category: z.string().min(1).default("其它"),
       severity: z.enum(["high", "medium", "low"]).default("medium"),
       status: z.enum(["open", "solving", "resolved"]).default("open"),
       relatedCustomer: z.string().default(""),
       rootCause: z.string().default(""),
       solution: z.string().default(""),
-      nextAction: z.string().default(""),
+      nextAction: z.string().trim().max(255).default(""),
       dueAt: z.string().default("")
     });
     const body = schema.parse(req.body);
@@ -1092,6 +1092,7 @@ export function registerWorkspaceRoutes(app: Express) {
     };
     store.problems.unshift(problem);
     await store.persist();
+    auditOp(store, req.user!, "新建问题", `新建问题「${problem.title}」下一步：${problem.nextAction || "—"}`);
     res.json({ problem });
   }));
 
@@ -1104,7 +1105,7 @@ export function registerWorkspaceRoutes(app: Express) {
       relatedCustomer: z.string().optional(),
       rootCause: z.string().optional(),
       solution: z.string().optional(),
-      nextAction: z.string().optional(),
+      nextAction: z.string().trim().max(255).optional(),
       dueAt: z.string().optional()
     }).refine((body) => Object.keys(body).length > 0, "至少需要修改一个字段");
     const body = schema.parse(req.body);
@@ -1157,7 +1158,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.post("/api/memos", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({
-      title: z.string().min(1),
+      title: z.string().trim().min(1).max(255),
       content: z.string().default(""),
       category: z.string().min(1).default("客户备忘"),
       tags: z.string().default(""),
@@ -1570,7 +1571,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.post("/api/case-studies", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({
-      title: z.string().min(1),
+      title: z.string().trim().min(1).max(255),
       customer: z.string().default(""),
       country: z.string().default(""),
       product: z.string().default(""),

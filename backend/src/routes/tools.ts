@@ -900,6 +900,7 @@ export function registerToolsRoutes(app: Express) {
     }
     // 轻量级、同步落库：仅写 products 表，毫秒级完成，避免全量快照的卡顿，同时保证刷新不丢数据
     await store.persistProducts();
+    auditOp(store, req.user!, existing ? "编辑产品" : "新建产品", `${existing ? "编辑" : "新建"}产品「${product.nameZh}」`, { objectHref: "#/products" });
     res.json({ product, products: store.products.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId)), categories: productCategoriesForUser(req.user!) });
   }));
 

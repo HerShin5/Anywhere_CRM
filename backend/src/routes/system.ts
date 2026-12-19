@@ -87,6 +87,7 @@ export function registerSystemRoutes(app: Express) {
     const queueStatus = workerStatus?.queue;
     res.json({
       ok: true,
+      serverTime: new Date().toISOString(),
       store: getStore().mode,
       prospectQueue: queueStatus
         ? {

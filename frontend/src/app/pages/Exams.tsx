@@ -579,7 +579,7 @@ export function Exams() {
           ) : detailQ.error ? (
             <ErrorState error={detailQ.error} onRetry={() => detailQ.refetch()} />
           ) : (
-            <div style={{ display: "grid", gap: 12 }}>
+            <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
               <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
                 {detailQ.data.questions.length} 道题
                 {detailQ.data.latestAttempt

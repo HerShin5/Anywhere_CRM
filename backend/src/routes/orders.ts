@@ -479,6 +479,7 @@ export function registerOrdersRoutes(app: Express) {
     });
     if (deal) deal.orderId = order.id;
     await store.persist();
+    auditOp(store, req.user!, "新建订单", `新建订单 ${order.orderNo}（${order.customerName}）`, { objectLabel: order.orderNo, objectHref: `#/orders?id=${order.id}` });
     res.status(201).json({ order: orderView(store, order) });
   }));
 

@@ -243,6 +243,7 @@ export function registerDealsRoutes(app: Express) {
       );
     }
     await store.persist();
+    auditOp(store, req.user!, "新建商机", `新建商机「${deal.title}」`, { objectLabel: deal.title, objectHref: `#/deals?id=${deal.id}` });
     res.json({ deal, recommendation });
   }));
 
@@ -369,6 +370,7 @@ export function registerDealsRoutes(app: Express) {
     deal.nextActionAt = body.nextActionAt;
     if (body.expectedCloseAt) deal.expectedCloseAt = body.expectedCloseAt;
     if (toIndex >= 2) deal.amountType = "quoted";
+    let autoOrderNo = "";
     if (body.stage === "成交") {
       deal.amountType = "won";
       deal.closedAt = now;
@@ -400,18 +402,20 @@ export function registerDealsRoutes(app: Express) {
       });
       // 成交是事实，订单是派生事实：建单失败只记录，不回滚成交。
       try {
-        ensureOrderForWonDeal({
+        const autoOrder = ensureOrderForWonDeal({
           store,
           deal,
           // P3-6 FIX (2026-12-06): scope to the deal's team, same as the lookup below.
           customer: store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId),
           operatorId: req.user!.id
         });
+        if (autoOrder.created) autoOrderNo = autoOrder.order.orderNo;
       } catch (error) {
         console.error("order auto-create failed:", deal.id, error);
       }
     }
     await store.persist();
+    if (autoOrderNo) auditOp(store, req.user!, "新建订单", `商机「${deal.title}」成交自动生成订单 ${autoOrderNo}`);
     auditOp(store, req.user!, "商机阶段变更", `商机「${deal.title}」${fromStage} → ${body.stage}`, { objectLabel: deal.title, objectHref: `#/deals?id=${deal.id}`, field: "商机阶段", from: fromStage, to: body.stage });
     const customer = store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId);
     res.json({ deal, customer: customer ? customerWithPipeline(customer, req.user!) : null });

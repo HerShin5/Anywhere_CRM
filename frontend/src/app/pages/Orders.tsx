@@ -18,7 +18,7 @@ import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Moda
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { DatePicker } from "../components/DatePicker";
-import { shanghaiToday } from "../local-date";
+import { shanghaiDateKey, shanghaiToday } from "../local-date";
 import { formatMoney } from "../currency";
 
 export type OrderStatus =
@@ -110,7 +110,7 @@ function MilestoneBar({ index }: { index: number }) {
 }
 
 function formatDate(value: string): string {
-  return value ? value.slice(0, 10) : "—";
+  return value ? shanghaiDateKey(value) || value.slice(0, 10) : "—";
 }
 
 /** 回款种类：订金 / 尾款 / 其他（记账人手填，订金比例每单不一样，不写死）。 */

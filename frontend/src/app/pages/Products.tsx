@@ -217,7 +217,7 @@ export function Products() {
 
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新增产品" : `编辑产品：${editing?.nameZh}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               产品名称（中文）*
               <Input value={form.nameZh} onChange={(e) => setForm({ ...form, nameZh: e.target.value })} placeholder="例如：越野车顶行李架" />

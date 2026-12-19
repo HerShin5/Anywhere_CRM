@@ -226,7 +226,7 @@ export function Suppliers() {
 
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建供应商" : `编辑供应商：${editing?.company}`} onClose={() => { setShowCreate(false); setEditing(null); }}>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               供应商名称 *
               <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="例如：ABC Manufacturing Co." />
