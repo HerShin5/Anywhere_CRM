@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 部署 029a02d 骨架衔接对齐（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 808b6a31本地/服务器一致，正式重建gateway 029a02d --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-DFF2qjlR.js与本地一致、health ok、backend error0，镜像当前029a02d/上一版bc20aa7/回滚8770d5d三版，磁盘42%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 骨架衔接下移修复：段间距补 margin+gap 叠加、表头48、签页加载先摆 | frontend/index.html、frontend/src/app/app.css、frontend/src/app/components/ui.tsx、frontend/src/app/pages/Customers.tsx、AGENTS.md | 复验骨架铺满过但真实内容到达卡片下移：真根因真实页各段 margin12 与 page-grid gap12 叠加成24，骨架只算12，三段少36px（骨架卡顶238 vs 真实274）；卡内表头真实48（th padding6+排序钮36）骨架只30。boot/路由骨架段间距改24、卡顶对齐274、表头48、行52；TableSkeleton 加48表头占位；客户状态签页移出数据分支加载时先摆好，数据到达不再插入顶移表格。frontend build+test过。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 bc20aa7 骨架铺满对齐（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 ad141ea7本地/服务器一致，正式重建gateway bc20aa7 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-Ba2FlQIH.js与本地一致含boot-skeleton、health ok、backend error0，镜像当前bc20aa7/上一版8770d5d/回滚8e67340三版，磁盘41%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 骨架铺满首屏+与真实表格对齐 | frontend index.html/main.tsx/app.css/components/ui.tsx/pages/Customers.tsx | 复验骨架只到约55%高、卡片下移约40px：真根因固定8行+各阶段几何不一。boot/auth/路由骨架按真实列表页逐段对齐（侧栏248/收起64读localStorage、顶栏60、内容16/20、页头50+12、工具栏44+12、视图条32+12、卡内标题36+10、签页38+12、表头30、行52），卡片flex占满剩余高、行拉伸填满；客户TableSkeleton加fill铺到首屏底。未做大哥登录态真点验收 |
