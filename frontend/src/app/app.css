@@ -2467,3 +2467,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 /* 下拉不溢出弹窗/视口：限高滚动，搜索栏吸顶 */
 .select-content { max-height: min(var(--radix-select-content-available-height), 420px); display: flex; flex-direction: column; }
 .select-viewport { overflow-y: auto; min-height: 0; }
+/* 选中态统一蓝（2026-12-19）：默认视图 pill 黑底、侧栏当前深灰改主色蓝 */
+.saved-view-chip.on, .saved-view-chip-wrap.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.sidebar .nav-item.active { background: var(--brand); color: #fff; }
+.sidebar .nav-item.active .nav-count { background: rgba(255,255,255,.22); color: #fff; }
