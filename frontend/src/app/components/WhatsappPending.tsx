@@ -88,7 +88,7 @@ export function WhatsappPending({ dragHandle, editExtra }: { dragHandle?: ReactN
     <Card
       dragHandle={dragHandle}
       title="WhatsApp 待回复"
-      sub={q.data ? (rows.length > 0 ? `${rows.length} 个会话待回复 · 共 ${totalUnread} 条未读` : "没有待回复的 WhatsApp 消息") : "未读的 WhatsApp 会话"}
+      sub={q.data ? (rows.length > 0 ? `${pendingCount} 个会话待回复 · 共 ${totalUnread} 条未读` : "没有待回复的 WhatsApp 消息") : "未读的 WhatsApp 会话"}
       extra={
         <>
           {editExtra}

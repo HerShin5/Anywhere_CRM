@@ -160,7 +160,9 @@ export function registerLeadsRoutes(app: Express) {
     const filtered = scoped
       .filter((l) => !status || l.status === status)
       .filter((l) => !keyword || [l.company, l.contact, l.country, l.email, l.source].some((v) => (v || "").toLowerCase().includes(keyword)));
-    const result = paginate(filtered, parsePagination(req.query as Record<string, unknown>));
+    const score=(l:any)=>{let s=0;const amt=Number(l.estimatedAmount||0);s+=amt>=100000?20:amt>=50000?16:amt>=10000?12:amt>0?10:8;const c=String(l.country||"").trim();s+=!c||c==="未知"?8:["美国","USA","United States","德国","Germany","英国","United Kingdom","UK","法国","France","加拿大","Canada","澳大利亚","Australia","荷兰","Netherlands","意大利","Italy","西班牙","Spain","阿联酋","UAE","沙特","日本","Japan","韩国","Korea"].includes(c)?20:12;const raw=String(l.lastActivityAt||"");const d=Date.parse(raw);s+=!raw?8:raw.includes("刚刚")||raw.includes("分钟前")?20:Number.isNaN(d)?8:(Date.now()-d)/86400000<=3?20:(Date.now()-d)/86400000<=7?16:(Date.now()-d)/86400000<=30?12:6;const src=`${l.source||""} ${l.sourceChannel||""}`.toLowerCase();s+=["scrapling","表单线索","网站表单","website","官网","展会","转介绍","推荐"].some(x=>src.includes(x))?20:!src.trim()?8:12;s+=l.intent==="高"?20:l.intent==="中"?12:l.intent==="低"?5:8;return s;};
+    const ordered=[...filtered].sort((a,b)=>String(req.query.sort||"")==="score"?((score(a)-score(b))*(String(req.query.dir||"desc")==="asc"?1:-1)||String(b.createdAt||"").localeCompare(String(a.createdAt||""))||String(b.id).localeCompare(String(a.id))):(String(b.createdAt||"").localeCompare(String(a.createdAt||""))||String(b.id).localeCompare(String(a.id))));
+    const result = paginate(ordered, parsePagination(req.query as Record<string, unknown>));
     res.json({ leads: result.items, ...pageMeta(result) });
   });
 

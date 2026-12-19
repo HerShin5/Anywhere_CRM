@@ -196,11 +196,14 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   }, [key]);
 
   const entry = getEntry();
+  const prevRef = useRef<{key:string;data:T|null}>({key,data:null});
+  if (entry.data) prevRef.current={key,data:entry.data};
+  const keepPrev = !entry.data && prevRef.current.data && prevRef.current.key!==key ? prevRef.current.data : null;
   return {
-    data: entry.data,
+    data: entry.data ?? keepPrev,
     error: entry.error,
-    loading: !entry.data && !entry.error,
-    stale: Boolean(entry.data) && (entry.updatedAt === 0 || Date.now() - entry.updatedAt > 60_000),
+    loading: !entry.data && !keepPrev && !entry.error,
+    stale: Boolean(keepPrev) || (Boolean(entry.data) && (entry.updatedAt === 0 || Date.now() - entry.updatedAt > 60_000)),
     refetch,
   };
 }

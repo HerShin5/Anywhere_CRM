@@ -908,6 +908,7 @@ export function Table<T extends { id: string }>({
   stagger,
   selectedRowId,
   tintedHead,
+  serverSort,
 }: {
   columns: TableColumn<T>[];
   rows: T[];
@@ -923,13 +924,16 @@ export function Table<T extends { id: string }>({
   selectedRowId?: string;
   /** 第 3 批：表头行淡底（方向 3 做法，info-tint 底 + info 字）；不传时表头保持原样，老页面不受影响 */
   tintedHead?: boolean;
+  serverSort?: { key: string | null; dir: 1 | -1; onChange: (key: string | null, dir: 1 | -1) => void };
 }) {
-  const [sortKey, setSortKey] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<1 | -1>(1);
+  const [localSortKey, setLocalSortKey] = useState<string | null>(null);
+  const sortKey = serverSort ? serverSort.key : localSortKey;
+  const [localSortDir, setLocalSortDir] = useState<1 | -1>(1);
+  const sortDir = serverSort ? serverSort.dir : localSortDir;
   const [page, setPage] = useState(1);
 
   const sorted = useMemo(() => {
-    if (!sortKey) return rows;
+    if (!sortKey || serverSort) return rows;
     const col = columns.find((c) => c.key === sortKey);
     if (!col) return rows;
     const val = (r: T): string | number =>
@@ -940,7 +944,7 @@ export function Table<T extends { id: string }>({
       if (a !== "" && b !== "" && !Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
       return String(a).localeCompare(String(b), "zh-CN");
     };
-    return [...rows].sort((x, y) => cmp(val(x), val(y)) * sortDir);
+    return [...rows].sort((x, y) => cmp(val(x), val(y)) * sortDir || String(y.id).localeCompare(String(x.id)));
   }, [rows, columns, sortKey, sortDir]);
 
   const effectivePageSize = serverPagination ? serverPagination.pageSize : pageSize;
@@ -950,6 +954,7 @@ export function Table<T extends { id: string }>({
   const goPage = (next: number) => {
     if (serverPagination) serverPagination.onPageChange(next);
     else setPage(next);
+    document.querySelector('.content')?.scrollTo({ top: 0 });
   };
   const pageRows = serverPagination ? sorted : pageSize ? sorted.slice((safePage - 1) * pageSize, safePage * pageSize) : sorted;
   // 第 3 批：分页脚按方向 3 写「第 A–B 条，共 N 条」（0 条时只写「共 0 条」）
@@ -957,11 +962,12 @@ export function Table<T extends { id: string }>({
   const pageEnd = effectivePageSize ? Math.min(safePage * effectivePageSize, totalRows) : totalRows;
 
   function toggleSort(key: string) {
-    if (sortKey === key) setSortDir((d) => (d === 1 ? -1 : 1));
-    else {
-      setSortKey(key);
-      setSortDir(-1);
-    }
+    if (serverSort) {
+      if (sortKey !== key) serverSort.onChange(key, -1);
+      else if (sortDir === -1) serverSort.onChange(key, 1);
+      else serverSort.onChange(null, -1);
+    } else if (sortKey === key) setLocalSortDir((d) => (d === 1 ? -1 : 1));
+    else { setLocalSortKey(key); setLocalSortDir(-1); }
     setPage(1);
   }
 

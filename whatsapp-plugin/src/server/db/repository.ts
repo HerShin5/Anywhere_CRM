@@ -1225,7 +1225,7 @@ export class Repository {
        JOIN channel_accounts a ON a.id=c.account_id
        LEFT JOIN crm_contacts crm ON crm.phone=c.phone
        WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)
-       ORDER BY c.display_name`,
+       ORDER BY c.display_name LIMIT 200`,
       [accountId ?? null, ownerUserId ?? null]
     );
     return result.rows.map(mapContact);
@@ -1310,7 +1310,7 @@ export class Repository {
        FROM conversations v JOIN contacts c ON c.id=v.contact_id
        JOIN channel_accounts a ON a.id=v.account_id
        WHERE ($1::text IS NULL OR v.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)
-       ORDER BY (v.last_message_at IS NULL), v.last_message_at DESC, v.created_at DESC`,
+       ORDER BY (v.last_message_at IS NULL), v.last_message_at DESC, v.created_at DESC, v.id DESC LIMIT 200`,
       [accountId ?? null, ownerUserId ?? null]
     );
     return result.rows.map(mapConversation);
@@ -1961,10 +1961,10 @@ export class Repository {
 
   async listMessages(conversationId: string, ownerUserId?: string): Promise<ChatMessage[]> {
     const result = await this.database.query<MessageTranslationRow>(
-      `${this.messageSelect()} JOIN channel_accounts a ON a.id=m.account_id WHERE m.conversation_id=$1 AND ($2::text IS NULL OR a.owner_user_id=$2) ORDER BY m.occurred_at ASC,m.created_at ASC,m.id ASC`,
+      `${this.messageSelect()} JOIN channel_accounts a ON a.id=m.account_id WHERE m.conversation_id=$1 AND ($2::text IS NULL OR a.owner_user_id=$2) ORDER BY m.occurred_at DESC,m.created_at DESC,m.id DESC LIMIT 200`,
       [conversationId, ownerUserId ?? null]
     );
-    return this.assembleMessages(result.rows);
+    return this.assembleMessages([...result.rows].reverse());
   }
 
   async getConversationAnalysis(conversationId: string, ownerUserId?: string): Promise<ConversationAnalysis | null> {

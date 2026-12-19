@@ -199,7 +199,7 @@ export function Memos() {
                 ),
               },
             ]}
-            rows={rows}
+            rows={rows} pageSize={20}
           />
         )}
       </Card>

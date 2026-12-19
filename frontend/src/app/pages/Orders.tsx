@@ -337,12 +337,13 @@ export function Orders() {
     }
   };
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [status, debouncedKeyword]);
   // 治理第3批：此前固定 pageSize=100 无翻页，超 100 笔静默看不到；现服务端分页+搜索。
-  const q = useQuery(`orders-${status}-${debouncedKeyword}-${page}`, () =>
+  const q = useQuery(`orders-${status}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}`, () =>
     apiClient<{ orders: Order[]; total: number }>(
-      `/api/orders?status=${encodeURIComponent(status)}&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+      `/api/orders?status=${encodeURIComponent(status)}&page=${page}&pageSize=20${sort.key?`&sort=${sort.key}&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
   );
   const total = q.data?.total ?? 0;
@@ -602,9 +603,8 @@ export function Orders() {
               },
             ]}
             rows={rows}
-            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }} serverSort={{key:sort.key,dir:sort.dir,onChange:(key,dir)=>{setSort({key,dir});setPage(1);}}}
             selectedRowId={route.query.get("id") || undefined}
-            stagger
           />
         )}
       </Card>

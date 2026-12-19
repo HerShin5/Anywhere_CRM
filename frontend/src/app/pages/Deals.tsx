@@ -144,6 +144,7 @@ export function Deals() {
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);
   const [stageError, setStageError] = useState("");
   const [stageBaseline, setStageBaseline] = useState<string | null>(null);
+  const [visibleCount,setVisibleCount]=useState(20);
   const q = useQuery("deals", () => api.deals.list());
   // 新建/编辑商机要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
@@ -334,7 +335,7 @@ export function Deals() {
         </div>
       </div>
       <div className="deals-toolbar">
-        <Input className="deals-search" placeholder="搜索商机、产品、客户" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="搜索商机、产品、客户" />
+        <Input className="deals-search" placeholder="搜索商机、产品、客户" value={keyword} onChange={(e) => {setKeyword(e.target.value);setVisibleCount(20);}} aria-label="搜索商机、产品、客户" />
         <div className="deals-view-pill" role="group" aria-label="视图切换">
           <button aria-pressed={view === "stage"} className={view === "stage" ? "is-on" : ""} onClick={() => switchView("stage")}>阶段</button>
           <button aria-pressed={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => switchView("list")}>列表</button>
@@ -375,7 +376,7 @@ export function Deals() {
               return (
                 <section key={stage} className="deals-group" aria-label={`${stage}阶段商机`}>
                   <div className="deals-group-head"><span>{stage}</span><span>{list.length}{totalText ? ` · ${totalText}` : ""}</span></div>
-                  {list.map((d) => (
+                  {list.slice(0,visibleCount).map((d) => (
                     <div key={d.id} data-deal-id={d.id} className={`deals-row${d.id === highlightId ? " is-highlight" : ""}`}>
                       <div className="deals-row-main">
                         <div className="deals-row-title">{d.title}<SampleBadge name={d.title} /></div>
@@ -397,7 +398,7 @@ export function Deals() {
             <table className="table deals-table">
               <thead><tr><th>商机</th><th>客户</th><th>阶段</th><th>金额</th><th>下一步</th><th>下一步时间</th><th aria-label="操作" /></tr></thead>
               <tbody>
-                {deals.map((d) => (
+                {deals.slice(0,visibleCount).map((d) => (
                   <tr key={d.id} data-deal-id={d.id} className={d.id === highlightId ? "is-highlight" : undefined}>
                     <td><div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
                       <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div></td>
@@ -444,7 +445,7 @@ export function Deals() {
                   </span>
                 </div>
                 {list.length === 0 && <div className="kanban-col-empty">暂无商机</div>}
-                {list.map((d: Deal, i: number) => (
+                {list.slice(0,visibleCount).map((d: Deal, i: number) => (
                   <div
                     key={d.id}
                     data-deal-id={d.id}
@@ -472,6 +473,7 @@ export function Deals() {
         </div>
       )}
 
+      {deals.length>visibleCount && <div style={{textAlign:"center",padding:16}}><Button variant="subtle" onClick={()=>setVisibleCount(v=>v+50)}>显示更多（已显示 {Math.min(visibleCount,deals.length)} / {deals.length}）</Button></div>}
       {stageForm && (
         <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)} dirty={isFormDirty(stageForm, stageBaseline)} busy={stageChangingId === stageForm.deal.id}>
           <div style={{ display: "grid", gap: 12 }}>

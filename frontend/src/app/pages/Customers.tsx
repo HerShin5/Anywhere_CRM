@@ -133,14 +133,15 @@ export function Customers() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   // 治理第3批：服务端分页+搜索+签页过滤（后端先权限范围、再过滤、后分页，
   // 「先跟谁」排序也在后端分页前做）；换范围/签页/关键词回到第 1 页。
   useEffect(() => { setPage(1); }, [scope, tab, debouncedKeyword]);
   const q = useQuery(
-    `customers-${scope}-${tab}-${debouncedKeyword}-${page}`,
+    `customers-${scope}-${tab}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}`,
     () => apiClient<{ customers: Customer[]; total: number; scopeCounts?: Record<string, number>; tabCounts?: Record<string, Record<string, number>> }>(
-      `/api/customers?scope=${scope}&tab=${tab}&page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
+      `/api/customers?scope=${scope}&tab=${tab}&page=${page}&pageSize=20${sort.key?`&sort=${sort.key}&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
   );
   const total = q.data?.total ?? 0;
@@ -462,8 +463,7 @@ export function Customers() {
               },
             ]}
             rows={filtered}
-            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }}
-            stagger
+            serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }} serverSort={{key:sort.key,dir:sort.dir,onChange:(key,dir)=>{setSort({key,dir});setPage(1);}}}
             selectedRowId={selectedId || rows.find((r) => routeQ && r.company === routeQ)?.id}
             tintedHead
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}

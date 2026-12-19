@@ -192,7 +192,7 @@ export function DailyReports() {
                   ),
               },
             ]}
-            rows={rows}
+            rows={rows} pageSize={20}
           />
         )}
       </Card>
