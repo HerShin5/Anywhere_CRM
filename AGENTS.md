@@ -10,6 +10,7 @@
 
 | Agent | 名字 | 角色 | 负责 |
 |-------|------|------|------|
+| 2026-12-19 | 听澜🌊 | 部署 bc20aa7 骨架铺满对齐（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 ad141ea7本地/服务器一致，正式重建gateway bc20aa7 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-Ba2FlQIH.js与本地一致含boot-skeleton、health ok、backend error0，镜像当前bc20aa7/上一版8770d5d/回滚8e67340三版，磁盘41%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 骨架铺满首屏+与真实表格对齐 | frontend index.html/main.tsx/app.css/components/ui.tsx/pages/Customers.tsx | 复验骨架只到约55%高、卡片下移约40px：真根因固定8行+各阶段几何不一。boot/auth/路由骨架按真实列表页逐段对齐（侧栏248/收起64读localStorage、顶栏60、内容16/20、页头50+12、工具栏44+12、视图条32+12、卡内标题36+10、签页38+12、表头30、行52），卡片flex占满剩余高、行拉伸填满；客户TableSkeleton加fill铺到首屏底。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 8770d5d 首帧骨架（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 f08f56fd本地/服务器一致，正式重建gateway 8770d5d --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-q9tbm3mH.js且含boot-skeleton、health ok、backend error0，镜像当前8770d5d/上一版8e67340/回滚e23080f三版，磁盘43%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 刷新首帧骨架铺满修复 | frontend index.html/main.tsx/app.css | 真根因：刷新首帧依次为空#root、auth纯文字加载中、路由Suspense仅3条14px淡线，TableSkeleton要等Customers chunk+接口才出现；改index内联boot骨架铺满视口、auth与Suspense统一PageSkeleton（标题+工具条+8行表骨架）。未做大哥登录态真点验收 |
