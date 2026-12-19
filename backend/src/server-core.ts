@@ -868,7 +868,7 @@ export function createInternalNotification(input: {
   }
   // 无幂等键的系统通知（日报提交/更新等）重复保存会连发多条一模一样的：
   // 同收件人+同标题+同内容+同关联且未读的只留一条。
-  if (!input.idempotencyKey && getStore().internalMessages.some((item) =>
+  if (getStore().internalMessages.some((item) =>
     item.recipientId === input.recipientId && !item.readAt
     && item.subject === input.subject && item.content === input.content
     && (item.relatedId || "") === (input.relatedId || "")

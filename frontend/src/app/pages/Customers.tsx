@@ -379,12 +379,12 @@ export function Customers() {
             ) : (
           <Table<Customer>
             columns={[
-              { key: "company", label: "公司", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
-              { key: "country", label: "国家" },
-              { key: "contact", label: "联系人" },
+              { key: "company", label: "公司", width: "17%", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
+              { key: "country", label: "国家", width: "7%" },
+              { key: "contact", label: "联系人", width: "9%" },
               {
                 key: "stage",
-                label: "阶段",
+                label: "阶段", width: "8%",
                 render: (r) => {
                   const s = stageBadge(r);
                   return (
@@ -396,7 +396,7 @@ export function Customers() {
               },
               {
                 key: "follow",
-                label: "下一步 / 闲置",
+                label: "下一步 / 闲置", width: "13%",
                 render: (r) => {
                   const nextAt = nextAtByCustomer.get(r.id);
                   const rank = followRank(nextAt);
@@ -413,10 +413,10 @@ export function Customers() {
                   );
                 },
               },
-              { key: "grade", label: "分级", render: (r) => <span className={`grade grade-${r.grade.toLowerCase()}`}>{r.grade}</span> },
+              { key: "grade", label: "分级", width: "5%", render: (r) => <span className={`grade grade-${r.grade.toLowerCase()}`}>{r.grade}</span> },
               {
                 key: "tags",
-                label: "标签",
+                label: "标签", width: "11%",
                 render: (r) =>
                   (r.tags || []).length === 0 ? (
                     "—"
@@ -428,11 +428,11 @@ export function Customers() {
                     </span>
                   ),
               },
-              { key: "amount", label: "金额", sortable: true, numeric: true, render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
-              { key: "source", label: "来源" },
+              { key: "amount", label: "金额", width: "8%", sortable: true, numeric: true, render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
+              { key: "source", label: "来源", width: "7%" },
               {
                 key: "actions",
-                label: "操作",
+                label: "操作", width: "15%",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     {!r.ownerId && (

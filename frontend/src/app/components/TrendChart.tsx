@@ -38,7 +38,8 @@ function yTicks(max: number): number[] {
 
 function BarChart({ data, barStyle }: { data: TrendPoint[]; barStyle: BarStyleId }) {
   const max = Math.max(0, ...data.map((d) => d.value));
-  const maxIdx = data.findIndex((d) => d.value === max);
+  // 全等值时没有唯一最高柱：不标 is-max，免得整排实心蓝糊成一块（复验实测）
+  const maxIdx = max > 0 && data.filter((d) => d.value === max).length === 1 ? data.findIndex((d) => d.value === max) : -1;
   const ticks = yTicks(max);
 
   if (barStyle === "horizontal") {
