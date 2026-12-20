@@ -128,8 +128,22 @@ function serializeValue(value: unknown): string {
 }
 
 export function hashRowValues(values: unknown[]): string {
+  // 快路径：全原始值（绝大多数行）用原生 JSON 序列化再 sha256，
+  // 比逐值 serializeValue 拼接快约一倍；含对象/Date/Buffer/
+  // undefined 时走原序列化，保证 undefined 与 null 等可区分。
+  const primitive = values.every(
+    (value) =>
+      value === null ||
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+  );
   return createHash("sha256")
-    .update(values.map(serializeValue).join("\u0001"))
+    .update(
+      primitive
+        ? JSON.stringify(values)
+        : values.map(serializeValue).join("\u0001")
+    )
     .digest("hex");
 }
 
@@ -638,10 +652,15 @@ export function fingerprintCollection(items: unknown): string | null {
     h2 = Math.imul(h2 ^ code, 1597334677);
   };
   const feedString = (value: string) => {
-    feedCode(0x73); // 's' 类型标记
-    feedCode(value.length);
+    // 内联混合（不逐字调闭包）：指纹遍历是 persist 热路径。
+    h1 = Math.imul(h1 ^ 0x73, 2654435761);
+    h2 = Math.imul(h2 ^ 0x73, 1597334677);
+    h1 = Math.imul(h1 ^ value.length, 2654435761);
+    h2 = Math.imul(h2 ^ value.length, 1597334677);
     for (let i = 0; i < value.length; i += 1) {
-      feedCode(value.charCodeAt(i));
+      const code = value.charCodeAt(i);
+      h1 = Math.imul(h1 ^ code, 2654435761);
+      h2 = Math.imul(h2 ^ code, 1597334677);
     }
   };
   const feed = (value: unknown): boolean => {

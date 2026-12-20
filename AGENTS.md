@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-20 | 听澜🌊 | 落库计时开关+指纹/行哈希优化 | backend mysql-store/incremental-persistence、deploy compose、AGENTS.md | CRM_PERSIST_PROFILE=1打印snapshot/persistAll/persistLogs分段耗时（compose透传默认关）；实测snapshot指纹占大头，优化：指纹字符串内联混合、快照跳过logs/websiteOpportunities（不进persistAll且回滚排除）、行哈希全原始值走JSON+sha256快路径。未做大哥登录态真点验收 |
 | 2026-12-20 | 听澜🌊 | 批量写入慢中档修：集合内容指纹整表跳过+快照复用+persist排队合并 | backend incremental-persistence/persistence-guard/mysql-store+专项测试、AGENTS.md | 474处persist先原地改集合无统一入口，版本号会漏写，改全内容指纹（新建/删除/同长度原地编辑/嵌套改动必改指纹，循环引用放弃指纹按已变更）；指纹与上次成功落库一致且无显式删除登记才整表跳过映射/逐行哈希/DB比对，13类集合与9段特殊同步（源集合列全）同闸门；快照只克隆变了的集合、未变复用上次克隆；排队中persist合并搭车、执行中不合并防丢最后一遍；products/shipments/logs浅拷贝。专项测试覆盖新建/同长度编辑/删除/跨集合/回滚/重启/合并队列。未做大哥登录态真点验收 |
 | 2026-12-19 | 听澜🌊 | 部署 1d2a325 WhatsApp加载更多常显+待办图标修复（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c919a0f6本地/服务器一致，正式重建gateway 1d2a325 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200、health ok、线上插件CSS/JS含conversation-load-more，镜像当前1d2a325/上一版edbe5fd/回滚b07ba83三版，磁盘53%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-19 | 听澜🌊 | 部署 7dedd9c WhatsApp插件高度收口（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 b7777ca6本地/服务器一致，正式重建gateway 7dedd9c --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200、health ok、backend error0、线上主站CSS含page-plugin-embed height/max-height:100%且插件CSS含app-shell height:100%/max-height:100dvh，镜像当前7dedd9c/上一版1d2a325(gateway)/回滚edbe5fd三版，磁盘54%。未做大哥登录态真点验收。本行仅文档 |

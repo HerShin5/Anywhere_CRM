@@ -392,6 +392,11 @@ function persistenceSnapshot(store: CrmStore): CrmStore {
   const snapshot = Object.fromEntries(
     Object.entries(store).map(([key, value]) => {
       if (!Array.isArray(value)) return [key, value];
+      // logs / websiteOpportunities 不进 persistAll、独立落库，
+      // 且回滚明确排除它们：快照不克隆不算指纹，直接引用活数组。
+      if (key === "logs" || key === "websiteOpportunities") {
+        return [key, value];
+      }
       const fingerprint = fingerprintCollection(value);
       fingerprints.set(key, fingerprint);
       const cached = snapshotCache?.snapshot as unknown as
