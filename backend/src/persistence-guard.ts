@@ -187,3 +187,33 @@ export function createPersistGuard<Snapshot>(
     }
   };
 }
+
+/**
+ * persist 排队合并（2026-12-20 批量写入中档修复配套）。
+ *
+ * 批量新建时几十个 persist 在串行队列里排队，每个都要跑一遍
+ * 全量落库；但快照是在任务真正执行时才拍的，排队中的任务拍到
+ * 的都是最新内存——前面的排队任务纯属重复劳动。
+ * 合并规则：已有 persist 在队列里等待（尚未开始执行）时，后来
+ * 的 persist 直接搭同一班车，共享其结果；任务一旦开始执行就
+ * 清除合并位，执行期间新来的 persist 另排一班（保证拍快照之后
+ * 的变更必有下一班落库，不丢最后一遍）。
+ * 序号在第一班入队时分配：若前一班失败回滚覆盖到该序号，
+ * 搭车者一并收到回滚错误，不假装成功。
+ */
+export function createCoalescedPersist(
+  enqueue: (task: () => Promise<void>) => Promise<void>,
+  nextSeq: () => number,
+  run: (seq: number) => Promise<void>
+): () => Promise<void> {
+  let pending: Promise<void> | null = null;
+  return () => {
+    if (pending) return pending;
+    const seq = nextSeq();
+    pending = enqueue(async () => {
+      pending = null;
+      await run(seq);
+    });
+    return pending;
+  };
+}

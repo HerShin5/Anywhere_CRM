@@ -611,3 +611,169 @@ function isDuplicateKeyError(error: unknown): boolean {
   const candidate = error as { code?: string; errno?: number } | null;
   return candidate?.code === "ER_DUP_ENTRY" || candidate?.errno === 1062;
 }
+
+/**
+ * 集合内容指纹（2026-12-20 批量写入中档修复）。
+ *
+ * 为什么不用「集合版本号」：全仓 474 处 persist 调用都是先原地改
+ * 集合（push/splice/字段赋值）再调 persist()，没有统一变更入口，
+ * 版本号漏 bump 一处就漏写一整表，风险不可接受。
+ * 内容指纹对集合做全量遍历哈希：新建、删除、原地编辑（哪怕同
+ * 长度改一个字）、嵌套数组/对象改动都会改变指纹；指纹与上次
+ * 成功落库一致才允许整表跳过比对。代价是每次 persist 仍要遍历
+ * 一遍数据算指纹，但省掉 structuredClone 全量克隆、逐行映射、
+ * 逐行 sha256 与 DB 回读比对（实测见 AGENTS 记录）。
+ *
+ * 哈希用双 32 位 cyrb53 风格混合（约 53 位有效强度）：指纹只与
+ * 「上次成功值」单点比较，碰撞概率约 2^-53/次变更，非对抗场景
+ * 可接受；循环引用/读取异常返回 null，调用方必须按「已变更」
+ * 处理（不跳过），宁可慢不可漏。
+ */
+export function fingerprintCollection(items: unknown): string | null {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  const seen = new Set<object>();
+  const feedCode = (code: number) => {
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
+  };
+  const feedString = (value: string) => {
+    feedCode(0x73); // 's' 类型标记
+    feedCode(value.length);
+    for (let i = 0; i < value.length; i += 1) {
+      feedCode(value.charCodeAt(i));
+    }
+  };
+  const feed = (value: unknown): boolean => {
+    if (value === null) { feedCode(0x4e); return true; }
+    switch (typeof value) {
+      case "undefined": feedCode(0x55); return true;
+      case "boolean": feedCode(value ? 0x54 : 0x46); return true;
+      case "number": feedString(`n:${String(value)}`); return true;
+      case "bigint": feedString(`bi:${value.toString()}`); return true;
+      case "string": feedString(value); return true;
+      case "symbol":
+      case "function": feedString(`x:${String(value)}`); return true;
+      case "object": break;
+      default: feedString(`x:${String(value)}`); return true;
+    }
+    const obj = value as object;
+    if (value instanceof Date) {
+      feedString(`d:${value.getTime()}`);
+      return true;
+    }
+    if (Buffer.isBuffer(value)) {
+      feedCode(0x62);
+      feedCode(value.length);
+      for (const byte of value) feedCode(byte);
+      return true;
+    }
+    if (seen.has(obj)) return false; // 循环引用：放弃指纹，按已变更处理
+    seen.add(obj);
+    try {
+      if (Array.isArray(value)) {
+        feedCode(0x61);
+        feedCode(value.length);
+        for (const item of value) {
+          if (!feed(item)) return false;
+        }
+        feedCode(0x62);
+        return true;
+      }
+      if (value instanceof Map) {
+        feedCode(0x6d);
+        feedCode(value.size);
+        for (const [k, v] of value) {
+          if (!feed(k) || !feed(v)) return false;
+        }
+        return true;
+      }
+      if (value instanceof Set) {
+        feedCode(0x65);
+        feedCode(value.size);
+        for (const item of value) {
+          if (!feed(item)) return false;
+        }
+        return true;
+      }
+      const record = value as Record<string, unknown>;
+      const keys = Object.keys(record);
+      feedCode(0x6f);
+      feedCode(keys.length);
+      for (const key of keys) {
+        feedString(key);
+        if (!feed(record[key])) return false;
+      }
+      feedCode(0x70);
+      return true;
+    } finally {
+      seen.delete(obj);
+    }
+  };
+  try {
+    if (!feed(items)) return null;
+  } catch {
+    return null;
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16)}-${(h1 >>> 0).toString(16)}`;
+}
+
+/**
+ * 集合指纹登记册：记录每张表「上次成功落库时的内容指纹」。
+ * 与 IncrementalPersistence 基线同事务语义：begin 后 stage 只暂存，
+ * commit 才生效，rollback discard——落库失败时指纹不前进，
+ * 下次 persist 必然重新比对该表，不会把失败变更当已落库跳过。
+ */
+export class CollectionFingerprintTracker {
+  private baseline = new Map<string, string>();
+  private staged: Map<string, string> | null = null;
+
+  begin(): void {
+    if (this.staged) {
+      throw new Error("集合指纹暂存已开启，不允许嵌套事务");
+    }
+    this.staged = new Map();
+  }
+
+  commit(): void {
+    if (!this.staged) return;
+    for (const [table, fingerprint] of this.staged) {
+      this.baseline.set(table, fingerprint);
+    }
+    this.staged = null;
+  }
+
+  discard(): void {
+    this.staged = null;
+  }
+
+  reset(): void {
+    this.baseline.clear();
+    this.staged = null;
+  }
+
+  /** 启动播种：加载进内存的数据即 DB 现状，指纹直接登记为基线。 */
+  seed(table: string, fingerprint: string | null): void {
+    if (fingerprint) this.baseline.set(table, fingerprint);
+  }
+
+  /** 指纹与上次成功落库一致（且有基线）才可整表跳过。 */
+  isUnchanged(table: string, fingerprint: string | null): boolean {
+    if (!fingerprint) return false;
+    const current = this.staged?.has(table)
+      ? this.staged.get(table)
+      : this.baseline.get(table);
+    return current !== undefined && current === fingerprint;
+  }
+
+  /** 同步成功后暂存新指纹，随事务 commit 生效。 */
+  stage(table: string, fingerprint: string | null): void {
+    if (!fingerprint) return;
+    if (this.staged) this.staged.set(table, fingerprint);
+    else this.baseline.set(table, fingerprint);
+  }
+}
