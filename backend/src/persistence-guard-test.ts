@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { newId, randomIdSuffix } from "./ids.js";
 import {
+  createCoalescedPersist,
   PersistRolledBackError,
   createPersistGuard,
   repairDuplicateIds,
@@ -161,6 +162,41 @@ async function main() {
       [{ id: "wo_1" }, { id: "wo_2" }],
       "快照之后独立落库的获客候选不能被回滚抹掉"
     );
+  }
+
+  // 5) persist 排队合并：等待中的搭车、执行中的不合并、不丢最后一遍
+  {
+    let tail: Promise<unknown> = Promise.resolve();
+    const enqueue = (task: () => Promise<void>) => {
+      const current = tail.then(task);
+      tail = current.catch(() => undefined);
+      return current;
+    };
+    let seq = 0;
+    const runs: number[] = [];
+    let releaseFirst: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    const persist = createCoalescedPersist(
+      enqueue,
+      () => { seq += 1; return seq; },
+      async (runSeq) => {
+        runs.push(runSeq);
+        if (runSeq === 1) await gate; // 第一班执行中阻塞
+      }
+    );
+    const p1 = persist(); // 入队等待
+    const p2 = persist(); // 搭车同一班
+    const p3 = persist(); // 搭车同一班
+    assert.equal(p1, p2, "排队中应合并");
+    assert.equal(p2, p3, "排队中应合并");
+    await new Promise((resolve) => setTimeout(resolve, 10)); // 第一班开始执行
+    const p4 = persist(); // 执行期间新来：另排一班，不丢最后一遍
+    assert.notEqual(p4, p1, "执行中不合并");
+    const p5 = persist(); // 搭第二班
+    assert.equal(p4, p5);
+    releaseFirst();
+    await Promise.all([p1, p2, p3, p4, p5]);
+    assert.deepEqual(runs, [1, 2], "5 次 persist 只跑 2 班且最后一遍不丢");
   }
 
   console.log(

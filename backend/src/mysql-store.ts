@@ -71,8 +71,13 @@ import { ensureModuleStateSchema, initModuleStatePersistence } from "./module-st
 import { ensureDatabaseBackupSchema } from "./database-backup.js";
 import { ensureMysqlDataImportSchema } from "./mysql-data-import.js";
 import { schemaEnsureEnabled } from "./schema-ensure.js";
-import { IncrementalPersistence } from "./incremental-persistence.js";
 import {
+  CollectionFingerprintTracker,
+  fingerprintCollection,
+  IncrementalPersistence
+} from "./incremental-persistence.js";
+import {
+  createCoalescedPersist,
   createPersistGuard,
   repairDuplicateIds,
   restoreStoreArrays,
@@ -223,6 +228,21 @@ async function acquireProductionInstanceLock(
  * 空集合护栏防误删。基线暂存与 DB 事务同生共死，失败丢弃不毒化。
  */
 const incrementalPersistence = new IncrementalPersistence();
+/**
+ * 集合内容指纹登记册（2026-12-20 批量写入中档修复）：指纹与上次
+ * 成功落库一致的表整表跳过映射/哈希/DB 比对。原地编辑必改指纹，
+ * 不存在版本号漏 bump 的漏写风险；与增量基线同事务暂存/提交。
+ */
+const collectionFingerprints = new CollectionFingerprintTracker();
+/** 快照数组 -> 内容指纹：快照时算一次，落库时复用不重算。
+ * 只登记快照克隆数组（内容冻结）；活 store 数组原地可变，
+ * 绝不缓存其指纹，否则改完字段还拿旧指纹判未变会漏写。 */
+const arrayFingerprints = new WeakMap<object, string | null>();
+function fingerprintOfArray(items: unknown[]): string | null {
+  const cached = arrayFingerprints.get(items);
+  if (cached !== undefined) return cached;
+  return fingerprintCollection(items);
+}
 // 显式删除登记：表 -> (键的 JSON -> 键)。单主键键是 id 字符串，
 // 复合主键（如 exam_question_links）键是字符串数组。
 const pendingDeletedRows = new Map<
@@ -269,6 +289,7 @@ export function markRowsDeletedInDb(
 
 function beginIncrementalSync(): void {
   incrementalPersistence.begin();
+  collectionFingerprints.begin();
   activeDeletedRows = new Map(
     [...pendingDeletedRows].map(([table, ids]) => [table, [...ids.values()]])
   );
@@ -279,6 +300,7 @@ function commitIncrementalSync(): void {
   // 事务不能把 customers 等其他表待删登记误清掉。
   const syncedTables = new Set(incrementalPersistence.stagedTables());
   incrementalPersistence.commit();
+  collectionFingerprints.commit();
   if (activeDeletedRows) {
     for (const [table, ids] of activeDeletedRows) {
       if (!syncedTables.has(table)) continue;
@@ -295,6 +317,7 @@ function commitIncrementalSync(): void {
 
 function discardIncrementalSync(): void {
   incrementalPersistence.discard();
+  collectionFingerprints.discard();
   activeDeletedRows = null;
 }
 
@@ -344,14 +367,43 @@ export function createReloadGuard(
   };
 }
 
+/**
+ * 上次快照缓存：集合指纹未变的数组直接复用上次快照的克隆，
+ * 只克隆真正变了的集合（2026-12-20）。复用安全的前提：快照
+ * 数组只被落库映射只读消费、回滚时 restoreStoreArrays 再克隆
+ * 一份灌回 store，快照本体从不被原地修改；指纹一致即内容一致。
+ * 落库失败时缓存已指向失败快照也无碍：下次按指纹比对，内容
+ * 相同才复用，内容不同必然重新克隆。
+ */
+let snapshotCache: {
+  snapshot: CrmStore;
+  fingerprints: Map<string, string | null>;
+} | null = null;
+
 function persistenceSnapshot(store: CrmStore): CrmStore {
+  const fingerprints = new Map<string, string | null>();
   const snapshot = Object.fromEntries(
-    Object.entries(store).map(([key, value]) => [
-      key,
-      Array.isArray(value) ? structuredClone(value) : value
-    ])
+    Object.entries(store).map(([key, value]) => {
+      if (!Array.isArray(value)) return [key, value];
+      const fingerprint = fingerprintCollection(value);
+      fingerprints.set(key, fingerprint);
+      const cached = snapshotCache?.snapshot as unknown as
+        | Record<string, unknown>
+        | undefined;
+      if (
+        fingerprint &&
+        snapshotCache?.fingerprints.get(key) === fingerprint &&
+        Array.isArray(cached?.[key])
+      ) {
+        return [key, cached[key]];
+      }
+      const cloned = structuredClone(value);
+      arrayFingerprints.set(cloned, fingerprint);
+      return [key, cloned];
+    })
   ) as unknown as CrmStore;
   snapshot.persist = async () => undefined;
+  snapshotCache = { snapshot, fingerprints };
   return snapshot;
 }
 
@@ -728,6 +780,8 @@ export async function createMysqlStore(
   console.log(`Service CRM CRM database profile: ${profile.profile} (${profile.database})`);
   // 新 store = 新基线：首次落库按首次写入 upsert 对齐、绝不推断删除。
   incrementalPersistence.reset();
+  collectionFingerprints.reset();
+  snapshotCache = null;
   pendingDeletedRows.clear();
   activeDeletedRows = null;
   // 本项目要求 MySQL 关闭 binlog：生产环境发现开启直接拒绝启动，其他环境只警告
@@ -863,10 +917,14 @@ export async function createMysqlStore(
       ),
     logError: (message, error) => console.error(message, error ?? "")
   });
-  const persist = () => {
-    const seq = persistGuard.nextSeq();
-    return enqueuePersistence(() => persistGuard.run(seq));
-  };
+  // 排队合并：已有 persist 在队列等待时后来者搭同一班车
+  // （快照执行时才拍，必然包含搭车者的变更），批量新建不再
+  // 每个请求都跑一遍全量落库；执行中的不合并，防丢最后一遍。
+  const persist = createCoalescedPersist(
+    enqueuePersistence,
+    () => persistGuard.nextSeq(),
+    (seq) => persistGuard.run(seq)
+  );
   const persistProspectSuperSearches = () => {
     const state = {
       prospectSuperSearchMissions: structuredClone(
@@ -900,7 +958,9 @@ export async function createMysqlStore(
   // 并发写同一张表会互相覆盖（旧快照盖新数据）。统一收进主队列串行，
   // 执行时克隆当前数组，避免事务等待期间被并发修改。
   const persistProducts = () => enqueuePersistence(async () => {
-    const productsSnapshot = structuredClone(store.products);
+    // 浅拷贝即可：指纹与行映射在 replaceRows 内同步完成，
+    // 映射后原地改动由下次指纹比对捕获，不漏写。
+    const productsSnapshot = store.products.slice();
     const connection = await pool.getConnection();
     try {
       beginIncrementalSync();
@@ -923,7 +983,9 @@ export async function createMysqlStore(
     }
   });
   const persistShipments = () => enqueuePersistence(async () => {
-    const shipmentsSnapshot = structuredClone(store.shipments);
+    // 浅拷贝即可：指纹与行映射在 replaceRows 内同步完成，
+    // 映射后原地改动由下次指纹比对捕获，不漏写。
+    const shipmentsSnapshot = store.shipments.slice();
     const connection = await pool.getConnection();
     try {
       beginIncrementalSync();
@@ -953,7 +1015,9 @@ export async function createMysqlStore(
     }
   });
   const persistLogs = () => enqueuePersistence(async () => {
-    const logsSnapshot = structuredClone(store.logs);
+    // 浅拷贝即可：指纹与行映射在 replaceRows 内同步完成，
+    // 映射后原地改动由下次指纹比对捕获，不漏写。
+    const logsSnapshot = store.logs.slice();
     const connection = await pool.getConnection();
     try {
       beginIncrementalSync();
@@ -12741,32 +12805,59 @@ async function persistAll(
 	    ], "(id,order_id,customer_id,amount,currency,received_at,kind,note,recorded_by,team_id,created_at)");
 	    await replaceRows(connection, "provider_catalog", store.providerCatalog, (item) => [item.id, item.code, item.name, item.category, item.sourceLevel, item.accessMode, item.baseUrl || "", item.officialDocsUrl || "", JSON.stringify(item.capabilities), JSON.stringify(item.allowedFields), JSON.stringify(item.licensePolicy), JSON.stringify(item.defaultRatePolicy), JSON.stringify(item.retentionPolicy), item.status, item.version, item.reviewedAt ? mysqlDate(item.reviewedAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,code,name,category,source_level,access_mode,base_url,official_docs_url,capability_json,allowed_fields_json,license_policy_json,default_rate_policy_json,retention_policy_json,status,version,reviewed_at,created_at,updated_at)");
 	    await replaceRows(connection, "provider_connections", store.providerConnections, (item) => [item.id, item.providerId, item.scope, item.credentialRef, item.configurationEncrypted, item.status, JSON.stringify(item.quotaPolicy), JSON.stringify(item.budgetPolicy), item.lastHealthAt ? mysqlDate(item.lastHealthAt) : null, item.lastHealthStatus, item.lastErrorCode || "", item.lastHealthMessage || "", item.usage || "", item.ownerId, item.teamId, item.createdBy, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,provider_id,scope,credential_ref,configuration_encrypted,status,quota_policy_json,budget_policy_json,last_health_at,last_health_status,last_error_code,last_health_message,usage_text,owner_id,team_id,created_by,created_at,updated_at)");
-		    if (!seedOnly) await appendProviderRequestLogRows(connection, store.providerRequestLogs);
+		    await syncSpecialIfChanged("special:provider_request_logs", [store.providerRequestLogs], () =>
+		      appendProviderRequestLogRows(connection, store.providerRequestLogs)
+		    );
 		    await replaceRows(connection, "provider_response_cache", store.providerResponseCache, (item) => [item.id, item.providerId, item.providerVersion, item.requestFingerprint, item.payloadEncrypted, item.payloadHash, mysqlDate(item.fetchedAt), mysqlDate(item.expiresAt), item.licenseScope, item.status], "(id,provider_id,provider_version,request_fingerprint,payload_encrypted,payload_hash,fetched_at,expires_at,license_scope,status)");
-      if (!seedOnly) {
-        await syncProspectCampaignRows(connection, store.prospectCampaigns);
-        await appendProspectCampaignHistoryRows(connection, store);
-        await syncProspectStrategyRows(connection, store.prospectStrategies);
-        await appendProspectStrategyHistoryRows(connection, store);
-        await syncProspectScheduleRows(connection, store.prospectSchedules);
-      }
+      await syncSpecialIfChanged("special:prospect_campaigns", [store.prospectCampaigns], () =>
+        syncProspectCampaignRows(connection, store.prospectCampaigns)
+      );
+      await syncSpecialIfChanged(
+        "special:prospect_campaign_history",
+        [store.prospectCampaignVersions, store.prospectCampaignEvents],
+        () => appendProspectCampaignHistoryRows(connection, store)
+      );
+      await syncSpecialIfChanged("special:prospect_strategies", [store.prospectStrategies], () =>
+        syncProspectStrategyRows(connection, store.prospectStrategies)
+      );
+      await syncSpecialIfChanged("special:prospect_strategy_history", [store.prospectStrategyEvents], () =>
+        appendProspectStrategyHistoryRows(connection, store)
+      );
+      await syncSpecialIfChanged("special:prospect_schedules", [store.prospectSchedules], () =>
+        syncProspectScheduleRows(connection, store.prospectSchedules)
+      );
       // 超搜 missions 走 replaceRows/增量引擎，播种时也要记基线。
       await persistProspectSuperSearchState(connection, store);
-      if (!seedOnly) await appendProspectRunFeedRows(connection, store);
+      await syncSpecialIfChanged("special:prospect_run_feed", [store.prospectSearchRuns], () =>
+        appendProspectRunFeedRows(connection, store)
+      );
 		    await replaceRows(connection, "market_trade_observations", store.marketTradeObservations, (item) => [item.id, item.teamId, item.ownerId, item.campaignId, item.providerId, item.reporterCountry, item.partnerCountry, item.reporterCode || "", item.partnerCode || "", item.tradeFlow, item.classification, item.commodityCode, item.commodityDescription || "", item.period, item.tradeValueUsd, item.netWeightKg, item.quantity, item.quantityUnit || "", item.isAggregate, item.suppressed, JSON.stringify(item.statusFlags || []), item.rawRecordId, item.payloadHash, item.adapterVersion, item.sourceRevision || "", mysqlDate(item.observedAt), mysqlDate(item.createdAt)], "(id,team_id,owner_id,campaign_id,provider_id,reporter_country,partner_country,reporter_code,partner_code,trade_flow,classification,commodity_code,commodity_description,period_value,trade_value_usd,net_weight_kg,quantity_value,quantity_unit,is_aggregate,suppressed,status_flags_json,raw_record_id,payload_hash,adapter_version,source_revision,observed_at,created_at)");
-      if (!seedOnly) {
-        await appendMarketOpportunityRows(connection, store);
-        await syncAgentJobRows(
+      await syncSpecialIfChanged(
+        "special:market_opportunity",
+        [
+          store.marketOpportunityBatches,
+          store.marketOpportunitySnapshots,
+          store.marketOpportunityCalculationEvents
+        ],
+        () => appendMarketOpportunityRows(connection, store)
+      );
+      await syncSpecialIfChanged("special:agent_jobs", [store.agentJobs], () =>
+        syncAgentJobRows(
           connection,
           store.agentJobs,
           (item) => !isProspectRunBridgeJob(item)
-        );
-        await syncAgentJobIdempotencyAliasRows(
-          connection,
-          store.agentJobIdempotencyAliases,
-          (item) => !isProspectRunBridgeJob(item)
-        );
-      }
+        )
+      );
+      await syncSpecialIfChanged(
+        "special:agent_job_aliases",
+        [store.agentJobIdempotencyAliases],
+        () =>
+          syncAgentJobIdempotencyAliasRows(
+            connection,
+            store.agentJobIdempotencyAliases,
+            (item) => !isProspectRunBridgeJob(item)
+          )
+      );
       await replaceRows(connection, "agent_runs", store.agentRuns, (item) => [item.id, item.conversationId || "", item.ownerId, item.teamId, item.goal, item.goalSpec ? canonicalJsonStringify(item.goalSpec) : null, item.summary, item.status, item.iteration || 1, item.maxIterations || 6, item.progress || 0, item.currentAction || "", item.stopReason || "", mysqlDate(item.createdAt), mysqlDate(item.updatedAt || item.createdAt), mysqlDate(item.expiresAt)], "(id,conversation_id,owner_id,team_id,goal,goal_spec_json,summary,status,iteration_no,max_iterations,progress_percent,current_action,stop_reason,created_at,updated_at,expires_at)");
       await replaceRows(connection, "agent_run_steps", store.agentRunSteps, (item) => {
         const inputJson = canonicalJsonStringify(item.input || {});
@@ -12909,13 +13000,19 @@ async function persistAll(
     // 大修第 3 件起同样走增量 diff，只写变更行。
     for (const def of MEMORY_COLLECTIONS) {
       const items = (store as unknown as Record<string, unknown[]>)[def.storeKey] || [];
+      const fingerprint = fingerprintOfArray(items);
       if (seedOnly) {
         seedMemoryCollectionBaseline(
           incrementalPersistence,
           def,
           items as Array<Record<string, unknown>>
         );
-      } else {
+        collectionFingerprints.seed(def.table, fingerprint);
+      } else if (
+        explicitDeletedKeysFor(def.table)?.length ||
+        incrementalPersistence.baselineSize(def.table) < 0 ||
+        !collectionFingerprints.isUnchanged(def.table, fingerprint)
+      ) {
         await persistMemoryCollection(
           connection,
           def,
@@ -12925,6 +13022,7 @@ async function persistAll(
             explicitDeletedKeys: explicitDeletedKeysFor(def.table)
           }
         );
+        collectionFingerprints.stage(def.table, fingerprint);
       }
     }
     if (!seedOnly) {
@@ -12990,8 +13088,21 @@ async function seedIncrementalBaseline(
  * 调用方必须在事务内并配 begin/commit/discardIncrementalSync。
  */
 async function replaceRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
+  const fingerprint = fingerprintOfArray(items as unknown[]);
   if (seedingIncrementalBaseline) {
     incrementalPersistence.seedBaseline(table, columns, items.map(values));
+    collectionFingerprints.seed(table, fingerprint);
+    return;
+  }
+  const explicitDeletedKeys = explicitDeletedKeysFor(table);
+  // 整表跳过：内容指纹与上次成功落库一致、且无显式删除登记待
+  // 消费、且增量基线在册时，映射/逐行哈希/DB 比对全部省掉。
+  // 显式删除可能针对集合外行，指纹未变也必须同步，绝不跳过。
+  if (
+    !explicitDeletedKeys?.length &&
+    incrementalPersistence.baselineSize(table) >= 0 &&
+    collectionFingerprints.isUnchanged(table, fingerprint)
+  ) {
     return;
   }
   await incrementalPersistence.syncRows(
@@ -12999,8 +13110,9 @@ async function replaceRows<T>(connection: mysql.PoolConnection, table: string, i
     table,
     columns,
     items.map(values),
-    { explicitDeletedKeys: explicitDeletedKeysFor(table) }
+    { explicitDeletedKeys }
   );
+  collectionFingerprints.stage(table, fingerprint);
 }
 
 /**
@@ -13008,8 +13120,16 @@ async function replaceRows<T>(connection: mysql.PoolConnection, table: string, i
  * 并走 deleteExplicitUsers 的 IAM 级联，止血第 2 件护栏保留）。
  */
 async function upsertRows<T>(connection: mysql.PoolConnection, table: string, items: T[], values: (item: T) => unknown[], columns: string) {
+  const fingerprint = fingerprintOfArray(items as unknown[]);
   if (seedingIncrementalBaseline) {
     incrementalPersistence.seedBaseline(table, columns, items.map(values));
+    collectionFingerprints.seed(table, fingerprint);
+    return;
+  }
+  if (
+    incrementalPersistence.baselineSize(table) >= 0 &&
+    collectionFingerprints.isUnchanged(table, fingerprint)
+  ) {
     return;
   }
   await incrementalPersistence.syncRows(
@@ -13019,6 +13139,30 @@ async function upsertRows<T>(connection: mysql.PoolConnection, table: string, it
     items.map(values),
     { allowInferredDeletes: false }
   );
+  collectionFingerprints.stage(table, fingerprint);
+}
+
+/**
+ * 特殊同步（append/sync 类，每次回读 DB 全表比对）的指纹闸门：
+ * 源集合指纹与上次成功落库一致就整段跳过。源集合必须列全——
+ * 漏列一个源，该源变更时会被误跳。播种时只登记指纹不执行。
+ */
+async function syncSpecialIfChanged(
+  key: string,
+  sources: unknown[][],
+  run: () => Promise<void>
+): Promise<void> {
+  const fingerprints = sources.map((items) => fingerprintOfArray(items));
+  const combined = fingerprints.every(Boolean)
+    ? fingerprints.join("|")
+    : null;
+  if (seedingIncrementalBaseline) {
+    collectionFingerprints.seed(key, combined);
+    return;
+  }
+  if (collectionFingerprints.isUnchanged(key, combined)) return;
+  await run();
+  collectionFingerprints.stage(key, combined);
 }
 
 async function persistWebsiteOpportunityRows(

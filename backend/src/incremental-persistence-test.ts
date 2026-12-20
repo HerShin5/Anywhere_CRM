@@ -16,7 +16,11 @@
  * 全部测试数据/假库，不碰真实记录。
  */
 import assert from "node:assert/strict";
-import { IncrementalPersistence } from "./incremental-persistence.js";
+import {
+  CollectionFingerprintTracker,
+  fingerprintCollection,
+  IncrementalPersistence
+} from "./incremental-persistence.js";
 import {
   memoryCollectionDef,
   persistMemoryCollection,
@@ -855,6 +859,79 @@ async function main() {
     restarted.commit();
     assert.equal(db3.rows("site_pages").length, 2, "播种后首次删除落库");
     console.log("✓ 删光显式登记落库 / 复合主键删光 / 集合播种");
+  }
+
+  // 11) 集合指纹整表跳过（2026-12-20 批量写入中档修复）：
+  // 新建/原地同长度编辑/删除/嵌套改动必改指纹；未变跳过；
+  // 失败 discard 后指纹不前进；重启播种后未变跳过、删除落库。
+  {
+    const items = [
+      { id: "w_1", name: "听澜写入1220甲", tags: ["a"], meta: { level: 1 } },
+      { id: "w_2", name: "听澜写入1220乙", tags: [], meta: { level: 2 } }
+    ];
+    const fp0 = fingerprintCollection(items);
+    assert.ok(fp0);
+    assert.equal(fingerprintCollection(structuredClone(items)), fp0, "同内容指纹一致");
+    items[0].name = "听澜写入1220丙"; // 同长度原地编辑
+    assert.notEqual(fingerprintCollection(items), fp0, "同长度原地编辑必须改指纹");
+    items[0].name = "听澜写入1220甲";
+    items[0].tags.push("b"); // 嵌套数组改动
+    assert.notEqual(fingerprintCollection(items), fp0, "嵌套改动必须改指纹");
+    items[0].tags.pop();
+    items.push({ id: "w_3", name: "新", tags: [], meta: { level: 3 } });
+    assert.notEqual(fingerprintCollection(items), fp0, "新建必须改指纹");
+    items.pop();
+    items.splice(1, 1);
+    assert.notEqual(fingerprintCollection(items), fp0, "删除必须改指纹");
+    const cyclic: Record<string, unknown> = { id: "c" };
+    cyclic.self = cyclic;
+    assert.equal(fingerprintCollection([cyclic]), null, "循环引用放弃指纹按已变更处理");
+
+    // 跟踪器事务语义 + 跨集合联动（改 A 不影响 B 的跳过判定）
+    const tracker = new CollectionFingerprintTracker();
+    tracker.seed("customers", fp0);
+    tracker.seed("deals", "deal-fp");
+    assert.equal(tracker.isUnchanged("customers", fp0), true);
+    assert.equal(tracker.isUnchanged("deals", "deal-fp"), true, "跨集合互不影响");
+    tracker.begin();
+    tracker.stage("customers", "fp-new");
+    assert.equal(tracker.isUnchanged("customers", "fp-new"), true, "暂存期内按新指纹判");
+    tracker.discard();
+    assert.equal(tracker.isUnchanged("customers", fp0), true, "回滚后指纹不前进");
+    assert.equal(tracker.isUnchanged("customers", "fp-new"), false, "失败变更下次必重比");
+    tracker.begin();
+    tracker.stage("customers", "fp-new");
+    tracker.commit();
+    assert.equal(tracker.isUnchanged("customers", "fp-new"), true, "提交后新指纹生效");
+    assert.equal(tracker.isUnchanged("unknown_table", "fp-new"), false, "无基线不跳过");
+    assert.equal(tracker.isUnchanged("customers", null), false, "指纹为空不跳过");
+
+    // 重启：新引擎+新跟踪器播种后，未变跳过、第一次删除落库
+    const dbR = new FakeDb();
+    const colsR = "(id,name)";
+    const rowsR = [["r_1", "甲"], ["r_2", "乙"]];
+    for (const row of rowsR) {
+      await dbR.query("INSERT INTO widgets_r (id,name) VALUES (?,?)", row);
+    }
+    const engineR = new IncrementalPersistence();
+    engineR.seedBaseline("widgets_r", colsR, rowsR);
+    const trackerR = new CollectionFingerprintTracker();
+    trackerR.seed("widgets_r", fingerprintCollection(rowsR));
+    assert.equal(
+      trackerR.isUnchanged("widgets_r", fingerprintCollection(structuredClone(rowsR))),
+      true,
+      "重启后未变可跳过"
+    );
+    const afterDelete = rowsR.slice(0, 1);
+    assert.equal(
+      trackerR.isUnchanged("widgets_r", fingerprintCollection(afterDelete)),
+      false,
+      "重启后删除必改指纹"
+    );
+    const delStats = await persist(engineR, dbR, "widgets_r", colsR, afterDelete);
+    assert.equal(delStats.deleted, 1);
+    assert.equal(dbR.rows("widgets_r").length, 1, "重启后删除落库不复活");
+    console.log("✓ 集合指纹整表跳过（新建/同长度编辑/删除/嵌套/跨集合/回滚/重启）");
   }
 
   console.log("incremental-persistence-test: 全部通过");
