@@ -142,6 +142,8 @@ services:
       # false=运行时零 DDL、表结构归 backend-migrate，运行时账号可收紧到纯 DML。
       # 翻 false 前必须先跑 db-privileges.sh + backend-migrate，见 db-privileges.sh 说明。
       CRM_SCHEMA_ENSURE: ${CRM_SCHEMA_ENSURE:-true}
+      # 1=打印落库分段耗时（排查批量写入慢，默认关）
+      CRM_PERSIST_PROFILE: ${CRM_PERSIST_PROFILE:-}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL}
       INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-Super Admin}
       BACKEND_HOST: 0.0.0.0
