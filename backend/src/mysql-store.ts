@@ -238,6 +238,13 @@ const collectionFingerprints = new CollectionFingerprintTracker();
  * 只登记快照克隆数组（内容冻结）；活 store 数组原地可变，
  * 绝不缓存其指纹，否则改完字段还拿旧指纹判未变会漏写。 */
 const arrayFingerprints = new WeakMap<object, string | null>();
+/** 落库计时（CRM_PERSIST_PROFILE=1 时打印，排查批量写入慢用）。 */
+const persistProfileEnabled = process.env.CRM_PERSIST_PROFILE === "1";
+function persistProfile(label: string, startedAt: number): void {
+  if (persistProfileEnabled) {
+    console.log(`[persist-profile] ${label} ${Date.now() - startedAt}ms`);
+  }
+}
 function fingerprintOfArray(items: unknown[]): string | null {
   const cached = arrayFingerprints.get(items);
   if (cached !== undefined) return cached;
@@ -891,10 +898,17 @@ export async function createMysqlStore(
   const persistGuard = createPersistGuard<CrmStore>({
     repair: () =>
       repairDuplicateIds(store as unknown as Record<string, unknown>),
-    takeSnapshot: () => persistenceSnapshot(store),
+    takeSnapshot: () => {
+      const startedAt = Date.now();
+      const snapshot = persistenceSnapshot(store);
+      persistProfile("snapshot", startedAt);
+      return snapshot;
+    },
     persistSnapshot: async (snapshot) => {
+      const startedAt = Date.now();
       const deletedUserIds = [...pendingDeletedUserIds];
       await persistAll(pool, snapshot, { deletedUserIds });
+      persistProfile("persistAll", startedAt);
       for (const id of deletedUserIds) pendingDeletedUserIds.delete(id);
     },
     // logs / websiteOpportunities 不在 persistAll 内、各自独立落库
@@ -1015,6 +1029,7 @@ export async function createMysqlStore(
     }
   });
   const persistLogs = () => enqueuePersistence(async () => {
+    const profileStartedAt = Date.now();
     // 浅拷贝即可：指纹与行映射在 replaceRows 内同步完成，
     // 映射后原地改动由下次指纹比对捕获，不漏写。
     const logsSnapshot = store.logs.slice();
@@ -1031,6 +1046,7 @@ export async function createMysqlStore(
       );
       await connection.commit();
       commitIncrementalSync();
+      persistProfile("persistLogs", profileStartedAt);
     } catch (err) {
       discardIncrementalSync();
       await connection.rollback().catch(() => undefined);
