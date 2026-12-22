@@ -530,6 +530,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(darkBlock.includes(`:root[data-color-scheme="dark"] ${sel}`) || darkBlock.includes(sel), `深色覆盖须含 ${sel}`);
   }
   check(!/^\.(deals-idle-filter|kpi-bar|grade-s) \{[^}]*#fbbf24/m.test(appCss.slice(0, darkAt)), "深色值不得写进浅色基础规则");
+  check(darkBlock.includes('html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread {') && darkBlock.includes("background: rgba(0, 113, 227, 0.24)") && darkBlock.includes(".topbar-notif-item.is-unread .topbar-notif-subject { color: #fafaf9; }"), "深色通知未读须直接写死深底浅字，不只靠 brand-tint token");
   const logs = read("./app/pages/Logs.tsx");
   check(logs.includes('className="log-mark"') && logs.includes('className="log-sensitive"'), "日志高亮/敏感须挂类供深色覆盖压内联色");
   check(!read("./app/pages/Customers.tsx").includes('"#B45309"'), "客户页闲置色须走 --amber token 不写死深棕");
