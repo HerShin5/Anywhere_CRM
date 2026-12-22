@@ -63,7 +63,8 @@ export type RouteName =
   | "maintenance-center"
   | "sales-distillation"
   | "module-config"
-  | "platform-ops";
+  | "platform-ops"
+  | "not-found";
 
 // 角色口径（2026-12-11 权限收紧）：每个路由必须显式写 allowedRoles，不许缺省。
 // sales 只做销售；manager=销售+主管；finance 只做财务+通用；admin=销售+主管+财务；
@@ -140,13 +141,16 @@ const ALL_ROUTES: { name: RouteName; path: string }[] = [
 export interface Route {
   name: RouteName;
   query: URLSearchParams;
+  /** 原始 hash 路径（未知路由提示页展示用户实际打开的地址用）。 */
+  path: string;
 }
 
 function parseHash(): Route {
   const raw = window.location.hash.replace(/^#/, "") || "/dashboard";
   const [path, queryString] = raw.split("?");
   const found = ALL_ROUTES.find((r) => r.path === path);
-  return { name: (found?.name ?? "dashboard") as RouteName, query: new URLSearchParams(queryString || "") };
+  // 未知地址不再静默回仪表盘（用户会以为自己点错/页面丢了）：明确报页面不存在。
+  return { name: (found?.name ?? "not-found") as RouteName, query: new URLSearchParams(queryString || ""), path };
 }
 
 type DocumentWithViewTransition = Document & {

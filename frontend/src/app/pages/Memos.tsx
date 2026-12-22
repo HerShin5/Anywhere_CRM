@@ -134,7 +134,7 @@ export function Memos() {
       <div className="page-head">
         <div>
           <h1>备忘录</h1>
-          <p>{q.data ? `${rows.length} 条备忘` : "加载中"} · 随手记的客户要点、待查事项</p>
+          <p>{q.data ? (keyword.trim() ? `当前筛选 ${rows.length} 条 · 共 ${q.data.memos.length} 条备忘` : `共 ${q.data.memos.length} 条备忘`) : "加载中"} · 随手记的客户要点、待查事项</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

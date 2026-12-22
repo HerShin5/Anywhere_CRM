@@ -337,6 +337,8 @@ export function Orders() {
     }
   };
   const [page, setPage] = useState(1);
+  // 刚新建的订单高亮：保存后清筛选回第一页并选中该行，不让它沉到后面找不到。
+  const [highlightId, setHighlightId] = useState("");
   const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [status, debouncedKeyword]);
@@ -404,7 +406,7 @@ export function Orders() {
     setSaving(true);
     setSaveError(null);
     try {
-      await apiClient("/api/orders", {
+      const created = await apiClient<{ order?: { id: string; companyOrderNo?: string; orderNo?: string } }>("/api/orders", {
         method: "POST",
         body: JSON.stringify({
           customerId: createForm.customerId,
@@ -421,9 +423,17 @@ export function Orders() {
           ],
         }),
       });
-      await refresh();
+      // 新建置顶第一页：清掉搜索/状态/手动排序并回第一页（后端默认序今日新建置顶），
+      // 高亮刚建的那一行；只失效缓存让新查询键自己取数，不 refetch 旧页。
+      setKeyword("");
+      setStatus("all");
+      setSort({ key: null, dir: -1 });
+      setPage(1);
+      setHighlightId(created.order?.id || "");
+      invalidateRelated("orders");
       setShowCreate(false);
       setCreateForm(EMPTY_CREATE);
+      toast.success(`订单「${created.order?.companyOrderNo || created.order?.orderNo || ""}」已新建，在第一页顶部。`);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -604,7 +614,7 @@ export function Orders() {
             ]}
             rows={rows}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }} serverSort={{key:sort.key,dir:sort.dir,onChange:(key,dir)=>{setSort({key,dir});setPage(1);}}}
-            selectedRowId={route.query.get("id") || undefined}
+            selectedRowId={highlightId || route.query.get("id") || undefined}
           />
         )}
       </Card>

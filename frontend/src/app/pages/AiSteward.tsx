@@ -3,11 +3,12 @@
  * 危险操作（删客户、发邮件）后端会返回 confirmToken，需要点确认才会执行。
  */
 import { useRef, useState } from "react";
-import { api } from "../api";
+import { api, apiClient } from "../api";
 import type { StewardMessage } from "../api";
 import { Button, Card, Input, Typewriter, isPlainEnter } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { navigate } from "../router";
+import { useQuery } from "../store";
 
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
@@ -17,6 +18,10 @@ export function AiSteward() {
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  // 进页先探活：模型没配就标未开通并禁用输入，不假装能聊、发了才报错。
+  const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
+  const notConfigured = statusQ.data?.configured === false;
+  const statusUnknown = !statusQ.data;
 
   const scrollDown = () => {
     requestAnimationFrame(() => {
@@ -65,9 +70,11 @@ export function AiSteward() {
         </div>
       </div>
 
-      {messages.some((m) => m.role === "assistant" && /未配置|未开通|没有可用模型|无可用模型|还没配置/.test(m.text)) && (
+      {(notConfigured || statusQ.error || messages.some((m) => m.role === "assistant" && /未配置|未开通|没有可用模型|无可用模型|还没配置/.test(m.text))) && (
         <NotEnabledNotice title="AI 模型未配置，AI 管家未开通。" badge="未配置">
-          配好模型后才能用。
+          {statusQ.error && !statusQ.data
+            ? "开通状态没查到，先按未开通处理：配好模型（或刷新重试）后才能用一句话操作 CRM，其他功能不受影响。"
+            : "还没配置可用的 AI 模型，配好后才能用一句话操作 CRM，其他功能不受影响。"}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>
         </NotEnabledNotice>
       )}
@@ -93,15 +100,15 @@ export function AiSteward() {
           )}
           <div className="chat-input">
             <Input
-              placeholder="输入一句话，比如：帮我找一下上周联系过的客户"
+              placeholder={notConfigured || statusQ.error ? "AI 管家未开通，配好模型后才能发送" : statusUnknown ? "正在确认 AI 模型是否已配置…" : "输入一句话，比如：帮我找一下上周联系过的客户"}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (isPlainEnter(e)) void send();
               }}
-              disabled={busy}
+              disabled={busy || statusUnknown || notConfigured}
             />
-            <Button magnetic onClick={send} disabled={busy || !text.trim()}>
+            <Button magnetic onClick={send} disabled={busy || !text.trim() || statusUnknown || notConfigured}>
               发送
             </Button>
           </div>

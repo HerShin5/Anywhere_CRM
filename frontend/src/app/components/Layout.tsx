@@ -438,7 +438,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {ICONS.menu ? <ICONS.menu /> : null}
           </button>
           <div className="topbar-title">
-            {ROUTES.find((r) => r.name === route.name)?.label ?? "仪表盘"}
+            {route.name === "not-found" ? "页面不存在" : ROUTES.find((r) => r.name === route.name)?.label ?? "仪表盘"}
           </div>
           <div style={{ flex: 1 }} />
           <GlobalSearch />

@@ -13,6 +13,7 @@ import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, TableSkeleton, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
+import { useToast } from "../components/Toast";
 
 interface DailyReport {
   id: string;
@@ -63,6 +64,7 @@ const EMPTY_FORM: FormState = {
 
 export function DailyReports() {
   const { user } = useAuth();
+  const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<DailyReport | null>(null);
@@ -72,6 +74,11 @@ export function DailyReports() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("daily-reports", () =>
     apiClient<{ reports: DailyReport[]; owners: { id: string; name: string }[]; canViewTeam: boolean }>("/api/daily-reports"),
+  );
+  const totalReports = q.data?.reports.length ?? 0;
+  // 本人所选日期是否已有日报：有则这次提交是覆盖更新、总数不会增加，提前说清。
+  const existingSameDay = (q.data?.reports ?? []).some(
+    (r) => r.owner.id === user?.id && r.reportDate === form.reportDate,
   );
   const rows = useMemo(() => {
     const list = q.data?.reports ?? [];
@@ -120,7 +127,7 @@ export function DailyReports() {
     setSaving(true);
     setFormError("");
     try {
-      await apiClient("/api/daily-reports", {
+      const result = await apiClient<{ created?: boolean }>("/api/daily-reports", {
         method: "POST",
         body: JSON.stringify({
           reportDate: form.reportDate,
@@ -133,8 +140,13 @@ export function DailyReports() {
         }),
       });
       closeModal();
+      setKeyword("");
       invalidateQueries("daily-reports");
       await q.refetch();
+      // 后端按「本人+日期」去重：同日再交是更新当天那篇，总数不变——明说，别让人以为没存上。
+      toast.success(result.created
+        ? `日报已提交（${form.reportDate}）。`
+        : `${form.reportDate} 已有你的日报，这次已更新当天那篇，总数不变（每人每天一篇）。`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "提交失败");
     } finally {
@@ -147,7 +159,7 @@ export function DailyReports() {
       <div className="page-head">
         <div>
           <h1>日报</h1>
-          <p>{q.data ? `${rows.length} 篇日报` : "加载中"} · 每天一篇，写给团队看的今日工作与明日计划</p>
+          <p>{q.data ? (keyword.trim() ? `当前筛选 ${rows.length} 篇 · 共 ${totalReports} 篇日报` : `共 ${totalReports} 篇日报`) : "加载中"} · 每人每天一篇，同日再交会更新当天那篇、总数不变</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
@@ -272,11 +284,11 @@ export function DailyReports() {
                 style={{ width: "100%" }}
               />
             </label>
-            {editing && (
-              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-                同一天重复提交会更新当天的日报。
-              </p>
-            )}
+            <p style={{ color: existingSameDay ? "var(--amber)" : "var(--muted)", fontSize: 13, margin: 0 }}>
+              {existingSameDay
+                ? `${form.reportDate} 已有你的日报：这次提交会更新当天那篇，总数不会增加（每人每天一篇）。`
+                : "每人每天一篇：同一天重复提交会更新当天的日报，总数不会增加。"}
+            </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <ModalCancelButton disabled={saving} />

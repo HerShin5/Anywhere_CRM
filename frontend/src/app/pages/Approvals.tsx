@@ -124,8 +124,10 @@ export function Approvals() {
     );
   }, [instances, keyword]);
 
-  const loading = iq.loading || tq.loading;
-  const error = iq.error || tq.error;
+  // 单据待审（dq）也必须算进 loading/error：此前只等通用审批，
+  // 单据请求慢一步时页眉先报 0 条、列表先露空状态，数据到了又跳成 5 条。
+  const loading = iq.loading || tq.loading || dq.loading;
+  const error = iq.error || tq.error || dq.error;
 
   const refresh = async (): Promise<boolean> => {
     invalidateQueries("approvals");
@@ -214,7 +216,7 @@ export function Approvals() {
         <div>
           <h1>审批中心</h1>
           <p>
-            {iq.data
+            {iq.data && dq.data
               ? `${rows.length + filteredPendingDocs.length} 条审批 · 待我审批 ${pendingByInstance.size} 条 · 单据待三方审批 ${filteredPendingDocs.length} 张`
               : "加载中"}
             · 待我审批的事项可直接同意或驳回

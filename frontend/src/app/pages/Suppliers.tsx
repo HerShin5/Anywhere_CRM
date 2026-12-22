@@ -70,6 +70,9 @@ export function Suppliers() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  // 删除乐观移除：确认后立刻消失，不等后端落库+重取；失败恢复。
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
+  const [deletingId, setDeletingId] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [debouncedKeyword]);
   const q = useQuery(`suppliers-${debouncedKeyword}-${page}`, () =>
@@ -77,10 +80,17 @@ export function Suppliers() {
       `/api/suppliers?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
   );
-  const rows = q.data?.suppliers ?? [];
-  const total = q.data?.total ?? 0;
+  const rows = (q.data?.suppliers ?? []).filter((r) => !removedIds.has(r.id));
+  const total = Math.max(0, (q.data?.total ?? 0) - removedIds.size);
+  useEffect(() => {
+    if (!q.data || q.stale || removedIds.size === 0) return;
+    const present = new Set((q.data.suppliers ?? []).map((r) => r.id));
+    if ([...removedIds].some((id) => !present.has(id))) {
+      setRemovedIds((prev) => new Set([...prev].filter((id) => present.has(id))));
+    }
+  }, [q.data, q.stale, removedIds]);
   // allTotal 是筛选前的库内总数（老后端没这字段时回落 total，不编数）。
-  const allTotal = q.data?.allTotal ?? total;
+  const allTotal = Math.max(0, (q.data?.allTotal ?? (q.data?.total ?? 0)) - removedIds.size);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -146,16 +156,25 @@ export function Suppliers() {
   };
 
   const remove = async (s: Supplier) => {
+    if (deletingId) return;
     if (!await confirmDialog(`确定删除供应商「${s.company}」吗？删除后不可恢复。`, { danger: true })) return;
+    setDeletingId(s.id);
+    setRemovedIds((prev) => new Set(prev).add(s.id));
     try {
       await apiClient("/api/suppliers/bulk-delete", {
         method: "POST",
         body: JSON.stringify({ ids: [s.id] }),
       });
       invalidateQueries("suppliers");
-      await q.refetch();
+      // 删掉本页最后一条且不在第一页：回上一页，别停在空页上。
+      if (rows.length <= 1 && page > 1) setPage((p) => p - 1);
+      else await q.refetch();
+      toast.success(`供应商「${s.company}」已删除。`);
     } catch (e) {
+      setRemovedIds((prev) => { const next = new Set(prev); next.delete(s.id); return next; });
       toast.error(e instanceof Error ? e.message : "删除失败");
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -187,7 +206,7 @@ export function Suppliers() {
           <Spinner />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && total === 0 ? (
           <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint="先录入一家供应商试试。" action={<Button variant="subtle" onClick={openCreate}>新建供应商</Button>} />
         ) : (
           <Table<Supplier>

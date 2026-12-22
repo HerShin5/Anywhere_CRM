@@ -222,10 +222,10 @@ export function Deals() {
     || DEAL_STAGES.indexOf(a.stage) - DEAL_STAGES.indexOf(b.stage)
     || a.title.localeCompare(b.title)), [deals]);
   const byStage = (stage: string) => deals.filter((d) => d.stage === stage);
-  // 一行统计（真实计算，基于当前搜索筛选结果）：在途=未成交/未丢单/未归档；
+  // 一行统计（真实计算，基于当前搜索筛选结果）：在途=未成交/未丢单/未归档；已成交与下方成交分组同口径（含已归档，归档数另注），不能顶部少算、分组多算；
   // 本周要跟=下一步时间在本周日（含）之前（含已逾期）；闲置=阶段超 7 天未变（无时间数据不显示该项）。
   const stats = useMemo(() => {
-    const open = searchedDeals.filter((d) => d.stage !== "成交" && d.stage !== "丢单" && !d.archivedAt);
+    const open = deals.filter((d) => d.stage !== "成交" && d.stage !== "丢单" && !d.archivedAt);
     const byCurrency = new Map<string, number>();
     for (const d of open) byCurrency.set((d.currency || "USD").toUpperCase(), (byCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
     const amountText = [...byCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
@@ -236,8 +236,9 @@ export function Deals() {
     const dueThisWeek = open.filter((d) => d.nextActionAt && d.nextActionAt.slice(0, 10) <= sundayText).length;
     const withStageTime = open.filter((d) => d.stageChangedAt && !Number.isNaN(Date.parse(d.stageChangedAt)));
     const idle = withStageTime.filter((d) => Date.now() - Date.parse(d.stageChangedAt!) > 7 * 24 * 3600 * 1000).length;
-    return { openCount: open.length, wonCount: searchedDeals.filter((d) => d.stage === "成交" && !d.archivedAt).length, amountText, dueThisWeek, idle: withStageTime.length ? idle : null };
-  }, [searchedDeals]);
+    const won = deals.filter((d) => d.stage === "成交");
+    return { openCount: open.length, wonCount: won.length, wonArchived: won.filter((d) => d.archivedAt).length, amountText, dueThisWeek, idle: withStageTime.length ? idle : null };
+  }, [deals]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -467,7 +468,7 @@ export function Deals() {
           <h1>商机</h1>
           <p className="deals-subtitle" aria-label="商机统计">
             {q.data ? (<>
-              <span>在途 {stats.openCount}（不含已成交 {stats.wonCount}）{stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 {stats.dueThisWeek}</span>
+              <span>在途 {stats.openCount}（不含已成交 {stats.wonCount}{stats.wonArchived ? `，其中已归档 ${stats.wonArchived}` : ""}）{stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 {stats.dueThisWeek}</span>
               {stats.idle ? (
                 <button type="button" className={`deals-idle-filter${idleOnly ? " is-on" : ""}`} aria-pressed={idleOnly}
                   onClick={() => { setIdleOnly((v) => !v); setVisibleCount(20); setBoardStage(null); }}>
