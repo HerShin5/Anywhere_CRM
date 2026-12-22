@@ -13,6 +13,7 @@
  */
 import { DEFAULT_CLOCK_CONFIG, normalizeClockConfig } from "./clock-capacity";
 import type { ClockConfig } from "./clock-capacity";
+import { formatSunMinutes, resolveSunTheme } from "./sun-theme";
 
 /* ============ id 类型 ============ */
 export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue";
@@ -21,10 +22,10 @@ export type PresetId = "command" | "paper-desk" | "route-map";
 export type LineStyleId = "smooth-area" | "line-dots" | "step" | "thin";
 export type BarStyleId = "rounded" | "flat" | "horizontal" | "gradient";
 export type TrendKind = "bar" | "line";
-export type ColorMode = "light" | "dark" | "system";
+export type ColorMode = "auto" | "light" | "dark" | "system";
 
 export interface ModuleConfig {
-  /** 全局明暗：浅色 / 深色 / 跟随系统（默认跟随系统）。 */
+  /** 全局明暗：自动日出日落（默认）/ 始终浅 / 始终深 / 跟随系统。 */
   colorMode: ColorMode;
   palette: PaletteId;
   cardStyle: CardStyleId;
@@ -37,7 +38,7 @@ export interface ModuleConfig {
 }
 
 export const DEFAULT_CONFIG: ModuleConfig = {
-  colorMode: "system",
+  colorMode: "auto",
   palette: "graphite-amber",
   cardStyle: "hairline",
   preset: "command",
@@ -106,8 +107,9 @@ export const PALETTES: Record<PaletteId, PaletteMeta> = {
 };
 
 export const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [
-  { id: "light", label: "白天", hint: "浅色" },
-  { id: "dark", label: "黑天", hint: "深色" },
+  { id: "auto", label: "自动", hint: "成都日出日落 · 北京时间" },
+  { id: "light", label: "白天", hint: "始终浅色" },
+  { id: "dark", label: "黑天", hint: "始终深色" },
   { id: "system", label: "系统", hint: "跟随电脑" },
 ];
 
@@ -140,12 +142,13 @@ export const BAR_STYLES: StyleOption<BarStyleId>[] = [
 
 /* ============ 读写 + 应用 ============ */
 const STORAGE_KEY = "anywhere-module-config";
+const SUN_MIGRATION_KEY = "anywhere-sun-theme-v1";
 
 function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value);
 }
 
-const COLOR_MODE_IDS: readonly ColorMode[] = ["light", "dark", "system"];
+const COLOR_MODE_IDS: readonly ColorMode[] = ["auto", "light", "dark", "system"];
 const PALETTE_IDS: readonly PaletteId[] = ["graphite-amber", "deep-sea", "warm-paper", "route-blue"];
 const CARD_STYLE_IDS: readonly CardStyleId[] = ["hairline", "flat", "strong", "large-radius"];
 const PRESET_IDS: readonly PresetId[] = ["command", "paper-desk", "route-map"];
@@ -164,8 +167,17 @@ export function loadModuleConfig(): ModuleConfig {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_CONFIG };
     const p = parsed as Partial<Record<keyof ModuleConfig, unknown>>;
+    // 一次性迁移（2026-12-22 日出日落上线）：旧默认是 system，
+    // 存量配置多半没主动选过，首次升级转 auto；之后用户再选 system 不受影响。
+    let colorMode: ColorMode = isOneOf(p.colorMode, COLOR_MODE_IDS) ? p.colorMode : DEFAULT_CONFIG.colorMode;
+    try {
+      if (!localStorage.getItem(SUN_MIGRATION_KEY)) {
+        localStorage.setItem(SUN_MIGRATION_KEY, "1");
+        if (colorMode === "system") colorMode = "auto";
+      }
+    } catch { /* 存储不可用时跳过迁移 */ }
     return {
-      colorMode: isOneOf(p.colorMode, COLOR_MODE_IDS) ? p.colorMode : DEFAULT_CONFIG.colorMode,
+      colorMode,
       palette: isOneOf(p.palette, PALETTE_IDS) ? p.palette : DEFAULT_CONFIG.palette,
       cardStyle: isOneOf(p.cardStyle, CARD_STYLE_IDS) ? p.cardStyle : DEFAULT_CONFIG.cardStyle,
       preset:
@@ -196,8 +208,24 @@ export function saveModuleConfig(config: ModuleConfig): void {
  * app.css 里 `:root[data-*], [data-*]` 的并列选择器据此切换变量。
  */
 let systemColorListenerBound = false;
+let sunThemeTimerBound = false;
+
+/** 自动模式定时检查：每分钟看一次日出/日落到了没，页面重新可见时也立刻校准。 */
+function bindSunThemeTimer(): void {
+  if (sunThemeTimerBound) return;
+  sunThemeTimerBound = true;
+  const tick = () => {
+    const current = loadModuleConfig();
+    if (current.colorMode === "auto") applyModuleConfig(current);
+  };
+  window.setInterval(tick, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) tick();
+  });
+}
 
 function resolveColorScheme(mode: ColorMode): "light" | "dark" {
+  if (mode === "auto") return resolveSunTheme().scheme;
   if (mode !== "system") return mode;
   try {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -211,6 +239,20 @@ export function applyModuleConfig(config: ModuleConfig): void {
   const scheme = resolveColorScheme(config.colorMode);
   root.dataset.colorMode = config.colorMode;
   root.dataset.colorScheme = scheme;
+  // 自动模式：写日出日落阶段 + 渐变背景变量，app.css 据此给 body 上渐变；
+  // 非自动模式清掉，回到配色自己的 --bg。
+  if (config.colorMode === "auto") {
+    const sun = resolveSunTheme();
+    root.dataset.sunPhase = sun.phase;
+    root.dataset.sunrise = formatSunMinutes(sun.sunriseMin);
+    root.dataset.sunset = formatSunMinutes(sun.sunsetMin);
+    root.style.setProperty("--sun-bg-top", sun.bgTop);
+    root.style.setProperty("--sun-bg-bottom", sun.bgBottom);
+  } else {
+    delete root.dataset.sunPhase;
+    root.style.removeProperty("--sun-bg-top");
+    root.style.removeProperty("--sun-bg-bottom");
+  }
   root.classList.toggle("dark", scheme === "dark");
   root.style.colorScheme = scheme;
   root.dataset.palette = config.palette;
@@ -229,6 +271,7 @@ export function applyModuleConfig(config: ModuleConfig): void {
       // 老浏览器不支持监听时，刷新后仍会按系统重新解析。
     }
   }
+  bindSunThemeTimer();
   window.dispatchEvent(new CustomEvent("anywhere-module-config-changed", { detail: config }));
 }
 

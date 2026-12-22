@@ -1,6 +1,6 @@
 /**
  * 顶栏右侧三件套（2026-12-12 顶栏+铃铛改造，大哥批准方案）：
- * 1) 主题：单图标按钮（当前态图标可辨）+ 下拉三项（白天/黑天/跟随系统，选中打勾）；
+ * 1) 主题：单图标按钮（当前态图标可辨）+ 下拉四项（自动日出日落/白天/黑天/跟随系统，选中打勾）；
  * 2) 铃铛：紧挨头像，未读红底白字徽标（0 不显示，>99 显示 99+），下拉最近通知，
  *    点一条标已读并跳通知页对应条；全部已读 / 查看全部 / 空状态 / 失败人话提示；
  *    未读数 60 秒低频轮询 + 页面重新可见时刷新，不做实时推送；
@@ -27,10 +27,10 @@ import {
 
 /* ================= 主题 ================= */
 
-const THEME_ICON: Record<ColorMode, string> = { light: "sun", dark: "moon", system: "monitor" };
+const THEME_ICON: Record<ColorMode, string> = { auto: "sunrise", light: "sun", dark: "moon", system: "monitor" };
 
 function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m: ColorMode) => void }) {
-  const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[2];
+  const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[0];
   const Icon = ICONS[THEME_ICON[colorMode]] ?? ICONS.monitor;
   return (
     <DropdownMenuPrimitive.Root>

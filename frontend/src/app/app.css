@@ -1637,6 +1637,29 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
 }
 
+/* ============ 日出日落自动深浅色（2026-12-22） ============
+   themes.ts 自动模式把成都日出/日落渐变写进 --sun-bg-top/bottom，
+   body 背景走渐变；卡片/文字/边框走 data-color-scheme token 一起切。
+   切换 1 秒柔和过渡（照大哥批准的预览），减动效时关掉。 */
+:root[data-color-mode="auto"] body {
+  background: linear-gradient(180deg, var(--sun-bg-top, var(--bg)), var(--sun-bg-bottom, var(--bg)));
+  background-attachment: fixed;
+}
+body, .card, .stat-card, .sidebar, .topbar, .modal, .input, .btn, .table td, .table th,
+.deep-tab, .seg, .chip, .kanban-col, .toast, .menu, .dropdown, .select-trigger {
+  transition: background-color 1s ease, color 1s ease, border-color 1s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  body, .card, .stat-card, .sidebar, .topbar, .modal, .input, .btn, .table td, .table th {
+    transition: none;
+  }
+}
+/* 深色下写死浅底的小件收口，保证可读对比度 */
+:root[data-color-scheme="dark"] .chip { background: var(--surface-muted); color: var(--text); }
+:root[data-color-scheme="dark"] input, :root[data-color-scheme="dark"] select, :root[data-color-scheme="dark"] textarea {
+  color-scheme: dark;
+}
+
 /* ============ 深水功能（大修第2件 A批：搜客/邮件）============
    扁平克制：细边框分块、不用立体阴影；所有 button 边框 border-style
    写死 solid（Tailwind preflight 关闭，button 默认边框样式不是 solid）。 */

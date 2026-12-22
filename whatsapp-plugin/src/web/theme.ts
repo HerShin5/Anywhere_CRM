@@ -20,6 +20,15 @@ export type HostThemeTokens = Partial<{
   brandStrong: string;
   brandTint: string;
   brandRing: string;
+  scheme: string;
+  canvas: string;
+  surface: string;
+  surfaceSubtle: string;
+  ink: string;
+  muted: string;
+  faint: string;
+  border: string;
+  borderStrong: string;
 }>;
 
 /** 宿主 → iframe 的主题消息类型。宿主侧同名常量见 frontend/src/app/modules/whatsapp-theme.ts。 */
@@ -34,7 +43,15 @@ const TOKEN_MAP: Array<readonly [keyof HostThemeTokens, string]> = [
   ["brand", "--brand"],
   ["brandStrong", "--brand-hover"],
   ["brandTint", "--brand-soft"],
-  ["brandRing", "--brand-ring"]
+  ["brandRing", "--brand-ring"],
+  ["canvas", "--canvas"],
+  ["surface", "--surface"],
+  ["surfaceSubtle", "--surface-subtle"],
+  ["ink", "--ink"],
+  ["muted", "--muted"],
+  ["faint", "--faint"],
+  ["border", "--border"],
+  ["borderStrong", "--border-strong"]
 ];
 
 /** 只接受颜色字面值，避免把任意字符串写进 CSS 自定义属性。 */
@@ -45,6 +62,10 @@ function isSafeColor(value: string): boolean {
 /** 把宿主主题令牌写到 `<html>` 的行内样式上，覆盖 styles.css 里的默认值。 */
 export function applyHostTheme(tokens: HostThemeTokens): void {
   const root = document.documentElement;
+  if (tokens.scheme === "dark" || tokens.scheme === "light") {
+    root.dataset.colorScheme = tokens.scheme;
+    root.style.colorScheme = tokens.scheme;
+  }
   for (const [key, cssVariable] of TOKEN_MAP) {
     const value = tokens[key];
     if (typeof value === "string" && isSafeColor(value)) root.style.setProperty(cssVariable, value);

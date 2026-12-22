@@ -9,6 +9,7 @@ import { strict as assert } from "node:assert";
 import { calcLeadScore } from "./app/modules/lead-score.js";
 import { safeRandomUUID } from "./app/modules/shared.js";
 import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
+import { resolveSunThemeAt, sunTimesShanghai } from "./app/modules/sun-theme.js";
 import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
@@ -18,12 +19,27 @@ import { CURRENCY_OPTIONS, errorStateText, floatingPanelPosition, formSnapshot, 
 import { assessProspectQuality } from "./app/pages/prospect-quality.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+
 const exists = (rel: string) => existsSync(new URL(rel, import.meta.url));
 
 let checked = 0;
 function check(condition: unknown, message: string) {
   assert.ok(condition, message);
   checked += 1;
+}
+
+// 日出日落自动深浅色：成都冬至日出约07:57日落约18:07（北京时间），
+// 白天浅、夜晚深、黎明黄昏渐变。
+{
+  const winter = sunTimesShanghai(2026, 12, 22);
+  check(Math.abs(winter.sunriseMin - 477) <= 5, "成都冬至日出应在北京时间07:57±5分");
+  check(Math.abs(winter.sunsetMin - 1087) <= 5, "成都冬至日落应在北京时间18:07±5分");
+  check(resolveSunThemeAt(600, winter.sunriseMin, winter.sunsetMin).scheme === "light", "白天应浅色");
+  check(resolveSunThemeAt(1320, winter.sunriseMin, winter.sunsetMin).scheme === "dark", "夜晚应深色");
+  check(resolveSunThemeAt(winter.sunriseMin - 20, winter.sunriseMin, winter.sunsetMin).phase === "dawn", "日出前应黎明阶段");
+  check(resolveSunThemeAt(winter.sunsetMin + 10, winter.sunriseMin, winter.sunsetMin).phase === "dusk", "日落后应黄昏阶段");
+  const themesSrc = read("./app/modules/themes.ts");
+  check(themesSrc.includes('"auto"') && themesSrc.includes("北京时间"), "主题应有自动模式并注明北京时间");
 }
 
 // 入口：单入口 index.html 即 React 新版，标题与挂载点正确。
