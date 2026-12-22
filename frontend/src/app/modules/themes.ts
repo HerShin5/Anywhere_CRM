@@ -107,7 +107,7 @@ export const PALETTES: Record<PaletteId, PaletteMeta> = {
 };
 
 export const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [
-  { id: "auto", label: "自动", hint: "成都日出日落 · 北京时间" },
+  { id: "auto", label: "自动", hint: "日出至日落" },
   { id: "light", label: "白天", hint: "始终浅色" },
   { id: "dark", label: "黑天", hint: "始终深色" },
   { id: "system", label: "系统", hint: "跟随电脑" },

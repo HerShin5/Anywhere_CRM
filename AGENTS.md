@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 外观自动副标题改「日出至日落」 | frontend themes.ts/self-test、AGENTS.md | 大哥截图指原副标题太啰嗦，自动档副标题只写「日出至日落」；全站用户文案搜成都日出日落·北京时间仅此一处。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 afe445e 商机重新打开+加载胶囊收口（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 99dd27c9本地/服务器一致，部署前明文备份 /root/backups-pre-afe445e-20261222/db.sql.gz（1.6M、600、gzip校验过、270表），正式重建backend+gateway afe445e --no-deps部署，communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-CM5cjIlU.js与本地一致、线上Deals chunk含重新打开且无已全部显示、health ok、backend近5分钟error0，镜像当前afe445e/上一版5ff8c9b/回滚3cb9334三版，磁盘62%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 部署 a1f5651 日出日落自动深浅色（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 691e151a本地/服务器一致，正式重建gateway a1f5651 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-0hTK8HI_.js与本地一致含成都日出日落·北京时间、health ok、backend近5分钟error0，镜像当前a1f5651/上一版afe445e/回滚5ff8c9b三版，磁盘63%。未做大哥登录态真点验收（全站模拟占用浏览器）。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 已关闭商机补「重新打开」：丢单/成交选回退阶段+填原因恢复在途 | backend routes/deals+agent-api-contracts+self-test、frontend Deals.tsx/self-test、AGENTS.md | 丢单复盘通后已关闭商机无法恢复（测试商机停丢单）：新增 POST /api/deals/:id/reopen（仅成交/丢单、归档先恢复、回退阶段默认询盘、原因必填、已报价后需预计成交日），清 closedAt/wonReason/lostReason/分类/复访并重置 amountType，原复盘/成交依据快照进时间线事件保留；成交重开且客户成交标记来自本条且无其他成交时客户同步回 open，自动订单不回滚。前端三视图更多菜单加「重新打开」，改阶段/拖拽从已关闭选在途阶段也打开同一表单。同批修大哥截图：丢单仅2条却显「已全部显示」胶囊——总数不超过一页/已全部显示时三视图都不显示加载胶囊，只在还有更多可加载时出现。未做大哥登录态真点验收、未删改真实数据 |
