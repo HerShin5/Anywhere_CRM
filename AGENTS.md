@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 商机 C 版两处：加载更多悬浮条+行尾「编辑」文字按钮 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 大哥截图指左下已显示数与加载条排版、右侧···看不懂：加载更多改悬浮吸底条（留边+毛玻璃+阴影浮在列表上方，文案加载更多（已显示X/共Y条，还剩Z条），阶段/列表视图同口径）；行操作主按钮改文字「编辑」直达，改阶段/归档/删除收进旁边「更多」菜单，三视图统一。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 623ad85 商机看板 C 版（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 19fcd37f本地/服务器一致，正式重建gateway 623ad85 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-W4C32f9q.js与本地一致、health ok、backend近5分钟error0，镜像当前623ad85/上一版82d6313/回滚4c5441a三版，磁盘60%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 商机看板改 C 版：左阶段栏点选+右该阶段列表 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 大哥三版预览选 C：看板不再竖列，左栏阶段名+计数+金额（选中蓝、空阶段合并一行内含各阶段名可点可拖放），右该阶段商机列表（标题/客户/负责人/下一步/闲置/金额，加载更多吸底常显带已显示数）；拖行到左侧阶段名改阶段保留推进确认框，···改阶段保留；搜索/闲置筛选变化重置自动选第一个有商机阶段，搜索空清除不回退；阶段/列表视图不动。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 82d6313 币种手输框布局修复（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 2b807939本地/服务器一致，正式重建gateway 82d6313 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-C18_vWqi.js与本地一致、health ok、backend近5分钟error0，镜像当前82d6313/上一版4c5441a/回滚5627908三版，磁盘59%。未做大哥登录态真点验收。本行仅文档 |

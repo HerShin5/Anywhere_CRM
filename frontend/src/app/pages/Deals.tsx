@@ -66,7 +66,8 @@ function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disa
   );
 }
 
-/** 卡片/列表行操作菜单：编辑/归档/删除收进 ···（Radix DropdownMenu，
+/** 行操作：主按钮直接写「编辑」一眼看懂用途（大哥 2026-12-22 截图指 ··· 不清楚），
+ * 改阶段/归档/删除收进旁边的「更多」文字菜单（Radix DropdownMenu，
  * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
 function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage }: {
   deal: Deal; canDelete: boolean;
@@ -74,14 +75,16 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
   onStage?: (d: Deal, stage: DealStage) => void;
 }) {
   return (
+    <div className="deal-actions">
+      <button type="button" className="deal-edit-btn" aria-label={`编辑商机：${deal.title}`}
+        onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>编辑</button>
     <DropdownMenuPrimitive.Root modal={false}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button className="deal-dots" aria-label={`商机操作：${deal.title}`} title="编辑 / 归档 / 删除"
-          onDragStart={(e) => e.preventDefault()}>···</button>
+        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 归档 / 删除"
+          onDragStart={(e) => e.preventDefault()}>更多</button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content className="topbar-dropdown deal-menu" sideOffset={6} align="end" aria-label="商机操作">
-          <DropdownMenuPrimitive.Item className="topbar-menu-item" onSelect={() => onEdit(deal)}>编辑</DropdownMenuPrimitive.Item>
           {onStage && (
             <DropdownMenuPrimitive.Sub>
               <DropdownMenuPrimitive.SubTrigger className="topbar-menu-item">改阶段<span className="deal-menu-hint">{deal.stage} ›</span></DropdownMenuPrimitive.SubTrigger>
@@ -105,6 +108,7 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
+    </div>
   );
 }
 
@@ -540,10 +544,9 @@ export function Deals() {
                     );
                   })}
                   <div className="deals-board-more">
-                    <span>已显示 {Math.min(visibleCount, activeList.length)} / {activeList.length}</span>
                     {activeList.length > visibleCount
-                      ? <button type="button" className="kanban-col-more deals-board-more-btn" onClick={() => setVisibleCount((v) => v + 50)}>加载更多（还剩 {activeList.length - visibleCount} 条）</button>
-                      : <span className="deals-board-more-done">已全部显示</span>}
+                      ? <button type="button" className="kanban-col-more deals-board-more-btn" onClick={() => setVisibleCount((v) => v + 50)}>加载更多（已显示 {Math.min(visibleCount, activeList.length)} / 共 {activeList.length} 条，还剩 {activeList.length - visibleCount} 条）</button>
+                      : <span className="deals-board-more-done">已全部显示（共 {activeList.length} 条）</span>}
                   </div>
                 </>)}
               </section>
@@ -552,7 +555,7 @@ export function Deals() {
         })()
       )}
 
-      {view !== "board" && deals.length>visibleCount && <div className="deals-load-more"><Button variant="subtle" onClick={()=>setVisibleCount(v=>v+50)}>显示更多（已显示 {Math.min(visibleCount,deals.length)} / {deals.length}）</Button></div>}
+      {view !== "board" && deals.length>visibleCount && <div className="deals-load-more"><button type="button" className="kanban-col-more deals-board-more-btn" onClick={()=>setVisibleCount(v=>v+50)}>加载更多（已显示 {Math.min(visibleCount,deals.length)} / 共 {deals.length} 条，还剩 {deals.length-visibleCount} 条）</button></div>}
       {stageForm && (
         <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)} dirty={isFormDirty(stageForm, stageBaseline)} busy={stageChangingId === stageForm.deal.id}>
           <div style={{ display: "grid", gap: 12 }}>

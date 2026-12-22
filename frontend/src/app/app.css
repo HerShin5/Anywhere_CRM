@@ -2690,7 +2690,7 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .deals-idle-filter:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
 .deals-list-note { font-size: 13px; color: var(--muted); padding: 10px 14px 0; }
 .deals-table th.num, .deals-table td.num { text-align: right; }
-.deals-load-more { position: sticky; bottom: 12px; text-align: center; padding: 10px; z-index: 3; }
+.deals-load-more { position: sticky; bottom: 16px; z-index: 5; margin: 12px 8px 4px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
 .kanban { align-items: stretch; }
 .kanban-col { display: flex; flex-direction: column; height: min(680px, calc(100dvh - 270px)); min-height: 320px; }
 .kanban-col-head { flex: none; }
@@ -2738,9 +2738,18 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .deals-board-row-main { flex: 1; min-width: 0; }
 .deals-board-row .kanban-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .deals-board-row .kanban-card-amount { flex: none; text-align: right; }
-.deals-board-more { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 4px 2px; background: var(--surface); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.deals-board-more-btn { flex: 1; width: auto; margin-top: 0; }
-.deals-board-more-done { color: var(--faint); }
+/* 加载更多悬浮条（大哥 2026-12-22）：浮在列表底部上方，四周留边+阴影+毛玻璃，
+   一眼看出是悬浮层而非把下一行文字切掉；文案带已显示/共/还剩。 */
+.deals-board-more { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; margin: 14px 8px 6px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.deals-board-more-btn { flex: 1; width: auto; margin-top: 0; min-height: 44px; border-radius: 11px; font-size: 14px; }
+.deals-board-more-done { flex: 1; text-align: center; padding: 10px; color: var(--faint); }
+/* 行操作文字按钮：主按钮「编辑」+「更多」菜单，替代 ···（三视图统一） */
+.deal-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.deal-edit-btn { border: 1px solid var(--line); background: var(--surface); color: #0071e3; border-radius: 999px; padding: 0 16px; min-height: 36px; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.deal-edit-btn:hover { background: rgb(0 113 227 / 0.08); border-color: rgb(0 113 227 / 0.35); }
+.deal-more-btn { border: 0; background: transparent; color: var(--muted); border-radius: 999px; padding: 0 10px; min-height: 36px; font-size: 13px; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.deal-more-btn:hover, .deal-more-btn[data-state="open"] { background: var(--surface-hover); color: var(--ink); }
+.deal-edit-btn:focus-visible, .deal-more-btn:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
 @media (max-width: 860px) {
   .deals-board-c { grid-template-columns: 1fr; }
   .deals-board-stages { position: static; }
