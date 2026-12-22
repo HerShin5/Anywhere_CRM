@@ -8,6 +8,7 @@
 
 ## 协作 Agent 清单
 | 2026-12-22 | 听澜🌊 | 部署 0b2d404 全站模拟整批+深色审计（backend/communication/gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 62c76a3e/ b3d8524b本地服务器一致，部署前明文备份 /root/backups-pre-1c74773-20261222/db.sql.gz（1.6M、600、gzip校验过），正式重建三镜像 --no-deps部署mysql未动，四容器healthy、首页200、health ok、backend error0，镜像当前0b2d404/上一版1c74773/回滚41bdbba三版，磁盘66%。未做大哥登录态真点验收。本行仅文档 |
+| 2026-12-22 | 听澜🌊 | 部署 a8b7b27 深色通知未读再修（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 73b69822本地/服务器一致，正式重建gateway a8b7b27 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新CSS index-BULvISn5.css与本地构建一致且含html:root深色未读直写规则、health ok，镜像当前a8b7b27/上一版0b2d404/回滚1c74773三版，磁盘67%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 深色通知未读再修：条目底/标题直接写死深底浅字 | frontend app.css/self-test、AGENTS.md | 复验深色通知下拉未读仍白底白字（上一批只重申--brand-tint token、线上CSS已含该规则仍未生效）：app.css尾部html:root[data-color-scheme=dark]直接给.topbar-notif-item.is-unread深蓝半透明底+#fafaf9标题、hover/highlighted加深、meta浅灰，通知全页.notif-item.is-unread同口径，不再依赖token级联；self-test加防回归断言。浅色不动。未做大哥登录态真点验收 |
 
 | Agent | 名字 | 角色 | 负责 |
