@@ -268,6 +268,8 @@ export function Competitors() {
           <ListEmptyState noun="竞争公司" keyword={keyword} onClear={() => setKeyword("")} title="还没有竞争公司" hint="记录主要竞争对手，报价时心里有数。" action={<Button variant="subtle" onClick={openCreate}>新建竞争公司</Button>} />
         ) : (
           <Table<Competitor>
+            key={keyword}
+            pageSize={20}
             columns={[
               { key: "company", label: "公司", render: (c) => <span className="cell-primary">{c.company}</span> },
               { key: "country", label: "国家", render: (c) => c.country || "—" },

@@ -182,6 +182,8 @@ export function Problems() {
           <ListEmptyState noun="问题" keyword={keyword} onClear={() => setKeyword("")} title="还没有记录的问题" hint="把客户常问的问题和标准答复记下来。" action={<Button variant="subtle" onClick={openCreate}>新建问题</Button>} />
         ) : (
           <Table<Problem>
+            key={`${keyword}|${statusFilter}`}
+            pageSize={20}
             columns={[
               { key: "title", label: "问题", render: (p) => <span className="cell-primary">{p.title}</span> },
               { key: "category", label: "分类", render: (p) => <Badge tone="muted">{p.category}</Badge> },

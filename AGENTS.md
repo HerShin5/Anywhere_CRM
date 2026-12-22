@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 千条全量无分页整批A：搜客清单/竞争/案例/问题/考试/资料/计划任务/知识库训练列表分页+复选框限量 | frontend ProspectList/Competitors/Cases/Problems/Exams/Knowledge/PlanTasks/KbTraining/deep/ProspectDeep/self-test、AGENTS.md | 全站模拟抓千条全量渲染：8页列表复用Table客户端分页每页20（搜索/筛选在已拉数据过滤后计数、变化重置第一页），考试另加题库搜索、详情题目/成绩限量分页；新建考试选题弹窗、知识库训练语料、外联批次候选三处复选框加搜索+只看已选+每次50条加载更多，已选独立保存跨搜索/翻页不丢，外联批次条目每次20条。frontend build过、test过（self-test333项）。分支fix/sim1222-a未push未部署，未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 41bdbba 外观自动副标题「日出至日落」（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 bea1d839本地/服务器一致，正式重建gateway 41bdbba --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-12JlK8Ic.js含日出至日落且无旧文案、health ok、backend近5分钟error0，镜像当前41bdbba/上一版aa51b53/回滚a1f5651三版，磁盘64%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 外观自动副标题改「日出至日落」 | frontend themes.ts/self-test、AGENTS.md | 大哥截图指原副标题太啰嗦，自动档副标题只写「日出至日落」；全站用户文案搜成都日出日落·北京时间仅此一处。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 afe445e 商机重新打开+加载胶囊收口（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 99dd27c9本地/服务器一致，部署前明文备份 /root/backups-pre-afe445e-20261222/db.sql.gz（1.6M、600、gzip校验过、270表），正式重建backend+gateway afe445e --no-deps部署，communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-CM5cjIlU.js与本地一致、线上Deals chunk含重新打开且无已全部显示、health ok、backend近5分钟error0，镜像当前afe445e/上一版5ff8c9b/回滚3cb9334三版，磁盘62%。未做大哥登录态真点验收。本行仅文档 |

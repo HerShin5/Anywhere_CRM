@@ -260,6 +260,8 @@ export function PlanTasks() {
           <ListEmptyState noun="计划任务" keyword={keyword} onClear={() => setKeyword("")} title="还没有计划任务" hint="安排第一个执行任务，到点自动跑。" action={<Button variant="subtle" onClick={openCreate}>新建计划任务</Button>} />
         ) : (
           <Table<PlanTask>
+            key={`${keyword}|${statusFilter}`}
+            pageSize={20}
             columns={[
               { key: "title", label: "任务", render: (t) => <span className="cell-primary">{t.title}</span> },
               { key: "phase", label: "阶段", render: (t) => <Badge tone="muted">{t.phase}</Badge> },

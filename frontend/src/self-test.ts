@@ -476,4 +476,19 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!dealsPage.includes("已全部显示") && dealsPage.includes("activeList.length > visibleCount") && dealsPage.includes("deals.length>visibleCount"), "商机总数不超过一页/已全部显示时不应显示加载胶囊，只在还有更多时出现（三视图同口径）");
 }
 
+// 2026-12-22 千条全量无分页整批：8 页列表走 Table 客户端分页（搜索/筛选过滤后计数），
+ // 复选框区（考试选题/知识库语料/外联候选）搜索+只看已选+限量渲染，已选不丢。
+{
+  for (const page of ["ProspectList", "Competitors", "Cases", "Problems", "Knowledge", "PlanTasks"]) {
+    check(read(`./app/pages/${page}.tsx`).includes("pageSize={20}"), `${page} 列表应分页渲染（每页20条），不千条全量`);
+  }
+  const examsPage = read("./app/pages/Exams.tsx");
+  check((examsPage.match(/pageSize=\{20\}/g) || []).length >= 3, "考试/题库/成绩三表都应分页渲染");
+  check(examsPage.includes("pickerQuestions.slice(0, pickerVisible)") && examsPage.includes("只看已选") && !examsPage.includes("{questions.map((t) => ("), "新建考试选题弹窗应搜索+限量渲染复选框，不全量1000道");
+  const kbPage = read("./app/pages/KbTraining.tsx");
+  check((kbPage.match(/pageSize=\{20\}/g) || []).length >= 2 && kbPage.includes("filteredAssets.slice(0, assetVisible)"), "知识库训练批次/知识库应分页，语料复选框应限量渲染");
+  const prospectDeep = read("./app/pages/deep/ProspectDeep.tsx");
+  check(prospectDeep.includes("filteredCandidates.slice(0, candVisible)") && prospectDeep.includes("detailItems.slice(0, detailVisible)"), "外联批次候选复选框与批次条目应限量渲染");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

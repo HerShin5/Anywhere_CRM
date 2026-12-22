@@ -155,6 +155,8 @@ export function Cases() {
           <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint="把成交故事记录下来，谈新客户时能用。" action={<Button variant="subtle" onClick={openCreate}>新建案例</Button>} />
         ) : (
           <Table<CaseStudy>
+            key={keyword}
+            pageSize={20}
             columns={[
               { key: "title", label: "标题", render: (c) => <span className="cell-primary">{c.title}</span> },
               { key: "customer", label: "客户", render: (c) => c.customer || "—" },

@@ -82,6 +82,10 @@ export function KbTraining() {
   const [kbFormName, setKbFormName] = useState("");
   const [kbFormVisibility, setKbFormVisibility] = useState<"owner" | "team">("owner");
   const [kbSaving, setKbSaving] = useState(false);
+  // 语料千条时复选框只渲染前 50 条，搜索/只看已选过滤后再加载更多；已选独立保存不丢。
+  const [assetKeyword, setAssetKeyword] = useState("");
+  const [assetVisible, setAssetVisible] = useState(50);
+  const [assetSelectedOnly, setAssetSelectedOnly] = useState(false);
   const runsQ = useQuery("kb-training-runs", () =>
     apiClient<{ runs: KbTrainingRun[] }>("/api/kb/training/runs?limit=30"),
   );
@@ -100,6 +104,16 @@ export function KbTraining() {
   const bases = useMemo(() => kbQ.data?.items ?? [], [kbQ.data]);
   const enabledIds = useMemo(() => kbQ.data?.enabledIds ?? [], [kbQ.data]);
   const assets = assetsQ.data?.assets ?? [];
+  const filteredAssets = useMemo(() => {
+    const kw = assetKeyword.trim().toLowerCase();
+    return assets.filter((a) => {
+      if (assetSelectedOnly && !selectedAssets.includes(a.id)) return false;
+      if (!kw) return true;
+      return [a.title, a.name, a.type, a.status].some((v) => (v || "").toLowerCase().includes(kw));
+    });
+    // assets 每次渲染是新引用（data?.assets ?? []），用 assetsQ.data 做依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assetsQ.data, assetKeyword, assetSelectedOnly, selectedAssets]);
 
   async function refresh() {
     invalidateQueries("kb-training");
@@ -246,7 +260,7 @@ export function KbTraining() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />
-          <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "新建训练"}</Button>
+          <Button magnetic onClick={() => { if (!showForm) { setAssetKeyword(""); setAssetVisible(50); setAssetSelectedOnly(false); } setShowForm((v) => !v); }}>{showForm ? "收起" : "新建训练"}</Button>
         </div>
       </div>
 
@@ -265,7 +279,7 @@ export function KbTraining() {
               <Input placeholder="如：产品知识库" value={kbName} onChange={(e) => setKbName(e.target.value)} style={{ width: "100%", marginTop: 4 }} />
             </label>
             <div>
-              <h4 style={{ margin: "0 0 8px" }}>选择训练语料（知识资产）</h4>
+              <h4 style={{ margin: "0 0 8px" }}>选择训练语料（知识资产，已选 {selectedAssets.length} 份）</h4>
               {assetsQ.loading ? (
                 <Spinner />
               ) : assetsQ.error ? (
@@ -273,16 +287,33 @@ export function KbTraining() {
               ) : assets.length === 0 ? (
                 <EmptyState compact title="没有知识资产" hint="请先在知识库上传资料，再回来新建训练。" />
               ) : (
-                <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
-                  {assets.map((a) => (
-                    <label key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-                      <input type="checkbox" checked={selectedAssets.includes(a.id)} onChange={() => toggleAsset(a.id)} />
-                      <span>{a.title || a.name || a.id}</span>
-                      <span style={{ color: "var(--muted)" }}>
-                        {statusLabel(a.type, "")} {statusLabel(a.status, "")}
-                      </span>
+                <div style={{ display: "grid", gap: 8 }}>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                    <Input placeholder="搜索语料标题…" value={assetKeyword} onChange={(e) => { setAssetKeyword(e.target.value); setAssetVisible(50); }} style={{ width: 240 }} />
+                    <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, cursor: "pointer" }}>
+                      <input type="checkbox" checked={assetSelectedOnly} onChange={(e) => { setAssetSelectedOnly(e.target.checked); setAssetVisible(50); }} />
+                      只看已选
                     </label>
-                  ))}
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>匹配 {filteredAssets.length} 份，已显示 {Math.min(assetVisible, filteredAssets.length)} 份（共 {assets.length} 份）</span>
+                  </div>
+                  {filteredAssets.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{assetSelectedOnly && !assetKeyword.trim() ? "还没有勾选语料，取消「只看已选」后勾选。" : "没有匹配的语料，换个关键词试试（已选的语料不会丢）。"}</p>
+                  ) : (
+                    <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
+                      {filteredAssets.slice(0, assetVisible).map((a) => (
+                        <label key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, minHeight: 36, cursor: "pointer" }}>
+                          <input type="checkbox" checked={selectedAssets.includes(a.id)} onChange={() => toggleAsset(a.id)} />
+                          <span>{a.title || a.name || a.id}</span>
+                          <span style={{ color: "var(--muted)" }}>
+                            {statusLabel(a.type, "")} {statusLabel(a.status, "")}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  {filteredAssets.length > assetVisible && (
+                    <button type="button" className="kanban-col-more" onClick={() => setAssetVisible((v) => v + 50)}>加载更多（已显示 {Math.min(assetVisible, filteredAssets.length)} / 共 {filteredAssets.length} 份，还剩 {filteredAssets.length - assetVisible} 份）</button>
+                  )}
                 </div>
               )}
             </div>
@@ -304,6 +335,7 @@ export function KbTraining() {
           <EmptyState compact title="没有训练批次" hint="点右上角“新建训练”，用知识资产发起第一次提炼；训练完成后下方会出现知识库。" />
         ) : (
           <Table<KbTrainingRun>
+            pageSize={20}
             columns={[
               { key: "id", label: "批次", render: (r) => <span title={`批次编号 ${r.id}`}>{runLabel(r)}</span> },
               {
@@ -352,6 +384,7 @@ export function KbTraining() {
           <div className="empty-inline">还没有知识库——完成一次训练后，提炼成果会沉淀到这里。</div>
         ) : (
           <Table<KbKnowledgeBase>
+            pageSize={20}
             columns={[
               { key: "name", label: "知识库", render: (b) => <span className="cell-primary">{b.name}<SampleBadge name={b.name} /></span> },
               { key: "visibility", label: "可见范围", render: (b) => (b.visibility === "team" ? "团队" : "仅自己") },

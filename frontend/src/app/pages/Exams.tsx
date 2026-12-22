@@ -130,6 +130,12 @@ export function Exams() {
   const [taking, setTaking] = useState<{ exam: Exam; attemptId: string; questions: ExamQuestion[] } | null>(null);
   const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [takingBusy, setTakingBusy] = useState(false);
+  // 题库千条：列表分页 + 搜索；选题弹窗复选框只渲染前 50 道，搜索/只看已选过滤后加载更多，已选独立保存不丢。
+  const [questionKeyword, setQuestionKeyword] = useState("");
+  const [pickerKeyword, setPickerKeyword] = useState("");
+  const [pickerVisible, setPickerVisible] = useState(50);
+  const [pickerSelectedOnly, setPickerSelectedOnly] = useState(false);
+  const [detailVisible, setDetailVisible] = useState(50);
   const q = useQuery("exams", () =>
     apiClient<{ exams: Exam[]; canManage: boolean }>("/api/exams"),
   );
@@ -162,6 +168,27 @@ export function Exams() {
   }, [q.data, keyword]);
   const questions = questionsQ.data?.questions ?? [];
   const canManage = q.data?.canManage ?? false;
+  const filteredQuestions = useMemo(() => {
+    const kw = questionKeyword.trim().toLowerCase();
+    if (!kw) return questions;
+    return questions.filter((t) => [questionText(t), t.category].some((v) => (v || "").toLowerCase().includes(kw)));
+    // questions 每次渲染是新引用（data?.questions ?? []），用 questionsQ.data 做依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionsQ.data, questionKeyword]);
+  const pickerQuestions = useMemo(() => {
+    const kw = pickerKeyword.trim().toLowerCase();
+    return questions.filter((t) => {
+      if (pickerSelectedOnly && !selectedQuestions.includes(t.id)) return false;
+      if (!kw) return true;
+      return [questionText(t), t.category].some((v) => (v || "").toLowerCase().includes(kw));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionsQ.data, pickerKeyword, pickerSelectedOnly, selectedQuestions]);
+  function resetPicker() {
+    setPickerKeyword("");
+    setPickerVisible(50);
+    setPickerSelectedOnly(false);
+  }
 
   async function refresh() {
     invalidateQueries("exams");
@@ -176,6 +203,7 @@ export function Exams() {
   function openCreate() {
     setExamForm(EMPTY_EXAM_FORM);
     setSelectedQuestions([]);
+    resetPicker();
     setFormError("");
     setFormMsg("");
     setShowCreate(true);
@@ -196,6 +224,7 @@ export function Exams() {
         targetRole: (e.targetRole as ExamForm["targetRole"]) || "sales",
       });
       setSelectedQuestions((detail.questions || []).map((t) => t.id));
+      resetPicker();
       setEditing(e);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "加载考试详情失败");
@@ -209,6 +238,7 @@ export function Exams() {
     setEditing(null);
     setExamForm(EMPTY_EXAM_FORM);
     setSelectedQuestions([]);
+    resetPicker();
   }
 
   async function saveExam() {
@@ -462,6 +492,8 @@ export function Exams() {
           <ListEmptyState noun="考试" keyword={keyword} onClear={() => setKeyword("")} title="还没有考试" hint="从题库组一套卷子，发布后成员就能参加。" action={canManage ? <Button variant="subtle" onClick={openCreate}>新建考试</Button> : undefined} />
         ) : (
           <Table<Exam>
+            key={keyword}
+            pageSize={20}
             columns={[
               { key: "title", label: "考试", render: (e) => <span className="cell-primary">{e.title}</span> },
               { key: "category", label: "分类", render: (e) => e.category },
@@ -479,7 +511,7 @@ export function Exams() {
                 label: "操作",
                 render: (e) => (
                   <span style={{ display: "flex", gap: 8 }}>
-                    <Button variant="subtle" onClick={() => setDetailId(detailId === e.id ? "" : e.id)}>
+                    <Button variant="subtle" onClick={() => { setDetailVisible(50); setDetailId(detailId === e.id ? "" : e.id); }}>
                       {detailId === e.id ? "收起" : "详情"}
                     </Button>
                     {canManage && e.status === "draft" && (
@@ -518,7 +550,7 @@ export function Exams() {
       </Card>
 
       <Card
-        title={`题库（${questions.length} 道）`}
+        title={`题库（${questions.length} 道${questionKeyword.trim() ? `，匹配 ${filteredQuestions.length} 道` : ""}）`}
         extra={
           canManage ? (
             <Button magnetic onClick={openQuestionCreate}>新建题目</Button>
@@ -532,7 +564,16 @@ export function Exams() {
         ) : questions.length === 0 ? (
           <EmptyState title="题库为空" hint={canManage ? "点右上角“新建题目”，先加一道题。" : "暂无题目，请联系培训管理员添加。"} />
         ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            <div className="toolbar">
+              <Input placeholder="搜索题干、分类…" value={questionKeyword} onChange={(e) => setQuestionKeyword(e.target.value)} style={{ width: 280 }} />
+            </div>
+            {filteredQuestions.length === 0 ? (
+              <ListEmptyState noun="题目" keyword={questionKeyword} onClear={() => setQuestionKeyword("")} title="题库为空" hint="先加一道题。" />
+            ) : (
           <Table<ExamQuestion>
+            key={questionKeyword}
+            pageSize={20}
             columns={[
               { key: "stem", label: "题干", render: (t) => <span className="cell-primary">{questionText(t)}</span> },
               { key: "category", label: "分类", render: (t) => t.category || "—" },
@@ -567,8 +608,10 @@ export function Exams() {
                   ),
               },
             ]}
-            rows={questions}
+            rows={filteredQuestions}
           />
+            )}
+          </div>
         )}
       </Card>
 
@@ -587,12 +630,15 @@ export function Exams() {
                   : " · 暂无我的作答"}
               </p>
               <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13 }}>
-                {detailQ.data.questions.map((t) => (
+                {detailQ.data.questions.slice(0, detailVisible).map((t) => (
                   <li key={t.id} style={{ marginBottom: 4 }}>
                     {questionText(t)}
                   </li>
                 ))}
               </ol>
+              {detailQ.data.questions.length > detailVisible && (
+                <button type="button" className="kanban-col-more" onClick={() => setDetailVisible((v) => v + 50)}>加载更多题目（已显示 {Math.min(detailVisible, detailQ.data.questions.length)} / 共 {detailQ.data.questions.length} 道，还剩 {detailQ.data.questions.length - detailVisible} 道）</button>
+              )}
               <div>
                 <h4 style={{ margin: "8px 0" }}>成绩</h4>
                 {resultsQ.loading ? (
@@ -603,6 +649,7 @@ export function Exams() {
                   <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无考生作答记录</p>
                 ) : (
                   <Table<ExamAssignment>
+                    pageSize={20}
                     columns={[
                       { key: "userName", label: "考生", render: (a) => a.userName || a.userId || "—" },
                       { key: "attempts", label: "作答次数", render: (a) => String((a.attempts || []).length) },
@@ -696,16 +743,33 @@ export function Exams() {
               ) : questions.length === 0 ? (
                 <EmptyState title="题库为空" hint="请先在题库中添加题目。" />
               ) : (
-                <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
-                  {questions.map((t) => (
-                    <label key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, minHeight: 36, cursor: "pointer" }}>
-                      <input type="checkbox" checked={selectedQuestions.includes(t.id)} onChange={() => toggleQuestion(t.id)} />
-                      <span>{questionText(t)}</span>
-                      <span style={{ color: "var(--muted)" }}>
-                        {t.type || ""} {t.category || ""}
-                      </span>
+                <div style={{ display: "grid", gap: 8 }}>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                    <Input placeholder="搜索题干、分类…" value={pickerKeyword} onChange={(e) => { setPickerKeyword(e.target.value); setPickerVisible(50); }} style={{ width: 240 }} />
+                    <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, cursor: "pointer" }}>
+                      <input type="checkbox" checked={pickerSelectedOnly} onChange={(e) => { setPickerSelectedOnly(e.target.checked); setPickerVisible(50); }} />
+                      只看已选
                     </label>
-                  ))}
+                    <span style={{ fontSize: 13, color: "var(--muted)" }}>匹配 {pickerQuestions.length} 道，已显示 {Math.min(pickerVisible, pickerQuestions.length)} 道（题库共 {questions.length} 道）</span>
+                  </div>
+                  {pickerQuestions.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>{pickerSelectedOnly && !pickerKeyword.trim() ? "还没有勾选题目，取消「只看已选」后勾选。" : "没有匹配的题目，换个关键词试试（已选的题目不会丢）。"}</p>
+                  ) : (
+                    <div style={{ display: "grid", gap: 6, maxHeight: 240, overflow: "auto" }}>
+                      {pickerQuestions.slice(0, pickerVisible).map((t) => (
+                        <label key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, minHeight: 36, cursor: "pointer" }}>
+                          <input type="checkbox" checked={selectedQuestions.includes(t.id)} onChange={() => toggleQuestion(t.id)} />
+                          <span>{questionText(t)}</span>
+                          <span style={{ color: "var(--muted)" }}>
+                            {t.type || ""} {t.category || ""}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  {pickerQuestions.length > pickerVisible && (
+                    <button type="button" className="kanban-col-more" onClick={() => setPickerVisible((v) => v + 50)}>加载更多（已显示 {Math.min(pickerVisible, pickerQuestions.length)} / 共 {pickerQuestions.length} 道，还剩 {pickerQuestions.length - pickerVisible} 道）</button>
+                  )}
                 </div>
               )}
             </div>

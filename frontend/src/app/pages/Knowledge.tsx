@@ -240,6 +240,8 @@ export function Knowledge() {
           <ListEmptyState noun="资料" keyword={keyword} onClear={() => setKeyword("")} title="暂无资料" hint="上传产品手册、报价单等，添加第一份知识库资料。" action={<Button variant="subtle" onClick={openCreate}>新建资料</Button>} />
         ) : (
           <Table<KnowledgeAsset>
+            key={keyword}
+            pageSize={20}
             columns={[
               { key: "title", label: "标题", render: (a) => <span className="cell-primary">{a.title}</span> },
               { key: "category", label: "类目", render: (a) => <Badge tone="muted">{a.category || "未分类"}</Badge> },

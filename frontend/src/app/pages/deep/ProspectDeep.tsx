@@ -841,11 +841,17 @@ export function OutreachBatches({ candidates }: { candidates: DeepCandidate[] })
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  // 候选千条时复选框只渲染前 50 家，搜索/只看已选过滤后再加载更多；已选 Set 独立保存不丢。
+  const [candKeyword, setCandKeyword] = useState("");
+  const [candVisible, setCandVisible] = useState(50);
+  const [candSelectedOnly, setCandSelectedOnly] = useState(false);
+  const [detailVisible, setDetailVisible] = useState(20);
   const batches = asArr(q.data?.batches);
   const summary = asObj(q.data?.summary);
 
   async function loadDetail(batchId: string) {
     setDetailId(batchId);
+    setDetailVisible(20);
     try {
       const r = await apiClient<AnyObj>(`/api/prospect-outreach-batches/${encodeURIComponent(batchId)}`);
       setDetail(asObj(r.batch));
@@ -906,6 +912,12 @@ export function OutreachBatches({ candidates }: { candidates: DeepCandidate[] })
   }
 
   const detailItems = detail ? asArr(detail.items) : [];
+  const candKw = candKeyword.trim().toLowerCase();
+  const filteredCandidates = candidates.filter((c) => {
+    if (candSelectedOnly && !selected.has(c.id)) return false;
+    if (!candKw) return true;
+    return [c.company, c.country, c.website, c.contact, c.contactInfo].some((v) => (v || "").toLowerCase().includes(candKw));
+  });
   return (
     <Card title="外联批次" sub="勾选候选建批次 → 检查正文 → 批准冻结 → 按窗口自动发送；打开/回复在邮件中心回流追踪看">
       <div className="deep-grid">
@@ -922,21 +934,38 @@ export function OutreachBatches({ candidates }: { candidates: DeepCandidate[] })
           <label className="deep-check"><input type="checkbox" checked={policy.autoResearch} onChange={(e) => setPolicy({ ...policy, autoResearch: e.target.checked })} /> 缺背调时后台自动补背调重写</label>
         </div>
         {candidates.length ? (
-          <div className="deep-list" style={{ maxHeight: 240, overflow: "auto" }}>
-            {candidates.map((c) => (
-              <label key={c.id} className="deep-item deep-check" style={{ justifyContent: "flex-start" }}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(c.id)}
-                  onChange={(e) => setSelected((prev) => {
-                    const next = new Set(prev);
-                    if (e.target.checked) next.add(c.id); else next.delete(c.id);
-                    return next;
-                  })}
-                />
-                <span>{c.company} <span className="deep-muted">{c.country || ""} · {c.contactInfo || c.contact || "无联系方式"}</span></span>
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <Input placeholder="搜索候选公司、国家、联系方式…" value={candKeyword} onChange={(e) => { setCandKeyword(e.target.value); setCandVisible(50); }} style={{ width: 260 }} />
+              <label className="deep-check">
+                <input type="checkbox" checked={candSelectedOnly} onChange={(e) => { setCandSelectedOnly(e.target.checked); setCandVisible(50); }} />
+                只看已选
               </label>
-            ))}
+              <span className="deep-muted" style={{ fontSize: 13 }}>匹配 {filteredCandidates.length} 家，已显示 {Math.min(candVisible, filteredCandidates.length)} 家（清单筛选后共 {candidates.length} 家，已勾选 {selected.size} 家）</span>
+            </div>
+            {filteredCandidates.length === 0 ? (
+              <p className="deep-muted" style={{ margin: 0, fontSize: 13 }}>{candSelectedOnly && !candKw ? "还没有勾选候选，取消「只看已选」后勾选。" : "没有匹配的候选，换个关键词试试（已勾选的不会丢）。"}</p>
+            ) : (
+              <div className="deep-list" style={{ maxHeight: 240, overflow: "auto" }}>
+                {filteredCandidates.slice(0, candVisible).map((c) => (
+                  <label key={c.id} className="deep-item deep-check" style={{ justifyContent: "flex-start" }}>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(c.id)}
+                      onChange={(e) => setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.add(c.id); else next.delete(c.id);
+                        return next;
+                      })}
+                    />
+                    <span>{c.company} <span className="deep-muted">{c.country || ""} · {c.contactInfo || c.contact || "无联系方式"}</span></span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {filteredCandidates.length > candVisible && (
+              <button type="button" className="kanban-col-more" onClick={() => setCandVisible((v) => v + 50)}>加载更多（已显示 {Math.min(candVisible, filteredCandidates.length)} / 共 {filteredCandidates.length} 家，还剩 {filteredCandidates.length - candVisible} 家）</button>
+            )}
           </div>
         ) : <Unavailable title="清单里暂无候选可选" hint="先去「搜客」搜索沉淀候选，再回来建批次。" />}
         <RowActions>
@@ -984,10 +1013,13 @@ export function OutreachBatches({ candidates }: { candidates: DeepCandidate[] })
           <div className="deep-grid">
             <strong>批次条目（{detailItems.length}）{s(detail.status) !== "draft" ? "· 已冻结，只读" : "· 草稿可改"}</strong>
             <div className="deep-list">
-              {detailItems.map((item) => (
+              {detailItems.slice(0, detailVisible).map((item) => (
                 <BatchItem key={s(item.id)} item={item} editable={s(detail.status) === "draft"} busy={Boolean(busy)} onAct={itemAct} />
               ))}
             </div>
+            {detailItems.length > detailVisible && (
+              <button type="button" className="kanban-col-more" onClick={() => setDetailVisible((v) => v + 20)}>加载更多条目（已显示 {Math.min(detailVisible, detailItems.length)} / 共 {detailItems.length} 条，还剩 {detailItems.length - detailVisible} 条）</button>
+            )}
             <JsonView title="批次完整原文" data={detail} />
           </div>
         ) : null}
