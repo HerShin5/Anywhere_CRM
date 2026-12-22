@@ -2690,7 +2690,9 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .deals-idle-filter:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
 .deals-list-note { font-size: 13px; color: var(--muted); padding: 10px 14px 0; }
 .deals-table th.num, .deals-table td.num { text-align: right; }
-.deals-load-more { position: sticky; bottom: 16px; z-index: 5; margin: 12px 8px 4px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
+/* 加载更多居中胶囊（大哥 2026-12-22 复验）：宽度贴合文案居中悬浮，不再整宽压住
+   首屏两行字；毛玻璃透出底下内容。底部留悬浮条高度的跑道，滚到底最后一行不被压。 */
+.deals-load-more { position: sticky; bottom: 16px; z-index: 5; width: fit-content; max-width: calc(100% - 24px); margin: 18px auto 84px; padding: 6px; border: 1px solid var(--line-soft); border-radius: 999px; background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16); }
 .kanban { align-items: stretch; }
 .kanban-col { display: flex; flex-direction: column; height: min(680px, calc(100dvh - 270px)); min-height: 320px; }
 .kanban-col-head { flex: none; }
@@ -2738,11 +2740,14 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .deals-board-row-main { flex: 1; min-width: 0; }
 .deals-board-row .kanban-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .deals-board-row .kanban-card-amount { flex: none; text-align: right; }
-/* 加载更多悬浮条（大哥 2026-12-22）：浮在列表底部上方，四周留边+阴影+毛玻璃，
-   一眼看出是悬浮层而非把下一行文字切掉；文案带已显示/共/还剩。 */
-.deals-board-more { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; margin: 14px 8px 6px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.deals-board-more-btn { flex: 1; width: auto; margin-top: 0; min-height: 44px; border-radius: 11px; font-size: 14px; }
-.deals-board-more-done { flex: 1; text-align: center; padding: 10px; color: var(--faint); }
+/* 加载更多居中胶囊（大哥 2026-12-22 复验）：整宽悬浮条仍压住首屏两行字，
+   改宽度贴合文案的居中胶囊+毛玻璃，两侧行字露出来；列表底部留悬浮条高度
+   内边距（.has-more-bar），滚到底胶囊落在留白区、最后一行不被压。 */
+.deals-board-list.has-more-bar { padding-bottom: 76px; }
+.deals-board-more { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; width: fit-content; max-width: calc(100% - 24px); margin: 18px auto 0; padding: 6px; border: 1px solid var(--line-soft); border-radius: 999px; background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.deals-board-more-btn { width: auto; margin-top: 0; min-height: 40px; padding: 0 22px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+.deals-board-more-done { text-align: center; padding: 8px 18px; color: var(--faint); white-space: nowrap; }
+@media (max-width: 560px) { .deals-board-more-btn { padding: 0 14px; font-size: 13px; } }
 /* 行操作文字按钮：主按钮「编辑」+「更多」菜单，替代 ···（三视图统一） */
 .deal-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .deal-edit-btn { border: 1px solid var(--line); background: var(--surface); color: #0071e3; border-radius: 999px; padding: 0 16px; min-height: 36px; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; }

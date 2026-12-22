@@ -69,10 +69,11 @@ function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disa
 /** 行操作：主按钮直接写「编辑」一眼看懂用途（大哥 2026-12-22 截图指 ··· 不清楚），
  * 改阶段/归档/删除收进旁边的「更多」文字菜单（Radix DropdownMenu，
  * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
-function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage }: {
+function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage, onLost }: {
   deal: Deal; canDelete: boolean;
   onEdit: (d: Deal) => void; onArchive: (d: Deal) => void; onRemove: (d: Deal) => void;
   onStage?: (d: Deal, stage: DealStage) => void;
+  onLost?: (d: Deal) => void;
 }) {
   return (
     <div className="deal-actions">
@@ -80,7 +81,7 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
         onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>编辑</button>
     <DropdownMenuPrimitive.Root modal={false}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 归档 / 删除"
+        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 丢单复盘 / 归档 / 删除"
           onDragStart={(e) => e.preventDefault()}>更多</button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
@@ -97,6 +98,12 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
                 </DropdownMenuPrimitive.SubContent>
               </DropdownMenuPrimitive.Portal>
             </DropdownMenuPrimitive.Sub>
+          )}
+          {onLost && (
+            <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage === "成交" || deal.stage === "丢单" || !!deal.archivedAt}
+              onSelect={() => onLost(deal)}>
+              丢单复盘{deal.stage === "成交" && <span className="deal-menu-hint">已成交请归档</span>}{deal.stage === "丢单" && <span className="deal-menu-hint">已丢单</span>}
+            </DropdownMenuPrimitive.Item>
           )}
           <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage !== "成交"}
             onSelect={() => onArchive(deal)}>
@@ -171,6 +178,10 @@ export function Deals() {
   const [stageForm, setStageForm] = useState<{ deal: Deal; stage: DealStage; result: string; nextAction: string; nextActionAt: string; expectedCloseAt: string; transitionReason: string; wonReason: string } | null>(null);
   const [stageError, setStageError] = useState("");
   const [stageBaseline, setStageBaseline] = useState<string | null>(null);
+  // 丢单复盘表单（后端 POST /api/deals/:id/lost：原因分类+详细原因必填、复访日期可选）
+  const [lostForm, setLostForm] = useState<{ deal: Deal; category: string; reason: string; revisitAt: string } | null>(null);
+  const [lostError, setLostError] = useState("");
+  const [lostBaseline, setLostBaseline] = useState<string | null>(null);
   const [visibleCount,setVisibleCount]=useState(20);
   const [idleOnly, setIdleOnly] = useState(false);
   // C 版看板：左阶段栏点选，null=自动选第一个有商机的阶段；搜索/闲置筛选变化时重置回自动。
@@ -299,10 +310,41 @@ export function Deals() {
 
   // 下拉与拖拽共用：先弹推进表单（后端要求结果/下一步/预计成交日等），
   // 预填现有值，确认后一次带齐提交并持久化，不再只传 stage 被校验拦下。
+  // 丢单复盘入口：更多菜单「丢单复盘」、改阶段选丢单、拖到丢单都打开同一表单，
+  // 提交走后端 /lost（分类+详细原因必填、复访可选），成功后阶段变丢单。
+  const openLost = (d: Deal) => {
+    if (d.stage === "成交") { toast.error("成交商机请归档，不能标记丢单。"); return; }
+    if (d.stage === "丢单" || d.archivedAt) { toast.error("这条商机已经丢单/归档了。"); return; }
+    setLostError("");
+    const initial = { deal: d, category: "", reason: "", revisitAt: "" };
+    setLostForm(initial);
+    setLostBaseline(formSnapshot(initial));
+  };
+
+  const submitLost = async () => {
+    if (!lostForm) return;
+    if (!lostForm.category) { setLostError("请选择「丢单原因分类」。"); return; }
+    if (!lostForm.reason.trim()) { setLostError("请填写「详细原因」，复盘要说清为什么丢。"); return; }
+    setStageChangingId(lostForm.deal.id); setLostError("");
+    try {
+      await apiClient(`/api/deals/${encodeURIComponent(lostForm.deal.id)}/lost`, {
+        method: "POST",
+        body: JSON.stringify({ category: lostForm.category, reason: lostForm.reason.trim(), revisitAt: lostForm.revisitAt }),
+      });
+      setLostForm(null);
+      await refresh();
+      toast.success("已丢单复盘，商机阶段变为「丢单」。");
+    } catch (err) {
+      setLostError(err instanceof Error ? err.message : "丢单复盘失败");
+    } finally {
+      setStageChangingId(null);
+    }
+  };
+
   const changeStage = (d: Deal, stage: DealStage) => {
     if (stage === d.stage) return;
     if (d.stage === "成交" || d.stage === "丢单") { toast.error("已关闭的商机不能继续推进阶段。"); return; }
-    if (stage === "丢单") { toast.error("丢单请走丢单复盘，不能直接拖到丢单列。"); return; }
+    if (stage === "丢单") { openLost(d); return; }
     setStageError("");
     const initialStageForm = {
       deal: d, stage,
@@ -435,7 +477,7 @@ export function Deals() {
                       </div>
                       <div className="deals-row-amount">{moneyText(d.amount, d.currency)}</div>
                       <StageSelect pill value={d.stage} disabled={stageChangingId === d.id} onPick={(next) => changeStage(d, next)} />
-                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} />
+                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} />
                     </div>
                   ))}
                 </section>
@@ -459,7 +501,7 @@ export function Deals() {
                     <td className="num"><b>{moneyText(d.amount, d.currency)}</b></td>
                     <td>{d.nextAction || "—"}</td>
                     <td>{d.nextActionAt ? d.nextActionAt.slice(0, 10) : "—"}</td>
-                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} /></td>
+                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -514,7 +556,7 @@ export function Deals() {
                   </div>
                 )}
               </nav>
-              <section className="deals-board-list" aria-label={`${activeStage}阶段商机`}>
+              <section className={`deals-board-list${activeList.length > 0 ? " has-more-bar" : ""}`} aria-label={`${activeStage}阶段商机`}>
                 <div className="deals-board-list-head">
                   <span>{activeStage} · {activeList.length}</span>
                   <span>{stageTotal(activeStage)}</span>
@@ -539,7 +581,7 @@ export function Deals() {
                           <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}{d.nextAction ? ` · 下一步：${d.nextAction}` : ""}</div>
                         </div>
                         <div className="kanban-card-amount">{moneyText(d.amount, d.currency)}</div>
-                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} />
+                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} onLost={openLost} />
                       </div>
                     );
                   })}
@@ -556,6 +598,31 @@ export function Deals() {
       )}
 
       {view !== "board" && deals.length>visibleCount && <div className="deals-load-more"><button type="button" className="kanban-col-more deals-board-more-btn" onClick={()=>setVisibleCount(v=>v+50)}>加载更多（已显示 {Math.min(visibleCount,deals.length)} / 共 {deals.length} 条，还剩 {deals.length-visibleCount} 条）</button></div>}
+      {lostForm && (
+        <Modal title={`丢单复盘：${lostForm.deal.title}（${lostForm.deal.stage} → 丢单）`} onClose={() => setLostForm(null)} dirty={isFormDirty(lostForm, lostBaseline)} busy={stageChangingId === lostForm.deal.id}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>丢单原因分类 *
+              <Select value={lostForm.category} onChange={(e) => setLostForm({ ...lostForm, category: e.target.value })} aria-label="丢单原因分类">
+                <option value="">请选择原因分类</option>
+                {["价格太高", "客户没预算", "选了竞品", "需求取消", "联系不上", "交期不合", "其他"].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>详细原因 *
+              <Input value={lostForm.reason} onChange={(e) => setLostForm({ ...lostForm, reason: e.target.value })} placeholder="例如：客户嫌报价比竞品高 15%，谈了两轮没谈下来" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>复访日期（可选）
+              <DatePicker value={lostForm.revisitAt} onChange={(v) => setLostForm({ ...lostForm, revisitAt: v })} />
+            </label>
+            {lostError && <div className="form-error" role="alert">{lostError}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <ModalCancelButton disabled={stageChangingId === lostForm.deal.id} />
+              <Button onClick={submitLost} disabled={stageChangingId === lostForm.deal.id}>{stageChangingId ? "提交中…" : "确认丢单复盘"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {stageForm && (
         <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)} dirty={isFormDirty(stageForm, stageBaseline)} busy={stageChangingId === stageForm.deal.id}>
           <div style={{ display: "grid", gap: 12 }}>
