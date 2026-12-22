@@ -2326,7 +2326,6 @@ select.input {
 .deals-view-pill button { border: 0; background: transparent; padding: 5px 14px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; font-family: inherit; transition: background-color 160ms var(--ease-standard), color 160ms var(--ease-standard); }
 .deals-view-pill button.is-on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
 .deals-view-pill button:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
-.deals-no-match { margin: 0; font-size: 13px; color: var(--muted); }
 .deals-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .deals-stats b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
 .kanban { align-items: start; }
