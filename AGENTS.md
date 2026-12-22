@@ -8,6 +8,7 @@
 
 ## 协作 Agent 清单
 | 2026-12-22 | 听澜🌊 | 部署 0b2d404 全站模拟整批+深色审计（backend/communication/gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 62c76a3e/ b3d8524b本地服务器一致，部署前明文备份 /root/backups-pre-1c74773-20261222/db.sql.gz（1.6M、600、gzip校验过），正式重建三镜像 --no-deps部署mysql未动，四容器healthy、首页200、health ok、backend error0，镜像当前0b2d404/上一版1c74773/回滚41bdbba三版，磁盘66%。未做大哥登录态真点验收。本行仅文档 |
+| 2026-12-22 | 听澜🌊 | 深色通知未读再修：条目底/标题直接写死深底浅字 | frontend app.css/self-test、AGENTS.md | 复验深色通知下拉未读仍白底白字（上一批只重申--brand-tint token、线上CSS已含该规则仍未生效）：app.css尾部html:root[data-color-scheme=dark]直接给.topbar-notif-item.is-unread深蓝半透明底+#fafaf9标题、hover/highlighted加深、meta浅灰，通知全页.notif-item.is-unread同口径，不再依赖token级联；self-test加防回归断言。浅色不动。未做大哥登录态真点验收 |
 
 | Agent | 名字 | 角色 | 负责 |
 | 2026-12-22 | 听澜🌊 | 深色全站审计整批：通知未读白底白字根因修复+写死浅底/深字全量收口 | frontend app.css/Logs/Customers/self-test、whatsapp-plugin styles.css、AGENTS.md | 大哥截图站内通知未读深色白底白字：根因后段主色统一块`:root[data-palette]`特异性同深色块且更靠后，把--brand-tint刷回近白#eef6ff、--amber刷回深棕；尾部深色块带[data-palette]重申token（brand-tint/amber/chart），品牌蓝文字档提亮（链接/徽标/未读状态/下拉动作/toast动作/阶段当前/编辑按钮/日期面板），写死浅底小件收口（KPI/漏斗轨道、闲置筛选与徽标、趋势柱与坐标字、等级色块深字、日志高亮/敏感/对象链接挂类压内联、客户闲置色改--amber）；插件补自动化/就绪/运行健康/图标引擎跟进状态/linked-origin-trait徽标/确认影响翻译块等深色覆盖，危险按钮亮红底改深字。只加data-color-scheme=dark覆盖，浅色原样（QR白底/时钟表盘/开关白点/主按钮白字判定保留）。frontend build+test过（self-test370项含深色防回归断言）、plugin build:web+双tsc过。分支fix/dark-audit-1222未push未部署，未做大哥登录态真点验收 |

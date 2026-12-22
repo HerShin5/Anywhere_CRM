@@ -2844,3 +2844,19 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 :root[data-color-scheme="dark"] .log-sensitive { color: #fb7185 !important; }
 :root[data-color-scheme="dark"] .log-sensitive-box { color: #fda4af !important; background: rgba(244, 63, 94, 0.14) !important; }
 :root[data-color-scheme="dark"] .log-object-link { color: #6cb8ff !important; }
+
+/* 深色通知未读再修（2026-12-22 复验仍白底白字）：上一批只重申 --brand-tint token，
+   登录态复验未读标题仍看不见，不再依赖 token 级联——深色下未读条目底/标题/元信息
+   直接写死深底浅字并带 html:root 提高特异性，hover/highlighted 同口径；浅色不动。 */
+html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread {
+  background: rgba(0, 113, 227, 0.24);
+  color: #fafaf9;
+}
+html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread:hover,
+html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread[data-highlighted] {
+  background: rgba(0, 113, 227, 0.34);
+}
+html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread .topbar-notif-subject { color: #fafaf9; }
+html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread .topbar-notif-meta { color: #d6d3d1; }
+html:root[data-color-scheme="dark"] .notif-item.is-unread { background: rgba(0, 113, 227, 0.18); }
+html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color: #fafaf9; }
