@@ -76,6 +76,10 @@ export function applyHostTheme(tokens: HostThemeTokens): void {
 export function readHostThemeFromUrl(search = window.location.search): HostThemeTokens {
   const params = new URLSearchParams(search);
   const tokens: HostThemeTokens = {};
+  // scheme 不在 TOKEN_MAP（它不是颜色），但首次装载同样靠 URL 带进来；
+  // 漏读的话深色宿主打开插件先是浅色，要等下一次 postMessage 才切。
+  const scheme = params.get("scheme");
+  if (scheme === "dark" || scheme === "light") tokens.scheme = scheme;
   for (const [key] of TOKEN_MAP) {
     const value = params.get(key);
     if (value) tokens[key] = value;

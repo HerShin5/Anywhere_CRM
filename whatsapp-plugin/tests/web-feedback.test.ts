@@ -149,4 +149,18 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(".page-automation .automation-grid { align-items: stretch; }");
     expect(css).toContain(".page-automation .automation-stat-row { margin-top: auto; }");
   });
+
+  it("深色全覆盖：聊天区/气泡/输入框/列表跟宿主 scheme", () => {
+    const css = read("../src/web/styles.css");
+    const theme = read("../src/web/theme.ts");
+    // 首次装载 scheme 走 URL，漏读会先浅后深
+    expect(theme).toContain('params.get("scheme")');
+    // 聊天区不再写死浅底，自己气泡不用半透明 tint 叠浅底
+    expect(css).toContain(':root[data-color-scheme="dark"] .chat-pane { background: color-mix(in srgb, var(--canvas) 72%, var(--surface)); }');
+    expect(css).toContain(':root[data-color-scheme="dark"] .message-row.outbound .message-bubble {');
+    expect(css).toContain("background: color-mix(in srgb, var(--brand) 34%, var(--surface));");
+    expect(css).toContain(':root[data-color-scheme="dark"] .composer textarea {');
+    expect(css).toContain(':root[data-color-scheme="dark"] .conversation-row.is-selected {');
+    expect(css).toContain(':root[data-color-scheme="dark"] .account-rail { background: var(--surface-subtle); }');
+  });
 });
