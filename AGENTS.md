@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 部署 41bdbba 外观自动副标题「日出至日落」（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 bea1d839本地/服务器一致，正式重建gateway 41bdbba --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-12JlK8Ic.js含日出至日落且无旧文案、health ok、backend近5分钟error0，镜像当前41bdbba/上一版aa51b53/回滚a1f5651三版，磁盘64%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 外观自动副标题改「日出至日落」 | frontend themes.ts/self-test、AGENTS.md | 大哥截图指原副标题太啰嗦，自动档副标题只写「日出至日落」；全站用户文案搜成都日出日落·北京时间仅此一处。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 afe445e 商机重新打开+加载胶囊收口（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 99dd27c9本地/服务器一致，部署前明文备份 /root/backups-pre-afe445e-20261222/db.sql.gz（1.6M、600、gzip校验过、270表），正式重建backend+gateway afe445e --no-deps部署，communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-CM5cjIlU.js与本地一致、线上Deals chunk含重新打开且无已全部显示、health ok、backend近5分钟error0，镜像当前afe445e/上一版5ff8c9b/回滚3cb9334三版，磁盘62%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 部署 a1f5651 日出日落自动深浅色（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 691e151a本地/服务器一致，正式重建gateway a1f5651 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-0hTK8HI_.js与本地一致含成都日出日落·北京时间、health ok、backend近5分钟error0，镜像当前a1f5651/上一版afe445e/回滚5ff8c9b三版，磁盘63%。未做大哥登录态真点验收（全站模拟占用浏览器）。本行仅文档 |
