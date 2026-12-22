@@ -14,7 +14,17 @@ export function readHostThemeTokens(): Record<string, string> {
     brand: pick("--brand"),
     brandStrong: pick("--brand-strong"),
     brandTint: pick("--brand-tint"),
-    brandRing: pick("--brand-ring")
+    brandRing: pick("--brand-ring"),
+    // 日出日落/深浅色同步：插件跟宿主同一明暗与表面色，不再 iframe 里还是浅色。
+    scheme: document.documentElement.dataset.colorScheme ?? "light",
+    canvas: pick("--sun-bg-bottom") || pick("--bg"),
+    surface: pick("--surface"),
+    surfaceSubtle: pick("--surface-2"),
+    ink: pick("--ink"),
+    muted: pick("--muted"),
+    faint: pick("--faint"),
+    border: pick("--line"),
+    borderStrong: pick("--line-strong")
   };
 }
 
