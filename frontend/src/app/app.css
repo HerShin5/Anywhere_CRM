@@ -2897,3 +2897,11 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
 .dash-skeleton-bars { display: flex; align-items: flex-end; gap: 18px; flex: 1 1 auto; min-height: 140px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
 .dash-skeleton-bars .skeleton { flex: 1 1 0; }
 .dash-skeleton-kpi { display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box; }
+
+/* 仪表盘路由/登录态骨架（2026-12-22 再修）：与 Dashboard 内骨架同卡片布局，
+   页头后直接 dash-grid 逐格卡，不再通用表格。full 档（登录态校验中）
+   复用 route-skeleton-full 的侧栏偏移，高度不锁死、卡片自然排。 */
+.route-skeleton-dash { display:flex; flex-direction:column; gap:12px; width:100%; box-sizing:border-box; }
+.route-skeleton-dash.route-skeleton-full { height:auto; min-height:100dvh; }
+.route-skeleton-dash .skeleton { background:#dfe5ee; }
+:root[data-color-scheme="dark"] .route-skeleton-dash .skeleton { background:#2b2f57; }
