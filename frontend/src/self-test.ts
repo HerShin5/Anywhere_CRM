@@ -452,6 +452,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(dealsPage.includes("deals-board-c") && dealsPage.includes("deals-board-stages") && dealsPage.includes("deals-board-empty-name") && dealsPage.includes("onStage={changeStage}"), "看板 C 版应左阶段栏+空阶段合并+右列表，改阶段收进···菜单");
   check(dealsPage.includes("minimumFractionDigits: 2") && dealsPage.includes("不含已成交") && dealsPage.includes("deals-idle-filter"), "商机金额应统一两位小数、在途注明不含成交、闲置可点筛选");
   check(dealsPage.includes("按下一步时间升序") && dealsPage.includes("listDeals"), "列表视图应按下一步时间升序并注明口径");
+  // 加载更多居中胶囊：宽度贴合文案+毛玻璃，列表底部留悬浮条高度内边距，不整宽压字
+  const appCss = read("./app/app.css");
+  check(dealsPage.includes("丢单复盘") && dealsPage.includes("/lost") && dealsPage.includes("openLost") && dealsPage.includes("丢单原因分类"), "丢单复盘入口应接后端 /lost，分类+详细原因必填");
+  check(dealsPage.includes("has-more-bar") && appCss.includes(".deals-board-more { position: sticky") && appCss.includes("width: fit-content") && appCss.includes(".deals-board-list.has-more-bar { padding-bottom: 76px; }"), "商机加载更多应为居中胶囊悬浮条且列表底部留白");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
