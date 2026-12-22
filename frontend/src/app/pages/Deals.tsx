@@ -343,13 +343,11 @@ export function Deals() {
         </div>
         <Button className="deals-new-btn" onClick={openCreate}>新建商机</Button>
       </div>
-      {keyword.trim() && deals.length === 0 && !q.loading && <p className="deals-no-match">没有匹配的商机</p>}
-
       {q.loading ? (
         <Spinner />
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : allDeals.length === 0 ? (
+      ) : deals.length === 0 ? (
         <Card>
           <ListEmptyState compact noun="商机" keyword={keyword} onClear={() => setKeyword("")} title="还没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建商机</Button>} />
         </Card>

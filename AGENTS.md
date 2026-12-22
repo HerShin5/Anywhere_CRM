@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 补商机页搜索无果空状态：三视图统一 ListEmptyState 给清除搜索 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 全验收抓漏：搜索无果时 allDeals 非空、原分支只在真空渲染统一空态，阶段/看板视图露出空阶段「暂无商机」且顶部提示无按钮；改 deals 为空整区走 ListEmptyState（搜索空→没有匹配的商机+清除搜索真清词恢复，真空→还没有商机说明+新建入口），删 deals-no-match 样式，self-test 加断言。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 09b485b 空状态整批（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 45457bc9本地/服务器一致，正式重建gateway 09b485b --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-CYziBueB.js与本地一致含清除搜索、health ok、backend error0，镜像当前09b485b/上一版3a5a19c/回滚ef584e5三版，磁盘56%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 空状态整批修：统一 ListEmptyState，搜索空给清除搜索按钮、与真空分开说 | frontend ui.tsx+31处列表页/self-test、whatsapp-plugin WorkspacePage、AGENTS.md | 审计31处缺下一步：新增ListEmptyState（keyword非空→没有匹配的X+当前搜索下无结果+清除搜索真清词恢复；真空→来源说明+新建/上传入口），覆盖客户/线索/商机/公池/供应商/产品/订单/单据/发货/待办/日报/备忘/提醒/文件/搜客清单/表单线索/竞争/案例/问题/角色/成员授权/成员/审批/审批设置/权限审计/智能体技能/销售技能/考试/资料/计划任务；客户空状态计数矛盾消除、WhatsApp左栏清除搜索+中栏去重、训练样本补说明。frontend build+test过、plugin build:web过。未做大哥登录态真点验收 |
 | 2026-12-20 | 听澜🌊 | 部署 3a5a19c 批量写入中档修（backend正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 b33703d7本地/服务器一致，部署前明文备份 /root/backups-pre-3a5a19c-20261220/db.sql.gz（600、gzip校验过），backend正式重建3a5a19c --no-deps部署、gateway/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200、health ok、backend error0，镜像当前3a5a19c/上一版ef584e5/回滚b912335三版，磁盘55%。计时同口径顺序建100个听澜写入1220客户：部署前116.5s均1165ms→部署后40.0s均400ms；并发100个4.6s。重启后测试数据与编辑仍在。未做大哥登录态真点验收。本行仅文档 |

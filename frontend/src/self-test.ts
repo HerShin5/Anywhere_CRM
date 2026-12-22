@@ -436,6 +436,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   for (const page of ["Customers", "Leads", "Deals", "Orders", "Documents", "Todo", "Members", "MemberAuth", "Roles", "Exams", "PlanTasks"]) {
     check(read(`./app/pages/${page}.tsx`).includes("ListEmptyState"), `${page} 空状态应走 ListEmptyState 统一口径`);
   }
+  // 商机页搜索无果（allDeals 非空、deals 为空）三视图都应走统一空态给清除搜索，
+  // 不能只在真空（allDeals 为空）时才渲染、阶段/看板视图露出「暂无商机」无按钮。
+  const dealsPage = read("./app/pages/Deals.tsx");
+  check(dealsPage.includes(") : deals.length === 0 ? (") && !dealsPage.includes("deals-no-match"), "商机页搜索无果应整区走 ListEmptyState 给清除搜索，三视图一致");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
