@@ -455,7 +455,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   // 加载更多居中胶囊：宽度贴合文案+毛玻璃，列表底部留悬浮条高度内边距，不整宽压字
   const appCss = read("./app/app.css");
   check(dealsPage.includes("丢单复盘") && dealsPage.includes("/lost") && dealsPage.includes("openLost") && dealsPage.includes("丢单原因分类"), "丢单复盘入口应接后端 /lost，分类+详细原因必填");
+  check(dealsPage.includes("重新打开") && dealsPage.includes("/reopen") && dealsPage.includes("openReopen") && dealsPage.includes("回退到阶段") && dealsPage.includes("重新打开原因"), "成交/丢单商机应有重新打开入口，选回退阶段+填原因接后端 /reopen");
   check(dealsPage.includes("has-more-bar") && appCss.includes(".deals-board-more { position: sticky") && appCss.includes("width: fit-content") && appCss.includes(".deals-board-list.has-more-bar { padding-bottom: 76px; }"), "商机加载更多应为居中胶囊悬浮条且列表底部留白");
+  check(!dealsPage.includes("已全部显示") && dealsPage.includes("activeList.length > visibleCount") && dealsPage.includes("deals.length>visibleCount"), "商机总数不超过一页/已全部显示时不应显示加载胶囊，只在还有更多时出现（三视图同口径）");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

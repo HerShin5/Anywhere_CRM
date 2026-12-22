@@ -69,11 +69,12 @@ function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disa
 /** 行操作：主按钮直接写「编辑」一眼看懂用途（大哥 2026-12-22 截图指 ··· 不清楚），
  * 改阶段/归档/删除收进旁边的「更多」文字菜单（Radix DropdownMenu，
  * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
-function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage, onLost }: {
+function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage, onLost, onReopen }: {
   deal: Deal; canDelete: boolean;
   onEdit: (d: Deal) => void; onArchive: (d: Deal) => void; onRemove: (d: Deal) => void;
   onStage?: (d: Deal, stage: DealStage) => void;
   onLost?: (d: Deal) => void;
+  onReopen?: (d: Deal) => void;
 }) {
   return (
     <div className="deal-actions">
@@ -81,7 +82,7 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
         onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>编辑</button>
     <DropdownMenuPrimitive.Root modal={false}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 丢单复盘 / 归档 / 删除"
+        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 丢单复盘 / 重新打开 / 归档 / 删除"
           onDragStart={(e) => e.preventDefault()}>更多</button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
@@ -103,6 +104,12 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
             <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage === "成交" || deal.stage === "丢单" || !!deal.archivedAt}
               onSelect={() => onLost(deal)}>
               丢单复盘{deal.stage === "成交" && <span className="deal-menu-hint">已成交请归档</span>}{deal.stage === "丢单" && <span className="deal-menu-hint">已丢单</span>}
+            </DropdownMenuPrimitive.Item>
+          )}
+          {onReopen && (deal.stage === "成交" || deal.stage === "丢单") && (
+            <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={!!deal.archivedAt}
+              onSelect={() => onReopen(deal)}>
+              重新打开{deal.archivedAt && <span className="deal-menu-hint">先恢复归档</span>}
             </DropdownMenuPrimitive.Item>
           )}
           <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage !== "成交"}
@@ -182,6 +189,10 @@ export function Deals() {
   const [lostForm, setLostForm] = useState<{ deal: Deal; category: string; reason: string; revisitAt: string } | null>(null);
   const [lostError, setLostError] = useState("");
   const [lostBaseline, setLostBaseline] = useState<string | null>(null);
+  // 重新打开表单（后端 POST /api/deals/:id/reopen：回退阶段默认询盘+原因必填）
+  const [reopenForm, setReopenForm] = useState<{ deal: Deal; stage: DealStage; reason: string; nextAction: string; nextActionAt: string; expectedCloseAt: string } | null>(null);
+  const [reopenError, setReopenError] = useState("");
+  const [reopenBaseline, setReopenBaseline] = useState<string | null>(null);
   const [visibleCount,setVisibleCount]=useState(20);
   const [idleOnly, setIdleOnly] = useState(false);
   // C 版看板：左阶段栏点选，null=自动选第一个有商机的阶段；搜索/闲置筛选变化时重置回自动。
@@ -341,9 +352,53 @@ export function Deals() {
     }
   };
 
+  const openReopen = (d: Deal, stage: DealStage = "询盘") => {
+    if (d.archivedAt) { toast.error("已归档商机请先恢复归档，再重新打开。"); return; }
+    if (d.stage !== "成交" && d.stage !== "丢单") { toast.error("只有成交或丢单商机可以重新打开。"); return; }
+    setReopenError("");
+    const initial = {
+      deal: d,
+      stage: stage === "成交" || stage === "丢单" ? "询盘" as DealStage : stage,
+      reason: "",
+      nextAction: "继续跟进",
+      nextActionAt: shanghaiToday(),
+      expectedCloseAt: (d.expectedCloseAt || "").slice(0, 10),
+    };
+    setReopenForm(initial);
+    setReopenBaseline(formSnapshot(initial));
+  };
+
+  const submitReopen = async () => {
+    if (!reopenForm) return;
+    if (!reopenForm.reason.trim()) { setReopenError("请填写「重新打开原因」。"); return; }
+    if (!reopenForm.nextAction.trim()) { setReopenError("请填写「下一步动作」。"); return; }
+    if (!reopenForm.nextActionAt) { setReopenError("请填写「下一步时间」。"); return; }
+    if (DEAL_STAGES.indexOf(reopenForm.stage) >= 2 && !reopenForm.expectedCloseAt) { setReopenError("重新打开到已报价及后续阶段，请填写「预计成交日期」。"); return; }
+    setStageChangingId(reopenForm.deal.id); setReopenError("");
+    try {
+      await apiClient(`/api/deals/${encodeURIComponent(reopenForm.deal.id)}/reopen`, {
+        method: "POST",
+        body: JSON.stringify({
+          stage: reopenForm.stage, reason: reopenForm.reason.trim(),
+          nextAction: reopenForm.nextAction.trim(), nextActionAt: reopenForm.nextActionAt,
+          expectedCloseAt: reopenForm.expectedCloseAt,
+        }),
+      });
+      const target = reopenForm.stage;
+      setReopenForm(null);
+      setBoardStage(target);
+      await refresh();
+      toast.success(`商机已重新打开到「${target}」，原复盘记录保留在时间线。`);
+    } catch (err) {
+      setReopenError(err instanceof Error ? err.message : "重新打开失败");
+    } finally {
+      setStageChangingId(null);
+    }
+  };
+
   const changeStage = (d: Deal, stage: DealStage) => {
     if (stage === d.stage) return;
-    if (d.stage === "成交" || d.stage === "丢单") { toast.error("已关闭的商机不能继续推进阶段。"); return; }
+    if (d.stage === "成交" || d.stage === "丢单") { openReopen(d, stage); return; }
     if (stage === "丢单") { openLost(d); return; }
     setStageError("");
     const initialStageForm = {
@@ -477,7 +532,7 @@ export function Deals() {
                       </div>
                       <div className="deals-row-amount">{moneyText(d.amount, d.currency)}</div>
                       <StageSelect pill value={d.stage} disabled={stageChangingId === d.id} onPick={(next) => changeStage(d, next)} />
-                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} />
+                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} />
                     </div>
                   ))}
                 </section>
@@ -501,7 +556,7 @@ export function Deals() {
                     <td className="num"><b>{moneyText(d.amount, d.currency)}</b></td>
                     <td>{d.nextAction || "—"}</td>
                     <td>{d.nextActionAt ? d.nextActionAt.slice(0, 10) : "—"}</td>
-                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} /></td>
+                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -556,7 +611,7 @@ export function Deals() {
                   </div>
                 )}
               </nav>
-              <section className={`deals-board-list${activeList.length > 0 ? " has-more-bar" : ""}`} aria-label={`${activeStage}阶段商机`}>
+              <section className={`deals-board-list${activeList.length > visibleCount ? " has-more-bar" : ""}`} aria-label={`${activeStage}阶段商机`}>
                 <div className="deals-board-list-head">
                   <span>{activeStage} · {activeList.length}</span>
                   <span>{stageTotal(activeStage)}</span>
@@ -581,15 +636,15 @@ export function Deals() {
                           <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}{d.nextAction ? ` · 下一步：${d.nextAction}` : ""}</div>
                         </div>
                         <div className="kanban-card-amount">{moneyText(d.amount, d.currency)}</div>
-                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} onLost={openLost} />
+                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} onLost={openLost} onReopen={(d) => openReopen(d)} />
                       </div>
                     );
                   })}
-                  <div className="deals-board-more">
-                    {activeList.length > visibleCount
-                      ? <button type="button" className="kanban-col-more deals-board-more-btn" onClick={() => setVisibleCount((v) => v + 50)}>加载更多（已显示 {Math.min(visibleCount, activeList.length)} / 共 {activeList.length} 条，还剩 {activeList.length - visibleCount} 条）</button>
-                      : <span className="deals-board-more-done">已全部显示（共 {activeList.length} 条）</span>}
-                  </div>
+                  {activeList.length > visibleCount && (
+                    <div className="deals-board-more">
+                      <button type="button" className="kanban-col-more deals-board-more-btn" onClick={() => setVisibleCount((v) => v + 50)}>加载更多（已显示 {Math.min(visibleCount, activeList.length)} / 共 {activeList.length} 条，还剩 {activeList.length - visibleCount} 条）</button>
+                    </div>
+                  )}
                 </>)}
               </section>
             </div>
@@ -619,6 +674,39 @@ export function Deals() {
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <ModalCancelButton disabled={stageChangingId === lostForm.deal.id} />
               <Button onClick={submitLost} disabled={stageChangingId === lostForm.deal.id}>{stageChangingId ? "提交中…" : "确认丢单复盘"}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {reopenForm && (
+        <Modal title={`重新打开：${reopenForm.deal.title}（${reopenForm.deal.stage} → 在途）`} onClose={() => setReopenForm(null)} dirty={isFormDirty(reopenForm, reopenBaseline)} busy={stageChangingId === reopenForm.deal.id}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>回退到阶段 *
+              <Select value={reopenForm.stage} onChange={(e) => setReopenForm({ ...reopenForm, stage: e.target.value as DealStage })} aria-label="回退到阶段">
+                {DEAL_STAGES.filter((stage) => stage !== "成交" && stage !== "丢单").map((stage) => (
+                  <option key={stage} value={stage}>{stage}</option>
+                ))}
+              </Select>
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>重新打开原因 *
+              <Input value={reopenForm.reason} onChange={(e) => setReopenForm({ ...reopenForm, reason: e.target.value })} placeholder="例如：客户回来了，重新谈价格" />
+            </label>
+            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>下一步动作 *
+              <Input value={reopenForm.nextAction} onChange={(e) => setReopenForm({ ...reopenForm, nextAction: e.target.value })} />
+            </label>
+            <div style={{ display: "flex", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>下一步时间 *
+                <DatePicker value={reopenForm.nextActionAt} onChange={(v) => setReopenForm({ ...reopenForm, nextActionAt: v })} />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>预计成交日期{DEAL_STAGES.indexOf(reopenForm.stage) >= 2 ? " *" : ""}
+                <DatePicker value={reopenForm.expectedCloseAt} onChange={(v) => setReopenForm({ ...reopenForm, expectedCloseAt: v })} />
+              </label>
+            </div>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>原{reopenForm.deal.stage === "丢单" ? "丢单复盘" : "成交依据"}会保留在商机时间线里，不会删。</p>
+            {reopenError && <div className="form-error" role="alert">{reopenError}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <ModalCancelButton disabled={stageChangingId === reopenForm.deal.id} />
+              <Button onClick={submitReopen} disabled={stageChangingId === reopenForm.deal.id}>{stageChangingId ? "提交中…" : `确认重新打开到「${reopenForm.stage}」`}</Button>
             </div>
           </div>
         </Modal>

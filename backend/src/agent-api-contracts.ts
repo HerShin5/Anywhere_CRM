@@ -264,6 +264,7 @@ define("POST /api/deals/{id}/events", objectSchema(["type", "content", "nextActi
 define("POST /api/deals/{id}/archive", emptySchema, "只有已成交商机可以归档。");
 define("POST /api/deals/{id}/restore", emptySchema, "恢复已归档商机：仅取消归档标记，阶段与关联数据不变更。");
 define("POST /api/deals/{id}/duplicate", emptySchema, "复制商机：生成一张新的询盘阶段商机，沿用客户、金额与产品明细；时间线与单据不随复制。");
+define("POST /api/deals/{id}/reopen", objectSchema(["reason"], { stage: oneOf("询盘", "已联系", "已报价", "样品", "谈判"), reason: string({ minLength: 1, maxLength: 2000 }), nextAction: string({ maxLength: 200 }), nextActionAt: string(), expectedCloseAt: string() }), "重新打开成交或丢单商机到在途阶段（默认询盘）；必须填写原因，原复盘/成交依据保留在时间线。");
 define("POST /api/deals/{id}/lost", objectSchema(["category", "reason"], { category: string({ minLength: 1, maxLength: 80 }), reason: string({ minLength: 1, maxLength: 2000 }), revisitAt: string() }), "标记丢单并记录真实原因；该动作需要明确确认。");
 
 define("POST /api/todos", objectSchema(["title"], todoFields), "创建当前账号待办；未指定日期时 dueAt 留空。");

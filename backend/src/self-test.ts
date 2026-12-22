@@ -2305,6 +2305,21 @@ try {
   const closedDeals = await request("/api/deals/closed?page=1&pageSize=5&status=丢单&keyword=自动化丢单", { headers: { authorization: `Bearer ${managerToken}` } });
   if (!closedDeals.response.ok || closedDeals.json.total < 1 || closedDeals.json.deals[0]?.lostReasonCategory !== "价格原因") throw new Error("closed deal query failed");
 
+  const reopenedDeal = await request(`/api/deals/${lostDeal.json.deal.id}/reopen`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${managerToken}` },
+    body: JSON.stringify({ stage: "询盘", reason: "客户回来了重新谈", nextAction: "重新确认需求", nextActionAt: "2026-07-15" })
+  });
+  if (!reopenedDeal.response.ok || reopenedDeal.json.deal.stage !== "询盘" || reopenedDeal.json.deal.closedAt || reopenedDeal.json.deal.lostReason || reopenedDeal.json.deal.lostReasonCategory || reopenedDeal.json.deal.revisitAt) throw new Error("deal reopen should clear closed fields");
+  const dealsAfterReopen = await request("/api/deals", { headers: { authorization: `Bearer ${managerToken}` } });
+  if (!dealsAfterReopen.json.events.some((event: { dealId: string; content: string }) => event.dealId === lostDeal.json.deal.id && event.content.includes("重新打开商机") && event.content.includes("客户选择了更低价竞品"))) throw new Error("deal reopen should preserve lost review in timeline");
+  const reopenOpenDeal = await request(`/api/deals/${lostDeal.json.deal.id}/reopen`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${managerToken}` },
+    body: JSON.stringify({ reason: "重复打开" })
+  });
+  if (reopenOpenDeal.response.status !== 400) throw new Error("open deal should not reopen again");
+
   const salesLeadScope = await request("/api/leads", { headers: { authorization: `Bearer ${salesToken}` } });
   const salesLeadTrashScope = await request("/api/leads?trash=true", { headers: { authorization: `Bearer ${salesToken}` } });
   const dashboard = await request("/api/dashboard/summary", { headers: { authorization: `Bearer ${salesToken}` } });

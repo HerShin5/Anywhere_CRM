@@ -334,7 +334,7 @@ export function registerDealsRoutes(app: Express) {
       return;
     }
     if (deal.stage === "成交" || deal.stage === "丢单" || body.stage === "丢单") {
-      res.status(400).json({ message: "关闭商机不能继续推进；丢单请使用丢单复盘" });
+      res.status(400).json({ message: "关闭商机不能直接推进；丢单请走丢单复盘，已关闭商机请用「重新打开」" });
       return;
     }
     const activeStages = dealStages.slice(0, 6);
@@ -651,6 +651,79 @@ export function registerDealsRoutes(app: Express) {
       closedAt: now
     });
     await store.persist();
+    res.json({ deal });
+  }));
+
+  app.post("/api/deals/:id/reopen", requireAuth, asyncRoute(async (req, res) => {
+    const schema = z.object({
+      stage: z.enum(["询盘", "已联系", "已报价", "样品", "谈判"]).optional().default("询盘"),
+      reason: z.string().trim().min(1).max(2000),
+      nextAction: z.string().trim().max(200).optional().default(""),
+      nextActionAt: z.string().trim().optional().default(""),
+      expectedCloseAt: z.string().trim().optional().default("")
+    });
+    const body = schema.parse(req.body || {});
+    const store = getStore();
+    const deal = store.deals.find((item) => item.id === req.params.id);
+    if (!deal || !canSeeOwner(req.user!, deal.ownerId, deal.teamId)) {
+      res.status(404).json({ message: "商机不存在" });
+      return;
+    }
+    if (!ensureDealCustomerWritable(req.user!, deal, res)) return;
+    if (deal.archivedAt) {
+      res.status(400).json({ message: "已归档商机请先恢复归档，再重新打开" });
+      return;
+    }
+    if (deal.stage !== "成交" && deal.stage !== "丢单") {
+      res.status(400).json({ message: "只有成交或丢单商机可以重新打开" });
+      return;
+    }
+    const expectedCloseAt = body.expectedCloseAt || deal.expectedCloseAt || "";
+    if (dealStages.indexOf(body.stage) >= 2 && !expectedCloseAt) {
+      res.status(400).json({ message: "重新打开到已报价及后续阶段必须填写预计成交日期" });
+      return;
+    }
+    const fromStage = deal.stage;
+    const now = new Date().toISOString();
+    // 复盘/成交依据先快照进时间线事件，再清关闭字段：记录保留，商机回到在途口径。
+    const reviewSnapshot = fromStage === "丢单"
+      ? [deal.lostReasonCategory, deal.lostReason, deal.revisitAt ? `原复访日期 ${deal.revisitAt}` : ""].filter(Boolean).join("：")
+      : deal.wonReason || "";
+    deal.stage = body.stage;
+    deal.stageChangedAt = now;
+    deal.closedAt = undefined;
+    deal.wonReason = undefined;
+    deal.lostReason = undefined;
+    deal.lostReasonCategory = undefined;
+    deal.revisitAt = undefined;
+    deal.amountType = dealStages.indexOf(body.stage) >= 2 ? "quoted" : "estimate";
+    deal.nextAction = body.nextAction || "继续跟进";
+    deal.nextActionAt = body.nextActionAt || shanghaiDateKeyPlusDays(1);
+    if (expectedCloseAt) deal.expectedCloseAt = expectedCloseAt;
+    // 成交商机重开且客户成交标记正来自这条、名下无其他成交商机时，客户同步回在途；
+    // 自动生成的订单是既成事实，不随重开删除/回滚。
+    if (fromStage === "成交") {
+      const customer = store.customers.find((item) => item.id === deal.customerId && item.teamId === deal.teamId);
+      const otherWon = store.deals.some((item) => item.id !== deal.id && item.customerId === deal.customerId && item.teamId === deal.teamId && item.stage === "成交");
+      if (customer && customer.wonByDealId === deal.id && !otherWon) {
+        customer.lifecycleStatus = "open";
+        customer.wonAt = undefined;
+        customer.wonByDealId = undefined;
+      }
+    }
+    createDealEvent({
+      dealId: deal.id,
+      type: "stage",
+      content: `重新打开商机：${body.reason}${reviewSnapshot ? `；原${fromStage === "丢单" ? "丢单复盘" : "成交依据"}保留：${reviewSnapshot}` : ""}`,
+      operatorId: req.user!.id,
+      fromStage,
+      toStage: body.stage,
+      nextAction: deal.nextAction,
+      nextActionAt: deal.nextActionAt,
+      createdAt: now
+    });
+    await store.persist();
+    auditOp(store, req.user!, "商机重新打开", `商机「${deal.title}」${fromStage} → ${body.stage}：${body.reason}`, { objectLabel: deal.title, objectHref: `#/deals?id=${deal.id}`, field: "商机阶段", from: fromStage, to: body.stage });
     res.json({ deal });
   }));
 
