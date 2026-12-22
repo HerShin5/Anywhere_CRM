@@ -39,7 +39,7 @@ function check(condition: unknown, message: string) {
   check(resolveSunThemeAt(winter.sunriseMin - 20, winter.sunriseMin, winter.sunsetMin).phase === "dawn", "日出前应黎明阶段");
   check(resolveSunThemeAt(winter.sunsetMin + 10, winter.sunriseMin, winter.sunsetMin).phase === "dusk", "日落后应黄昏阶段");
   const themesSrc = read("./app/modules/themes.ts");
-  check(themesSrc.includes('"auto"') && themesSrc.includes("北京时间"), "主题应有自动模式并注明北京时间");
+  check(themesSrc.includes('"auto"') && themesSrc.includes("日出至日落"), "主题应有自动模式并注明日出至日落");
 }
 
 // 入口：单入口 index.html 即 React 新版，标题与挂载点正确。
