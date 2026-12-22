@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 已关闭商机补「重新打开」：丢单/成交选回退阶段+填原因恢复在途 | backend routes/deals+agent-api-contracts+self-test、frontend Deals.tsx/self-test、AGENTS.md | 丢单复盘通后已关闭商机无法恢复（测试商机停丢单）：新增 POST /api/deals/:id/reopen（仅成交/丢单、归档先恢复、回退阶段默认询盘、原因必填、已报价后需预计成交日），清 closedAt/wonReason/lostReason/分类/复访并重置 amountType，原复盘/成交依据快照进时间线事件保留；成交重开且客户成交标记来自本条且无其他成交时客户同步回 open，自动订单不回滚。前端三视图更多菜单加「重新打开」，改阶段/拖拽从已关闭选在途阶段也打开同一表单。同批修大哥截图：丢单仅2条却显「已全部显示」胶囊——总数不超过一页/已全部显示时三视图都不显示加载胶囊，只在还有更多可加载时出现。未做大哥登录态真点验收、未删改真实数据 |
 | 2026-12-22 | 听澜🌊 | 部署 5ff8c9b 商机胶囊悬浮条+丢单复盘入口（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 d582c085本地/服务器一致，正式重建gateway 5ff8c9b --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-BXF1se3P.js与本地一致、health ok、backend近5分钟error0，镜像当前5ff8c9b/上一版3cb9334/回滚623ad85三版，磁盘61%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 商机丢单复盘入口接通 | frontend Deals.tsx/self-test、AGENTS.md | 后端 POST /api/deals/:id/lost 已有但前端无入口、改阶段选丢单只报错：更多菜单加「丢单复盘」（成交/已丢单/归档禁用并注明），改阶段选丢单与拖到丢单都直接打开复盘表单（原因分类下拉价格太高/没预算/选竞品/需求取消/联系不上/交期不合/其他+详细原因必填+复访日期可选），提交阶段变丢单并刷新提示；三视图菜单统一。未做大哥登录态真点验收、未删改真实数据 |
 | 2026-12-22 | 听澜🌊 | 商机加载更多改居中胶囊悬浮条 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 复验整宽悬浮条仍压住首屏两行字：改宽度贴合文案的居中胶囊+毛玻璃（blur14+saturate），按钮胶囊化；看板列表底部留76px内边距（has-more-bar）滚到底最后一行不被压，阶段/列表视图同口径底部留84px跑道。未做大哥登录态真点验收 |
