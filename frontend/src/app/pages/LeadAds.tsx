@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { maskTokenTail, statusLabel } from "../labels";
@@ -283,7 +283,7 @@ export function LeadAds() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有表单线索" hint="广告表单有新提交后会自动出现在这里。" />
+          <ListEmptyState noun="表单线索" keyword={keyword} onClear={() => setKeyword("")} title="暂无表单线索" hint="表单接入开通后，广告表单有新提交会自动出现在这里；接入方式在本页「表单接入」区。" />
         ) : (
           <Table<FormLead>
             columns={[

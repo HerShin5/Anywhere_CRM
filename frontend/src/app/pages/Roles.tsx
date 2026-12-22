@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { PermissionModule } from "../components/PermissionModule";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -321,7 +321,7 @@ export function Roles() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有角色" hint="点右上角「新建角色」，先建一个自定义角色试试。" />
+          <ListEmptyState noun="角色" keyword={keyword} onClear={() => setKeyword("")} title="还没有角色" hint="先建一个自定义角色，再给它开功能。" action={<Button variant="subtle" onClick={openCreate}>新建角色</Button>} />
         ) : (
           <Table<RoleOverview>
             columns={[

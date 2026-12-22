@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -265,7 +265,7 @@ export function Todo() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title={showDone ? "没有待办" : "没有待处理的待办"} hint="新建一条待办，或等提醒规则自动生成跟进任务。" />
+          <ListEmptyState noun="待办" keyword={keyword} onClear={() => setKeyword("")} title={showDone ? "还没有待办" : "没有待处理的待办"} hint="新建一条待办，给自己定个截止时间；或等提醒规则自动生成跟进任务。" action={<Button variant="subtle" onClick={openCreate}>新建待办</Button>} />
         ) : (
           <Table<Todo>
             columns={[

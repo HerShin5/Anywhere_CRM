@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
 
 interface AuditEvent {
@@ -137,7 +137,7 @@ export function PermissionAudit() {
         ) : auditQ.error ? (
           <ErrorState error={auditQ.error} onRetry={() => auditQ.refetch()} />
         ) : events.length === 0 ? (
-          <EmptyState title="没有审计事件" hint="暂无权限变更记录。" />
+          <ListEmptyState noun="审计事件" keyword={keyword} onClear={() => setKeyword("")} title="暂无权限变更记录" hint="角色、成员授权等变更后，会自动记录在这里。" />
         ) : (
           <Table<AuditEvent>
             columns={[

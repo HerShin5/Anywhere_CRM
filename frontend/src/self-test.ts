@@ -222,7 +222,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const suppliers = read("./app/pages/Suppliers.tsx");
   check(suppliers.includes("当前筛选") && suppliers.includes("供应商库共"), "供应商计数应分清当前筛选与库内总数");
   check(!suppliers.includes("${rows.length} 家供应商"), "供应商计数不得拿本页行数当总数");
-  check(suppliers.includes("当前筛选下没有供应商"), "供应商筛选无结果空态应说明是筛选口径");
+  check(suppliers.includes("ListEmptyState") && suppliers.includes('noun="供应商"'), "供应商搜索无果空态应走统一口径给清除搜索");
   const deepShared = read("./app/pages/deep/DeepShared.tsx");
   check(deepShared.includes("confirmSameNameFileUpload") && deepShared.includes("exactName="), "同名上传应先按 exactName 精确查再提示");
   check(deepShared.includes("已有同名文件") && deepShared.includes("不会覆盖已有文件"), "同名提示应说清已有同名且不覆盖");
@@ -427,6 +427,15 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const files = read("./app/pages/Files.tsx");
   check(files.includes("同名共") && files.includes("sameNameCount"), "文件列表应标同名份数并可筛出全部同名");
   check(files.includes("已把") && files.includes("移入回收站，可在回收站恢复"), "文件移入回收站后应有成功反馈");
+}
+
+// 空状态统一口径（2026-12-22）：搜索空给清除按钮、与真空分开说。
+{
+  const ui = read("./app/components/ui.tsx");
+  check(ui.includes("export function ListEmptyState") && ui.includes("清除搜索") && ui.includes("没有匹配的"), "ListEmptyState 应区分搜索空并给清除搜索按钮");
+  for (const page of ["Customers", "Leads", "Deals", "Orders", "Documents", "Todo", "Members", "MemberAuth", "Roles", "Exams", "PlanTasks"]) {
+    check(read(`./app/pages/${page}.tsx`).includes("ListEmptyState"), `${page} 空状态应走 ListEmptyState 统一口径`);
+  }
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

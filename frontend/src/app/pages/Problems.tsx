@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 
@@ -179,7 +179,7 @@ export function Problems() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有问题" hint="点右上角“新建问题”，记录第一个业务问题。" />
+          <ListEmptyState noun="问题" keyword={keyword} onClear={() => setKeyword("")} title="还没有记录的问题" hint="把客户常问的问题和标准答复记下来。" action={<Button variant="subtle" onClick={openCreate}>新建问题</Button>} />
         ) : (
           <Table<Problem>
             columns={[

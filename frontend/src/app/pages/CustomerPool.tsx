@@ -11,7 +11,7 @@ import { api, apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface FormState {
@@ -168,7 +168,7 @@ export function CustomerPool() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="公池是空的" hint="客户释放回公池后会出现在这里。" />
+          <ListEmptyState noun="公池客户" keyword={keyword} onClear={() => setKeyword("")} title="公池是空的" hint="客户被释放、转入公池或长期未跟进后会出现在这里，可领取后继续跟进。" />
         ) : (
           <Table<Customer>
             columns={[

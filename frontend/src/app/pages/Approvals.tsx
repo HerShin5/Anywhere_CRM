@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, subscribeCacheInvalidated, useAuth, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { navigate } from "../router";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
@@ -249,7 +249,7 @@ export function Approvals() {
         ) : error ? (
           <ErrorState error={error} onRetry={() => { void refresh(); }} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有审批" hint={filteredPendingDocs.length ? "通用审批暂无；上方有单据待三方审批。" : "有人发起审批（报价、折扣、客户转移、单据三方审批等）后，会出现在这里。"} />
+          <ListEmptyState noun="审批记录" keyword={keyword} onClear={() => setKeyword("")} title="暂无审批记录" hint={filteredPendingDocs.length ? "通用审批暂无；上方有单据待三方审批。" : "有人发起审批（报价、折扣、客户转移、单据三方审批等）后，会出现在这里。"} />
         ) : (
           <Table<ApprovalInstance>
             columns={[

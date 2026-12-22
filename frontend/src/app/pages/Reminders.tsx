@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 
 export interface Reminder {
   id: string;
@@ -201,7 +201,7 @@ export function Reminders() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有提醒规则" hint="点右上角「新建提醒」，先加一条跟进规则试试。" />
+          <ListEmptyState noun="跟进提醒" keyword={keyword} onClear={() => setKeyword("")} title="还没有提醒规则" hint="给客户或线索设个跟进时间，先加一条规则试试。" action={<Button variant="subtle" onClick={openCreate}>新建提醒</Button>} />
         ) : (
           <Table<Reminder>
             columns={[

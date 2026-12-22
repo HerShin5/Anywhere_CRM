@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, TableSkeleton, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, TableSkeleton, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
 
@@ -165,7 +165,7 @@ export function DailyReports() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有日报" hint="点右上角“写日报”，提交今天的第一篇日报。" />
+          <ListEmptyState noun="日报" keyword={keyword} onClear={() => setKeyword("")} title="还没有日报" hint="写下今天跟进了哪些客户，提交第一篇日报。" action={<Button variant="subtle" onClick={openCreate}>写日报</Button>} />
         ) : (
           <Table<DailyReport>
             columns={[

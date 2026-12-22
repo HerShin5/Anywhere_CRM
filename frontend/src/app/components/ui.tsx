@@ -646,6 +646,34 @@ export function EmptyState({ title, hint, compact, action }: { title: string; hi
 }
 
 /**
+ * 列表空状态统一口径（2026-12-22 空状态审计）：
+ * 搜索无果 ≠ 真空。keyword 非空时说「没有匹配的X」并给「清除搜索」按钮
+ * （真清词、恢复全部列表）；无搜索词才是真空，显示调用方给的来源说明与新建入口。
+ */
+export function ListEmptyState({ noun, keyword, onClear, title, hint, action, compact }: {
+  noun: string;
+  keyword?: string;
+  onClear?: () => void;
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+  compact?: boolean;
+}) {
+  const kw = (keyword || "").trim();
+  if (kw) {
+    return (
+      <EmptyState
+        compact={compact}
+        title={`没有匹配的${noun}`}
+        hint={`当前搜索「${kw}」下没有结果，清除搜索可查看全部${noun}。`}
+        action={onClear ? <Button variant="subtle" onClick={onClear}>清除搜索</Button> : undefined}
+      />
+    );
+  }
+  return <EmptyState compact={compact} title={title} hint={hint} action={action} />;
+}
+
+/**
  * 错误横幅文案：只有加载类错误才标「加载失败」。
  * 带重试按钮的是列表/详情加载失败，默认加前缀（消息里已有「加载失败」不重复加）；
  * 保存/发布/校验等操作类错误没有重试按钮，原样显示后端人话，

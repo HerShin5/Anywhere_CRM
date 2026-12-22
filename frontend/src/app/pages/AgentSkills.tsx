@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -302,10 +302,7 @@ export function AgentSkills() {
         ) : resources.error ? (
           <ErrorState error={resources.error} onRetry={() => resources.refetch()} />
         ) : teamResources.length === 0 ? (
-          <EmptyState
-            title="团队还没有上架 Skill"
-            hint={canManage ? "点右上角“上架 Skill”，把团队沉淀的能力交给 Agent。" : "需要上架权限的账号才能添加 Skill。"}
-          />
+          <ListEmptyState noun="Skill" keyword={keyword} onClear={() => setKeyword("")} title="团队还没有上架 Skill" hint={canManage ? "把团队沉淀的能力交给 Agent，上架后会出现在这里。" : "需要上架权限的账号才能添加 Skill。"} action={canManage ? <Button variant="subtle" onClick={openCreate}>上架 Skill</Button> : undefined} />
         ) : (
           <Table<SkillResource>
             columns={[
@@ -358,7 +355,7 @@ export function AgentSkills() {
         ) : skills.error ? (
           <ErrorState error={skills.error} onRetry={() => skills.refetch()} />
         ) : builtin.length === 0 ? (
-          <EmptyState title="没有匹配的技能" hint="换个关键词试试。" />
+          <ListEmptyState noun="技能" keyword={keyword} onClear={() => setKeyword("")} title="技能目录为空" hint="内置技能暂未返回，稍后刷新再看。" />
         ) : (
           <Table<AgentSkill>
             columns={[

@@ -318,7 +318,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
             <EmptyState
               icon={<MessageSquareText size={22} />}
               title={debouncedSearch ? "没有找到会话" : "暂无会话"}
-              description={debouncedSearch ? `没有匹配“${debouncedSearch}”的姓名、号码或消息，换个关键词试试。` : hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
+              description={debouncedSearch ? `当前搜索「${debouncedSearch}」下没有结果，清除搜索可查看全部会话。` : hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
+              action={debouncedSearch ? <button type="button" className="button compact" onClick={() => { setSearch(""); setDebouncedSearch(""); }}>清除搜索</button> : undefined}
             />
           ) : (
             <>
@@ -344,7 +345,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
       <section className={`chat-pane ${messagesQuery.isError ? "has-error" : ""}`}>
         {!selectedConversation || !selectedAccount ? (
           debouncedSearch && conversationsQuery.data && !conversationsQuery.isPlaceholderData && conversationsTotal === 0 ? (
-            <EmptyState icon={<MessageSquareText size={26} />} title="没有找到会话" description={`没有匹配“${debouncedSearch}”的会话，换个关键词或清空搜索。`} />
+            <EmptyState icon={<MessageSquareText size={26} />} title="没有匹配的会话" description="左侧已说明原因，清除搜索后会话列表会恢复。" action={<button type="button" className="button compact" onClick={() => { setSearch(""); setDebouncedSearch(""); }}>清除搜索</button>} />
           ) : (
             <EmptyState icon={<MessageSquareText size={26} />} title="选择一条会话" description="账号和会话永久绑定，发送时不会使用其他账号替代。" />
           )

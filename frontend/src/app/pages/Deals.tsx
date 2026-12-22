@@ -14,7 +14,7 @@ import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
@@ -351,7 +351,7 @@ export function Deals() {
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : allDeals.length === 0 ? (
         <Card>
-          <EmptyState compact title="没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以点右上角「新建商机」手工建。" />
+          <ListEmptyState compact noun="商机" keyword={keyword} onClear={() => setKeyword("")} title="还没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建商机</Button>} />
         </Card>
       ) : view === "stage" ? (
         <div className="deals-groups">
@@ -412,7 +412,7 @@ export function Deals() {
                 ))}
               </tbody>
             </table>
-            {deals.length === 0 && <EmptyState compact title="没有匹配的商机" hint="换个关键词试试。" />}
+            {deals.length === 0 && <ListEmptyState compact noun="商机" keyword={keyword} onClear={() => setKeyword("")} title="还没有商机" hint="客户推进到报价阶段后，会自动出现在这里。" action={<Button variant="subtle" onClick={openCreate}>新建商机</Button>} />}
           </div>
         </Card>
       ) : (

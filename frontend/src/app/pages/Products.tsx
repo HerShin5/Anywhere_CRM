@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Product {
@@ -179,7 +179,7 @@ export function Products() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title={keyword.trim()?"没有匹配的产品":"没有产品"} hint={keyword.trim()?"换个关键词试试。":"点右上角「新增产品」录入第一个产品档案。"} />
+          <ListEmptyState noun="产品" keyword={keyword} onClear={() => setKeyword("")} title="还没有产品" hint="录入第一个产品档案。" action={<Button variant="subtle" onClick={openCreate}>新增产品</Button>} />
         ) : (
           <Table<Product>
             columns={[

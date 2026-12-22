@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
 
 type BusinessType = "quote" | "discount" | "customer_transfer" | "export" | "custom";
@@ -269,7 +269,7 @@ export function ApprovalWorkflows() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有审批流程" hint="点右上角“新建流程”，创建第一条审批规则。" />
+          <ListEmptyState noun="审批流程" keyword={keyword} onClear={() => setKeyword("")} title="暂无审批流程" hint="创建第一条审批规则，单据和报价按规则走审批。" action={<Button variant="subtle" onClick={openCreate}>新建流程</Button>} />
         ) : (
           <AccordionGroup label="审批流程列表">
             {rows.map((w) => (

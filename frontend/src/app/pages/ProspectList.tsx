@@ -13,7 +13,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { SampleBadge, maskContactInfo } from "../components/SampleTag";
 import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
@@ -284,7 +284,7 @@ export function ProspectList() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title="没有候选" hint={(counts.all || 0) > 0 ? "当前筛选下没有候选，换个状态/质量筛选看看（候选没有被删除）。" : "先去「搜客」页搜索，或等自动搜客跑出候选。"} />
+          <ListEmptyState compact noun="搜客记录" keyword={keyword} onClear={() => { setKeyword(""); setQualityFilter("all"); }} title="没有候选" hint={(counts.all || 0) > 0 ? "当前筛选下没有候选，换个状态/质量筛选看看（候选没有被删除）。" : "先去「搜客」页搜索，或等自动搜客跑出候选。"} />
         ) : (
           <Table<Opportunity>
             columns={[

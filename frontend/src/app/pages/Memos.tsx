@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Memo {
@@ -154,7 +154,7 @@ export function Memos() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有备忘录" hint="点右上角“新建备忘”，记下第一条备忘。" />
+          <ListEmptyState noun="备忘" keyword={keyword} onClear={() => setKeyword("")} title="还没有备忘" hint="记下客户偏好、报价口径等，方便下次跟进。" action={<Button variant="subtle" onClick={openCreate}>新建备忘</Button>} />
         ) : (
           <Table<Memo>
             columns={[

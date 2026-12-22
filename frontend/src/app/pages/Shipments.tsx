@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { formatMoney } from "../currency";
@@ -254,7 +254,7 @@ export function Shipments() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="暂无发货单" hint="订单发货后，在这里跟踪承运商物流状态；也可以点右上角「新建发货单」手工建。" />
+          <ListEmptyState noun="发货单" keyword={keyword} onClear={() => setKeyword("")} title="还没有发货单" hint="订单发货后，在这里跟踪承运商物流状态；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建发货单</Button>} />
         ) : (
           <Table<Shipment>
             columns={[
