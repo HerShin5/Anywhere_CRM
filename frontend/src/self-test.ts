@@ -554,4 +554,16 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(dealsA.includes("筛选后统计：") && dealsA.includes("keyword.trim() || idleOnly"), "商机搜索/闲置筛选后顶部统计应标注筛选后统计");
 }
 
+// 仪表盘骨架再修（2026-12-22）：刷新先看到的首帧/登录态/路由三层骨架
+// 须按卡片布局，不能只有 Dashboard 组件内骨架改了、三层仍通用表格。
+{
+  const mainTsx = read("./app/main.tsx");
+  check(mainTsx.includes("DashboardPageSkeleton") && mainTsx.includes('route.name === "dashboard" ? <DashboardPageSkeleton full />'), "登录态校验中仪表盘应走卡片骨架");
+  check(mainTsx.includes('fallback={route.name === "dashboard" ? <DashboardPageSkeleton /> : <PageSkeleton />}'), "路由懒加载仪表盘应走卡片骨架、其余页表格骨架");
+  check(mainTsx.includes("anywhere-dashboard-layout") && mainTsx.includes("DASH_SKELETON_DEFAULT"), "仪表盘骨架应按用户布局 rect 摆卡、读不到回落默认");
+  const indexHtml = read("../index.html");
+  check(indexHtml.includes('dataset.bootRoute') && indexHtml.includes('html[data-boot-route="dashboard"] .boot-skeleton'), "首帧骨架仪表盘路由应摆卡片布局");
+  check(read("./app/app.css").includes(".route-skeleton-dash"), "仪表盘路由骨架样式应在 app.css");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -18,6 +18,10 @@
       document.documentElement.style.colorScheme = scheme;
       // 骨架按真实布局对齐：侧栏展开 248 / 收起 64，与 Layout 同一 localStorage 键。
       document.documentElement.style.setProperty("--boot-sidebar-w", localStorage.getItem("anywhere-sidebar-collapsed") === "1" ? "64px" : "248px");
+      // 首帧骨架按路由分：仪表盘（空 hash 默认也是仪表盘）摆卡片布局，
+      // 不再先闪通用表格骨架；其余列表页保持表格骨架。
+      var hashPath = location.hash.replace(/^#/, "") || "/dashboard";
+      document.documentElement.dataset.bootRoute = hashPath === "/dashboard" ? "dashboard" : "page";
     } catch (e) { /* 存储不可用时由 themes.ts 回落到跟随系统 */ }
   </script>
   <style>
@@ -25,7 +29,7 @@
        防内容到达时卡片下移：顶栏60+内容上边距16起，页头50、工具栏44、视图条32，各段 margin12+grid gap12 叠加24，
        卡片顶相对198（视口274）；卡内标题36+10、签页38+12、表头48、行52。 */
     html{--boot-sidebar-w:248px;--boot-bg:#f7f8fa;--boot-side:#eceef2;--boot-top:#fff;--boot-a:#dfe5ee;--boot-b:#e3e7ee;--boot-line:#e3e7ee}
-    html.dark{--boot-bg:#17191d;--boot-side:#1e2126;--boot-top:#1e2126;--boot-a:#343a44;--boot-b:#2c313a;--boot-line:#2c313a}
+    html.dark{--boot-bg:#12142a;--boot-side:#10122a;--boot-top:#1b1e38;--boot-a:#343863;--boot-b:#2b2f57;--boot-line:#343863}
     body{margin:0;background:
       linear-gradient(var(--boot-side),var(--boot-side)) 0 0/var(--boot-sidebar-w) 100vh no-repeat,
       linear-gradient(var(--boot-top),var(--boot-top)) var(--boot-sidebar-w) 0/calc(100vw - var(--boot-sidebar-w)) 60px no-repeat,
@@ -41,6 +45,20 @@
       linear-gradient(var(--boot-b),var(--boot-b)) 16px 311px/calc(100% - 32px) 14px no-repeat,
       repeating-linear-gradient(to bottom,var(--boot-b) 0 18px,transparent 18px 52px) 16px 359px/calc(100% - 32px) calc(100% - 359px) no-repeat}
     .boot-skeleton::before{content:"";position:absolute;left:0;right:0;top:198px;bottom:0;border:1px solid var(--boot-line);border-radius:12px}
+    /* 仪表盘首帧：页头 + KPI 四瓦片 + 趋势/时钟 + 漏斗/动态卡片网格，
+       与真实 dash-grid 默认布局同形（左 8 列右 4 列），不再通用表格。 */
+    html[data-boot-route="dashboard"] .boot-skeleton{background:
+      linear-gradient(var(--boot-a),var(--boot-a)) 0 0/180px 28px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 36px/min(460px,70%) 14px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 74px/calc((100% - 48px)/4) 118px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) calc((100% - 48px)/4 + 16px) 74px/calc((100% - 48px)/4) 118px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) calc((100% - 48px)/2 + 32px) 74px/calc((100% - 48px)/4) 118px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) calc((100% - 48px)*3/4 + 48px) 74px/calc((100% - 48px)/4) 118px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 208px/calc((100% - 176px)*2/3 + 80px) 252px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) calc((100% - 176px)*2/3 + 96px) 208px/calc((100% - 176px)/3 + 64px) 388px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) 0 476px/calc((100% - 176px)*2/3 + 80px) 252px no-repeat,
+      linear-gradient(var(--boot-b),var(--boot-b)) calc((100% - 176px)*2/3 + 96px) 612px/calc((100% - 176px)/3 + 64px) 252px no-repeat}
+    html[data-boot-route="dashboard"] .boot-skeleton::before{content:none}
     @media (max-width:768px){body{background:var(--boot-bg)}.boot-skeleton{left:16px;right:16px}}
   </style>
 </head>

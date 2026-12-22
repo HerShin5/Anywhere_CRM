@@ -74,6 +74,98 @@ const SalesDistillation = lazy(() => import("./pages/SalesDistillation").then((m
 const ModuleConfig = lazy(() => import("./pages/ModuleConfig").then((m) => ({ default: m.ModuleConfig })));
 const PlatformDeep = lazy(() => import("./pages/deep/PlatformDeep").then((m) => ({ default: m.PlatformDeep })));
 
+/* 仪表盘骨架（2026-12-22 再修）：上一批只改了 Dashboard 组件内的数据加载骨架，
+   但刷新时先看到的是首帧 boot 骨架 → 登录态校验 → 路由 chunk 懒加载三层，
+   三层全是通用表格骨架，卡片骨架根本没机会露面。路由是仪表盘时这三层
+   （首帧见 index.html）统一走卡片布局：按用户存的布局 rect 逐格摆卡，
+   读不到存档回落默认五模块。 */
+type DashSkeletonCell = { id: string; x: number; y: number; w: number; h: number };
+const DASH_SKELETON_DEFAULT: DashSkeletonCell[] = [
+  { id: "kpi", x: 0, y: 0, w: 12, h: 1 },
+  { id: "trend", x: 0, y: 1, w: 8, h: 2 },
+  { id: "clock", x: 8, y: 1, w: 4, h: 3 },
+  { id: "funnel", x: 0, y: 3, w: 8, h: 2 },
+  { id: "feed", x: 8, y: 4, w: 4, h: 2 },
+];
+function dashSkeletonCells(): DashSkeletonCell[] {
+  try {
+    const raw = localStorage.getItem("anywhere-dashboard-layout");
+    if (!raw) return DASH_SKELETON_DEFAULT;
+    const items = (JSON.parse(raw) as { items?: unknown }).items;
+    if (!Array.isArray(items)) return DASH_SKELETON_DEFAULT;
+    const cells = items.flatMap((it) => {
+      const m = it as { id?: unknown; enabled?: unknown; rect?: { x?: unknown; y?: unknown; w?: unknown; h?: unknown } };
+      const r = m.rect ?? {};
+      const nums = [r.x, r.y, r.w, r.h];
+      if (typeof m.id !== "string" || m.enabled !== true || !nums.every((n) => Number.isInteger(n))) return [];
+      const [x, y, w, h] = nums as number[];
+      if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > 12) return [];
+      return [{ id: m.id, x, y, w, h }];
+    });
+    return cells.length ? cells : DASH_SKELETON_DEFAULT;
+  } catch {
+    return DASH_SKELETON_DEFAULT;
+  }
+}
+function DashboardPageSkeleton({ full = false }: { full?: boolean }) {
+  const lines = (widths: number[]) => (
+    <div className="dash-skeleton-lines" aria-hidden="true">
+      {widths.map((w, i) => <div key={i} className="skeleton" style={{ width: `${w}%`, height: 14 }} />)}
+    </div>
+  );
+  const cellBody = (id: string) => {
+    if (id === "kpi") return (
+      <div className="stats-row" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="stat-card dash-skeleton-kpi">
+            <div className="skeleton" style={{ width: "45%", height: 13 }} />
+            <div className="skeleton" style={{ width: "60%", height: 30 }} />
+            <div className="skeleton" style={{ width: "70%", height: 13 }} />
+            <div className="skeleton" style={{ width: "100%", height: 6, marginTop: "auto" }} />
+          </div>
+        ))}
+      </div>
+    );
+    if (id === "trend") return (
+      <div className="card dash-skeleton-card"><div className="card-body dash-skeleton-body" aria-hidden="true">
+        <div className="skeleton" style={{ width: 160, height: 18 }} />
+        <div className="dash-skeleton-bars">
+          {[42, 58, 50, 72, 64, 88].map((h, i) => <div key={i} className="skeleton" style={{ height: `${h}%` }} />)}
+        </div>
+      </div></div>
+    );
+    if (id === "funnel") return (
+      <div className="card dash-skeleton-card"><div className="card-body" aria-hidden="true">
+        <div className="skeleton" style={{ width: 160, height: 18, marginBottom: 10 }} />
+        {[100, 72, 52, 36, 22].map((w, i) => (
+          <div key={i} className="dash-skeleton-funnel-row">
+            <div className="skeleton" style={{ width: 64, height: 13, flex: "none" }} />
+            <div className="skeleton" style={{ width: `${w}%`, height: 10 }} />
+          </div>
+        ))}
+      </div></div>
+    );
+    return (
+      <div className="card dash-skeleton-card"><div className="card-body" aria-hidden="true">
+        <div className="skeleton" style={{ width: 140, height: 18, marginBottom: 14 }} />
+        {lines([92, 78, 84, 64])}
+      </div></div>
+    );
+  };
+  return (
+    <div className={`route-skeleton-dash${full ? " route-skeleton-full" : ""}`} role="status" aria-label="仪表盘加载中">
+      <div className="route-skeleton-head"><div className="skeleton" /><div className="skeleton" /></div>
+      <div className="dash-grid" aria-hidden="true">
+        {dashSkeletonCells().map((c) => (
+          <div key={c.id} className="dash-cell" style={{ gridColumn: `${c.x + 1} / span ${c.w}`, gridRow: `${c.y + 1} / span ${c.h}` }}>
+            {cellBody(c.id)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PageSkeleton({ full = false }: { full?: boolean }) {
   return (
     <div className={`route-skeleton${full ? " route-skeleton-full" : ""}`} role="status" aria-label="加载中">
@@ -105,7 +197,7 @@ function AppInner() {
     </ErrorBoundary>
   );
   if (route.name === "login") return loginPage;
-  if (loading) return <PageSkeleton full />;
+  if (loading) return route.name === "dashboard" ? <DashboardPageSkeleton full /> : <PageSkeleton full />;
   if (!user) return loginPage;
   if (route.name === "not-found") {
     return (
@@ -134,7 +226,7 @@ function AppInner() {
   return (
     <Layout>
       <ErrorBoundary key={route.name} variant="page">
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={route.name === "dashboard" ? <DashboardPageSkeleton /> : <PageSkeleton />}>
       {route.name === "dashboard" && <Dashboard />}
       {route.name === "customers" && <Customers />}
       {route.name === "leads" && <Leads />}
