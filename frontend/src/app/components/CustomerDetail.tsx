@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { statusLabel } from "../labels";
+import { formatMoney } from "../currency";
 import { apiClient, CONTACT_METHODS } from "../api";
 import type { Customer, CustomerDetail as Detail, TimelineItem, TimelineType } from "../api";
 import { useQuery } from "../store";
@@ -377,7 +378,7 @@ export function CustomerDetailView({
                   <span style={{ width: `${Math.max(0, Math.min(100, c.health || 0))}%` }} />
                 </span>
               </dd>
-              <dt>金额</dt><dd className="num">¥{Number(c.amount || 0).toLocaleString()}</dd>
+              <dt>金额</dt><dd className="num">{formatMoney("USD", c.amount)}</dd>
               <dt>负责人</dt><dd>{c.ownerName || "未分配"}</dd>
               <dt>标签</dt>
               <dd>

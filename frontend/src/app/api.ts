@@ -279,6 +279,9 @@ export const DEAL_STAGES: DealStage[] = ["询盘", "已联系", "已报价", "�
 export interface Deal {
   id: string;
   customerId: string;
+  /** GET /api/deals 顺带回的客户公司名/国家，商机页拼名与搜索用，不再全量拉客户表。 */
+  customerCompany?: string;
+  customerCountry?: string;
   title: string;
   stage: DealStage;
   product: string;
@@ -423,6 +426,11 @@ export const api = {
   customers: {
     list: (scope: "mine" | "public" | "team" = "mine") =>
       apiClient<{ customers: Customer[] }>(`/api/customers${qs({ scope })}`),
+    /** 远程搜索分页（下拉选客户用）：后端 scope+q+page/pageSize，total 为筛选后总数，不全量拉。 */
+    searchPage: (params: { scope?: "mine" | "public" | "team"; q?: string; page?: number; pageSize?: number }) =>
+      apiClient<{ customers: Customer[]; total: number; page: number; pageSize: number; totalPages: number }>(
+        `/api/customers${qs({ scope: params.scope ?? "team", q: params.q || undefined, page: params.page ?? 1, pageSize: params.pageSize ?? 20 })}`,
+      ),
     create: (body: Partial<Customer>) =>
       apiClient<{ customer: Customer }>("/api/customers", { method: "POST", body: JSON.stringify(body) }),
     update: (id: string, body: Partial<Customer>) =>

@@ -541,4 +541,17 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   }
 }
 
+
+// 商机审查缺陷整批 A（2026-12-22）：客户下拉远程搜索分页/阶段乐观更新/筛选后统计标注。
+{
+  const dealsA = read("./app/pages/Deals.tsx");
+  check(dealsA.includes("CustomerRemoteSelect") && dealsA.includes("api.customers.searchPage") && dealsA.includes("CUSTOMER_PAGE_SIZE = 20"), "新建/编辑商机客户应远程搜索分页，默认只拉 20 个");
+  check(!dealsA.includes('api.customers.list("team")') && !dealsA.includes("customers.map"), "商机页不得全量拉/渲染客户表");
+  check(dealsA.includes("selectedCustomer") && dealsA.includes("customerCompany") && dealsA.includes("当前客户："), "编辑商机已选客户应独立回显，搜索结果没有也不丢");
+  check(read("./app/api.ts").includes("searchPage") && read("../../backend/src/routes/deals.ts").includes("customerCompany"), "客户搜索分页接口与商机带客户名应齐备");
+  check(dealsA.includes("applyOptimisticDeal") && dealsA.includes("clearOptimisticDeal") && dealsA.includes("处理中…"), "阶段变更应乐观更新并标处理中防重复");
+  check((dealsA.match(/已恢复到原来的/g) || []).length >= 3, "改阶段/丢单/重新打开失败都应回滚并重开表单提示");
+  check(dealsA.includes("筛选后统计：") && dealsA.includes("keyword.trim() || idleOnly"), "商机搜索/闲置筛选后顶部统计应标注筛选后统计");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

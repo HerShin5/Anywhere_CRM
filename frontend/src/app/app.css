@@ -1585,29 +1585,31 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
 :root[data-color-scheme="light"] .clock-style-opt:hover,
 :root[data-color-scheme="light"] .clock-zone-row:hover { background: var(--surface-hover); }
 
-/* 黑天：暖石墨深色，不用纯黑；品牌强调色保留各配色自己的值。 */
+/* 黑天：深紫夜空系，与日出日落自动模式的夜间渐变（sun-theme 夜帧
+   rgb(8,10,24)→rgb(18,20,42)）同一套色——页面底是深紫渐变，卡片/弹窗/
+   表格/侧栏也走深紫面，不再是暖石墨棕黑像两套。只深色档，浅色不动。 */
 :root[data-color-scheme="dark"] {
-  --bg: #171412;
-  --surface: #221f1d;
-  --surface-2: #292524;
-  --surface-muted: #292524;
-  --surface-hover: #33302d;
-  --card-bg: #221f1d;
-  --ink: #fafaf9;
-  --text: #e7e5e4;
-  --muted: #b8b2ad;
-  --faint: #8a837d;
-  --line: #3a3633;
-  --line-soft: #2e2a28;
-  --line-strong: #57534e;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
-  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
-  --shadow-drawer: -8px 0 32px rgba(0, 0, 0, 0.45);
-  --overlay: rgba(0, 0, 0, 0.62);
-  --scrollbar: #57534e;
-  --scrollbar-hover: #78716c;
-  --brand-tint: rgba(180, 83, 9, 0.22);
+  --bg: #12142a;
+  --surface: #1b1e38;
+  --surface-2: #23264a;
+  --surface-muted: #23264a;
+  --surface-hover: #2b2f57;
+  --card-bg: #1b1e38;
+  --ink: #f5f4ff;
+  --text: #e6e4f5;
+  --muted: #b9b5d6;
+  --faint: #8f8bb5;
+  --line: #343863;
+  --line-soft: #282c52;
+  --line-strong: #4a4f82;
+  --shadow: 0 1px 2px rgba(3, 4, 18, 0.4), 0 8px 24px rgba(3, 4, 18, 0.32);
+  --shadow-modal: 0 12px 40px rgba(3, 4, 18, 0.6), 0 2px 8px rgba(3, 4, 18, 0.45);
+  --shadow-sm: 0 1px 4px rgba(3, 4, 18, 0.4);
+  --shadow-drawer: -8px 0 32px rgba(3, 4, 18, 0.5);
+  --overlay: rgba(5, 6, 20, 0.62);
+  --scrollbar: #4a4f82;
+  --scrollbar-hover: #6a70a8;
+  --brand-tint: rgba(0, 113, 227, 0.24);
   --green: #4ade80;
   --green-tint: rgba(21, 128, 61, 0.22);
   --amber: #fbbf24;
@@ -1618,19 +1620,19 @@ body.dash-grid-resizing { cursor: nwse-resize; user-select: none; -webkit-user-s
   --danger: #f87171;
   --info: #93c5fd;
   --info-tint: rgba(29, 78, 216, 0.24);
-  --side: #1c1917;
-  --side-2: #292524;
-  --side-text: #b8b2ad;
-  --side-hover: #e7e2de;
-  --side-dim: #a8a29e;
-  --side-label: #a8a29e;
-  --side-count: #a8a29e;
-  --side-active: #3a3633;
-  --side-count-active: #44403c;
-  --side-line: #33302d;
+  --side: #10122a;
+  --side-2: #1e2145;
+  --side-text: #b9b5d6;
+  --side-hover: #eceaff;
+  --side-dim: #a5a1c9;
+  --side-label: #a5a1c9;
+  --side-count: #a5a1c9;
+  --side-active: #2b2f57;
+  --side-count-active: #3a3f73;
+  --side-line: #282c52;
   --side-strong: #ffffff;
-  --clock-bg: #292524;
-  --clock-dim: #b8b2ad;
+  --clock-bg: #23264a;
+  --clock-dim: #b9b5d6;
 }
 :root[data-color-scheme="dark"] .clock-card { border: 1px solid var(--line); }
 :root[data-color-scheme="dark"] .skeleton::after {
@@ -2586,15 +2588,20 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .skeleton-page { display:grid; gap:12px; width:100%; }
 .skeleton-row { display:grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap:12px; }
 
-/* 复验四修：标签列 6% 钉死；骨架行高/对比铺满内容区（旧 .skeleton-row grid 4列塞6块且高18致只剩淡线） */
-.table.table-fixed th[data-col="tags"], .table.table-fixed td[data-col="tags"] { width: 6% !important; padding-inline: 6px; }
+/* 复验四修：标签列钉死防吞剩余宽；骨架行高/对比铺满内容区（旧 .skeleton-row grid 4列塞6块且高18致只剩淡线）。
+   2026-12-22 标签列 6% 太窄长标签只剩省略号，放宽到 10%（公司/操作列让出），
+   标签可换行多行排、单个超长仍省略+title 看全。 */
+.table.table-fixed th[data-col="tags"], .table.table-fixed td[data-col="tags"] { width: 10% !important; padding-inline: 6px; }
+.table.table-fixed td[data-col="tags"] { white-space: normal; }
+.cust-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+.cust-tags .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-skeleton { display: grid; width: 100%; min-height: 448px; align-content: start; }
 /* 列表页卡内骨架铺到首屏底：卡顶距视口顶238+卡头36+卡体上10，底留内容下边距16+卡体下14 */
 .table-skeleton-fill { min-height: calc(100dvh - 386px); grid-auto-rows: 1fr; align-content: stretch; }
 .table-skeleton-thead { display:flex; align-items:center; height:48px; padding:0 10px; border-bottom:1px solid var(--line); box-sizing:border-box; }
 .table-skeleton-row { display: grid; grid-template-columns: 22% 10% 14% 10% 8% 12%; gap: 4%; align-items: center; min-height: 52px; padding: 14px 10px; border-bottom: 1px solid var(--line-soft); box-sizing: border-box; }
 .table-skeleton .skeleton, .skeleton-wrap .skeleton { background: #e3e7ee; }
-:root[data-color-scheme="dark"] .table-skeleton .skeleton, :root[data-color-scheme="dark"] .skeleton-wrap .skeleton { background: #2c313a; }
+:root[data-color-scheme="dark"] .table-skeleton .skeleton, :root[data-color-scheme="dark"] .skeleton-wrap .skeleton { background: #2b2f57; }
 .skeleton-wrap { width: 100%; min-height: 384px; }
 
 /* 首帧/路由骨架与真实列表页逐段对齐并铺满首屏（旧版固定8行只到约55%高、
@@ -2622,7 +2629,7 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .route-skeleton-row:last-child { border-bottom:0; }
 .route-skeleton-row .skeleton { height:18px; }
 .route-skeleton .skeleton { background:#dfe5ee; }
-:root[data-color-scheme="dark"] .route-skeleton .skeleton { background:#2c313a; }
+:root[data-color-scheme="dark"] .route-skeleton .skeleton { background:#2b2f57; }
 @media (max-width:768px){.route-skeleton-full{padding:76px 16px 16px}.route-skeleton-tools{grid-template-columns:1fr 110px}.route-skeleton-tools .skeleton:last-child{display:none}.route-skeleton-row{grid-template-columns:42% 24% 22%;gap:6%}.route-skeleton-row .skeleton:nth-child(n+4){display:none}}
 
 /* ===== 2026-12-19 验收收敛：留白/列宽/骨架一致（全局口径，不逐页打补丁） ===== */
@@ -2860,3 +2867,33 @@ html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread .topbar-notif-s
 html:root[data-color-scheme="dark"] .topbar-notif-item.is-unread .topbar-notif-meta { color: #d6d3d1; }
 html:root[data-color-scheme="dark"] .notif-item.is-unread { background: rgba(0, 113, 227, 0.18); }
 html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color: #fafaf9; }
+
+/* ===== 2026-12-22 模拟审查 C 批：订单进度条深色可见 + 仪表盘骨架对卡片布局 =====
+   订单里程碑条原内联样式：轨道 --surface-muted 与卡面几乎同色、填充 --brand
+   深蓝在深底上看不清（0/7 时整条消失）。抽成类，浅色与原内联一模一样，
+   深色轨道提亮成深紫灰+描边、填充提亮到图表蓝，一眼能看出走到哪。 */
+.order-milestone { display: inline-flex; align-items: center; gap: 8px; }
+.order-milestone-track { width: 64px; height: 6px; border-radius: 3px; background: var(--surface-muted); overflow: hidden; display: inline-block; box-sizing: border-box; }
+.order-milestone-fill { display: block; height: 100%; background: var(--brand); border-radius: 3px; transition: width 300ms var(--ease-out); }
+:root[data-color-scheme="dark"] .order-milestone-track { background: #343863; box-shadow: inset 0 0 0 1px #4a4f82; }
+:root[data-color-scheme="dark"] .order-milestone-fill { background: #4da3ff; }
+/* 通用进度条（上传/导入）深色同口径：轨道 --line-soft 太淡、填充同提亮。 */
+:root[data-color-scheme="dark"] .progress { background: #343863; box-shadow: inset 0 0 0 1px #4a4f82; }
+:root[data-color-scheme="dark"] .progress-bar { background: #4da3ff; }
+/* KPI/漏斗填充深色提亮（轨道上一批已收口到 surface-muted，填充 --brand 深蓝仍偏暗）。 */
+:root[data-color-scheme="dark"] .kpi-fill,
+:root[data-color-scheme="dark"] .funnel-fill { background: #4da3ff; }
+
+/* 仪表盘骨架对卡片布局：按用户真实布局每格一张卡形骨架（标题+内容形状），
+   不再漏斗/动态塞通用表格骨架（表头+六列行+448px 高）与真卡对不上跳变。
+   骨架块在格内铺满，内容到达只换字不换形状。 */
+.dash-skeleton-card { height: 100%; }
+.dash-skeleton-body { display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; }
+.dash-skeleton-lines { display: grid; gap: 10px; align-content: start; }
+.dash-skeleton-feed-row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+.dash-skeleton-feed-row:last-child { border-bottom: 0; }
+.dash-skeleton-funnel-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.dash-skeleton-funnel-row:last-child { border-bottom: 0; }
+.dash-skeleton-bars { display: flex; align-items: flex-end; gap: 18px; flex: 1 1 auto; min-height: 140px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
+.dash-skeleton-bars .skeleton { flex: 1 1 0; }
+.dash-skeleton-kpi { display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box; }

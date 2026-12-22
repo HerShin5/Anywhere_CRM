@@ -3,12 +3,15 @@
  * 空阶段合并收一行），可切列表 / 看板（拖拽改阶段）；新建 / 编辑 / 归档 / 删除。
  * 七个阶段：询盘 → 已联系 → 已报价 → 样品 → 谈判 → 成交 / 丢单。
  * 卡片可拖拽到目标阶段列改阶段，下拉保留作键盘/触屏兜底；顶部可搜索筛选。
+ * 新建/编辑选客户走远程搜索分页（默认 20 个、输入服务端搜），不全量渲染客户；
+ * 阶段变更确认后乐观更新列表与计数（行上标处理中防重复），失败回滚并重开表单；
+ * 搜索/闲置筛选时顶部统计标注「筛选后统计」。
  * 后端：GET /api/deals、POST /api/deals、PATCH /api/deals/:id、PATCH /api/deals/:id/stage、
  * DELETE /api/deals/:id（backend/src/routes/deals.ts）。
  * 注意：新建/编辑时客户、标题、产品、数量、单价、下一步、下一步时间都是后端必填；
  * 删除有关联单据的商机时后端会 400 拒绝，须先处理单据。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { currencySymbol } from "../currency";
 import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
@@ -40,6 +43,160 @@ interface FormState {
   expectedCloseAt: string;
 }
 
+
+type CustomerOption = Pick<Customer, "id" | "company" | "country">;
+const CUSTOMER_PAGE_SIZE = 20;
+function customerOptionLabel(c: CustomerOption): string {
+  return c.country ? `${c.company}（${c.country}）` : c.company;
+}
+
+/** 新建/编辑商机的客户选择：远程搜索分页，不再全量渲染上千客户。
+ * 打开只拉第一页 20 个，输入防抖 300ms 走服务端 q 搜索（scope=team，
+ * 与旧全量下拉同范围），匹配多时「加载更多」逐页追加；已选客户独立保存
+ * 回显，搜索结果里没有它也不会丢（编辑打开时靠商机自带的客户名回显，
+ * 名字缺失时按 id 补拉一次客户详情）。键盘上下/回车/Esc/Tab 与全站下拉一致。 */
+function CustomerRemoteSelect({ value, selected, disabled, onPick }: {
+  value: string;
+  selected: CustomerOption | null;
+  disabled?: boolean;
+  onPick: (c: CustomerOption | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [options, setOptions] = useState<CustomerOption[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [highlight, setHighlight] = useState(0);
+  const seqRef = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const load = async (q: string, nextPage: number, append: boolean) => {
+    const seq = ++seqRef.current;
+    setLoading(true);
+    setError("");
+    try {
+      const r = await api.customers.searchPage({ scope: "team", q: q.trim(), page: nextPage, pageSize: CUSTOMER_PAGE_SIZE });
+      if (seq !== seqRef.current) return;
+      setTotal(r.total);
+      setPage(nextPage);
+      setOptions((prev) => (append ? [...prev, ...r.customers.filter((c) => !prev.some((p) => p.id === c.id))] : r.customers));
+      if (!append) setHighlight(0);
+    } catch (err) {
+      if (seq === seqRef.current) setError(err instanceof Error ? err.message : "客户搜索失败，请重试");
+    } finally {
+      if (seq === seqRef.current) setLoading(false);
+    }
+  };
+
+  // 打开默认只拉少量第一页；输入后防抖服务端搜，旧请求结果丢弃（seq）。
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => { void load(query, 1, false); }, query ? 300 : 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query]);
+
+  // 已选客户名字缺失（旧缓存商机没带客户名）时按 id 补拉回显，值本身不丢。
+  useEffect(() => {
+    if (!value || (selected && selected.id === value)) return;
+    let cancelled = false;
+    apiClient<{ customer: Customer }>(`/api/customers/${encodeURIComponent(value)}/detail`)
+      .then((r) => { if (!cancelled && valueRef.current === value && r.customer) onPick({ id: r.customer.id, company: r.customer.company, country: r.customer.country }); })
+      .catch(() => { /* 回显补拉失败不挡保存：customerId 仍在表单里 */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, selected?.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) { setOpen(false); setQuery(""); }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const pick = (c: CustomerOption) => { onPick(c); setQuery(""); setOpen(false); };
+  const shownSelected = selected && selected.id === value ? selected : null;
+  const display = open ? query : shownSelected ? customerOptionLabel(shownSelected) : "";
+  const itemStyle = (active: boolean): React.CSSProperties => ({
+    display: "flex", justifyContent: "space-between", gap: 8, width: "100%", textAlign: "left",
+    padding: "9px 12px", border: 0, borderRadius: 8, cursor: "pointer", fontSize: 14,
+    background: active ? "var(--surface-hover)" : "transparent", color: "var(--text)",
+  });
+  return (
+    <div ref={rootRef} style={{ position: "relative" }}>
+      <Input
+        value={display}
+        disabled={disabled}
+        placeholder={value && !shownSelected ? "已选客户（输入公司名可更换）" : "输入客户公司名搜索…"}
+        aria-label="客户，输入公司名搜索选择"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="deal-customer-listbox"
+        aria-activedescendant={open && options[highlight] ? `deal-customer-opt-${options[highlight].id}` : undefined}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          if (!e.target.value && value) onPick(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHighlight((h) => Math.min(h + 1, options.length - 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => Math.max(h - 1, 0)); }
+          else if (e.key === "Enter") { const c = options[highlight]; if (open && c) { e.preventDefault(); pick(c); } }
+          else if (e.key === "Escape") { setOpen(false); setQuery(""); }
+          else if (e.key === "Tab") { setOpen(false); setQuery(""); }
+        }}
+      />
+      {open && (
+        <div id="deal-customer-listbox" role="listbox" aria-label="客户搜索结果"
+          style={{ position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 60, maxHeight: 280, overflowY: "auto", padding: 4, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "var(--shadow-modal)" }}>
+          {shownSelected && !query && (
+            <div style={{ padding: "7px 12px", fontSize: 13, color: "var(--muted)" }}>当前客户：{customerOptionLabel(shownSelected)}</div>
+          )}
+          {loading && options.length === 0 ? (
+            <div style={{ padding: "9px 12px", fontSize: 13, color: "var(--muted)" }} role="status">搜索客户中…</div>
+          ) : error ? (
+            <div style={{ padding: "9px 12px", fontSize: 13, color: "var(--rose)" }} role="alert">
+              {error}
+              <button type="button" style={{ marginLeft: 8, border: 0, background: "none", color: "var(--brand)", cursor: "pointer", fontSize: 13 }}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => void load(query, 1, false)}>重试</button>
+            </div>
+          ) : options.length === 0 ? (
+            <div style={{ padding: "9px 12px", fontSize: 13, color: "var(--muted)" }}>没有匹配的客户，换个公司名试试</div>
+          ) : options.map((c, i) => (
+            <button key={c.id} type="button" role="option" id={`deal-customer-opt-${c.id}`} aria-selected={c.id === value}
+              style={itemStyle(i === highlight)}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setHighlight(i)}
+              onClick={() => pick(c)}>
+              <span>{customerOptionLabel(c)}</span>
+              {c.id === value && <span style={{ color: "var(--brand)", fontSize: 13 }}>✓ 当前</span>}
+            </button>
+          ))}
+          {options.length < total && (
+            <button type="button" disabled={loading} style={{ ...itemStyle(false), justifyContent: "center", color: "var(--brand)", fontSize: 13 }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void load(query, page + 1, true)}>
+              {loading ? "加载中…" : `加载更多客户（已显示 ${options.length} / 共 ${total}）`}
+            </button>
+          )}
+          {total > 0 && (
+            <div style={{ padding: "5px 12px 7px", fontSize: 13, color: "var(--muted)" }}>
+              共 {total} 个匹配客户{query ? "" : "，输入公司名可缩小范围"}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 商机卡阶段选择框：完整显示阶段名（原生 select 在窄卡里只露一个字），
  * 扁平圆角与全站控件统一；点选后仍走原来的推进弹窗逻辑。
  * 2026-12-17 深挖：手写菜单换 Radix DropdownMenu（与顶栏三菜单同口径）——
@@ -69,8 +226,8 @@ function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disa
 /** 行操作：主按钮直接写「编辑」一眼看懂用途（大哥 2026-12-22 截图指 ··· 不清楚），
  * 改阶段/归档/删除收进旁边的「更多」文字菜单（Radix DropdownMenu，
  * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
-function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage, onLost, onReopen }: {
-  deal: Deal; canDelete: boolean;
+function DealActionsMenu({ deal, canDelete, busy, onEdit, onArchive, onRemove, onStage, onLost, onReopen }: {
+  deal: Deal; canDelete: boolean; busy?: boolean;
   onEdit: (d: Deal) => void; onArchive: (d: Deal) => void; onRemove: (d: Deal) => void;
   onStage?: (d: Deal, stage: DealStage) => void;
   onLost?: (d: Deal) => void;
@@ -78,11 +235,11 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage
 }) {
   return (
     <div className="deal-actions">
-      <button type="button" className="deal-edit-btn" aria-label={`编辑商机：${deal.title}`}
-        onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>编辑</button>
+      <button type="button" className="deal-edit-btn" disabled={busy} aria-label={`编辑商机：${deal.title}`}
+        onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>{busy ? "处理中…" : "编辑"}</button>
     <DropdownMenuPrimitive.Root modal={false}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button className="deal-more-btn" aria-label={`更多操作：${deal.title}`} title="改阶段 / 丢单复盘 / 重新打开 / 归档 / 删除"
+        <button className="deal-more-btn" disabled={busy} aria-label={`更多操作：${deal.title}`} title={busy ? "阶段变更处理中，请稍等" : "改阶段 / 丢单复盘 / 重新打开 / 归档 / 删除"}
           onDragStart={(e) => e.preventDefault()}>更多</button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
@@ -171,6 +328,11 @@ export function Deals() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [stageChangingId, setStageChangingId] = useState<string | null>(null);
+  // 已选客户（远程搜索选择器回显用，独立于搜索结果保存，搜不到也不会丢）。
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerOption | null>(null);
+  // 阶段变更乐观覆盖：确认后立刻把这条商机按新阶段显示（计数/分组同步变），
+  // 后端成功且刷新回来后清除；失败清除覆盖即回滚，并重开表单提示重试。
+  const [optimisticDeals, setOptimisticDeals] = useState<Record<string, Partial<Deal>>>({});
   const routeQ = route.query.get("q") || "";
   const [keyword, setKeyword] = useState(routeQ);
   useEffect(() => { if (routeQ) setKeyword(routeQ); }, [routeQ]);
@@ -198,14 +360,39 @@ export function Deals() {
   // C 版看板：左阶段栏点选，null=自动选第一个有商机的阶段；搜索/闲置筛选变化时重置回自动。
   const [boardStage, setBoardStage] = useState<DealStage | null>(null);
   const q = useQuery("deals", () => api.deals.list());
-  // 新建/编辑商机要选客户：团队客户列表。
-  const customersQ = useQuery("customers-team", () => api.customers.list("team"));
-  const customers: Customer[] = customersQ.data?.customers ?? [];
+  // 客户名由 /api/deals 顺带回（customerCompany），不再为拼名/下拉全量拉客户表；
+  // 新建/编辑选客户走远程搜索分页（CustomerRemoteSelect）。
   const membersQ = useQuery("members", () => api.members.list());
   const ownerById = useMemo(() => new Map((membersQ.data?.accounts ?? []).map((m) => [m.id, m.name])), [membersQ.data]);
   const ownerName = (d: Deal) => ownerById.get(d.ownerId) || (user && d.ownerId === user.id ? user.name : "");
-  const allDeals = q.data?.deals ?? [];
-  const companyById = useMemo(() => new Map(customers.map((c) => [c.id, c.company])), [customers]);
+  const serverDeals = q.data?.deals ?? [];
+  const allDeals = useMemo(
+    () => serverDeals.map((d) => (optimisticDeals[d.id] ? { ...d, ...optimisticDeals[d.id] } : d)),
+    [serverDeals, optimisticDeals],
+  );
+  const companyById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of allDeals) if (d.customerCompany) map.set(d.customerId, d.customerCompany);
+    if (selectedCustomer) map.set(selectedCustomer.id, selectedCustomer.company);
+    return map;
+  }, [allDeals, selectedCustomer]);
+  const applyOptimisticDeal = (id: string, patch: Partial<Deal>) =>
+    setOptimisticDeals((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  const clearOptimisticDeal = (id: string) =>
+    setOptimisticDeals((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  // 服务端数据已追上乐观阶段（刷新回来/别处改的）就清覆盖，避免旧覆盖盖住新数据。
+  useEffect(() => {
+    for (const [id, patch] of Object.entries(optimisticDeals)) {
+      const server = serverDeals.find((d) => d.id === id);
+      if (server && patch.stage && server.stage === patch.stage && stageChangingId !== id) clearOptimisticDeal(id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverDeals, optimisticDeals, stageChangingId]);
   const searchedDeals = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return allDeals;
@@ -241,6 +428,7 @@ export function Deals() {
   }, [deals]);
 
   const openCreate = () => {
+    setSelectedCustomer(null);
     setForm(EMPTY_FORM);
     setFormBaseline(formSnapshot(EMPTY_FORM));
     setSaveError(null);
@@ -259,15 +447,16 @@ export function Deals() {
       nextActionAt: (d.nextActionAt || "").slice(0, 10),
       expectedCloseAt: (d.expectedCloseAt || "").slice(0, 10),
     };
+    setSelectedCustomer(d.customerCompany ? { id: d.customerId, company: d.customerCompany, country: d.customerCountry || "" } : null);
     setForm(initialForm);
     setFormBaseline(formSnapshot(initialForm));
     setSaveError(null);
     setEditing(d);
   };
 
-  const refresh = async () => {
+  const refresh = async (): Promise<boolean> => {
     invalidateRelated("deals");
-    await q.refetch();
+    return q.refetch();
   };
 
   const save = async () => {
@@ -325,6 +514,7 @@ export function Deals() {
   // 丢单复盘入口：更多菜单「丢单复盘」、改阶段选丢单、拖到丢单都打开同一表单，
   // 提交走后端 /lost（分类+详细原因必填、复访可选），成功后阶段变丢单。
   const openLost = (d: Deal) => {
+    if (stageChangingId === d.id) return;
     if (d.stage === "成交") { toast.error("成交商机请归档，不能标记丢单。"); return; }
     if (d.stage === "丢单" || d.archivedAt) { toast.error("这条商机已经丢单/归档了。"); return; }
     setLostError("");
@@ -334,26 +524,35 @@ export function Deals() {
   };
 
   const submitLost = async () => {
-    if (!lostForm) return;
+    if (!lostForm || stageChangingId === lostForm.deal.id) return;
     if (!lostForm.category) { setLostError("请选择「丢单原因分类」。"); return; }
     if (!lostForm.reason.trim()) { setLostError("请填写「详细原因」，复盘要说清为什么丢。"); return; }
-    setStageChangingId(lostForm.deal.id); setLostError("");
+    const pending = lostForm;
+    setStageChangingId(pending.deal.id); setLostError("");
+    // 乐观更新：先关弹窗、列表与计数立刻按「丢单」显示，行上标处理中防重复；
+    // 后端失败则清覆盖回滚到原阶段，并把填好的表单重开提示重试。
+    applyOptimisticDeal(pending.deal.id, { stage: "丢单", stageChangedAt: new Date().toISOString() });
+    setLostForm(null);
     try {
-      await apiClient(`/api/deals/${encodeURIComponent(lostForm.deal.id)}/lost`, {
+      await apiClient(`/api/deals/${encodeURIComponent(pending.deal.id)}/lost`, {
         method: "POST",
-        body: JSON.stringify({ category: lostForm.category, reason: lostForm.reason.trim(), revisitAt: lostForm.revisitAt }),
+        body: JSON.stringify({ category: pending.category, reason: pending.reason.trim(), revisitAt: pending.revisitAt }),
       });
-      setLostForm(null);
-      await refresh();
       toast.success("已丢单复盘，商机阶段变为「丢单」。");
+      if (await refresh()) clearOptimisticDeal(pending.deal.id);
     } catch (err) {
-      setLostError(err instanceof Error ? err.message : "丢单复盘失败");
+      clearOptimisticDeal(pending.deal.id);
+      const message = err instanceof Error ? err.message : "丢单复盘失败";
+      setLostForm(pending);
+      setLostError(`${message}（已恢复到原来的「${pending.deal.stage}」阶段，可改完重试）`);
+      toast.error(`丢单复盘失败，已恢复原阶段：${message}`);
     } finally {
       setStageChangingId(null);
     }
   };
 
   const openReopen = (d: Deal, stage: DealStage = "询盘") => {
+    if (stageChangingId === d.id) return;
     if (d.archivedAt) { toast.error("已归档商机请先恢复归档，再重新打开。"); return; }
     if (d.stage !== "成交" && d.stage !== "丢单") { toast.error("只有成交或丢单商机可以重新打开。"); return; }
     setReopenError("");
@@ -370,35 +569,46 @@ export function Deals() {
   };
 
   const submitReopen = async () => {
-    if (!reopenForm) return;
+    if (!reopenForm || stageChangingId === reopenForm.deal.id) return;
     if (!reopenForm.reason.trim()) { setReopenError("请填写「重新打开原因」。"); return; }
     if (!reopenForm.nextAction.trim()) { setReopenError("请填写「下一步动作」。"); return; }
     if (!reopenForm.nextActionAt) { setReopenError("请填写「下一步时间」。"); return; }
     if (DEAL_STAGES.indexOf(reopenForm.stage) >= 2 && !reopenForm.expectedCloseAt) { setReopenError("重新打开到已报价及后续阶段，请填写「预计成交日期」。"); return; }
-    setStageChangingId(reopenForm.deal.id); setReopenError("");
+    const pending = reopenForm;
+    const target = pending.stage;
+    const prevBoardStage = boardStage;
+    setStageChangingId(pending.deal.id); setReopenError("");
+    applyOptimisticDeal(pending.deal.id, {
+      stage: target, nextAction: pending.nextAction.trim(), nextActionAt: pending.nextActionAt,
+      expectedCloseAt: pending.expectedCloseAt, archivedAt: undefined, stageChangedAt: new Date().toISOString(),
+    });
+    setReopenForm(null);
+    setBoardStage(target);
     try {
-      await apiClient(`/api/deals/${encodeURIComponent(reopenForm.deal.id)}/reopen`, {
+      await apiClient(`/api/deals/${encodeURIComponent(pending.deal.id)}/reopen`, {
         method: "POST",
         body: JSON.stringify({
-          stage: reopenForm.stage, reason: reopenForm.reason.trim(),
-          nextAction: reopenForm.nextAction.trim(), nextActionAt: reopenForm.nextActionAt,
-          expectedCloseAt: reopenForm.expectedCloseAt,
+          stage: target, reason: pending.reason.trim(),
+          nextAction: pending.nextAction.trim(), nextActionAt: pending.nextActionAt,
+          expectedCloseAt: pending.expectedCloseAt,
         }),
       });
-      const target = reopenForm.stage;
-      setReopenForm(null);
-      setBoardStage(target);
-      await refresh();
       toast.success(`商机已重新打开到「${target}」，原复盘记录保留在时间线。`);
+      if (await refresh()) clearOptimisticDeal(pending.deal.id);
     } catch (err) {
-      setReopenError(err instanceof Error ? err.message : "重新打开失败");
+      clearOptimisticDeal(pending.deal.id);
+      setBoardStage(prevBoardStage);
+      const message = err instanceof Error ? err.message : "重新打开失败";
+      setReopenForm(pending);
+      setReopenError(`${message}（已恢复到原来的「${pending.deal.stage}」阶段，可改完重试）`);
+      toast.error(`重新打开失败，已恢复原阶段：${message}`);
     } finally {
       setStageChangingId(null);
     }
   };
 
   const changeStage = (d: Deal, stage: DealStage) => {
-    if (stage === d.stage) return;
+    if (stageChangingId === d.id || stage === d.stage) return;
     if (d.stage === "成交" || d.stage === "丢单") { openReopen(d, stage); return; }
     if (stage === "丢单") { openLost(d); return; }
     setStageError("");
@@ -415,7 +625,7 @@ export function Deals() {
   };
 
   const submitStage = async () => {
-    if (!stageForm) return;
+    if (!stageForm || stageChangingId === stageForm.deal.id) return;
     const { deal: d, stage } = stageForm;
     const idx = DEAL_STAGES.indexOf(stage); const fromIdx = DEAL_STAGES.indexOf(d.stage);
     if (!stageForm.result.trim()) { setStageError("请填写「推进结果」。"); return; }
@@ -424,27 +634,37 @@ export function Deals() {
     if (idx >= 2 && !stageForm.expectedCloseAt) { setStageError("进入已报价及后续阶段，请填写「预计成交日期」。"); return; }
     if ((Math.abs(idx - fromIdx) > 1 || idx < fromIdx) && !stageForm.transitionReason.trim()) { setStageError("跳阶段/回退请填写「变更原因」。"); return; }
     if (stage === "成交" && !stageForm.wonReason.trim()) { setStageError("确认成交请填写「成交依据」（客户确认依据）。"); return; }
+    const pending = stageForm;
     setStageChangingId(d.id); setStageError("");
+    applyOptimisticDeal(d.id, {
+      stage, nextAction: pending.nextAction.trim(), nextActionAt: pending.nextActionAt,
+      expectedCloseAt: pending.expectedCloseAt, stageChangedAt: new Date().toISOString(),
+    });
+    setStageForm(null);
     try {
       await apiClient(`/api/deals/${encodeURIComponent(d.id)}/stage`, {
         method: "PATCH",
         body: JSON.stringify({
-          stage, result: stageForm.result.trim(), nextAction: stageForm.nextAction.trim(),
-          nextActionAt: stageForm.nextActionAt, expectedCloseAt: stageForm.expectedCloseAt,
-          transitionReason: stageForm.transitionReason.trim(), wonReason: stageForm.wonReason.trim(),
+          stage, result: pending.result.trim(), nextAction: pending.nextAction.trim(),
+          nextActionAt: pending.nextActionAt, expectedCloseAt: pending.expectedCloseAt,
+          transitionReason: pending.transitionReason.trim(), wonReason: pending.wonReason.trim(),
         }),
       });
-      setStageForm(null);
-      await refresh();
       toast.success(`商机已推进到「${stage}」。`);
+      if (await refresh()) clearOptimisticDeal(d.id);
     } catch (err) {
-      setStageError(err instanceof Error ? err.message : "改阶段失败");
+      clearOptimisticDeal(d.id);
+      const message = err instanceof Error ? err.message : "改阶段失败";
+      setStageForm(pending);
+      setStageError(`${message}（已恢复到原来的「${d.stage}」阶段，可改完重试）`);
+      toast.error(`改阶段失败，已恢复原阶段：${message}`);
     } finally {
       setStageChangingId(null);
     }
   };
 
   const archiveDeal = async (d: Deal) => {
+    if (stageChangingId === d.id) return;
     try {
       await apiClient(`/api/deals/${encodeURIComponent(d.id)}/archive`, { method: "POST", body: "{}" });
       await refresh(); toast.success("商机已归档。");
@@ -452,6 +672,7 @@ export function Deals() {
   };
 
   const remove = async (d: Deal) => {
+    if (stageChangingId === d.id) return;
     if (!await confirmDialog(`确定删除商机「${d.title}」吗？它的跟进事件和待办会一起删掉；有关联单据时删不了。`, { danger: true })) return;
     try {
       await apiClient(`/api/deals/${encodeURIComponent(d.id)}`, { method: "DELETE" });
@@ -468,6 +689,7 @@ export function Deals() {
           <h1>商机</h1>
           <p className="deals-subtitle" aria-label="商机统计">
             {q.data ? (<>
+              {(keyword.trim() || idleOnly) && <span>筛选后统计：</span>}
               <span>在途 {stats.openCount}（不含已成交 {stats.wonCount}{stats.wonArchived ? `，其中已归档 ${stats.wonArchived}` : ""}）{stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 {stats.dueThisWeek}</span>
               {stats.idle ? (
                 <button type="button" className={`deals-idle-filter${idleOnly ? " is-on" : ""}`} aria-pressed={idleOnly}
@@ -475,7 +697,7 @@ export function Deals() {
                   闲置超 7 天 {stats.idle}{idleOnly ? " · 只看这些，点我取消" : " · 点我只看这些"}
                 </button>
               ) : null}
-              {keyword.trim() ? <span> · 筛选后 {searchedDeals.length} / {allDeals.length}</span> : null}
+              {(keyword.trim() || idleOnly) ? <span> · 筛选后 {deals.length} / {allDeals.length} 条</span> : null}
             </>) : "加载中"}
           </p>
         </div>
@@ -528,12 +750,12 @@ export function Deals() {
                   {list.slice(0,visibleCount).map((d) => (
                     <div key={d.id} data-deal-id={d.id} className={`deals-row${d.id === highlightId ? " is-highlight" : ""}`}>
                       <div className="deals-row-main">
-                        <div className="deals-row-title">{d.title}<SampleBadge name={d.title} /></div>
+                        <div className="deals-row-title">{d.title}<SampleBadge name={d.title} />{stageChangingId === d.id && <span role="status" style={{ marginLeft: 8, fontSize: 13, color: "var(--muted)" }}>处理中…</span>}</div>
                         <div className="deals-row-meta">{[d.product || "—", companyById.get(d.customerId), d.nextAction ? `下一步${d.nextAction}` : ""].filter(Boolean).join(" · ")}</div>
                       </div>
                       <div className="deals-row-amount">{moneyText(d.amount, d.currency)}</div>
                       <StageSelect pill value={d.stage} disabled={stageChangingId === d.id} onPick={(next) => changeStage(d, next)} />
-                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} />
+                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} busy={stageChangingId === d.id} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} />
                     </div>
                   ))}
                 </section>
@@ -550,14 +772,14 @@ export function Deals() {
               <tbody>
                 {listDeals.slice(0,visibleCount).map((d) => (
                   <tr key={d.id} data-deal-id={d.id} className={d.id === highlightId ? "is-highlight" : undefined}>
-                    <td><div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
+                    <td><div className="kanban-card-title">{d.title}<SampleBadge name={d.title} />{stageChangingId === d.id && <span role="status" style={{ marginLeft: 8, fontSize: 13, color: "var(--muted)" }}>处理中…</span>}</div>
                       <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div></td>
                     <td>{companyById.get(d.customerId) || "—"}</td>
                     <td className="deals-table-stage"><StageSelect value={d.stage} disabled={stageChangingId === d.id} onPick={(s) => changeStage(d, s)} /></td>
                     <td className="num"><b>{moneyText(d.amount, d.currency)}</b></td>
                     <td>{d.nextAction || "—"}</td>
                     <td>{d.nextActionAt ? d.nextActionAt.slice(0, 10) : "—"}</td>
-                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} /></td>
+                    <td><DealActionsMenu deal={d} canDelete={canDeleteDeal} busy={stageChangingId === d.id} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onLost={openLost} onReopen={(d) => openReopen(d)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -630,14 +852,14 @@ export function Deals() {
                         onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
                         onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}>
                         <div className="deals-board-row-main">
-                          <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} />
+                          <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} />{stageChangingId === d.id && <span role="status" style={{ marginLeft: 8, fontSize: 13, color: "var(--muted)" }}>处理中…</span>}
                             {idle !== null && idle >= 1 && <span className={`deal-idle-badge${idle > 7 ? " is-warn" : ""}`}>闲置 {idle} 天</span>}
                           </div>
                           <div className="kanban-card-meta">{[companyById.get(d.customerId), ownerName(d)].filter(Boolean).join(" · ") || "—"}</div>
                           <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}{d.nextAction ? ` · 下一步：${d.nextAction}` : ""}</div>
                         </div>
                         <div className="kanban-card-amount">{moneyText(d.amount, d.currency)}</div>
-                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} onLost={openLost} onReopen={(d) => openReopen(d)} />
+                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} busy={stageChangingId === d.id} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} onLost={openLost} onReopen={(d) => openReopen(d)} />
                       </div>
                     );
                   })}
@@ -674,7 +896,7 @@ export function Deals() {
             {lostError && <div className="form-error" role="alert">{lostError}</div>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <ModalCancelButton disabled={stageChangingId === lostForm.deal.id} />
-              <Button onClick={submitLost} disabled={stageChangingId === lostForm.deal.id}>{stageChangingId ? "提交中…" : "确认丢单复盘"}</Button>
+              <Button onClick={submitLost} disabled={stageChangingId === lostForm.deal.id}>{stageChangingId === lostForm.deal.id ? "提交中…" : "确认丢单复盘"}</Button>
             </div>
           </div>
         </Modal>
@@ -707,7 +929,7 @@ export function Deals() {
             {reopenError && <div className="form-error" role="alert">{reopenError}</div>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <ModalCancelButton disabled={stageChangingId === reopenForm.deal.id} />
-              <Button onClick={submitReopen} disabled={stageChangingId === reopenForm.deal.id}>{stageChangingId ? "提交中…" : `确认重新打开到「${reopenForm.stage}」`}</Button>
+              <Button onClick={submitReopen} disabled={stageChangingId === reopenForm.deal.id}>{stageChangingId === reopenForm.deal.id ? "提交中…" : `确认重新打开到「${reopenForm.stage}」`}</Button>
             </div>
           </div>
         </Modal>
@@ -742,7 +964,7 @@ export function Deals() {
             {stageError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{stageError}</p>}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <ModalCancelButton disabled={stageChangingId === stageForm.deal.id} />
-              <Button onClick={submitStage} disabled={stageChangingId === stageForm.deal.id}>{stageChangingId ? "推进中…" : `确认推进到「${stageForm.stage}」`}</Button>
+              <Button onClick={submitStage} disabled={stageChangingId === stageForm.deal.id}>{stageChangingId === stageForm.deal.id ? "推进中…" : `确认推进到「${stageForm.stage}」`}</Button>
             </div>
           </div>
         </Modal>
@@ -750,17 +972,18 @@ export function Deals() {
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建商机" : `编辑商机：${editing?.title}`} onClose={() => { setShowCreate(false); setEditing(null); }} dirty={isFormDirty(form, formBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              客户 *
-              <Select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
-                <option value="">— 请选择客户 —</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.company}（{c.country}）
-                  </option>
-                ))}
-              </Select>
-            </label>
+            <div style={{ display: "grid", gap: 4, fontSize: 13 }}>
+              <span>客户 *</span>
+              <CustomerRemoteSelect
+                value={form.customerId}
+                selected={selectedCustomer}
+                disabled={saving}
+                onPick={(c) => {
+                  setSelectedCustomer(c);
+                  setForm((f) => ({ ...f, customerId: c?.id ?? "" }));
+                }}
+              />
+            </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               商机标题 *
               <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="例如：阿联酋经销商首批订单" />

@@ -114,6 +114,11 @@ assert.equal(dealsLegacy.deals.length, dealsLegacy.total);
 const dealsPage = await get("/api/deals?page=1&pageSize=1");
 assert.ok(dealsPage.deals.length <= 1);
 assert.equal(dealsPage.total, dealsLegacy.total);
+// 商机顺带回客户公司名：前端拼名/搜索不再全量拉客户表
+for (const deal of dealsLegacy.deals) {
+  assert.equal(typeof deal.customerCompany, "string", "商机应带 customerCompany");
+  assert.equal(typeof deal.customerCountry, "string", "商机应带 customerCountry");
+}
 
 // 供应商 opt-in 元信息（内存测试模式无供应商库时既有行为是 503，不算分页回归）
 {
