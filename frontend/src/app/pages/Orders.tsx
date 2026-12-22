@@ -100,10 +100,10 @@ function nextMilestoneName(done: number): string {
 function MilestoneBar({ index }: { index: number }) {
   const done = Math.min(7, Math.max(0, index || 0));
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+    <span className="order-milestone">
       <span className="num" style={{ fontWeight: 600 }}>{done}/7</span>
-      <span style={{ width: 64, height: 6, borderRadius: 3, background: "var(--surface-muted)", overflow: "hidden", display: "inline-block" }}>
-        <span style={{ display: "block", width: `${(done / 7) * 100}%`, height: "100%", background: "var(--brand)" }} />
+      <span className="order-milestone-track" role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={7} aria-label={`交付里程碑 ${done}/7`}>
+        <span className="order-milestone-fill" style={{ width: `${(done / 7) * 100}%` }} />
       </span>
     </span>
   );

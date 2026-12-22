@@ -15,6 +15,7 @@ import { SavedViewsBar } from "../components/SavedViews";
 import type { SavedViewFilters } from "../api";
 import { SystemDeep } from "./deep/SystemDeep";
 import { AccordionSection } from "../components/Accordion";
+import { formatMoney } from "../currency";
 
 const GRADE_OPTIONS = ["S", "A", "B", "C", "D"] as const;
 
@@ -133,6 +134,9 @@ export function Customers() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
+  // 刚新建/刚编辑的客户高亮：保存后清筛选回第一页并选中该行（同订单/待办口径），
+  // 不让它沉在金额排序或后面几页找不到。
+  const [highlightId, setHighlightId] = useState("");
   const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   // 治理第3批：服务端分页+搜索+签页过滤（后端先权限范围、再过滤、后分页，
@@ -276,13 +280,27 @@ export function Customers() {
       }
       if (editing) {
         await api.customers.update(editing.id, payload);
+        setHighlightId(editing.id);
+        invalidateQueries("customers-");
+        invalidateQueries("customer-detail-");
+        invalidateQueries("dashboard-");
+        await q.refetch();
       } else {
-        await api.customers.create(payload);
+        const created = await api.customers.create(payload);
+        // 新建置顶第一页：清掉范围/签页/搜索/手动金额排序并回第一页
+        // （后端默认序今日新建置顶，金额排序会盖掉置顶，必须清掉），
+        // 高亮刚建的那一行；只失效缓存让新查询键自己取数，不 refetch 旧页。
+        setScope("mine");
+        setTab("all");
+        setKeyword("");
+        setSort({ key: null, dir: -1 });
+        setPage(1);
+        setHighlightId(created.customer?.id || "");
+        invalidateQueries("customers-");
+        invalidateQueries("customer-detail-");
+        invalidateQueries("dashboard-");
+        toast.success(`客户「${created.customer?.company || payload.company}」已新建，在第一页顶部。`);
       }
-      invalidateQueries("customers-");
-      invalidateQueries("customer-detail-");
-      invalidateQueries("dashboard-");
-      await q.refetch();
       setShowCreate(false);
       setEditing(null);
       resetForm();
@@ -380,7 +398,7 @@ export function Customers() {
             ) : (
           <Table<Customer>
             columns={[
-              { key: "company", label: "公司", width: "22%", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
+              { key: "company", label: "公司", width: "19%", render: (r) => <span className="cell-primary">{r.company}<SampleBadge name={r.company} /></span> },
               { key: "country", label: "国家", width: "7%" },
               { key: "contact", label: "联系人", width: "10%" },
               {
@@ -417,23 +435,24 @@ export function Customers() {
               { key: "grade", label: "分级", width: "5%", render: (r) => <span className={`grade grade-${r.grade.toLowerCase()}`}>{r.grade}</span> },
               {
                 key: "tags",
-                label: "标签", width: "6%",
+                label: "标签", width: "10%",
                 render: (r) =>
                   (r.tags || []).length === 0 ? (
                     "—"
                   ) : (
-                    <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
+                    <span className="cust-tags" title={(r.tags || []).join("、")}>
                       {(r.tags || []).map((t) => (
-                        <span key={t} className="tag">{t}</span>
+                        <span key={t} className="tag" title={t}>{t}</span>
                       ))}
                     </span>
                   ),
               },
-              { key: "amount", label: "金额", width: "8%", sortable: true, numeric: true, render: (r) => <span className="num">¥{r.amount.toLocaleString()}</span> },
+              // 客户金额无币种字段，全站 USD 口径：显示 $ 不是 ¥（同排行/订单/商机，走统一币种工具）。
+              { key: "amount", label: "金额", width: "8%", sortable: true, numeric: true, render: (r) => <span className="num">{formatMoney("USD", r.amount)}</span> },
               { key: "source", label: "来源", width: "7%" },
               {
                 key: "actions",
-                label: "操作", width: "14%",
+                label: "操作", width: "13%",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     {!r.ownerId && (
@@ -464,7 +483,7 @@ export function Customers() {
             ]}
             rows={filtered}
             serverPagination={{ total, page, pageSize: 20, onPageChange: setPage }} serverSort={{key:sort.key,dir:sort.dir,onChange:(key,dir)=>{setSort({key,dir});setPage(1);}}}
-            selectedRowId={selectedId || rows.find((r) => routeQ && r.company === routeQ)?.id}
+            selectedRowId={highlightId || selectedId || rows.find((r) => routeQ && r.company === routeQ)?.id}
             tintedHead
             onRowClick={(r) => navigate(`/customers?id=${r.id}`)}
           />

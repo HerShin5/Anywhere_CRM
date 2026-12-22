@@ -2291,3 +2291,26 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 /* 危险按钮底走 --red（深色已提亮为 #f87171），白字压不住改深字 */
 :root[data-color-scheme="dark"] .button.danger,
 :root[data-color-scheme="dark"] .button.danger:hover:not(:disabled) { color: #1c1917; }
+
+/* 线索路由命中测试卡遮字修复（2026-12-22 模拟审查：候选 1003 条、首屏 50 行时
+   底部「命中测试」卡整卡压在规则行上）。真根因：.page 定高 100% 是网格容器，
+   规则列表卡 .settings-section 带 overflow:hidden，自动最小尺寸归零，
+   auto 行高被压到视口剩余高（50 行实测行高只剩 587px、卡片本体 3716px
+   align-self:start 溢出轨道），下一行的命中测试卡就落在列表行上遮字；
+   窄屏单栏时列表行高甚至被压到 2px。给路由页每行钉 min-content 下限
+   （含通知插入的隐式行），行高按内容撑开、页面正常滚动，命中测试卡
+   回到列表（含「加载更多 50/次」条）正下方 14px 处；短列表时多余高度
+   仍落到测试卡下方（align-content:start），不撑开两卡间距。 */
+.page-routing {
+  grid-template-rows: auto minmax(min-content, auto) minmax(min-content, auto);
+  grid-auto-rows: minmax(min-content, auto);
+}
+/* 深色：命中测试卡底/字/边框走深色 token 钉死，输入框比卡底抬一档可辨 */
+:root[data-color-scheme="dark"] .page-routing .route-tester {
+  background: var(--surface); color: var(--ink); border-color: var(--border);
+}
+:root[data-color-scheme="dark"] .page-routing .tester-heading p,
+:root[data-color-scheme="dark"] .page-routing .route-result small { color: var(--muted); }
+:root[data-color-scheme="dark"] .page-routing .route-tester input {
+  background: var(--surface-subtle); color: var(--ink); border-color: var(--border-strong);
+}

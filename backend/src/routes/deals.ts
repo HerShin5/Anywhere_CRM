@@ -154,7 +154,7 @@ export function registerDealsRoutes(app: Express) {
   }));
 
   app.get("/api/deals", requireAuth, (req, res) => {
-    const { deals, dealEvents, users } = getStore();
+    const { deals, dealEvents, users, customers } = getStore();
     const scoped = deals.filter((deal) => canSeeOwner(req.user!, deal.ownerId, deal.teamId));
     // 看板要全量分组，不带分页参数时保持全量；传 page/pageSize 时只回本页商机及其事件。
     const result = paginate(scoped, parsePagination(req.query as Record<string, unknown>));
@@ -163,7 +163,14 @@ export function registerDealsRoutes(app: Express) {
       .filter((event) => ids.has(event.dealId))
       .sort((left, right) => String(right.createdAt||"").localeCompare(String(left.createdAt||"")) || String(right.id).localeCompare(String(left.id)))
       .map((event) => ({ ...event, operatorName: users.find((user) => user.id === event.operatorId)?.name || "未知操作人" }));
-    res.json({ deals: result.items, events, ...pageMeta(result) });
+    // 顺带回客户公司名/国家：商机页显示与按客户搜索不再为拼名字全量拉客户表
+    // （客户上千时下拉全量渲染卡顿的根源之一）；只拼本页商机涉及的客户。
+    const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+    const items = result.items.map((deal) => {
+      const customer = customerById.get(deal.customerId);
+      return { ...deal, customerCompany: customer?.company || "", customerCountry: customer?.country || "" };
+    });
+    res.json({ deals: items, events, ...pageMeta(result) });
   });
 
   app.post("/api/deals", requireAuth, asyncRoute(async (req, res) => {

@@ -16,7 +16,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth, useQuery } from "../store";
-import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard, TableSkeleton } from "../components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { ClockCard } from "../components/ClockCard";
 import { TrendChart } from "../components/TrendChart";
@@ -607,7 +607,93 @@ export function Dashboard() {
   // （世界时间在趋势/漏斗之间等），不再把次级卡抽成全宽手风琴藏起来。
   const canvasModules = enabledModules;
 
-  /* 视频2 细节1：加载时先给骨架屏（形状与真实布局对应），不要中间一个转圈、完事啪一下全弹出来 */
+  /* 加载骨架对卡片布局（2026-12-22）：按用户真实布局（canvasModules 的 rect）
+     逐格摆同形状卡片骨架——KPI 四瓦片带进度条位、趋势是柱、漏斗是五步条、
+     动态是时间行、其余模块是标题+行。旧版写死默认 rect 且漏斗/动态塞通用
+     表格骨架（表头+六列+448px），与真卡对不上、数据到达整页跳变。 */
+  const skeletonModule = (id: DashboardModuleId) => {
+    switch (id) {
+      case "kpi":
+        return (
+          <div className="stats-row" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="stat-card dash-skeleton-kpi">
+                <Skeleton width="45%" height={13} />
+                <Skeleton width="60%" height={30} />
+                <Skeleton width="70%" height={13} />
+                <Skeleton width="100%" height={6} style={{ marginTop: "auto" }} />
+                <Skeleton width="55%" height={13} />
+              </div>
+            ))}
+          </div>
+        );
+      case "trend":
+        return (
+          <Card title="新增线索趋势" sub="近 6 个月，每月新增线索数" className="dash-skeleton-card">
+            <div className="dash-skeleton-body" aria-hidden="true">
+              <div className="dash-skeleton-bars">
+                {[42, 58, 50, 72, 64, 88].map((h, i) => (
+                  <Skeleton key={i} width="100%" height={`${h}%`} />
+                ))}
+              </div>
+              <Skeleton width="62%" height={13} />
+            </div>
+          </Card>
+        );
+      case "clock":
+        return (
+          <Card title="世界时间" className="clock-card dash-skeleton-card">
+            <div className="dash-skeleton-lines" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="dash-skeleton-feed-row">
+                  <Skeleton width="38%" height={14} />
+                  <Skeleton width="30%" height={20} style={{ marginLeft: "auto" }} />
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      case "funnel":
+        return (
+          <Card title="本月获客漏斗" sub="本月新增线索 · 各阶段为本月进入数" className="dash-skeleton-card">
+            <div aria-hidden="true">
+              {[100, 72, 52, 36, 22].map((w, i) => (
+                <div key={i} className="dash-skeleton-funnel-row">
+                  <Skeleton width={9} height={9} style={{ borderRadius: "50%", flex: "none" }} />
+                  <Skeleton width={64} height={13} style={{ flex: "none" }} />
+                  <Skeleton width={`${w}%`} height={10} />
+                  <Skeleton width={28} height={13} style={{ flex: "none", marginLeft: "auto" }} />
+                </div>
+              ))}
+              <Skeleton width="58%" height={13} style={{ marginTop: 10 }} />
+            </div>
+          </Card>
+        );
+      case "feed":
+        return (
+          <Card title="最新动态" className="dash-skeleton-card">
+            <div aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="dash-skeleton-feed-row">
+                  <Skeleton width={62} height={13} style={{ flex: "none" }} />
+                  <Skeleton width={`${88 - i * 9}%`} height={13} />
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      default:
+        return (
+          <Card title={labelOf(id)} className="dash-skeleton-card">
+            <div className="dash-skeleton-lines" aria-hidden="true">
+              {[92, 78, 84, 64].map((w, i) => (
+                <Skeleton key={i} width={`${w}%`} height={14} />
+              ))}
+            </div>
+          </Card>
+        );
+    }
+  };
   if (loading)
     return (
       <div className="page-grid">
@@ -617,39 +703,19 @@ export function Dashboard() {
             <p>今日业务一览 · 数据来自客户、线索与商机</p>
           </div>
         </div>
-        {/* 骨架屏改成网格形状：KPI 行 + trend / clock / funnel / feed 四个格子按默认 rect */}
-        <div className="dash-grid">
-          <div className="dash-cell" style={{ gridColumn: "1 / span 12", gridRow: "1 / span 1" }}>
-            <div className="stats-row">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="stat-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <Skeleton width="45%" height={13} />
-                  <Skeleton width="60%" height={28} />
-                  <Skeleton width="35%" height={12} />
-                </div>
-              ))}
+        <div className="dash-grid" role="status" aria-label="仪表盘加载中">
+          {canvasModules.map((m) => (
+            <div
+              key={m.id}
+              className="dash-cell"
+              style={{
+                gridColumn: `${m.rect.x + 1} / span ${m.rect.w}`,
+                gridRow: `${m.rect.y + 1} / span ${m.rect.h}`,
+              }}
+            >
+              {skeletonModule(m.id)}
             </div>
-          </div>
-          <div className="dash-cell" style={{ gridColumn: "1 / span 8", gridRow: "2 / span 2" }}>
-            <Card title="新增线索趋势">
-              <Skeleton width="100%" height={180} />
-            </Card>
-          </div>
-          <div className="dash-cell" style={{ gridColumn: "9 / span 4", gridRow: "2 / span 3" }}>
-            <Card title="世界时间" className="clock-card">
-              <Skeleton width="100%" height={180} />
-            </Card>
-          </div>
-          <div className="dash-cell" style={{ gridColumn: "1 / span 8", gridRow: "4 / span 2" }}>
-            <Card title="本月获客漏斗">
-              <TableSkeleton rows={5} />
-            </Card>
-          </div>
-          <div className="dash-cell" style={{ gridColumn: "9 / span 4", gridRow: "5 / span 2" }}>
-            <Card title="最新动态">
-              <TableSkeleton rows={5} />
-            </Card>
-          </div>
+          ))}
         </div>
       </div>
     );
