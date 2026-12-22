@@ -489,6 +489,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check((kbPage.match(/pageSize=\{20\}/g) || []).length >= 2 && kbPage.includes("filteredAssets.slice(0, assetVisible)"), "知识库训练批次/知识库应分页，语料复选框应限量渲染");
   const prospectDeep = read("./app/pages/deep/ProspectDeep.tsx");
   check(prospectDeep.includes("filteredCandidates.slice(0, candVisible)") && prospectDeep.includes("detailItems.slice(0, detailVisible)"), "外联批次候选复选框与批次条目应限量渲染");
+}
+
 // 全站模拟杂项批（2026-12-22）：新建置顶/计数口径/乐观删除/未知路由/未开通不假装。
 {
   const ordersPage2 = read("./app/pages/Orders.tsx");
