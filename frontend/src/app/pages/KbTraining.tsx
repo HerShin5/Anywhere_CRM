@@ -434,7 +434,7 @@ export function KbTraining() {
               </Select>
             </label>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => setEditingKb(null)}>取消</Button>
               <Button onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>
             </div>

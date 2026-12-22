@@ -113,9 +113,12 @@ export function Leads() {
     setEditing(l);
   };
 
+  const emailError = form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+    ? "邮箱格式不对，请填 name@company.com 这样的邮箱。"
+    : undefined;
   const save = async () => {
-    if (!form.company.trim()) {
-      setSaveError("公司必填。");
+    if (!form.company.trim() || emailError) {
+      setSaveError([!form.company.trim() ? "公司必填。" : "", emailError || ""].filter(Boolean).join(" "));
       return;
     }
     setSaving(true);
@@ -311,7 +314,8 @@ export function Leads() {
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 邮箱
-                <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" />
+                <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" aria-invalid={Boolean(emailError)} />
+                {emailError && <span className="field-error">{emailError}</span>}
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 电话
@@ -361,7 +365,7 @@ export function Leads() {
               </label>
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

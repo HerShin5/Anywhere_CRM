@@ -429,7 +429,7 @@ export function SalesSkillCenter() {
               训练会归拢该成员在所选时间段内的成交话术，沉淀为团队可复用的销售打法；只有销售主管 / 管理员可以发起。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => setShowCreate(false)}>取消</Button>
               <Button magnetic onClick={createTraining} disabled={creating || !sourceUserId}>
                 {creating ? "创建中…" : "开始训练"}

@@ -481,7 +481,7 @@ export function Exchange() {
               出于安全考虑，URL 只允许公网地址，内网地址与云元数据地址会被拒绝。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={() => void save()} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
             </div>

@@ -700,7 +700,7 @@ export function Exams() {
                 </div>
               ))}
               {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <div className="modal-actions">
                 <Button variant="subtle" onClick={() => setTaking(null)}>稍后再答</Button>
                 <Button magnetic onClick={submitExam} disabled={takingBusy}>{takingBusy ? "交卷中…" : "交卷"}</Button>
               </div>
@@ -779,7 +779,7 @@ export function Exams() {
               </p>
             )}
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={closeExamForm}>取消</Button>
               <Button onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0}>
                 {examSaving ? "保存中…" : showCreate ? "创建考试" : "保存"}
@@ -851,7 +851,7 @@ export function Exams() {
               />
             </label>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={closeQuestionForm}>取消</Button>
               <Button onClick={saveQuestion} disabled={questionSaving}>{questionSaving ? "保存中…" : "保存"}</Button>
             </div>

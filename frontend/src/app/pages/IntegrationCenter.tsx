@@ -260,7 +260,7 @@ export function IntegrationCenter() {
               发邮件（mail:send）是独立权限，每天每密钥最多 50 封。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button variant="subtle" onClick={() => { setShowForm(false); setFormError(""); setScopes(["crm:read"]); }}>取消</Button>
               <Button magnetic onClick={() => void createKey()} disabled={!keyName.trim()}>
                 创建密钥

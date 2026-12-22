@@ -341,7 +341,7 @@ export function ApprovalWorkflows() {
               </p>
             )}
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving || !form.name.trim() || !form.code.trim()}>
                 {saving ? "保存中…" : "保存"}

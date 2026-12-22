@@ -48,7 +48,7 @@ RUN apt-get update \
 # LibreOffice+字体约 600MB 是 Office 预览刚需，保留不动；dist 已不含测试文件。
 COPY deploy/docker-compose/backend-entrypoint.sh /usr/local/bin/service-crm-backend-entrypoint
 RUN chmod 0755 /usr/local/bin/service-crm-backend-entrypoint \
-    && install -d -o node -g node -m 0700 /app/uploads \
+    && install -d -o node -g node -m 0700 /app/uploads /app/storage \
     && chown node:node /app /home/node
 
 USER node

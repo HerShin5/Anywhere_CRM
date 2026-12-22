@@ -387,6 +387,7 @@ export function Orders() {
   const saveCreate = async () => {
     if (!createForm.customerId) {
       setSaveError("请先选一个客户。");
+      document.getElementById("order-create-customer")?.focus();
       return;
     }
     if (!createForm.product.trim()) {
@@ -624,7 +625,7 @@ export function Orders() {
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               客户 *
-              <Select value={createForm.customerId} onChange={(e) => setCreateForm({ ...createForm, customerId: e.target.value })}>
+              <Select id="order-create-customer" aria-invalid={!createForm.customerId && Boolean(saveError)} value={createForm.customerId} onChange={(e) => { setCreateForm({ ...createForm, customerId: e.target.value }); if (e.target.value) setSaveError(null); }}>
                 <option value="">— 请选择客户 —</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -667,7 +668,7 @@ export function Orders() {
               </label>
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={saveCreate} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
@@ -790,7 +791,7 @@ export function Orders() {
               </div>
             )}
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
@@ -835,7 +836,7 @@ export function Orders() {
               <Input value={payForm.note} onChange={(e) => setPayForm({ ...payForm, note: e.target.value })} placeholder="例如：TT 到账，水单号…" />
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={savePayment} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

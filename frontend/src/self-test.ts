@@ -566,4 +566,18 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/app.css").includes(".route-skeleton-dash"), "仪表盘路由骨架样式应在 app.css");
 }
 
+// 弹窗按钮全站统一+审查小修（2026-12-22 大哥截图新增产品/创建考试按钮不居中像斜的）
+{
+  const appCss = read("./app/app.css");
+  check(appCss.includes(".modal-actions {") && appCss.includes("grid-column: 1 / -1") && appCss.includes(".modal-actions > .btn:last-child { min-width: 112px; }"), "弹窗底部按钮须整行跨列右对齐且保存中定宽不跳");
+  check(appCss.includes(".modal .kanban-col-more") && appCss.includes("background: var(--surface-muted)"), "弹窗内加载更多须次要样式不抢创建主按钮");
+  const products = read("./app/pages/Products.tsx");
+  check(products.includes("fieldErrors") && products.includes("不能小于 0") && products.includes("messages.join"), "新增产品负数须即时红框、改对清错、保存一次列全");
+  check(read("./app/pages/Leads.tsx").includes("邮箱格式不对"), "线索邮箱须格式校验");
+  check(read("./app/pages/Orders.tsx").includes('getElementById("order-create-customer")?.focus()'), "订单未选客户保存须聚焦客户下拉");
+  check(read("./app/pages/Documents.tsx").includes("卖方（留空用默认）"), "单据卖方标签须短文案不竖排");
+  check(read("./app/pages/Customers.tsx").includes("customer-tags-field"), "客户编辑标签须整行不半宽");
+  check(read("../../whatsapp-plugin/src/web/styles.css").includes(".modal-actions > .button:last-child { min-width: 120px; }"), "WhatsApp 弹窗按钮须定宽右对齐");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

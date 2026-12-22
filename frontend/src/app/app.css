@@ -2905,3 +2905,32 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
 .route-skeleton-dash.route-skeleton-full { height:auto; min-height:100dvh; }
 .route-skeleton-dash .skeleton { background:#dfe5ee; }
 :root[data-color-scheme="dark"] .route-skeleton-dash .skeleton { background:#2b2f57; }
+
+/* ===== 2026-12-22 弹窗底部按钮全站统一（大哥截图新增产品/创建考试） =====
+   根因：按钮行是两列表单 grid 的子项，只占左列，justify-end 只在半宽里靠右，
+   右边空半个弹窗，看着不居中、像斜的。统一 .modal-actions 整行跨列右对齐；
+   按钮定最小宽，保存变保存中…（多字+三点）宽度不跳、取消不被顶动。 */
+.modal-actions {
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.modal-actions > .btn { min-width: 88px; justify-content: center; flex: none; }
+.modal-actions > .btn:last-child { min-width: 112px; }
+.modal-discard-actions > .btn { min-width: 88px; justify-content: center; }
+.form-grid-2 > p, .form-grid-2 > .field-error { grid-column: 1 / -1; }
+/* 弹窗内加载更多是次要动作，不用整宽实心蓝抢创建/保存主按钮 */
+.modal .kanban-col-more {
+  background: var(--surface-muted);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.modal .kanban-col-more:hover { background: var(--surface-hover); }
+/* 客户标签整行：原在两列表单左列只半宽，标签多就挤成一团 */
+.form-grid-2 > .customer-tags-field { grid-column: 1 / -1; }

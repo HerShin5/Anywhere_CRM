@@ -564,7 +564,7 @@ export function Customers() {
               ))}
             </Select>
           </div>
-          <div className="field">
+          <div className="field customer-tags-field">
             <label>标签（回车添加，点 × 删除）</label>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
               {form.tags.map((t) => (
@@ -596,7 +596,7 @@ export function Customers() {
           </div>
           </div>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <div className="modal-actions">
             <ModalCancelButton disabled={saving} />
             <Button onClick={create} disabled={saving}>
               {saving ? "保存中…" : "保存"}
@@ -615,7 +615,7 @@ export function Customers() {
               placeholder="比如：客户暂无意向，释放回公池"
             />
           </div>
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+          <div className="modal-actions" style={{ marginTop: 16 }}>
             <ModalCancelButton disabled={releasing} />
             <Button
               disabled={releasing}

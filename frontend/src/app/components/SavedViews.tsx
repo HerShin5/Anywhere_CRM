@@ -139,7 +139,7 @@ export function SavedViewsBar({
             只保存筛选条件（范围/签页/关键词等），不复制数据；视图只你自己能看到，最多 20 个。
           </p>
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <div className="modal-actions" style={{ marginTop: 16 }}>
             <ModalCancelButton disabled={saving} />
             <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存视图"}</Button>
           </div>
