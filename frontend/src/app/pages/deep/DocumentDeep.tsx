@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
@@ -633,7 +633,9 @@ function AssetsTab() {
             ["sellerEmail", "卖方邮箱"], ["sellerWebsite", "卖方网站"], ["sellerTaxNo", "卖方税号"], ["currency", "默认币种"],
             ["incoterm", "默认贸易条款"], ["paymentTerm", "默认付款条款"], ["shippingMethod", "默认运输方式"], ["portLoading", "默认装货港"]] as const).map(([k, label]) => (
             <Field key={k} label={label}>
-              <Input value={defaults[k] || ""} onChange={(e) => setDefaultsForm({ ...defaults, [k]: e.target.value })} />
+              {k === "currency"
+                ? <CurrencyInput value={defaults[k] || ""} onChange={(e) => setDefaultsForm({ ...defaults, [k]: e.target.value })} />
+                : <Input value={defaults[k] || ""} onChange={(e) => setDefaultsForm({ ...defaults, [k]: e.target.value })} />}
             </Field>
           ))}
           <Field label="默认银行信息">

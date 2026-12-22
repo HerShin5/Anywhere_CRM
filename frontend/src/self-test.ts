@@ -14,7 +14,7 @@ import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
 import { maskTokenTail, roleLabel, statusLabel } from "./app/labels.js";
 import { formatMoney, formatMoneyByCurrency } from "./app/currency.js";
-import { errorStateText, floatingPanelPosition, formSnapshot, isFormDirty, isImeComposing, isPlainEnter, nextMenuIndex, shouldConfirmModalClose, toastAutoDismissMs } from "./app/components/ui.js";
+import { CURRENCY_OPTIONS, errorStateText, floatingPanelPosition, formSnapshot, isCommonCurrency, isFormDirty, isImeComposing, isPlainEnter, nextMenuIndex, shouldConfirmModalClose, toastAutoDismissMs } from "./app/components/ui.js";
 import { assessProspectQuality } from "./app/pages/prospect-quality.js";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -204,6 +204,11 @@ check(permAudit.includes('timeZone: "Asia/Shanghai"'), "权限审计时间应统
 check(formatMoney("USD", 137.5, 2) === "$137.50", "USD 必须显示 $ 不是 ¥");
 check(formatMoney("CNY", 100) === "¥100", "CNY 显示 ¥");
 check(formatMoneyByCurrency([{ currency: "USD", amount: 10 }, { currency: "CNY", amount: 20 }]) === "$10 + ¥20", "多币种分列不相加");
+// 币种真下拉：常用四种带中文名点开全显，其他币种保留手输，非常用值不丢；不得退回 datalist。
+check(CURRENCY_OPTIONS.map((o) => o.label).join("/") === "USD 美元/CNY 人民币/EUR 欧元/AED 迪拜迪拉姆", "币种常用四种应带中文名");
+check(isCommonCurrency("eur") && !isCommonCurrency("GBP") && !isCommonCurrency(""), "非常用币种应走其他手输模式");
+check(!read("./app/components/ui.tsx").includes("<datalist"), "币种不得退回 datalist 候选过滤");
+check(read("./app/components/ui.tsx").includes("其他币种（手输代码）"), "币种下拉应保留其他手输入口");
 check(read("./app/pages/deep/DocumentDeep.tsx").includes("未审批不能正式导出"), "正式导出未审批应醒目提示并禁用");
 check(read("./app/pages/Shipments.tsx").includes("关联订单（下拉选择"), "发货关联订单应下拉选择");
 check(read("./app/pages/Orders.tsx").includes("确认订单") && read("./app/pages/Orders.tsx").includes("✓ {nextMilestoneName"), "订单应有确认与推进交付入口");

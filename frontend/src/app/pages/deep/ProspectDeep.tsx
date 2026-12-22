@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, Input, Select, Spinner, RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { DatePicker } from "../../components/DatePicker";
 import {
@@ -729,7 +729,7 @@ function TouchTab({ id, onChanged }: { id: string; onChanged?: () => void }) {
             <Field label="产品（明确需求时填）"><Input value={reply.product} onChange={(e) => setReply({ ...reply, product: e.target.value })} /></Field>
             <Field label="数量"><Input type="number" value={reply.quantity} onChange={(e) => setReply({ ...reply, quantity: e.target.value })} /></Field>
             <Field label="目标价"><Input type="number" value={reply.targetPrice} onChange={(e) => setReply({ ...reply, targetPrice: e.target.value })} /></Field>
-            <Field label="币种"><Input value={reply.currency} onChange={(e) => setReply({ ...reply, currency: e.target.value.toUpperCase() })} /></Field>
+            <Field label="币种"><CurrencyInput value={reply.currency} onChange={(e) => setReply({ ...reply, currency: e.target.value })} /></Field>
             <Field label="下一步"><Input value={reply.nextAction} onChange={(e) => setReply({ ...reply, nextAction: e.target.value })} /></Field>
           </div>
           <Field label="回复内容"><textarea className="input" rows={3} value={reply.content} onChange={(e) => setReply({ ...reply, content: e.target.value })} /></Field>

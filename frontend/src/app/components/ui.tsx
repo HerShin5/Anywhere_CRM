@@ -3,7 +3,7 @@
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
 import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref, SelectHTMLAttributes } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as SelectPrimitive from "@radix-ui/react-select";
 
@@ -344,7 +344,7 @@ export function Badge({ tone = "muted", dot, children }: { tone?: "muted" | "gre
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input {...props} className={`input ${props.className || ""}`} />;
 }
 
@@ -517,36 +517,93 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   );
 }
 
-/** 币种自由输入（2026-12-08 桌面反馈第 3a 项）：可手输任意币种代码，不做校验拦截；
- * 常用四种 USD/CNY/EUR/AED 只做 datalist 候选提示。datalist id 用 useId 生成，
- * 同一页多个币种框也不会撞 id。用法与 Input 完全一致，直接替换原来的四选一 Select。
- * 失焦时只做无损归一化（转大写、去空格），不拦截、不报错。 */
-export const CURRENCY_SUGGESTIONS = ["USD", "CNY", "EUR", "AED"] as const;
+/** 币种真下拉（2026-12-22 大哥截图指 datalist 只露 USD）：旧实现框里预填 USD，
+ * 浏览器 datalist 按现有文字过滤候选，点开只剩 USD，看着像只有一种币种。
+ * 现换全站统一 Radix Select：常用四种带中文名点开全显直接选；
+ * 手输任意三位代码的能力不砍——选「其他币种」后旁边出输入框；
+ * 已有非常用币种（如 GBP）打开编辑自动进其他模式、值不丢。
+ * 对外接口不变：仍收 value + onChange(e.target.value)，五处调用方零改动。 */
+export const CURRENCY_OPTIONS = [
+  { code: "USD", label: "USD 美元" },
+  { code: "CNY", label: "CNY 人民币" },
+  { code: "EUR", label: "EUR 欧元" },
+  { code: "AED", label: "AED 迪拜迪拉姆" },
+] as const;
+export const CURRENCY_SUGGESTIONS = CURRENCY_OPTIONS.map((o) => o.code);
+const CURRENCY_OTHER = "__anywhere_currency_other__";
+export function isCommonCurrency(value: string | null | undefined): boolean {
+  return CURRENCY_OPTIONS.some((o) => o.code === String(value ?? "").trim().toUpperCase());
+}
 export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  const listId = useId();
+  const value = String(props.value ?? "").trim().toUpperCase();
+  const common = isCommonCurrency(value);
+  const [custom, setCustom] = useState(() => Boolean(value) && !common);
+  const [draft, setDraft] = useState(() => (common ? "" : value));
+  const customInputRef = useRef<HTMLInputElement>(null);
+  const prevValueRef = useRef(value);
+  // 外部把值改成常用币种（换一条记录编辑/表单重置）时退出其他模式；
+  // 刚选「其他」时 value 没变，不会被这条误关。非常用值进来则同步进输入框不丢。
+  useEffect(() => {
+    if (value === prevValueRef.current) return;
+    prevValueRef.current = value;
+    if (common) { setCustom(false); setDraft(""); }
+    else if (value) { setCustom(true); setDraft(value); }
+  }, [value, common]);
+  const emit = (next: string) => {
+    prevValueRef.current = next;
+    props.onChange?.({ target: { value: next }, currentTarget: { value: next } } as never);
+  };
   return (
-    <>
-      <Input
-        {...props}
-        list={listId}
-        placeholder={props.placeholder ?? "USD"}
-        onBlur={(e) => {
-          // 失焦归一化：转大写、去空格；只做无损格式整理，不做校验拦截（2026-12-08 已定）。
-          const normalized = e.currentTarget.value.toUpperCase().replace(/\s+/g, "");
-          if (normalized !== e.currentTarget.value) {
-            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-            setter?.call(e.currentTarget, normalized);
-            e.currentTarget.dispatchEvent(new Event("input", { bubbles: true }));
+    <div style={{ display: "flex", gap: 8, minWidth: 0 }}>
+      <Select
+        id={props.id}
+        aria-label={props["aria-label"] ?? "币种"}
+        disabled={props.disabled}
+        className={props.className}
+        style={{ flex: 1, minWidth: 0, ...props.style }}
+        value={custom ? CURRENCY_OTHER : value}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (next === CURRENCY_OTHER) {
+            setCustom(true);
+            setDraft(common ? "" : value);
+            window.setTimeout(() => customInputRef.current?.focus(), 60);
+          } else {
+            setCustom(false);
+            setDraft("");
+            emit(next);
           }
-          props.onBlur?.(e);
         }}
-      />
-      <datalist id={listId}>
-        {CURRENCY_SUGGESTIONS.map((c) => (
-          <option key={c} value={c} />
+      >
+        {value === "" && !custom ? <option value="">请选择币种</option> : null}
+        {CURRENCY_OPTIONS.map((o) => (
+          <option key={o.code} value={o.code}>{o.label}</option>
         ))}
-      </datalist>
-    </>
+        <option value={CURRENCY_OTHER}>其他币种（手输代码）</option>
+      </Select>
+      {custom ? (
+        <Input
+          ref={customInputRef}
+          aria-label="其他币种代码"
+          placeholder="如 GBP"
+          maxLength={3}
+          autoCapitalize="characters"
+          disabled={props.disabled}
+          style={{ width: 96, flex: "none", textTransform: "uppercase" }}
+          value={draft}
+          onChange={(e) => {
+            const next = e.target.value.replace(/[^a-z]/gi, "").toUpperCase().slice(0, 3);
+            setDraft(next);
+            emit(next);
+          }}
+          onBlur={(e) => {
+            // 选了其他又没填就离开：回到原常用币种显示，不留一个空框误导。
+            if (!draft && common) setCustom(false);
+            props.onBlur?.(e);
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 
