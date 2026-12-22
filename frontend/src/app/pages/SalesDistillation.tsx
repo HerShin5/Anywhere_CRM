@@ -480,7 +480,7 @@ export function SalesDistillation() {
                 训练样本（有效 {selectedRun.sampleStats.valid} · 淘汰 {selectedRun.sampleStats.rejected}）
               </h3>
               {selectedRun.samples.length === 0 ? (
-                <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无训练样本</p>
+                <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无训练样本：选一位业务员开始训练后，成交记录会作为样本出现在这里。</p>
               ) : (
                 <Table<{ id: string; title: string; summary: string; label: SampleLabel; included: boolean }>
                   columns={[

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Supplier {
@@ -188,11 +188,7 @@ export function Suppliers() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          debouncedKeyword ? (
-            <EmptyState title="当前筛选下没有供应商" hint={`供应商库共 ${allTotal} 家，换个关键词或清空搜索框再看。`} />
-          ) : (
-            <EmptyState title="没有供应商" hint="点右上角「新建供应商」，先录入一家试试。" />
-          )
+          <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint="先录入一家供应商试试。" action={<Button variant="subtle" onClick={openCreate}>新建供应商</Button>} />
         ) : (
           <Table<Supplier>
             columns={[

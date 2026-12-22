@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useRoute } from "../router";
@@ -287,10 +287,7 @@ export function Files() {
         ) : listQ.error ? (
           <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
         ) : items.length === 0 ? (
-          <EmptyState
-            title={status === "active" ? "暂无文件" : "回收站是空的"}
-            hint={status === "active" ? "点右上角「上传文件」，传一份合同或产品资料试试（大文件自动分片）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"}
-          />
+          <ListEmptyState noun="文件" keyword={keyword} onClear={() => setKeyword("")} title={status === "active" ? "暂无文件" : "回收站是空的"} hint={status === "active" ? "传一份合同或产品资料试试（大文件自动分片）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"} action={status === "active" ? <Button variant="subtle" onClick={() => fileInputRef.current?.click()}>上传文件</Button> : undefined} />
         ) : (
           <Table<FileItem>
             columns={[

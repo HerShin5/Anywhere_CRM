@@ -18,7 +18,7 @@ import { statusLabel } from "../labels";
 import { api } from "../api";
 import { apiClient } from "../api";
 import { invalidateQueries, subscribeCacheInvalidated, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -285,12 +285,7 @@ export function SalesSkillCenter() {
                 onRetry={() => { void skillsQ.refetch(); void resourcesQ.refetch(); }}
               />
             ) : skills.length === 0 ? (
-              <EmptyState
-                title={keyword.trim() ? "没有匹配的技能" : "技能目录为空"}
-                hint={keyword.trim()
-                  ? "换个关键词试试，内置技能和自建 Skill 都在搜索范围内。"
-                  : "暂无可用技能；自建 Skill 在「智能体技能」上架并发布后会出现在这里。"}
-              />
+              <ListEmptyState noun="技能" keyword={keyword} onClear={() => setKeyword("")} title="技能目录为空" hint="暂无可用技能；自建 Skill 在「智能体技能」上架并发布后会出现在这里。" />
             ) : (
               <>
                 {(skillsQ.error || resourcesQ.error) && (

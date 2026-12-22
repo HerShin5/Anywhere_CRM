@@ -11,7 +11,7 @@ import type { Lead, SavedViewFilters } from "../api";
 import { calcLeadScore } from "../modules/lead-score";
 import { invalidateQueries, invalidateRelated, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { SavedViewsBar } from "../components/SavedViews";
 import { useRoute } from "../router";
@@ -211,7 +211,7 @@ export function Leads() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有线索" hint="自动搜客跑起来后，线索会自动出现在这里；也可以点右上角「新建线索」手工录入。" />
+          <ListEmptyState noun="线索" keyword={keyword} onClear={() => setKeyword("")} title="还没有线索" hint="自动搜客跑起来后，线索会自动出现在这里；也可以手工录入。" action={<Button variant="subtle" onClick={openCreate}>新建线索</Button>} />
         ) : (
           <Table<Lead>
             columns={[

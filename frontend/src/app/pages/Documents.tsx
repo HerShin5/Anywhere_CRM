@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, useDebouncedValue } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiDateKey, shanghaiToday } from "../local-date";
@@ -299,7 +299,7 @@ export function Documents() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState compact title={keyword.trim() ? `没找到「${keyword.trim()}」` : "暂无单据"} hint={keyword.trim() ? "清掉搜索词可看全部单据。" : "从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以点右上角「新建单据」手工填。"} />
+          <ListEmptyState compact noun="单据" keyword={keyword} onClear={() => setKeyword("")} title="暂无单据" hint="从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以手工填。" action={<Button variant="subtle" onClick={openCreate}>新建单据</Button>} />
         ) : (
           <Table<TradeDocument>
             columns={[

@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, TableSkeleton, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, TableSkeleton, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 
@@ -152,7 +152,7 @@ export function Cases() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有成功案例" hint="点右上角“新建案例”，记录第一个成交故事。" />
+          <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint="把成交故事记录下来，谈新客户时能用。" action={<Button variant="subtle" onClick={openCreate}>新建案例</Button>} />
         ) : (
           <Table<CaseStudy>
             columns={[

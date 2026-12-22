@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, TableSkeleton, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, TableSkeleton, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DateTimePicker } from "../components/DatePicker";
 
@@ -257,7 +257,7 @@ export function PlanTasks() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有计划任务" hint="点右上角“新建计划任务”，安排第一个执行任务。" />
+          <ListEmptyState noun="计划任务" keyword={keyword} onClear={() => setKeyword("")} title="还没有计划任务" hint="安排第一个执行任务，到点自动跑。" action={<Button variant="subtle" onClick={openCreate}>新建计划任务</Button>} />
         ) : (
           <Table<PlanTask>
             columns={[

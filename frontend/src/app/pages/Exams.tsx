@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface Exam {
@@ -459,7 +459,7 @@ export function Exams() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有考试" hint="点右上角“新建考试”，从题库组一套卷子。" />
+          <ListEmptyState noun="考试" keyword={keyword} onClear={() => setKeyword("")} title="还没有考试" hint="从题库组一套卷子，发布后成员就能参加。" action={canManage ? <Button variant="subtle" onClick={openCreate}>新建考试</Button> : undefined} />
         ) : (
           <Table<Exam>
             columns={[

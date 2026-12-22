@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, isPlainEnter } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, isPlainEnter } from "../components/ui";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
 import { safeUrl } from "../../utils/safe-url";
@@ -265,7 +265,7 @@ export function Competitors() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有竞争公司" hint="点右上角“新建竞争公司”，记录第一家竞品。" />
+          <ListEmptyState noun="竞争公司" keyword={keyword} onClear={() => setKeyword("")} title="还没有竞争公司" hint="记录主要竞争对手，报价时心里有数。" action={<Button variant="subtle" onClick={openCreate}>新建竞争公司</Button>} />
         ) : (
           <Table<Competitor>
             columns={[

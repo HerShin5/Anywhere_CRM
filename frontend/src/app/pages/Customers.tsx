@@ -7,7 +7,7 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { CustomerDetailView } from "../components/CustomerDetail";
@@ -376,7 +376,7 @@ export function Customers() {
         ) : (
           <>
             {filtered.length === 0 ? (
-              <EmptyState compact title="当前筛选下没有客户" hint={tabCounts ? `本范围共 ${tabCounts.all ?? 0} 个（跟进中 ${tabCounts.following ?? 0} · 已成交 ${tabCounts.won ?? 0} · 待联系 ${tabCounts.pending ?? 0}），换个签页看看。` : "换个签页、范围或关键词试试，也可以新建一个客户。"} />
+              <ListEmptyState compact noun="客户" keyword={keyword} onClear={() => setKeyword("")} title="当前签页没有客户" hint="换个签页或范围看看，也可以新建一个客户。" action={<Button variant="subtle" onClick={openCreate}>新建客户</Button>} />
             ) : (
           <Table<Customer>
             columns={[

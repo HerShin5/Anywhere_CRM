@@ -14,7 +14,7 @@ import { api, apiClient } from "../api";
 import type { Customer } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, CurrencyInput, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useRoute } from "../router";
 import { DatePicker } from "../components/DatePicker";
@@ -543,7 +543,7 @@ export function Orders() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有订单" hint="商机成交后建单，订单会出现在这里；也可以点右上角「新建订单」手工建单。" />
+          <ListEmptyState noun="订单" keyword={keyword} onClear={() => setKeyword("")} title="还没有订单" hint="商机成交后建单，订单会出现在这里；也可以手工建单。" action={<Button variant="subtle" onClick={openCreate}>新建订单</Button>} />
         ) : (
           <Table<Order>
             columns={[

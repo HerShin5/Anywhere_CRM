@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { MEMBER_ROLES, apiClient, assignMemberRole, baseRoleCode, isCustomOverviewRole } from "../api";
 import type { OverviewRoleOption } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { roleLabel, roleScopeLabel, statusLabel } from "../labels";
@@ -193,7 +193,7 @@ export function MemberAuth() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有成员" hint="权限总览接口尚未返回成员数据。" />
+          <ListEmptyState noun="成员" keyword={keyword} onClear={() => setKeyword("")} title="还没有成员数据" hint="权限总览接口尚未返回成员数据；账号新建去「成员管理」。" />
         ) : (
           <AccordionGroup label="成员列表">
             {rows.map((m) => (

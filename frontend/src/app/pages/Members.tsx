@@ -10,7 +10,7 @@ import { DEPARTMENTS, MEMBER_ROLES, api, assignMemberRole, baseRoleCode, fetchRo
 import type { Member } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -362,10 +362,7 @@ export function Members() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState
-            title={tab === "pending" ? "暂无待审核成员" : "还没有成员"}
-            hint={tab === "pending" ? "新建成员默认进入待审核，批准后才能登录。" : "点右上角「新增成员」，先加一名销售试试。"}
-          />
+          <ListEmptyState noun="成员" keyword={keyword} onClear={() => setKeyword("")} title={tab === "pending" ? "暂无待审核成员" : "还没有成员"} hint={tab === "pending" ? "新建成员默认进入待审核，批准后才能登录。" : "先加一名销售试试。"} action={<Button variant="subtle" onClick={openCreate}>新增成员</Button>} />
         ) : (
           <Table
             columns={[

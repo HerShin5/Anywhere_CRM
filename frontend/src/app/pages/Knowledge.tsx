@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -237,7 +237,7 @@ export function Knowledge() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <EmptyState title="没有资料" hint="点右上角“新建资料”，添加第一份知识库资料。" />
+          <ListEmptyState noun="资料" keyword={keyword} onClear={() => setKeyword("")} title="暂无资料" hint="上传产品手册、报价单等，添加第一份知识库资料。" action={<Button variant="subtle" onClick={openCreate}>新建资料</Button>} />
         ) : (
           <Table<KnowledgeAsset>
             columns={[
