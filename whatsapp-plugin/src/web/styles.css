@@ -2086,3 +2086,132 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 }
 :root[data-color-scheme="dark"] .readiness-hero.is-ready { background: var(--green-soft); border-color: rgba(74, 222, 128, 0.4); }
 :root[data-color-scheme="dark"] .readiness-hero-icon { background: var(--surface); }
+
+/* 深色全覆盖收口（2026-12-22 复验）：上一批只补了表格/通知，聊天区大面积
+   写死浅底（#f3f5f9 等）没跟上，自己消息气泡是宿主半透明 brand-tint
+   叠在浅底上、文字又是浅色，近白看不清。这里把聊天区/气泡/输入框/列表/
+   右栏全部收进 token；宿主 token 缺席时也有深色默认值兜底。 */
+:root[data-color-scheme="dark"] {
+  --canvas: #171412;
+  --surface: #221f1d;
+  --surface-subtle: #292524;
+  --ink: #fafaf9;
+  --muted: #b8b2ad;
+  --faint: #9c958f;
+  --border: #3a3633;
+  --border-strong: #57534e;
+  --green: #4ade80;
+  --green-hover: #86efac;
+  --blue: #93c5fd;
+  --amber: #fbbf24;
+  --red: #f87171;
+}
+:root[data-color-scheme="dark"] body,
+:root[data-color-scheme="dark"] .app-shell,
+:root[data-color-scheme="dark"] .workspace { background: var(--canvas); color: var(--ink); }
+:root[data-color-scheme="dark"] .app-header,
+:root[data-color-scheme="dark"] .conversation-pane,
+:root[data-color-scheme="dark"] .chat-header,
+:root[data-color-scheme="dark"] .composer,
+:root[data-color-scheme="dark"] .conversation-load-more { background: var(--surface); color: var(--ink); }
+:root[data-color-scheme="dark"] .account-rail { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .rail-accounts button > span { background: var(--surface); color: var(--ink); }
+:root[data-color-scheme="dark"] .rail-accounts button:hover,
+:root[data-color-scheme="dark"] .rail-accounts button.is-selected,
+:root[data-color-scheme="dark"] .rail-add:hover { background: var(--surface); border-color: var(--border); }
+:root[data-color-scheme="dark"] .rail-accounts button.is-selected > span {
+  background: color-mix(in srgb, var(--brand) 30%, var(--surface)); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .rail-accounts .status-dot { border-color: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .search-box,
+:root[data-color-scheme="dark"] .sending-identity { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .search-box input { background: transparent; color: var(--ink); }
+:root[data-color-scheme="dark"] .conversation-row { background: var(--surface); border-bottom-color: var(--border); color: var(--ink); }
+:root[data-color-scheme="dark"] .conversation-row:hover { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .conversation-row.is-selected {
+  background: color-mix(in srgb, var(--brand) 26%, var(--surface));
+}
+:root[data-color-scheme="dark"] .avatar { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .chat-pane { background: color-mix(in srgb, var(--canvas) 72%, var(--surface)); }
+:root[data-color-scheme="dark"] .chat-pane > .empty-state,
+:root[data-color-scheme="dark"] .message-list { background: transparent; }
+:root[data-color-scheme="dark"] .message-date span { background: var(--surface-subtle); color: var(--muted); border-color: var(--border); }
+:root[data-color-scheme="dark"] .message-bubble {
+  background: var(--surface); color: var(--ink); border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+:root[data-color-scheme="dark"] .message-row.outbound .message-bubble {
+  background: color-mix(in srgb, var(--brand) 34%, var(--surface));
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--surface));
+  color: var(--ink);
+}
+:root[data-color-scheme="dark"] .message-bubble.is-revoked { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .message-meta { color: var(--faint); }
+:root[data-color-scheme="dark"] .message-file-card {
+  background: color-mix(in srgb, var(--surface) 82%, transparent); border-color: var(--border);
+}
+:root[data-color-scheme="dark"] .message-media-preview,
+:root[data-color-scheme="dark"] .composer-attachment-preview { background: var(--surface-subtle); border-color: var(--border); }
+:root[data-color-scheme="dark"] .composer textarea {
+  background: var(--surface-subtle); color: var(--ink); border-color: var(--border-strong);
+}
+:root[data-color-scheme="dark"] .composer textarea::placeholder,
+:root[data-color-scheme="dark"] input::placeholder { color: var(--faint); }
+:root[data-color-scheme="dark"] .composer-account { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .composer-attachment {
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface)); border-color: var(--border-strong); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .attach-button { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .attach-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 24%, var(--surface)); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .customer-command-card {
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface)); border-color: var(--border-strong); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .profile-chips span {
+  background: color-mix(in srgb, var(--brand) 22%, var(--surface)); border-color: var(--border-strong); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .rich-traits button { background: transparent; color: var(--ink); }
+:root[data-color-scheme="dark"] .rich-traits button:hover { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .rich-traits button.is-confirmed {
+  background: var(--green-soft); border-color: rgba(74, 222, 128, 0.4);
+}
+:root[data-color-scheme="dark"] .rich-traits small { color: var(--muted); }
+:root[data-color-scheme="dark"] .crm-todo { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .skeleton-row { border-bottom-color: var(--border); }
+:root[data-color-scheme="dark"] .skeleton-avatar,
+:root[data-color-scheme="dark"] .skeleton-copy i,
+:root[data-color-scheme="dark"] .skeleton-action {
+  background: linear-gradient(90deg, #2c313a 25%, #3a404c 45%, #2c313a 65%); background-size: 220% 100%;
+}
+:root[data-color-scheme="dark"] .provider-label { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .provider-baileys { color: #4ade80; border-color: rgba(74, 222, 128, 0.4); }
+:root[data-color-scheme="dark"] .provider-demo { color: #93c5fd; border-color: rgba(147, 197, 253, 0.4); }
+:root[data-color-scheme="dark"] .provider-meta {
+  color: #93c5fd; background: var(--blue-soft); border-color: rgba(147, 197, 253, 0.4);
+}
+:root[data-color-scheme="dark"] .status-connected { color: #4ade80; border-color: rgba(74, 222, 128, 0.4); }
+:root[data-color-scheme="dark"] .status-waiting_qr,
+:root[data-color-scheme="dark"] .status-connecting,
+:root[data-color-scheme="dark"] .status-reconnecting { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); }
+:root[data-color-scheme="dark"] .status-degraded,
+:root[data-color-scheme="dark"] .status-credential_invalid { color: #f87171; border-color: rgba(248, 113, 113, 0.4); }
+:root[data-color-scheme="dark"] .rule-row,
+:root[data-color-scheme="dark"] .provider-row,
+:root[data-color-scheme="dark"] .migration-row,
+:root[data-color-scheme="dark"] .meta-app-row { border-bottom-color: var(--border); }
+:root[data-color-scheme="dark"] .default-provider-row,
+:root[data-color-scheme="dark"] .history-preview-summary { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .capability-grid > div { color: #4ade80; border-color: var(--border); }
+:root[data-color-scheme="dark"] .meta-runtime-grid > div,
+:root[data-color-scheme="dark"] .diagnostic-account-list > div { border-color: var(--border); }
+:root[data-color-scheme="dark"] .workspace, :root[data-color-scheme="dark"] .conversation-row,
+:root[data-color-scheme="dark"] .chat-pane, :root[data-color-scheme="dark"] .message-bubble,
+:root[data-color-scheme="dark"] .composer, :root[data-color-scheme="dark"] .account-rail {
+  transition: background-color 1s ease, color 1s ease, border-color 1s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-color-scheme="dark"] .workspace, :root[data-color-scheme="dark"] .conversation-row,
+  :root[data-color-scheme="dark"] .chat-pane, :root[data-color-scheme="dark"] .message-bubble,
+  :root[data-color-scheme="dark"] .composer, :root[data-color-scheme="dark"] .account-rail { transition: none; }
+}
