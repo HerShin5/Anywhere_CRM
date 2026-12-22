@@ -290,7 +290,7 @@ export function DailyReports() {
                 : "每人每天一篇：同一天重复提交会更新当天的日报，总数不会增加。"}
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
                 {saving ? "提交中…" : "提交日报"}

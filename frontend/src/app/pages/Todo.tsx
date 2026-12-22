@@ -401,7 +401,7 @@ export function Todo() {
               <Input value={form.related} onChange={(e) => setForm({ ...form, related: e.target.value })} placeholder="关联的客户、商机等…" />
             </label>
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving || !form.title.trim()}>
                 {saving ? "保存中…" : "保存"}

@@ -2314,3 +2314,14 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 :root[data-color-scheme="dark"] .page-routing .route-tester input {
   background: var(--surface-subtle); color: var(--ink); border-color: var(--border-strong);
 }
+
+/* 2026-12-22 弹窗按钮与字段对齐：底部整行右对齐、按钮定最小宽防保存中跳宽；
+   添加联系人账号下拉 36px 与输入框 38/40px 不齐，弹窗内统一 40px，
+   两列字段顶对齐，号码提示只撑自己那列不顶偏姓名框。 */
+.modal-actions { width: 100%; box-sizing: border-box; align-items: center; flex-wrap: wrap; }
+.modal-actions > .button { min-width: 96px; justify-content: center; flex: none; }
+.modal-actions > .button:last-child { min-width: 120px; }
+.modal .form-stack > label > :is(input, textarea), .modal .select-trigger { min-height: 40px; }
+.modal .form-grid.two { align-items: start; }
+.modal .form-grid.two > label { align-content: start; min-width: 0; }
+.modal .form-grid.two > label > :is(input, textarea) { min-height: 40px; width: 100%; box-sizing: border-box; }

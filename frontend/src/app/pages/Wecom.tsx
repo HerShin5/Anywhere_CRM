@@ -333,7 +333,7 @@ export function Wecom() {
               选已有连接重复提交会更新凭证并重新启用该端点；口令与密钥只保存在服务端加密存储，本页不回显。
             </p>
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => setShowCreate(false)}>取消</Button>
               <Button onClick={createEndpoint} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

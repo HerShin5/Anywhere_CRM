@@ -187,6 +187,8 @@ services:
       AGENT_KNOWLEDGE_DIR: /app/agent-knowledge
       AGENT_SKILLS_DIR: /app/agent-skills
       SERVICE_CRM_UPLOADS_DIR: /app/uploads
+      # 文件中心真文件根：只读根容器必须挂持久卷，否则 mkdir /app/storage ENOENT 上传 500。
+      SERVICE_CRM_FILE_ROOT: /app/storage
       # 应用内备份默认开、明文 .sql.gz（2026-12-11 大哥决定先不加密，恢复直接导入 SQL）。
       # 备份目录权限 700、文件 600；保留 7 天自动轮转。公钥保留休眠，启用加密时设
       # BACKUP_GPG_PUBLIC_KEY_PATH=/app/deploy/backup-public-key.asc。
@@ -297,6 +299,7 @@ services:
     tmpfs: *backend-tmpfs
     volumes:
       - uploads_data:/app/uploads
+      - storage_data:/app/storage
       - /opt/service-crm/shared/backend-data:/app/backend/.data
     expose:
       - "4188"
@@ -420,6 +423,8 @@ volumes:
     name: anywherecrm_communication_media
   uploads_data:
     name: anywherecrm_uploads_data
+  storage_data:
+    name: anywherecrm_storage_data
 
 networks:
   private:

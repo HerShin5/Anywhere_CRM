@@ -451,6 +451,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         id={id}
         title={title}
         aria-label={props["aria-label"]}
+        aria-invalid={props["aria-invalid"]}
         className={`input select-trigger ${className || ""}`}
         style={style}
       >

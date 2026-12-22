@@ -661,7 +661,7 @@ export function LeadFinder() {
               保存后启用该搜索源
             </label>
             {configError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{configError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button variant="subtle" onClick={() => setConfigProvider(null)}>取消</Button>
               <Button onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>
             </div>

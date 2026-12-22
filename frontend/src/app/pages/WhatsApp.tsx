@@ -419,7 +419,7 @@ export function WhatsApp() {
               />
             </label>
             {bindError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{bindError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button variant="subtle" onClick={() => setShowBind(false)}>取消</Button>
               <Button onClick={saveBind} disabled={bindSaving}>{bindSaving ? "保存中…" : "保存绑定"}</Button>
             </div>

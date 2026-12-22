@@ -109,7 +109,11 @@ export function Files() {
       };
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) resolve();
-        else reject(new Error(`上传失败（${xhr.status}）`));
+        else {
+          let message = "";
+          try { message = String(JSON.parse(xhr.responseText || "{}").message || ""); } catch { /* 非 JSON 用状态码兜底 */ }
+          reject(new Error(message ? `上传失败：${message}` : `上传失败（${xhr.status}）`));
+        }
       };
       xhr.onerror = () => reject(new Error("上传失败，请检查网络后重试"));
       xhr.send(file);

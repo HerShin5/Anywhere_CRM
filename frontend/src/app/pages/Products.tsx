@@ -58,6 +58,7 @@ export function Products() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"nameZh" | "price" | "moq" | "stock", string>>>({});
   // 服务端分页+搜索（同发货页口径）。
   const [page, setPage] = useState(1);
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -70,9 +71,28 @@ export function Products() {
   const rows = q.data?.products ?? [];
   const total = q.data?.total ?? 0;
 
+  const numberError = (label: string, raw: string) => {
+    const trimmed = raw.trim().replace(/[,，\s]/g, "");
+    if (!trimmed) return undefined;
+    const value = Number(trimmed);
+    return Number.isFinite(value) && value >= 0 ? undefined : `${label}不能小于 0，请填大于等于 0 的数字。`;
+  };
+  const updateField = (key: keyof FormState, value: string) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (key === "nameZh") next.nameZh = value.trim() ? undefined : "请填写产品名称。";
+      if (key === "price") next.price = numberError("单价", value);
+      if (key === "moq") next.moq = numberError("MOQ（最小起订量）", value);
+      if (key === "stock") next.stock = numberError("库存", value);
+      return next;
+    });
+  };
+
   const openCreate = () => {
     setForm(EMPTY_FORM);
     setSaveError(null);
+    setFieldErrors({});
     setShowCreate(true);
   };
 
@@ -89,31 +109,30 @@ export function Products() {
       hsCode: p.hsCode || "",
     });
     setSaveError(null);
+    setFieldErrors({});
     setEditing(p);
   };
 
   async function save() {
-    if (!form.nameZh.trim()) {
-      setSaveError("请填写产品名称");
+    const errors = {
+      nameZh: form.nameZh.trim() ? undefined : "请填写产品名称。",
+      price: numberError("单价", form.price),
+      moq: numberError("MOQ（最小起订量）", form.moq),
+      stock: numberError("库存", form.stock),
+    };
+    setFieldErrors(errors);
+    const messages = Object.values(errors).filter(Boolean);
+    if (messages.length) {
+      setSaveError(messages.join(" "));
       return;
     }
-    // 数字字段解析失败明确报错，不静默存成 0；MOQ/库存留空表示没填（编辑保存会清空原值）。
-    const parseOptionalNumber = (label: string, raw: string): number | undefined | null => {
+    const parseOptionalNumber = (raw: string): number | undefined => {
       const trimmed = raw.trim().replace(/[,，\s]/g, "");
-      if (!trimmed) return undefined;
-      const value = Number(trimmed);
-      if (!Number.isFinite(value) || value < 0) {
-        setSaveError(`${label}「${raw}」不是大于等于 0 的数字，请改好再保存。`);
-        return null;
-      }
-      return value;
+      return trimmed ? Number(trimmed) : undefined;
     };
-    const price = parseOptionalNumber("单价", form.price);
-    if (price === null) return;
-    const moq = parseOptionalNumber("MOQ（最小起订量）", form.moq);
-    if (moq === null) return;
-    const stock = parseOptionalNumber("库存", form.stock);
-    if (stock === null) return;
+    const price = parseOptionalNumber(form.price);
+    const moq = parseOptionalNumber(form.moq);
+    const stock = parseOptionalNumber(form.stock);
     setSaving(true);
     setSaveError(null);
     try {
@@ -220,7 +239,8 @@ export function Products() {
           <div className="form-grid-2" style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               产品名称（中文）*
-              <Input value={form.nameZh} onChange={(e) => setForm({ ...form, nameZh: e.target.value })} placeholder="例如：越野车顶行李架" />
+              <Input value={form.nameZh} onChange={(e) => updateField("nameZh", e.target.value)} placeholder="例如：越野车顶行李架" aria-invalid={Boolean(fieldErrors.nameZh)} />
+              {fieldErrors.nameZh && <span className="field-error">{fieldErrors.nameZh}</span>}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               英文名称
@@ -247,7 +267,8 @@ export function Products() {
             <div className="product-price-row" style={{ display: "flex", gap: 12 }}>
               <label className="product-price-field" style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 单价
-                <Input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} inputMode="decimal" placeholder="0" />
+                <Input value={form.price} onChange={(e) => updateField("price", e.target.value)} inputMode="decimal" placeholder="0" aria-invalid={Boolean(fieldErrors.price)} />
+                {fieldErrors.price && <span className="field-error">{fieldErrors.price}</span>}
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
                 币种
@@ -257,11 +278,13 @@ export function Products() {
             <div style={{ display: "flex", gap: 12 }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 MOQ（最小起订量）
-                <Input value={form.moq} onChange={(e) => setForm({ ...form, moq: e.target.value })} inputMode="decimal" placeholder="例如：100" />
+                <Input value={form.moq} onChange={(e) => updateField("moq", e.target.value)} inputMode="decimal" placeholder="例如：100" aria-invalid={Boolean(fieldErrors.moq)} />
+                {fieldErrors.moq && <span className="field-error">{fieldErrors.moq}</span>}
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
                 库存
-                <Input value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} inputMode="decimal" placeholder="例如：500" />
+                <Input value={form.stock} onChange={(e) => updateField("stock", e.target.value)} inputMode="decimal" placeholder="例如：500" aria-invalid={Boolean(fieldErrors.stock)} />
+                {fieldErrors.stock && <span className="field-error">{fieldErrors.stock}</span>}
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -269,7 +292,7 @@ export function Products() {
               <Input value={form.hsCode} onChange={(e) => setForm({ ...form, hsCode: e.target.value })} placeholder="报关用 HS 编码，可留空" />
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

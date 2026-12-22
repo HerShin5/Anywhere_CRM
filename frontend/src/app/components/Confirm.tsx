@@ -80,7 +80,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {pending && (
         <Modal title={pending.title} onClose={() => answer(false)}>
           <p style={{ margin: "0 0 20px", fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>{pending.message}</p>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <div className="modal-actions">
             <Button variant="subtle" onClick={() => answer(false)}>
               {pending.cancelLabel}
             </Button>

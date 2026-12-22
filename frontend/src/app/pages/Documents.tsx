@@ -381,12 +381,12 @@ export function Documents() {
               </label>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1, minWidth: 0 }}>
                 买方（客户）*
                 <Input value={form.buyer} onChange={(e) => setForm({ ...form, buyer: e.target.value })} placeholder="客户公司名" />
               </label>
-              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1 }}>
-                卖方（我方公司，留空用默认配置回填）
+              <label style={{ display: "grid", gap: 4, fontSize: 13, flex: 1, minWidth: 0 }}>
+                卖方（留空用默认）
                 <Input value={form.seller} onChange={(e) => setForm({ ...form, seller: e.target.value })} placeholder="留空自动带默认卖方" />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13, width: 110 }}>
@@ -420,7 +420,7 @@ export function Documents() {
               </label>
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

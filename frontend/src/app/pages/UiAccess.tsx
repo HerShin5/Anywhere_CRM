@@ -1010,7 +1010,7 @@ export function UiAccess() {
               <span>{formError}</span>
             </div>
           )}
-          <div className="ua-confirm-actions">
+          <div className="modal-actions ua-confirm-actions">
             <Button variant="subtle" disabled={Boolean(busy)} onClick={() => setPending(null)}>
               取消
             </Button>

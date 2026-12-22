@@ -234,7 +234,7 @@ export function Reports() {
               />
             </label>
             {noteError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{noteError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => setShowNoteModal(false)}>取消</Button>
               <Button onClick={saveNote} disabled={noteSaving}>
                 {noteSaving ? "保存中…" : "保存"}

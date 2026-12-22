@@ -485,7 +485,7 @@ export function AiConfig() {
               接口地址只允许公网 HTTPS 地址；密钥只保存在服务端，本页永不回显。
             </p>
             {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={closeModelForm}>取消</Button>
               <Button onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
             </div>

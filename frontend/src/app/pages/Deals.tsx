@@ -894,7 +894,7 @@ export function Deals() {
               <DatePicker value={lostForm.revisitAt} onChange={(v) => setLostForm({ ...lostForm, revisitAt: v })} />
             </label>
             {lostError && <div className="form-error" role="alert">{lostError}</div>}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={stageChangingId === lostForm.deal.id} />
               <Button onClick={submitLost} disabled={stageChangingId === lostForm.deal.id}>{stageChangingId === lostForm.deal.id ? "提交中…" : "确认丢单复盘"}</Button>
             </div>
@@ -927,7 +927,7 @@ export function Deals() {
             </div>
             <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>原{reopenForm.deal.stage === "丢单" ? "丢单复盘" : "成交依据"}会保留在商机时间线里，不会删。</p>
             {reopenError && <div className="form-error" role="alert">{reopenError}</div>}
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={stageChangingId === reopenForm.deal.id} />
               <Button onClick={submitReopen} disabled={stageChangingId === reopenForm.deal.id}>{stageChangingId === reopenForm.deal.id ? "提交中…" : `确认重新打开到「${reopenForm.stage}」`}</Button>
             </div>
@@ -962,7 +962,7 @@ export function Deals() {
               </label>
             )}
             {stageError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{stageError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={stageChangingId === stageForm.deal.id} />
               <Button onClick={submitStage} disabled={stageChangingId === stageForm.deal.id}>{stageChangingId === stageForm.deal.id ? "推进中…" : `确认推进到「${stageForm.stage}」`}</Button>
             </div>
@@ -1021,7 +1021,7 @@ export function Deals() {
               </label>
             </div>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
               <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>

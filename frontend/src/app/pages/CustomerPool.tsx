@@ -232,7 +232,7 @@ export function CustomerPool() {
               <Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
             </label>
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <div className="modal-actions">
               <Button onClick={() => setEditing(null)}>取消</Button>
               <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
             </div>
