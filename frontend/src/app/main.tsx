@@ -107,6 +107,17 @@ function AppInner() {
   if (route.name === "login") return loginPage;
   if (loading) return <PageSkeleton full />;
   if (!user) return loginPage;
+  if (route.name === "not-found") {
+    return (
+      <Layout>
+        <div style={{ padding: 32 }}>
+          <h2>页面不存在</h2>
+          <p>地址「#{route.path}」没有对应的页面，可能链接写错了，或这个功能已经下线。</p>
+          <button type="button" className="btn btn-primary" onClick={() => navigate("/dashboard")}>回到仪表盘</button>
+        </div>
+      </Layout>
+    );
+  }
   // 直达 hash 也要过角色名单：菜单看不到的页面不渲染（后端接口闸同口径 403 兜底）。
   const routeDef = ROUTES.find((r) => r.name === route.name);
   if (routeDef && !routeDef.allowedRoles.includes(user.role)) {

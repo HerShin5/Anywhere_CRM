@@ -61,6 +61,9 @@ export function Leads() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const [convertingId, setConvertingId] = useState("");
+  // 删除乐观移除：确认后立刻从列表消失，不等后端落库+重取（慢时像没删掉）；失败恢复。
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
+  const [deletingId, setDeletingId] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
@@ -75,8 +78,16 @@ export function Leads() {
     setKeyword(typeof filters.keyword === "string" ? filters.keyword : "");
     setStatus(typeof filters.status === "string" && STATUS_LABEL[filters.status] ? filters.status : "");
   };
-  const rows = q.data?.leads ?? [];
-  const total = q.data?.total ?? 0;
+  const rows = (q.data?.leads ?? []).filter((r) => !removedIds.has(r.id));
+  const total = Math.max(0, (q.data?.total ?? 0) - removedIds.size);
+  // 新鲜数据回来且已不含被删行时清掉乐观标记，避免总数重复扣减。
+  useEffect(() => {
+    if (!q.data || q.stale || removedIds.size === 0) return;
+    const present = new Set((q.data.leads ?? []).map((r) => r.id));
+    if ([...removedIds].some((id) => !present.has(id))) {
+      setRemovedIds((prev) => new Set([...prev].filter((id) => present.has(id))));
+    }
+  }, [q.data, q.stale, removedIds]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -141,16 +152,25 @@ export function Leads() {
   };
 
   const remove = async (l: Lead) => {
+    if (deletingId) return;
     if (!await confirmDialog(`确定删除线索「${l.company}」吗？删除后会移入垃圾箱，30 天后自动清除。`, { danger: true })) return;
+    setDeletingId(l.id);
+    setRemovedIds((prev) => new Set(prev).add(l.id));
     try {
       await apiClient(`/api/leads/${encodeURIComponent(l.id)}`, {
         method: "DELETE",
         body: JSON.stringify({ reason: "手动删除" }),
       });
       invalidateRelated("leads");
-      await q.refetch();
+      // 删掉本页最后一条且不在第一页：回上一页，别停在空页上。
+      if (rows.length <= 1 && page > 1) setPage((p) => p - 1);
+      else await q.refetch();
+      toast.success(`线索「${l.company}」已删除（移入垃圾箱）。`);
     } catch (err) {
+      setRemovedIds((prev) => { const next = new Set(prev); next.delete(l.id); return next; });
       toast.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -210,7 +230,7 @@ export function Leads() {
           <Spinner />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && total === 0 ? (
           <ListEmptyState noun="线索" keyword={keyword} onClear={() => setKeyword("")} title="还没有线索" hint="自动搜客跑起来后，线索会自动出现在这里；也可以手工录入。" action={<Button variant="subtle" onClick={openCreate}>新建线索</Button>} />
         ) : (
           <Table<Lead>

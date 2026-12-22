@@ -476,4 +476,30 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!dealsPage.includes("已全部显示") && dealsPage.includes("activeList.length > visibleCount") && dealsPage.includes("deals.length>visibleCount"), "商机总数不超过一页/已全部显示时不应显示加载胶囊，只在还有更多时出现（三视图同口径）");
 }
 
+// 全站模拟杂项批（2026-12-22）：新建置顶/计数口径/乐观删除/未知路由/未开通不假装。
+{
+  const ordersPage2 = read("./app/pages/Orders.tsx");
+  check(ordersPage2.includes("已新建，在第一页顶部") && ordersPage2.includes("setPage(1)") && ordersPage2.includes("highlightId"), "新建订单应清筛选回第一页并高亮");
+  check(read("../../backend/src/routes/orders.ts").includes("今日（上海）新建置顶"), "订单默认序应今日新建置顶");
+  const todoPage = read("./app/pages/Todo.tsx");
+  check(todoPage.includes("今日（上海）新建绝对置顶") && todoPage.includes("todo-list-") && todoPage.includes("selectedRowId={highlightId"), "新建待办应置顶第一页并高亮");
+  const dailyPage = read("./app/pages/DailyReports.tsx");
+  check(dailyPage.includes("每人每天一篇，同日再交会更新当天那篇、总数不变") && dailyPage.includes("当前筛选") && dailyPage.includes("result.created"), "日报应说清同日覆盖总数不变且页眉分清筛选/总数");
+  const dealsPage2 = read("./app/pages/Deals.tsx");
+  check(dealsPage2.includes("wonArchived") && dealsPage2.includes("其中已归档") && !dealsPage2.includes('d.stage === "成交" && !d.archivedAt'), "商机已成交计数应与成交分组同口径（含归档另注）");
+  const leaderboardPage = read("./app/pages/Leaderboard.tsx");
+  check(leaderboardPage.includes('formatMoney("USD"') && !leaderboardPage.includes("`¥"), "排行金额应 $ 口径不得写死 ¥");
+  check(read("./app/pages/Memos.tsx").includes("当前筛选") && read("./app/pages/Memos.tsx").includes("条备忘"), "备忘页眉应分清筛选数与总数");
+  check(approvalsPage.includes("dq.loading") && approvalsPage.includes("iq.data && dq.data"), "审批 loading/页眉应等单据待审请求，不能先报 0 条");
+  for (const page of ["Leads", "Suppliers", "Shipments"]) {
+    const src = read(`./app/pages/${page}.tsx`);
+    check(src.includes("removedIds") && src.includes("删除乐观移除") && src.includes("rows.length <= 1 && page > 1"), `${page} 删除应乐观移除且删空本页回上一页`);
+  }
+  check(router.includes('"not-found"') && read("./app/main.tsx").includes("页面不存在"), "未知路由应提示页面不存在，不得静默回仪表盘");
+  check(read("./app/pages/AiSteward.tsx").includes("/api/ai-steward/status") && read("./app/pages/AiSteward.tsx").includes("AI 管家未开通"), "AI 管家应进页探活标未开通");
+  check(read("../../backend/src/routes/ai-steward.ts").includes("/api/ai-steward/status"), "后端应有 AI 管家开通状态探活口");
+  check(read("./app/pages/GlobalMap.tsx").includes("dockerAvailable !== true"), "地图搜商家状态未确认可用时应禁用搜索");
+  check(read("./app/pages/Wecom.tsx").includes("指令回调端点已全部停用"), "企微端点全停用也应标未开通");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

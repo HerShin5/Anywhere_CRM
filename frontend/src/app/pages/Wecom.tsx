@@ -182,9 +182,9 @@ export function Wecom() {
         </div>
       </div>
 
-      {endpointsQ.data && endpoints.length === 0 && (
+      {endpointsQ.data && !endpoints.some((e) => !(e.disabled === true || e.enabled === false)) && (
         <NotEnabledNotice title="企业微信未开通（未配置回调）。" badge="未配置">
-          还没有指令回调端点，企微消息不会同步进来、也不能在企微里发指令操作 CRM。
+          {endpoints.length === 0 ? "还没有指令回调端点" : "指令回调端点已全部停用"}，企微消息不会同步进来、也不能在企微里发指令操作 CRM。
           需要企业微信后台的企业 ID、回调口令和 43 位密钥，点右上角「新建回调端点」配置后开通；
           没有这些凭证就先保持未开通，不要填假的。
         </NotEnabledNotice>
@@ -222,7 +222,7 @@ export function Wecom() {
         ) : messagesQ.error ? (
           <ErrorState error={messagesQ.error} onRetry={() => messagesQ.refetch()} />
         ) : messages.length === 0 ? (
-          <EmptyState title="暂无可见企微会话摘要" hint="企业微信消息同步后会出现在这里。" />
+          <EmptyState title="暂无可见企微会话摘要" hint={endpoints.some((e) => !(e.disabled === true || e.enabled === false)) ? "企业微信消息同步后会出现在这里。" : "企业微信未开通（未配置/已停用回调），消息不会同步进来；配置回调端点开通后再看这里。"} />
         ) : (
           <Table<WecomMessage>
             columns={[

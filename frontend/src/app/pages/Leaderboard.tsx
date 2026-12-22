@@ -10,6 +10,7 @@ import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Select, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
 import { AccordionSection } from "../components/Accordion";
+import { formatMoney } from "../currency";
 
 interface LeaderboardEntry {
   id: string;
@@ -33,7 +34,8 @@ interface LeaderboardResponse {
 }
 
 function money(n: number): string {
-  return `¥${Math.round(n).toLocaleString("zh-CN")}`;
+  // 成交金额全站 USD 口径：显示 $ 不是 ¥（与订单/商机/仪表盘一致，走统一币种工具）。
+  return formatMoney("USD", Math.round(n));
 }
 
 export function Leaderboard() {

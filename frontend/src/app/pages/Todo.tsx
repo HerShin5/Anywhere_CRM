@@ -10,6 +10,7 @@ import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
+import { shanghaiDateKey, shanghaiToday } from "../local-date";
 
 export interface Todo {
   id: string;
@@ -108,13 +109,22 @@ export function Todo() {
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
+  // 刚新建的待办高亮 + 表格重挂载计数（重挂载让 Table 内部分页回到第一页）。
+  const [highlightId, setHighlightId] = useState("");
+  const [listReset, setListReset] = useState(0);
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
   const now = useMemo(() => new Date(), []);
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
     const kw = keyword.trim().toLowerCase();
-    // 逾期组置顶且组内严格按截止时间升序（越早到期越靠前）；非逾期组保持新建倒序、id 兜底。
+    // 今日（上海）新建绝对置顶（刚建的必须在第一页第一眼看到，不能被上千条逾期压下去），
+    // 组内创建时间倒序；其余逾期组置顶且组内按截止时间升序；非逾期保持新建倒序、id 兜底。
+    const today = shanghaiToday(now);
     return [...list].sort((a, b) => {
+      const aToday = !!a.createdAt && shanghaiDateKey(a.createdAt) === today;
+      const bToday = !!b.createdAt && shanghaiDateKey(b.createdAt) === today;
+      if (aToday !== bToday) return aToday ? -1 : 1;
+      if (aToday && bToday) return String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || String(b.id).localeCompare(String(a.id));
       const aOverdue = isOverdue(a, now);
       const bOverdue = isOverdue(b, now);
       if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
@@ -181,7 +191,13 @@ export function Todo() {
         related: form.related.trim(),
       };
       if (showCreate) {
-        await apiClient("/api/todos", { method: "POST", body: JSON.stringify(payload) });
+        const created = await apiClient<{ todo?: { id: string } }>("/api/todos", { method: "POST", body: JSON.stringify(payload) });
+        // 新建置顶第一页：清掉可能把它滤掉的搜索/方式筛选、回第一页并高亮该行。
+        setKeyword("");
+        setFollowUpFilter("all");
+        setShowDone(false);
+        setHighlightId(created.todo?.id || "");
+        setListReset((n) => n + 1);
       } else if (editing) {
         await apiClient(`/api/todos/${encodeURIComponent(editing.id)}`, {
           method: "PATCH",
@@ -333,6 +349,8 @@ export function Todo() {
               },
             ]}
             rows={rows} pageSize={20}
+            key={`todo-list-${listReset}`}
+            selectedRowId={highlightId || undefined}
           />
         )}
       </Card>

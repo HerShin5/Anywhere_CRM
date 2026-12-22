@@ -97,6 +97,9 @@ export function Shipments() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   // 服务端分页+搜索：客户/发货单变多时不全量拉到前端过滤渲染。
   const [page, setPage] = useState(1);
+  // 删除乐观移除：确认后立刻消失，不等后端落库+重取；失败恢复。
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
+  const [deletingId, setDeletingId] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [debouncedKeyword]);
   const q = useQuery(`shipments-${debouncedKeyword}-${page}`, () =>
@@ -104,8 +107,15 @@ export function Shipments() {
       `/api/tools/shipments?page=${page}&pageSize=20${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
   );
-  const rows = q.data?.shipments ?? [];
-  const total = q.data?.total ?? 0;
+  const rows = (q.data?.shipments ?? []).filter((r) => !removedIds.has(r.id));
+  const total = Math.max(0, (q.data?.total ?? 0) - removedIds.size);
+  useEffect(() => {
+    if (!q.data || q.stale || removedIds.size === 0) return;
+    const present = new Set((q.data.shipments ?? []).map((r) => r.id));
+    if ([...removedIds].some((id) => !present.has(id))) {
+      setRemovedIds((prev) => new Set([...prev].filter((id) => present.has(id))));
+    }
+  }, [q.data, q.stale, removedIds]);
   // 关联订单/客户都下拉选，不再手填订单 id / 客户名。
   const ordersQ = useQuery("shipments-orders", () =>
     apiClient<{ orders: Array<{ id: string; orderNo: string; companyOrderNo?: string; customerName: string; status: string; amount: number; currency: string }> }>("/api/orders?page=1&pageSize=100"),
@@ -210,13 +220,22 @@ export function Shipments() {
   };
 
   const remove = async (s: Shipment) => {
+    if (deletingId) return;
     if (!await confirmDialog(`确定删除发货单「${s.trackingCode || s.shipmentNo || s.id}」吗？`, { danger: true })) return;
+    setDeletingId(s.id);
+    setRemovedIds((prev) => new Set(prev).add(s.id));
     try {
       await apiClient(`/api/tools/shipments/${encodeURIComponent(s.id)}`, { method: "DELETE" });
       invalidateRelated("shipments");
-      await q.refetch();
+      // 删掉本页最后一条且不在第一页：回上一页，别停在空页上。
+      if (rows.length <= 1 && page > 1) setPage((p) => p - 1);
+      else await q.refetch();
+      toast.success("发货单已删除。");
     } catch (err) {
+      setRemovedIds((prev) => { const next = new Set(prev); next.delete(s.id); return next; });
       toast.error(err instanceof Error ? err.message : "删除失败");
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -253,7 +272,7 @@ export function Shipments() {
           <Spinner />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && total === 0 ? (
           <ListEmptyState noun="发货单" keyword={keyword} onClear={() => setKeyword("")} title="还没有发货单" hint="订单发货后，在这里跟踪承运商物流状态；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建发货单</Button>} />
         ) : (
           <Table<Shipment>

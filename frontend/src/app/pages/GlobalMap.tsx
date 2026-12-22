@@ -123,17 +123,19 @@ export function GlobalMap() {
 
       {formError && <ErrorState error={new Error(formError)} />}
 
-      {statusQ.data && !statusQ.data.dockerAvailable && (
+      {((statusQ.data && !statusQ.data.dockerAvailable) || statusQ.error) && (
         <NotEnabledNotice title="地图搜商家未开通。">
-          服务器上的地图搜索服务还没跑起来，下面的搜索按钮已灰掉；服务开通后这里会自动恢复可用，不用改配置。
+          {statusQ.error && !statusQ.data
+            ? "搜索服务状态没查到，先按未开通处理，下面的搜索已灰掉；点右上角「刷新状态」重试，服务开通后这里会自动恢复可用。"
+            : "服务器上的地图搜索服务还没跑起来，下面的搜索已灰掉；服务开通后这里会自动恢复可用，不用改配置。"}
         </NotEnabledNotice>
       )}
 
       <Card title="搜索商家">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Input placeholder="关键词，如：auto parts distributor" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
-          <Input placeholder="地区，如：Los Angeles, CA" value={region} onChange={(e) => setRegion(e.target.value)} style={{ width: 240 }} />
-          <Button magnetic onClick={search} disabled={searching || !keyword.trim() || !region.trim() || statusQ.data?.dockerAvailable === false}>
+          <Input placeholder="关键词，如：auto parts distributor" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} disabled={statusQ.data?.dockerAvailable !== true} />
+          <Input placeholder="地区，如：Los Angeles, CA" value={region} onChange={(e) => setRegion(e.target.value)} style={{ width: 240 }} disabled={statusQ.data?.dockerAvailable !== true} />
+          <Button magnetic onClick={search} disabled={searching || !keyword.trim() || !region.trim() || statusQ.data?.dockerAvailable !== true}>
             {searching ? "搜索中…" : "搜索"}
           </Button>
         </div>

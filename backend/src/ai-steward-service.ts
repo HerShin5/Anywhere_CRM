@@ -210,7 +210,7 @@ export async function parseStewardIntent(
   user: SessionUser
 ): Promise<StewardParsedIntent> {
   const config = getAiConfig(user);
-  if (!config?.enabled || !config.apiKey) {
+  if (!config?.enabled || !config.apiKey || !config.baseUrl || !config.model) {
     throw new Error("AI 管家未开通：还没配置 AI 模型，配好后才能用一句话操作 CRM；其他功能不受影响。");
   }
 

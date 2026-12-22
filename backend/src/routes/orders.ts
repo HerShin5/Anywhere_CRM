@@ -15,7 +15,7 @@ import { filterRowsAndMarkDeleted, getStore } from "../store.js";
 import { checkOrderTransition, clearForwardTimestamps, deriveOrder, ensureOrderForWonDeal, nextOrderNo, nextSplitSeq, ORDER_STATUS_LABELS, statusForMilestone, orderShipments, recalcShippedQty, sumOrderItems, syncOrderFulfillment } from "../order-service.js";
 import { asyncRoute, fileIsAdmin, loadAccessibleFile, orderVisible } from "../server-core.js";
 import { excelNumber, sendXlsxDownload } from "../excel-export.js";
-import { shanghaiToday } from "../local-date.js";
+import { shanghaiDateKey, shanghaiToday } from "../local-date.js";
 import { pageMeta, paginate, parsePagination } from "../pagination.js";
 import { auditOp } from "../audit-log.js";
 import { checkIdempotency, idempotencyFingerprint, readIdempotencyKey, recordIdempotency } from "../idempotency-registry.js";
@@ -185,6 +185,16 @@ export function registerOrdersRoutes(app: Express) {
         return text.includes(keyword);
       })
       .sort((left, right) => {
+        // 今日（上海）新建置顶：刚建的订单必须在第一页第一眼看到，
+        // 不能被逾期/有预计发货日的存量订单压到后面（新建单通常还没填发货日）。
+        // 多条今日新建按创建时间倒序；非今日新建仍按原口径：逾期→发货日→创建时间倒序。
+        const today = shanghaiToday(now);
+        const leftToday = shanghaiDateKey(left.createdAt) === today;
+        const rightToday = shanghaiDateKey(right.createdAt) === today;
+        if (leftToday !== rightToday) return leftToday ? -1 : 1;
+        if (leftToday && rightToday) {
+          return String(right.createdAt).localeCompare(String(left.createdAt)) || String(right.id).localeCompare(String(left.id));
+        }
         if (left.derived.isOverdue !== right.derived.isOverdue) return left.derived.isOverdue ? -1 : 1;
         if (left.expectedShipAt && right.expectedShipAt && left.expectedShipAt !== right.expectedShipAt) {
           return left.expectedShipAt < right.expectedShipAt ? -1 : 1;
