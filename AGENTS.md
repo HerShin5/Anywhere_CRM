@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 商机看板改 C 版：左阶段栏点选+右该阶段列表 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 大哥三版预览选 C：看板不再竖列，左栏阶段名+计数+金额（选中蓝、空阶段合并一行内含各阶段名可点可拖放），右该阶段商机列表（标题/客户/负责人/下一步/闲置/金额，加载更多吸底常显带已显示数）；拖行到左侧阶段名改阶段保留推进确认框，···改阶段保留；搜索/闲置筛选变化重置自动选第一个有商机阶段，搜索空清除不回退；阶段/列表视图不动。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 82d6313 币种手输框布局修复（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 2b807939本地/服务器一致，正式重建gateway 82d6313 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-C18_vWqi.js与本地一致、health ok、backend近5分钟error0，镜像当前82d6313/上一版4c5441a/回滚5627908三版，磁盘59%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 币种手输框布局修复：换行到下拉下方不溢出 | frontend ui.tsx/app.css/self-test、AGENTS.md | 复验发现窄列里下拉+手输框并排重叠溢出弹窗、标签竖排（弹窗.input满宽规则顶掉手输框96px）。CurrencyInput改纵向：下拉满宽单行省略、手输框换行到下方满宽，选项文案缩为其他币种；self-test加断言310项过、frontend build过。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 4c5441a 币种真下拉（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 59724397本地/服务器一致，正式重建gateway 4c5441a --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-ag5eI9is.js与本地一致含迪拜迪拉姆/其他币种、health ok、backend近5分钟error0，镜像当前4c5441a/上一版5627908/回滚5e3bd0e三版，磁盘58%。未做大哥登录态真点验收。本行仅文档 |

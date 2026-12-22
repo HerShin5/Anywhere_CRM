@@ -169,6 +169,8 @@ export function Deals() {
   const [stageBaseline, setStageBaseline] = useState<string | null>(null);
   const [visibleCount,setVisibleCount]=useState(20);
   const [idleOnly, setIdleOnly] = useState(false);
+  // C 版看板：左阶段栏点选，null=自动选第一个有商机的阶段；搜索/闲置筛选变化时重置回自动。
+  const [boardStage, setBoardStage] = useState<DealStage | null>(null);
   const q = useQuery("deals", () => api.deals.list());
   // 新建/编辑商机要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
@@ -367,7 +369,7 @@ export function Deals() {
               <span>在途 {stats.openCount}（不含已成交 {stats.wonCount}）{stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 {stats.dueThisWeek}</span>
               {stats.idle ? (
                 <button type="button" className={`deals-idle-filter${idleOnly ? " is-on" : ""}`} aria-pressed={idleOnly}
-                  onClick={() => { setIdleOnly((v) => !v); setVisibleCount(20); }}>
+                  onClick={() => { setIdleOnly((v) => !v); setVisibleCount(20); setBoardStage(null); }}>
                   闲置超 7 天 {stats.idle}{idleOnly ? " · 只看这些，点我取消" : " · 点我只看这些"}
                 </button>
               ) : null}
@@ -377,7 +379,7 @@ export function Deals() {
         </div>
       </div>
       <div className="deals-toolbar">
-        <Input className="deals-search" placeholder="搜索商机、产品、客户" value={keyword} onChange={(e) => {setKeyword(e.target.value);setVisibleCount(20);}} aria-label="搜索商机、产品、客户" />
+        <Input className="deals-search" placeholder="搜索商机、产品、客户" value={keyword} onChange={(e) => {setKeyword(e.target.value);setVisibleCount(20);setBoardStage(null);}} aria-label="搜索商机、产品、客户" />
         <div className="deals-view-pill" role="group" aria-label="视图切换">
           <button aria-pressed={view === "stage"} className={view === "stage" ? "is-on" : ""} onClick={() => switchView("stage")}>阶段</button>
           <button aria-pressed={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => switchView("list")}>列表</button>
@@ -462,87 +464,92 @@ export function Deals() {
           </div>
         </Card>
       ) : (
-        <div className="kanban" style={{ gridTemplateColumns: `repeat(${Math.max(1, DEAL_STAGES.filter((stage) => byStage(stage).length > 0).length)}, minmax(230px, 1fr))${DEAL_STAGES.some((stage) => byStage(stage).length === 0) ? " 148px" : ""}` }}>
-          {DEAL_STAGES.filter((stage) => byStage(stage).length > 0).map((stage) => {
-            const list = byStage(stage);
-            const totalsByCurrency = new Map<string, number>();
-            for (const d of list) totalsByCurrency.set((d.currency || "USD").toUpperCase(), (totalsByCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
-            const totalText = [...totalsByCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
-            const dropProps = {
-              onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDragOverStage(stage); },
-              onDragLeave: () => setDragOverStage((v) => (v === stage ? null : v)),
-              onDrop: (e: React.DragEvent) => {
-                e.preventDefault(); setDragOverStage(null);
-                const id = e.dataTransfer.getData("text/plain") || dragDealId;
-                const deal = allDeals.find((d) => d.id === id);
-                setDragDealId(null);
-                if (deal) void changeStage(deal, stage);
-              },
-            };
-            return (
-              <section key={stage} className="kanban-col" aria-label={`${stage}阶段商机`} {...dropProps}
-                style={dragOverStage === stage ? { outline: "2px dashed var(--brand)", outlineOffset: -2 } : undefined}>
-                <div className="kanban-col-head">
-                  <span className="kanban-col-title">{stage} · {list.length}</span>
-                  <span className="kanban-col-count">{totalText}</span>
+        (() => {
+          // C 版看板：左阶段栏（名+计数+金额，选中蓝，空阶段合并一行）+ 右该阶段商机列表。
+          const stageTotal = (stage: DealStage) => {
+            const totals = new Map<string, number>();
+            for (const d of byStage(stage)) totals.set((d.currency || "USD").toUpperCase(), (totals.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
+            return [...totals.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
+          };
+          const nonEmpty = DEAL_STAGES.filter((stage) => byStage(stage).length > 0);
+          const emptyStages = DEAL_STAGES.filter((stage) => byStage(stage).length === 0);
+          const activeStage: DealStage = boardStage ?? nonEmpty[0] ?? DEAL_STAGES[0];
+          const activeList = byStage(activeStage);
+          const dropProps = (stage: DealStage) => ({
+            onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDragOverStage(stage); },
+            onDragLeave: () => setDragOverStage((v) => (v === stage ? null : v)),
+            onDrop: (e: React.DragEvent) => {
+              e.preventDefault(); setDragOverStage(null);
+              const id = e.dataTransfer.getData("text/plain") || dragDealId;
+              const deal = allDeals.find((d) => d.id === id);
+              setDragDealId(null);
+              if (deal) void changeStage(deal, stage);
+            },
+          });
+          return (
+            <div className="deals-board-c">
+              <nav className="deals-board-stages" aria-label="商机阶段">
+                {nonEmpty.map((stage) => (
+                  <button key={stage} type="button" aria-pressed={stage === activeStage}
+                    className={`deals-board-stage${stage === activeStage ? " is-on" : ""}${dragOverStage === stage ? " is-drop" : ""}`}
+                    onClick={() => { setBoardStage(stage); setVisibleCount(20); }} {...dropProps(stage)}>
+                    <span className="deals-board-stage-main"><span>{stage}</span><b>{byStage(stage).length}</b></span>
+                    <span className="deals-board-stage-amt">{stageTotal(stage)}</span>
+                  </button>
+                ))}
+                {emptyStages.length > 0 && (
+                  <div className="deals-board-stage deals-board-stage-empty" aria-label="空阶段">
+                    <span className="deals-board-stage-main"><span>空阶段</span><b>0</b></span>
+                    <span className="deals-board-empty-names">
+                      {emptyStages.map((stage) => (
+                        <button key={stage} type="button" aria-pressed={stage === activeStage}
+                          className={`deals-board-empty-name${stage === activeStage ? " is-on" : ""}${dragOverStage === stage ? " is-drop" : ""}`}
+                          onClick={() => { setBoardStage(stage); setVisibleCount(20); }} {...dropProps(stage)}>{stage}</button>
+                      ))}
+                    </span>
+                  </div>
+                )}
+              </nav>
+              <section className="deals-board-list" aria-label={`${activeStage}阶段商机`}>
+                <div className="deals-board-list-head">
+                  <span>{activeStage} · {activeList.length}</span>
+                  <span>{stageTotal(activeStage)}</span>
                 </div>
-                <div className="kanban-col-scroll">
-                  {list.slice(0, visibleCount).map((d: Deal, i: number) => {
+                {activeList.length === 0 ? (
+                  <EmptyState compact title="暂无商机" hint={`「${activeStage}」阶段现在没有商机，拖商机到左侧阶段名可改到这一阶段。`} />
+                ) : (<>
+                  {activeList.slice(0, visibleCount).map((d: Deal, i: number) => {
                     const idle = idleDays(d);
                     return (
                       <div key={d.id} data-deal-id={d.id}
-                        className={`kanban-card kanban-card-enter${d.id === highlightId ? " is-highlight" : ""}`}
+                        className={`deals-board-row kanban-card-enter${d.id === highlightId ? " is-highlight" : ""}`}
                         style={{ "--i": i, cursor: "grab", opacity: dragDealId === d.id ? 0.5 : 1 } as React.CSSProperties}
                         draggable={stageChangingId !== d.id}
                         onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
                         onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}>
-                        <div className="kanban-card-top">
-                          <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
-                          <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} />
+                        <div className="deals-board-row-main">
+                          <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} />
+                            {idle !== null && idle >= 1 && <span className={`deal-idle-badge${idle > 7 ? " is-warn" : ""}`}>闲置 {idle} 天</span>}
+                          </div>
+                          <div className="kanban-card-meta">{[companyById.get(d.customerId), ownerName(d)].filter(Boolean).join(" · ") || "—"}</div>
+                          <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}{d.nextAction ? ` · 下一步：${d.nextAction}` : ""}</div>
                         </div>
-                        <div className="kanban-card-meta">{[companyById.get(d.customerId), ownerName(d)].filter(Boolean).join(" · ") || "—"}</div>
-                        <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div>
-                        <div className="kanban-card-amount-row">
-                          <span className="kanban-card-amount">{moneyText(d.amount, d.currency)}</span>
-                          {idle !== null && idle >= 1 && <span className={`deal-idle-badge${idle > 7 ? " is-warn" : ""}`}>闲置 {idle} 天</span>}
-                        </div>
-                        {d.nextAction && <div className="kanban-card-meta">下一步：{d.nextAction}</div>}
+                        <div className="kanban-card-amount">{moneyText(d.amount, d.currency)}</div>
+                        <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} />
                       </div>
                     );
                   })}
-                </div>
-                {list.length > visibleCount && (
-                  <button type="button" className="kanban-col-more" onClick={() => setVisibleCount((v) => v + 50)}>
-                    加载更多（已显示 {Math.min(visibleCount, list.length)} / {list.length}）
-                  </button>
-                )}
-              </section>
-            );
-          })}
-          {DEAL_STAGES.some((stage) => byStage(stage).length === 0) && (
-            <section className="kanban-col kanban-col-empty-merged" aria-label="空阶段">
-              <div className="kanban-col-head"><span className="kanban-col-title">空阶段</span></div>
-              <div className="kanban-empty-box">
-                {DEAL_STAGES.filter((stage) => byStage(stage).length === 0).map((stage) => (
-                  <div key={stage} className="kanban-empty-stage"
-                    onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage); }}
-                    onDragLeave={() => setDragOverStage((v) => (v === stage ? null : v))}
-                    onDrop={(e) => {
-                      e.preventDefault(); setDragOverStage(null);
-                      const id = e.dataTransfer.getData("text/plain") || dragDealId;
-                      const deal = allDeals.find((d) => d.id === id);
-                      setDragDealId(null);
-                      if (deal) void changeStage(deal, stage);
-                    }}
-                    style={dragOverStage === stage ? { outline: "2px dashed var(--brand)", outlineOffset: -2 } : undefined}>
-                    {stage} · 0
+                  <div className="deals-board-more">
+                    <span>已显示 {Math.min(visibleCount, activeList.length)} / {activeList.length}</span>
+                    {activeList.length > visibleCount
+                      ? <button type="button" className="kanban-col-more deals-board-more-btn" onClick={() => setVisibleCount((v) => v + 50)}>加载更多（还剩 {activeList.length - visibleCount} 条）</button>
+                      : <span className="deals-board-more-done">已全部显示</span>}
                   </div>
-                ))}
-                <div className="kanban-empty-text">暂无商机</div>
-              </div>
-            </section>
-          )}
-        </div>
+                </>)}
+              </section>
+            </div>
+          );
+        })()
       )}
 
       {view !== "board" && deals.length>visibleCount && <div className="deals-load-more"><Button variant="subtle" onClick={()=>setVisibleCount(v=>v+50)}>显示更多（已显示 {Math.min(visibleCount,deals.length)} / {deals.length}）</Button></div>}

@@ -446,8 +446,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   // 不能只在真空（allDeals 为空）时才渲染、阶段/看板视图露出「暂无商机」无按钮。
   const dealsPage = read("./app/pages/Deals.tsx");
   check(dealsPage.includes(") : deals.length === 0 ? (") && !dealsPage.includes("deals-no-match"), "商机页搜索无果应整区走 ListEmptyState 给清除搜索，三视图一致");
-  // 2026-12-22 看板按预览：列内滚动/空阶段合并收窄/卡片删重复下拉改···改阶段/金额两位/闲置筛选
-  check(dealsPage.includes("kanban-col-scroll") && dealsPage.includes("kanban-col-empty-merged") && dealsPage.includes("onStage={changeStage}"), "看板应列内滚动、空阶段合并收窄、改阶段收进···菜单");
+  // 2026-12-22 看板 C 版（大哥选）：左阶段栏点选/空阶段合并一行/右列表/拖到阶段名/···改阶段
+  check(dealsPage.includes("deals-board-c") && dealsPage.includes("deals-board-stages") && dealsPage.includes("deals-board-empty-name") && dealsPage.includes("onStage={changeStage}"), "看板 C 版应左阶段栏+空阶段合并+右列表，改阶段收进···菜单");
   check(dealsPage.includes("minimumFractionDigits: 2") && dealsPage.includes("不含已成交") && dealsPage.includes("deals-idle-filter"), "商机金额应统一两位小数、在途注明不含成交、闲置可点筛选");
   check(dealsPage.includes("按下一步时间升序") && dealsPage.includes("listDeals"), "列表视图应按下一步时间升序并注明口径");
 }
