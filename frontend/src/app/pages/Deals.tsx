@@ -24,7 +24,8 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 export function moneyText(amount: number, currency?: string): string {
   const code = (currency || "USD").toUpperCase();
   const symbol = currencySymbol(code);
-  return symbol ? `${symbol}${amount.toLocaleString()}` : `${code} ${amount.toLocaleString()}`;
+  const text = amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return symbol ? `${symbol}${text}` : `${code} ${text}`;
 }
 
 interface FormState {
@@ -67,9 +68,10 @@ function StageSelect({ value, disabled, onPick, pill }: { value: DealStage; disa
 
 /** 卡片/列表行操作菜单：编辑/归档/删除收进 ···（Radix DropdownMenu，
  * 键盘上下/Esc/焦点归还/贴边翻转由 Radix 接管，扁平发丝线与顶栏菜单同口径）。 */
-function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove }: {
+function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove, onStage }: {
   deal: Deal; canDelete: boolean;
   onEdit: (d: Deal) => void; onArchive: (d: Deal) => void; onRemove: (d: Deal) => void;
+  onStage?: (d: Deal, stage: DealStage) => void;
 }) {
   return (
     <DropdownMenuPrimitive.Root modal={false}>
@@ -80,6 +82,19 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove }: {
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content className="topbar-dropdown deal-menu" sideOffset={6} align="end" aria-label="商机操作">
           <DropdownMenuPrimitive.Item className="topbar-menu-item" onSelect={() => onEdit(deal)}>编辑</DropdownMenuPrimitive.Item>
+          {onStage && (
+            <DropdownMenuPrimitive.Sub>
+              <DropdownMenuPrimitive.SubTrigger className="topbar-menu-item">改阶段<span className="deal-menu-hint">{deal.stage} ›</span></DropdownMenuPrimitive.SubTrigger>
+              <DropdownMenuPrimitive.Portal>
+                <DropdownMenuPrimitive.SubContent className="topbar-dropdown deal-menu" sideOffset={4} alignOffset={-4}>
+                  {DEAL_STAGES.map((stage) => (
+                    <DropdownMenuPrimitive.Item key={stage} className="topbar-menu-item" disabled={stage === deal.stage}
+                      onSelect={() => onStage(deal, stage)}>{stage}{stage === deal.stage && <span className="deal-menu-hint">当前</span>}</DropdownMenuPrimitive.Item>
+                  ))}
+                </DropdownMenuPrimitive.SubContent>
+              </DropdownMenuPrimitive.Portal>
+            </DropdownMenuPrimitive.Sub>
+          )}
           <DropdownMenuPrimitive.Item className="topbar-menu-item" disabled={deal.stage !== "成交"}
             onSelect={() => onArchive(deal)}>
             归档{deal.stage !== "成交" && <span className="deal-menu-hint">只有已成交可归档</span>}
@@ -96,6 +111,14 @@ function DealActionsMenu({ deal, canDelete, onEdit, onArchive, onRemove }: {
 /** 上海时区今天的日期串（YYYY-MM-DD），统计口径与全站一致。 */
 function shanghaiToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
+}
+
+/** 闲置天数：阶段变更至今整天数；无时间/已关闭不显示。 */
+export function idleDays(deal: Deal): number | null {
+  if (!deal.stageChangedAt || deal.stage === "成交" || deal.stage === "丢单" || deal.archivedAt) return null;
+  const t = Date.parse(deal.stageChangedAt);
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
 }
 
 const EMPTY_FORM: FormState = {
@@ -145,24 +168,36 @@ export function Deals() {
   const [stageError, setStageError] = useState("");
   const [stageBaseline, setStageBaseline] = useState<string | null>(null);
   const [visibleCount,setVisibleCount]=useState(20);
+  const [idleOnly, setIdleOnly] = useState(false);
   const q = useQuery("deals", () => api.deals.list());
   // 新建/编辑商机要选客户：团队客户列表。
   const customersQ = useQuery("customers-team", () => api.customers.list("team"));
   const customers: Customer[] = customersQ.data?.customers ?? [];
+  const membersQ = useQuery("members", () => api.members.list());
+  const ownerById = useMemo(() => new Map((membersQ.data?.accounts ?? []).map((m) => [m.id, m.name])), [membersQ.data]);
+  const ownerName = (d: Deal) => ownerById.get(d.ownerId) || (user && d.ownerId === user.id ? user.name : "");
   const allDeals = q.data?.deals ?? [];
   const companyById = useMemo(() => new Map(customers.map((c) => [c.id, c.company])), [customers]);
-  const deals = useMemo(() => {
+  const searchedDeals = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return allDeals;
     return allDeals.filter((d) =>
       [d.title, d.product, d.nextAction, companyById.get(d.customerId)].some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [allDeals, keyword, companyById]);
+  const deals = useMemo(
+    () => (idleOnly ? searchedDeals.filter((d) => (idleDays(d) ?? 0) > 7) : searchedDeals),
+    [searchedDeals, idleOnly],
+  );
+  const listDeals = useMemo(() => [...deals].sort((a, b) =>
+    (a.nextActionAt || "9999").localeCompare(b.nextActionAt || "9999")
+    || DEAL_STAGES.indexOf(a.stage) - DEAL_STAGES.indexOf(b.stage)
+    || a.title.localeCompare(b.title)), [deals]);
   const byStage = (stage: string) => deals.filter((d) => d.stage === stage);
   // 一行统计（真实计算，基于当前搜索筛选结果）：在途=未成交/未丢单/未归档；
   // 本周要跟=下一步时间在本周日（含）之前（含已逾期）；闲置=阶段超 7 天未变（无时间数据不显示该项）。
   const stats = useMemo(() => {
-    const open = deals.filter((d) => d.stage !== "成交" && d.stage !== "丢单" && !d.archivedAt);
+    const open = searchedDeals.filter((d) => d.stage !== "成交" && d.stage !== "丢单" && !d.archivedAt);
     const byCurrency = new Map<string, number>();
     for (const d of open) byCurrency.set((d.currency || "USD").toUpperCase(), (byCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
     const amountText = [...byCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
@@ -173,8 +208,8 @@ export function Deals() {
     const dueThisWeek = open.filter((d) => d.nextActionAt && d.nextActionAt.slice(0, 10) <= sundayText).length;
     const withStageTime = open.filter((d) => d.stageChangedAt && !Number.isNaN(Date.parse(d.stageChangedAt)));
     const idle = withStageTime.filter((d) => Date.now() - Date.parse(d.stageChangedAt!) > 7 * 24 * 3600 * 1000).length;
-    return { openCount: open.length, amountText, dueThisWeek, idle: withStageTime.length ? idle : null };
-  }, [deals]);
+    return { openCount: open.length, wonCount: searchedDeals.filter((d) => d.stage === "成交" && !d.archivedAt).length, amountText, dueThisWeek, idle: withStageTime.length ? idle : null };
+  }, [searchedDeals]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -328,9 +363,16 @@ export function Deals() {
         <div className="deals-head-title">
           <h1>商机</h1>
           <p className="deals-subtitle" aria-label="商机统计">
-            {q.data
-              ? `在途 ${stats.openCount}${stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 ${stats.dueThisWeek}${stats.idle ? ` · 闲置超 7 天 ${stats.idle}` : ""}${keyword.trim() ? ` · 筛选后 ${deals.length} / ${allDeals.length}` : ""}`
-              : "加载中"}
+            {q.data ? (<>
+              <span>在途 {stats.openCount}（不含已成交 {stats.wonCount}）{stats.amountText ? ` · ${stats.amountText}` : ""} · 本周要跟 {stats.dueThisWeek}</span>
+              {stats.idle ? (
+                <button type="button" className={`deals-idle-filter${idleOnly ? " is-on" : ""}`} aria-pressed={idleOnly}
+                  onClick={() => { setIdleOnly((v) => !v); setVisibleCount(20); }}>
+                  闲置超 7 天 {stats.idle}{idleOnly ? " · 只看这些，点我取消" : " · 点我只看这些"}
+                </button>
+              ) : null}
+              {keyword.trim() ? <span> · 筛选后 {searchedDeals.length} / {allDeals.length}</span> : null}
+            </>) : "加载中"}
           </p>
         </div>
       </div>
@@ -349,7 +391,12 @@ export function Deals() {
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : deals.length === 0 ? (
         <Card>
-          <ListEmptyState compact noun="商机" keyword={keyword} onClear={() => setKeyword("")} title="还没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建商机</Button>} />
+          {idleOnly && searchedDeals.length > 0 ? (
+            <EmptyState compact title="没有闲置超 7 天的商机" hint="当前搜索范围内没有阶段超 7 天未变的商机，清除筛选可查看全部商机。"
+              action={<Button variant="subtle" onClick={() => setIdleOnly(false)}>清除筛选</Button>} />
+          ) : (
+            <ListEmptyState compact noun="商机" keyword={keyword} onClear={() => { setKeyword(""); setIdleOnly(false); }} title="还没有商机" hint="客户推进到报价阶段后，会自动出现在这里；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建商机</Button>} />
+          )}
         </Card>
       ) : view === "stage" ? (
         <div className="deals-groups">
@@ -392,11 +439,12 @@ export function Deals() {
         </div>
       ) : view === "list" ? (
         <Card>
+          <div className="deals-list-note">按下一步时间升序（越早越靠前），同日按阶段顺序</div>
           <div className="table-wrap">
             <table className="table deals-table">
-              <thead><tr><th>商机</th><th>客户</th><th>阶段</th><th>金额</th><th>下一步</th><th>下一步时间</th><th aria-label="操作" /></tr></thead>
+              <thead><tr><th>商机</th><th>客户</th><th>阶段</th><th className="num">金额</th><th>下一步</th><th>下一步时间</th><th aria-label="操作" /></tr></thead>
               <tbody>
-                {deals.slice(0,visibleCount).map((d) => (
+                {listDeals.slice(0,visibleCount).map((d) => (
                   <tr key={d.id} data-deal-id={d.id} className={d.id === highlightId ? "is-highlight" : undefined}>
                     <td><div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
                       <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div></td>
@@ -414,64 +462,90 @@ export function Deals() {
           </div>
         </Card>
       ) : (
-        <div className="kanban">
-          {DEAL_STAGES.map((stage) => {
+        <div className="kanban" style={{ gridTemplateColumns: `repeat(${Math.max(1, DEAL_STAGES.filter((stage) => byStage(stage).length > 0).length)}, minmax(230px, 1fr))${DEAL_STAGES.some((stage) => byStage(stage).length === 0) ? " 148px" : ""}` }}>
+          {DEAL_STAGES.filter((stage) => byStage(stage).length > 0).map((stage) => {
             const list = byStage(stage);
             const totalsByCurrency = new Map<string, number>();
-            for (const d of list) totalsByCurrency.set((d.currency || "CNY").toUpperCase(), (totalsByCurrency.get((d.currency || "CNY").toUpperCase()) || 0) + d.amount);
-            const totalText = [...totalsByCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ") || moneyText(0);
+            for (const d of list) totalsByCurrency.set((d.currency || "USD").toUpperCase(), (totalsByCurrency.get((d.currency || "USD").toUpperCase()) || 0) + d.amount);
+            const totalText = [...totalsByCurrency.entries()].map(([c, v]) => moneyText(v, c)).join(" + ");
+            const dropProps = {
+              onDragOver: (e: React.DragEvent) => { e.preventDefault(); setDragOverStage(stage); },
+              onDragLeave: () => setDragOverStage((v) => (v === stage ? null : v)),
+              onDrop: (e: React.DragEvent) => {
+                e.preventDefault(); setDragOverStage(null);
+                const id = e.dataTransfer.getData("text/plain") || dragDealId;
+                const deal = allDeals.find((d) => d.id === id);
+                setDragDealId(null);
+                if (deal) void changeStage(deal, stage);
+              },
+            };
             return (
-              <div
-                key={stage}
-                className="kanban-col"
-                onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage); }}
-                onDragLeave={() => setDragOverStage((v) => (v === stage ? null : v))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOverStage(null);
-                  const id = e.dataTransfer.getData("text/plain") || dragDealId;
-                  const deal = allDeals.find((d) => d.id === id);
-                  setDragDealId(null);
-                  if (deal) void changeStage(deal, stage as DealStage);
-                }}
-                style={dragOverStage === stage ? { outline: "2px dashed var(--accent, #d97706)", outlineOffset: -2 } : undefined}
-              >
+              <section key={stage} className="kanban-col" aria-label={`${stage}阶段商机`} {...dropProps}
+                style={dragOverStage === stage ? { outline: "2px dashed var(--brand)", outlineOffset: -2 } : undefined}>
                 <div className="kanban-col-head">
-                  <span className="kanban-col-title">{stage}</span>
-                  <span className="kanban-col-count">
-                    {list.length} · {totalText}
-                  </span>
+                  <span className="kanban-col-title">{stage} · {list.length}</span>
+                  <span className="kanban-col-count">{totalText}</span>
                 </div>
-                {list.length === 0 && <div className="kanban-col-empty">暂无商机</div>}
-                {list.slice(0,visibleCount).map((d: Deal, i: number) => (
-                  <div
-                    key={d.id}
-                    data-deal-id={d.id}
-                    className={`kanban-card kanban-card-enter${d.id === highlightId ? " is-highlight" : ""}`}
-                    style={{ "--i": i, cursor: "grab", opacity: dragDealId === d.id ? 0.5 : 1 } as React.CSSProperties}
-                    draggable={stageChangingId !== d.id}
-                    onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
-                    onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}
-                  >
-                    <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
-                    <div className="kanban-card-meta">
-                      {d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}
-                    </div>
-                    <div className="kanban-card-meta num">{moneyText(d.amount, d.currency)}</div>
-                    {d.nextAction && <div className="kanban-card-meta">下一步：{d.nextAction}</div>}
-                    <div className="kanban-card-actions">
-                      <StageSelect value={d.stage} disabled={stageChangingId === d.id} onPick={(s) => changeStage(d, s)} />
-                      <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                <div className="kanban-col-scroll">
+                  {list.slice(0, visibleCount).map((d: Deal, i: number) => {
+                    const idle = idleDays(d);
+                    return (
+                      <div key={d.id} data-deal-id={d.id}
+                        className={`kanban-card kanban-card-enter${d.id === highlightId ? " is-highlight" : ""}`}
+                        style={{ "--i": i, cursor: "grab", opacity: dragDealId === d.id ? 0.5 : 1 } as React.CSSProperties}
+                        draggable={stageChangingId !== d.id}
+                        onDragStart={(e) => { setDragDealId(d.id); e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; }}
+                        onDragEnd={() => { setDragDealId(null); setDragOverStage(null); }}>
+                        <div className="kanban-card-top">
+                          <div className="kanban-card-title">{d.title}<SampleBadge name={d.title} /></div>
+                          <DealActionsMenu deal={d} canDelete={canDeleteDeal} onEdit={openEdit} onArchive={archiveDeal} onRemove={remove} onStage={changeStage} />
+                        </div>
+                        <div className="kanban-card-meta">{[companyById.get(d.customerId), ownerName(d)].filter(Boolean).join(" · ") || "—"}</div>
+                        <div className="kanban-card-meta">{d.product || "—"} · {d.quantity} × {moneyText(d.unitPrice, d.currency)}</div>
+                        <div className="kanban-card-amount-row">
+                          <span className="kanban-card-amount">{moneyText(d.amount, d.currency)}</span>
+                          {idle !== null && idle >= 1 && <span className={`deal-idle-badge${idle > 7 ? " is-warn" : ""}`}>闲置 {idle} 天</span>}
+                        </div>
+                        {d.nextAction && <div className="kanban-card-meta">下一步：{d.nextAction}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+                {list.length > visibleCount && (
+                  <button type="button" className="kanban-col-more" onClick={() => setVisibleCount((v) => v + 50)}>
+                    加载更多（已显示 {Math.min(visibleCount, list.length)} / {list.length}）
+                  </button>
+                )}
+              </section>
             );
           })}
+          {DEAL_STAGES.some((stage) => byStage(stage).length === 0) && (
+            <section className="kanban-col kanban-col-empty-merged" aria-label="空阶段">
+              <div className="kanban-col-head"><span className="kanban-col-title">空阶段</span></div>
+              <div className="kanban-empty-box">
+                {DEAL_STAGES.filter((stage) => byStage(stage).length === 0).map((stage) => (
+                  <div key={stage} className="kanban-empty-stage"
+                    onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage); }}
+                    onDragLeave={() => setDragOverStage((v) => (v === stage ? null : v))}
+                    onDrop={(e) => {
+                      e.preventDefault(); setDragOverStage(null);
+                      const id = e.dataTransfer.getData("text/plain") || dragDealId;
+                      const deal = allDeals.find((d) => d.id === id);
+                      setDragDealId(null);
+                      if (deal) void changeStage(deal, stage);
+                    }}
+                    style={dragOverStage === stage ? { outline: "2px dashed var(--brand)", outlineOffset: -2 } : undefined}>
+                    {stage} · 0
+                  </div>
+                ))}
+                <div className="kanban-empty-text">暂无商机</div>
+              </div>
+            </section>
+          )}
         </div>
       )}
 
-      {deals.length>visibleCount && <div style={{textAlign:"center",padding:16}}><Button variant="subtle" onClick={()=>setVisibleCount(v=>v+50)}>显示更多（已显示 {Math.min(visibleCount,deals.length)} / {deals.length}）</Button></div>}
+      {view !== "board" && deals.length>visibleCount && <div className="deals-load-more"><Button variant="subtle" onClick={()=>setVisibleCount(v=>v+50)}>显示更多（已显示 {Math.min(visibleCount,deals.length)} / {deals.length}）</Button></div>}
       {stageForm && (
         <Modal title={`推进阶段：${stageForm.deal.title}（${stageForm.deal.stage} → ${stageForm.stage}）`} onClose={() => setStageForm(null)} dirty={isFormDirty(stageForm, stageBaseline)} busy={stageChangingId === stageForm.deal.id}>
           <div style={{ display: "grid", gap: 12 }}>

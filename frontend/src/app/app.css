@@ -2682,3 +2682,27 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 /* 提醒卡：行自然高度顶部对齐，单条不再被均分拉满卡高居中留白。 */
 .dash-reminder-list { justify-content: flex-start; }
 .dash-reminder-list > .feed-item { flex: 0 0 auto; align-items: flex-start; }
+
+/* 2026-12-22 商机看板按预览：列内滚动、空阶段合并收窄、卡片去重复下拉 */
+.deals-subtitle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.deals-idle-filter { border: 1px solid #f0c36d; background: #fff8ec; color: #8a5a00; border-radius: 999px; padding: 3px 10px; font-size: 13px; font-family: inherit; cursor: pointer; }
+.deals-idle-filter.is-on { background: #b25e00; border-color: #b25e00; color: #fff; font-weight: 600; }
+.deals-idle-filter:focus-visible { outline: 2px solid var(--brand-ring); outline-offset: 1px; }
+.deals-list-note { font-size: 13px; color: var(--muted); padding: 10px 14px 0; }
+.deals-table th.num, .deals-table td.num { text-align: right; }
+.deals-load-more { position: sticky; bottom: 12px; text-align: center; padding: 10px; z-index: 3; }
+.kanban { align-items: stretch; }
+.kanban-col { display: flex; flex-direction: column; height: min(680px, calc(100dvh - 270px)); min-height: 320px; }
+.kanban-col-head { flex: none; }
+.kanban-col-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; scrollbar-gutter: stable; }
+.kanban-col-more { flex: none; width: 100%; margin-top: 8px; border: 0; border-radius: 9px; padding: 10px; background: #0071e3; color: #fff; font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.kanban-col-more:hover { background: #0077ed; }
+.kanban-col-empty-merged { background: var(--surface-muted); }
+.kanban-empty-box { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 8px; text-align: center; font-size: 13px; color: var(--muted); line-height: 2; }
+.kanban-empty-stage { border-radius: 6px; }
+.kanban-card-top { display: flex; align-items: flex-start; gap: 4px; }
+.kanban-card-top .kanban-card-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kanban-card-amount-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; }
+.kanban-card-amount { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.deal-idle-badge { font-size: 12px; color: var(--muted); background: var(--surface-muted); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.deal-idle-badge.is-warn { color: #b25e00; background: #fff3e0; font-weight: 600; }
