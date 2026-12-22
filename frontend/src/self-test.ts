@@ -208,7 +208,8 @@ check(formatMoneyByCurrency([{ currency: "USD", amount: 10 }, { currency: "CNY",
 check(CURRENCY_OPTIONS.map((o) => o.label).join("/") === "USD 美元/CNY 人民币/EUR 欧元/AED 迪拜迪拉姆", "币种常用四种应带中文名");
 check(isCommonCurrency("eur") && !isCommonCurrency("GBP") && !isCommonCurrency(""), "非常用币种应走其他手输模式");
 check(!read("./app/components/ui.tsx").includes("<datalist"), "币种不得退回 datalist 候选过滤");
-check(read("./app/components/ui.tsx").includes("其他币种（手输代码）"), "币种下拉应保留其他手输入口");
+check(read("./app/components/ui.tsx").includes(">其他币种</option>"), "币种下拉应保留其他手输入口");
+check(read("./app/components/ui.tsx").includes('flexDirection: "column"') && read("./app/app.css").includes(".currency-input"), "币种手输框应换行到下拉下方不溢出弹窗");
 check(read("./app/pages/deep/DocumentDeep.tsx").includes("未审批不能正式导出"), "正式导出未审批应醒目提示并禁用");
 check(read("./app/pages/Shipments.tsx").includes("关联订单（下拉选择"), "发货关联订单应下拉选择");
 check(read("./app/pages/Orders.tsx").includes("确认订单") && read("./app/pages/Orders.tsx").includes("✓ {nextMilestoneName"), "订单应有确认与推进交付入口");

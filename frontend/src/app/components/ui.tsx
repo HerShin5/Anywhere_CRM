@@ -520,7 +520,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 /** 币种真下拉（2026-12-22 大哥截图指 datalist 只露 USD）：旧实现框里预填 USD，
  * 浏览器 datalist 按现有文字过滤候选，点开只剩 USD，看着像只有一种币种。
  * 现换全站统一 Radix Select：常用四种带中文名点开全显直接选；
- * 手输任意三位代码的能力不砍——选「其他币种」后旁边出输入框；
+ * 手输任意三位代码的能力不砍——选「其他币种」后下方出输入框；
  * 已有非常用币种（如 GBP）打开编辑自动进其他模式、值不丢。
  * 对外接口不变：仍收 value + onChange(e.target.value)，五处调用方零改动。 */
 export const CURRENCY_OPTIONS = [
@@ -554,13 +554,13 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
     props.onChange?.({ target: { value: next }, currentTarget: { value: next } } as never);
   };
   return (
-    <div style={{ display: "flex", gap: 8, minWidth: 0 }}>
+    <div className="currency-input" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", minWidth: 0, maxWidth: "100%" }}>
       <Select
         id={props.id}
         aria-label={props["aria-label"] ?? "币种"}
         disabled={props.disabled}
         className={props.className}
-        style={{ flex: 1, minWidth: 0, ...props.style }}
+        style={{ width: "100%", minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", ...props.style }}
         value={custom ? CURRENCY_OTHER : value}
         onChange={(e) => {
           const next = e.target.value;
@@ -579,7 +579,7 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
         {CURRENCY_OPTIONS.map((o) => (
           <option key={o.code} value={o.code}>{o.label}</option>
         ))}
-        <option value={CURRENCY_OTHER}>其他币种（手输代码）</option>
+        <option value={CURRENCY_OTHER}>其他币种</option>
       </Select>
       {custom ? (
         <Input
@@ -589,7 +589,7 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
           maxLength={3}
           autoCapitalize="characters"
           disabled={props.disabled}
-          style={{ width: 96, flex: "none", textTransform: "uppercase" }}
+          style={{ width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", textTransform: "uppercase" }}
           value={draft}
           onChange={(e) => {
             const next = e.target.value.replace(/[^a-z]/gi, "").toUpperCase().slice(0, 3);
