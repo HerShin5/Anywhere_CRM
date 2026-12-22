@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 部署 5627908 商机看板预览整批（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 170f951b本地/服务器一致，正式重建gateway 5627908 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-CwSbacdZ.js与本地一致、health ok、backend error0，镜像当前5627908/上一版5e3bd0e/回滚09b485b三版，磁盘58%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 商机看板按预览整批：列内滚动/空阶段合并收窄/卡片去重复下拉/金额两位/闲置筛选 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 大哥批准预览：看板每列独立滚动列头不动、加载更多列底常显，空阶段合并148px窄栏（各空阶段仍可拖放落点，有数据自动展开成列）；卡片删与所在列重复的阶段下拉，改阶段收进···子菜单（拖拽保留），补客户/负责人/闲置天数徽标；金额全视图统一两位小数、在途注明不含已成交、闲置超7天可点筛选（空结果给清除筛选）；列表按下一步时间升序注明口径、金额右对齐；搜索空清除搜索不回退。frontend build+test305过。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 5e3bd0e 商机页空状态补漏（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 63a0b7ed本地/服务器一致，正式重建gateway 5e3bd0e --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-Bs9qskaU.js/Deals-Bw5_NJSm.js与本地一致、health ok、backend error0，镜像当前5e3bd0e/上一版09b485b/回滚3a5a19c三版，磁盘57%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 补商机页搜索无果空状态：三视图统一 ListEmptyState 给清除搜索 | frontend Deals.tsx/app.css/self-test、AGENTS.md | 全验收抓漏：搜索无果时 allDeals 非空、原分支只在真空渲染统一空态，阶段/看板视图露出空阶段「暂无商机」且顶部提示无按钮；改 deals 为空整区走 ListEmptyState（搜索空→没有匹配的商机+清除搜索真清词恢复，真空→还没有商机说明+新建入口），删 deals-no-match 样式，self-test 加断言。未做大哥登录态真点验收 |
