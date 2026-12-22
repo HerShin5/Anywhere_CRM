@@ -10,7 +10,8 @@ installHostTheme();
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 3_000, retry: 0 },
+    // 切回窗口不全量重拉（账号有 15 秒轮询、消息有实时推送兜底），防请求风暴拖慢页面。
+    queries: { staleTime: 3_000, retry: 0, refetchOnWindowFocus: false },
     mutations: { retry: 0 }
   }
 });

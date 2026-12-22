@@ -1,5 +1,5 @@
-import { type FormEvent, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Route,
+  Search,
   Trash2,
   X
 } from "lucide-react";
@@ -41,7 +42,30 @@ function ruleInput(form: FormData): RoutingRuleInput {
 export function RoutingPage() {
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
-  const rulesQuery = useQuery({ queryKey: queryKeys.routingRules, queryFn: api.routingRules });
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  // 真分页 50/页 + 服务端搜索：千条停用规则不再全量下发、整页渲染。
+  const rulesQuery = useInfiniteQuery({
+    queryKey: [...queryKeys.routingRules, debouncedSearch],
+    queryFn: ({ pageParam }) => api.routingRulesPage({ q: debouncedSearch, page: pageParam, pageSize: 50 }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    placeholderData: keepPreviousData
+  });
+  const rules = useMemo(() => {
+    const seen = new Set<string>();
+    return (rulesQuery.data?.pages ?? []).flatMap((page) => page.items).filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [rulesQuery.data]);
+  const rulesTotal = rulesQuery.data?.pages[0]?.total ?? rules.length;
+  const rulesError = rulesQuery.error;
   const [editingRule, setEditingRule] = useState<RoutingRule | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<RoutingRule | null>(null);
   const [testResult, setTestResult] = useState<RoutingResolution>();
@@ -109,16 +133,19 @@ export function RoutingPage() {
 
       <div className="routing-layout">
         <section className="settings-section">
-          <header><Route size={18} /><div><h2>路由规则</h2><p>优先级数值越小越先匹配；已有会话不会因规则变更静默换号。</p></div></header>
+          <header><Route size={18} /><div><h2>路由规则{rulesQuery.data ? `（共 ${rulesTotal} 条）` : ""}</h2><p>优先级数值越小越先匹配；已有会话不会因规则变更静默换号。</p></div></header>
+          <div className="search-box wide routing-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索规则名称、线索类型或地区" /></div>
           {rulesQuery.isLoading ? (
             <SkeletonRows rows={3} />
           ) : rulesQuery.isError ? (
             <div className="empty-inline"><span>路由规则加载失败</span><button className="button secondary compact" onClick={() => void rulesQuery.refetch()}>重新加载</button></div>
-          ) : (rulesQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState icon={<Network size={22} />} title="暂无路由规则" description="在右侧创建第一条规则。" />
+          ) : rules.length === 0 ? (
+            debouncedSearch
+              ? <EmptyState icon={<Network size={22} />} title="没有匹配的路由规则" description="当前搜索下没有结果，清除搜索可查看全部规则。" action={<button type="button" className="button primary" onClick={() => { setSearch(""); setDebouncedSearch(""); }}>清除搜索</button>} />
+              : <EmptyState icon={<Network size={22} />} title="暂无路由规则" description="在右侧创建第一条规则。" />
           ) : (
             <div className="rule-list">
-              {rulesQuery.data?.map((rule) => (
+              {rules.map((rule) => (
                 <div key={rule.id} className="rule-row">
                   <span className="rule-priority">{rule.priority}</span>
                   <div className="rule-copy"><strong>{rule.name}</strong><span>{rule.leadType || "任意类型"} · {rule.region || "任意地区"}</span></div>
@@ -130,6 +157,17 @@ export function RoutingPage() {
                   </div>
                 </div>
               ))}
+              {rulesTotal > 50 && (
+                <div className="list-load-more">
+                  <span>已显示 {rules.length} / 共 {rulesTotal} 条规则</span>
+                  {rulesError && <span className="error-text" role="alert">加载更多失败：{rulesError.message}</span>}
+                  {rulesQuery.hasNextPage ? (
+                    <button type="button" className="button primary" disabled={rulesQuery.isFetchingNextPage} onClick={() => void rulesQuery.fetchNextPage()}>
+                      {rulesQuery.isFetchingNextPage ? "加载中…" : `加载更多（还剩 ${rulesTotal - rules.length} 条）`}
+                    </button>
+                  ) : <span>已全部显示</span>}
+                </div>
+              )}
             </div>
           )}
         </section>

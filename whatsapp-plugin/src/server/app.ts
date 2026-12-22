@@ -422,8 +422,8 @@ const routeParam = (value: string | string[]): string => (Array.isArray(value) ?
  * 任一分页/搜索参数出现才返回 {items,total,page,pageSize,limit,offset,hasMore} 信封；
  * 无参数时保持旧版纯数组（前 200 条），CRM 待办组件、联系人页等旧调用方不破。
  */
-const parseListPageQuery = (query: Request["query"]): { q: string; limit: number; offset: number } | null => {
-  const keys = ["q", "page", "pageSize", "limit", "offset"] as const;
+const parseListPageQuery = (query: Request["query"]): { q: string; limit: number; offset: number; origin?: string } | null => {
+  const keys = ["q", "page", "pageSize", "limit", "offset", "origin"] as const;
   if (!keys.some((key) => query[key] !== undefined)) return null;
   const intParam = (key: (typeof keys)[number]): number | undefined => {
     const raw = Array.isArray(query[key]) ? query[key][0] : query[key];
@@ -436,7 +436,8 @@ const parseListPageQuery = (query: Request["query"]): { q: string; limit: number
   const limit = clampLimit(intParam("limit") ?? intParam("pageSize"));
   const offset = Math.max(0, intParam("offset") ?? (page - 1) * limit);
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 200) : "";
-  return { q, limit, offset };
+  const origin = typeof query.origin === "string" ? query.origin.trim().slice(0, 40) : undefined;
+  return { q, limit, offset, origin };
 };
 
 const inboundRequestId = (request: Request): string => {
@@ -1311,6 +1312,31 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       response.status(201).json(conversation);
     })
   );
+  app.delete(
+    "/api/v1/contacts/:id",
+    // 删联系人会连带删会话/消息，属破坏性操作：主管以上 + 归属校验（删别人的 404）。
+    // 只删插件联系人记录，已登录 WhatsApp 账号与 CRM 客户档案不动。
+    requireManager,
+    asyncRoute(async (request, response) => {
+      const deleted = await repository.deleteContact(routeParam(request.params.id), request.crmIdentity!.userId);
+      if (!deleted) {
+        response.status(404).json({ error: "Contact not found" });
+        return;
+      }
+      await repository.audit("contact.deleted", "contact", deleted.contact.id, "success", {
+        accountId: deleted.contact.accountId,
+        deletedConversations: deleted.deletedConversations,
+        deletedMessages: deleted.deletedMessages
+      });
+      realtime.publish("contact.deleted", deleted.contact.accountId, { contactId: deleted.contact.id });
+      response.json({
+        deleted: true,
+        contactId: deleted.contact.id,
+        deletedConversations: deleted.deletedConversations,
+        deletedMessages: deleted.deletedMessages
+      });
+    })
+  );
   app.get(
     "/api/v1/conversations",
     asyncRoute(async (request, response) => {
@@ -2126,7 +2152,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   app.get(
     "/api/v1/routing/rules",
     asyncRoute(async (request, response) => {
-      response.json(await repository.listRoutingRules(request.crmIdentity!.userId));
+      const pageQuery = parseListPageQuery(request.query);
+      response.json(pageQuery
+        ? await repository.listRoutingRulesPage(request.crmIdentity!.userId, pageQuery)
+        : await repository.listRoutingRules(request.crmIdentity!.userId));
     })
   );
   app.post(

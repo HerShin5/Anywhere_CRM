@@ -163,4 +163,23 @@ describe("插件次级动作反馈", () => {
     expect(css).toContain(':root[data-color-scheme="dark"] .conversation-row.is-selected {');
     expect(css).toContain(':root[data-color-scheme="dark"] .account-rail { background: var(--surface-subtle); }');
   });
+
+  it("弹窗复选框不被满宽规则撑大、标签不竖排（2026-12-22 模拟）", () => {
+    const css = read("../src/web/styles.css");
+    expect(css).toContain('.modal label input[type="checkbox"], .modal label input[type="radio"] { width: 18px !important; }');
+    expect(css).toContain('.check-row > input[type="checkbox"]');
+    expect(css).toContain("flex: 0 0 auto; width: 18px; height: 18px;");
+    expect(css).toContain(".check-row > span { min-width: 0;");
+  });
+
+  it("首屏瘦身与骨架先出（2026-12-22 模拟加载约30秒）", () => {
+    const app = read("../src/web/App.tsx");
+    const index = read("../index.html");
+    // 非会话页按需加载，不再全挤进首屏单包；切页有骨架兜底
+    expect(app).toContain('lazy(() => import("./pages/TrainingPage")');
+    expect(app).toContain('lazy(() => import("./pages/ContactsPage")');
+    expect(app).toContain("<Suspense fallback=");
+    expect(index).toContain("boot-skeleton");
+    expect(index).toContain("正在加载 WhatsApp…");
+  });
 });

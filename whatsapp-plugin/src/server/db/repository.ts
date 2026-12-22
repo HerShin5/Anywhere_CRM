@@ -703,6 +703,8 @@ export interface ListPageOptions {
   q?: string;
   limit: number;
   offset: number;
+  /** 联系人来源筛选（whatsapp_sync/manual/...）；不传或 all = 全部。 */
+  origin?: string;
 }
 
 export interface PagedResult<T> {
@@ -713,6 +715,8 @@ export interface PagedResult<T> {
   limit: number;
   offset: number;
   hasMore: boolean;
+  /** 联系人分页专用：当前账号已关联 CRM 客户的联系人数（与列表「已关联」徽标同口径）。 */
+  linkedTotal?: number;
 }
 
 function pagedResult<T>(items: T[], total: number, options: ListPageOptions): PagedResult<T> {
@@ -1276,24 +1280,69 @@ export class Repository {
     const limit = Math.max(1, Math.min(1000, Math.floor(options.limit) || 50));
     const offset = Math.max(0, Math.floor(options.offset) || 0);
     const patterns = searchLikePatterns(options.q);
-    const params: unknown[] = [accountId ?? null, ownerUserId ?? null, ...patterns];
+    const origin = options.origin && options.origin !== "all" ? options.origin : null;
+    const params: unknown[] = [accountId ?? null, ownerUserId ?? null, ...patterns, origin];
+    const originParam = params.length;
     const searchClause = patterns.length
       ? ` AND (${patterns.map((_, index) => `(LOWER(c.display_name) LIKE $${index + 3} OR c.phone LIKE $${index + 3})`).join(" OR ")})`
       : "";
-    const where = `WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)${searchClause}`;
-    const countResult = await this.database.query<{ total: number }>(
-      `SELECT COUNT(*)::int AS total FROM contacts c JOIN channel_accounts a ON a.id=c.account_id ${where}`,
-      params
+    const where = `WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)${searchClause} AND ($${originParam}::text IS NULL OR c.origin=$${originParam})`;
+    // 已关联计数与列表徽标同口径（crm_contacts 按号码命中且 source=anywhere_crm），
+    // 不受搜索/来源筛选影响，只认当前账号；此前页眉数的是 CRM 客户表另一套数，对不上。
+    const [countResult, linkedResult, result] = await Promise.all([
+      this.database.query<{ total: number }>(
+        `SELECT COUNT(*)::int AS total FROM contacts c JOIN channel_accounts a ON a.id=c.account_id ${where}`,
+        params
+      ),
+      this.database.query<{ total: number }>(
+        `SELECT COUNT(*)::int AS total FROM contacts c
+           JOIN channel_accounts a ON a.id=c.account_id
+           JOIN crm_contacts crm ON crm.phone=c.phone AND crm.source='anywhere_crm'
+          WHERE ($1::text IS NULL OR c.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)`,
+        [accountId ?? null, ownerUserId ?? null]
+      ),
+      this.database.query<ContactRow>(
+        `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
+           JOIN channel_accounts a ON a.id=c.account_id
+           LEFT JOIN crm_contacts crm ON crm.phone=c.phone
+           ${where}
+           ORDER BY c.display_name, c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      )
+    ]);
+    return {
+      ...pagedResult(result.rows.map(mapContact), Number(countResult.rows[0]?.total ?? 0), { limit, offset }),
+      linkedTotal: Number(linkedResult.rows[0]?.total ?? 0)
+    };
+  }
+
+  /**
+   * 删除一个 WhatsApp 联系人及其会话/消息（级联子表靠外键 ON DELETE CASCADE）。
+   * 只删插件里的联系人记录：已登录的 WhatsApp 账号、CRM 客户档案都不动；
+   * 对方之后再来信会按新联系人重新建档。ownerUserId 做归属校验，删别人的返回 null。
+   */
+  async deleteContact(id: string, ownerUserId?: string): Promise<{ contact: Contact; deletedConversations: number; deletedMessages: number } | null> {
+    const contact = await this.getContact(id, ownerUserId);
+    if (!contact) return null;
+    const counts = await this.database.query<{ conversations: number; messages: number }>(
+      `SELECT
+         (SELECT COUNT(*)::int FROM conversations WHERE contact_id=$1) AS conversations,
+         (SELECT COUNT(*)::int FROM messages m JOIN conversations v ON v.id=m.conversation_id WHERE v.contact_id=$1) AS messages`,
+      [id]
     );
-    const result = await this.database.query<ContactRow>(
-      `SELECT c.*, crm.id AS crm_contact_id, crm.source AS crm_contact_source FROM contacts c
-         JOIN channel_accounts a ON a.id=c.account_id
-         LEFT JOIN crm_contacts crm ON crm.phone=c.phone
-         ${where}
-         ORDER BY c.display_name, c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, limit, offset]
-    );
-    return pagedResult(result.rows.map(mapContact), Number(countResult.rows[0]?.total ?? 0), { limit, offset });
+    await this.database.transaction(async (tx) => {
+      await tx.query(
+        "DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE contact_id=$1)",
+        [id]
+      );
+      await tx.query("DELETE FROM conversations WHERE contact_id=$1", [id]);
+      await tx.query("DELETE FROM contacts WHERE id=$1", [id]);
+    });
+    return {
+      contact,
+      deletedConversations: Number(counts.rows[0]?.conversations ?? 0),
+      deletedMessages: Number(counts.rows[0]?.messages ?? 0)
+    };
   }
 
   async getContact(id: string, ownerUserId?: string): Promise<Contact | null> {
@@ -1383,11 +1432,12 @@ export class Repository {
       : "";
     const where = `WHERE ($1::text IS NULL OR v.account_id=$1) AND ($2::text IS NULL OR a.owner_user_id=$2)${searchClause}`;
     const from = `FROM conversations v JOIN contacts c ON c.id=v.contact_id JOIN channel_accounts a ON a.id=v.account_id`;
-    const countResult = await this.database.query<{ total: number }>(
-      `SELECT COUNT(*)::int AS total ${from} ${where}`,
-      params
-    );
-    const result = await this.database.query<ConversationRow>(
+    const [countResult, result] = await Promise.all([
+      this.database.query<{ total: number }>(
+        `SELECT COUNT(*)::int AS total ${from} ${where}`,
+        params
+      ),
+      this.database.query<ConversationRow>(
       `SELECT v.id,v.account_id,v.contact_id,v.provider_conversation_id,v.unread_count,v.last_message_at,
           v.created_at,v.updated_at,c.display_name AS contact_name,c.phone AS contact_phone,c.avatar_url AS contact_avatar_url,
           (SELECT m.body FROM messages m WHERE m.conversation_id=v.id ORDER BY m.occurred_at DESC LIMIT 1) AS last_message
@@ -1395,8 +1445,9 @@ export class Repository {
          ${where}
          ORDER BY (v.last_message_at IS NULL), v.last_message_at DESC, v.created_at DESC, v.id DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, limit, offset]
-    );
+        [...params, limit, offset]
+      )
+    ]);
     return pagedResult(result.rows.map(mapConversation), Number(countResult.rows[0]?.total ?? 0), { limit, offset });
   }
 
@@ -2533,6 +2584,41 @@ export class Repository {
       createdAt: row.created_at,
       updatedAt: row.updated_at
     }));
+  }
+
+  /** 线索路由真分页/搜索（千条规则不再全量下发渲染）；无分页参数的旧调用仍走 listRoutingRules 数组。 */
+  async listRoutingRulesPage(ownerUserId: string | undefined, options: ListPageOptions): Promise<PagedResult<RoutingRule>> {
+    const limit = Math.max(1, Math.min(1000, Math.floor(options.limit) || 50));
+    const offset = Math.max(0, Math.floor(options.offset) || 0);
+    const patterns = searchLikePatterns(options.q);
+    const params: unknown[] = [ownerUserId ?? null, ...patterns];
+    const searchClause = patterns.length
+      ? ` AND (${patterns.map((_, index) => `(LOWER(name) LIKE $${index + 2} OR LOWER(lead_type) LIKE $${index + 2} OR LOWER(region) LIKE $${index + 2})`).join(" OR ")})`
+      : "";
+    const where = `WHERE ($1::text IS NULL OR owner_user_id=$1)${searchClause}`;
+    const [countResult, result] = await Promise.all([
+      this.database.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM routing_rules ${where}`, params),
+      this.database.query<{
+        id: string; name: string; lead_type: string; region: string;
+        preferred_account_id: string; fallback_account_id: string | null;
+        priority: number; enabled: number; created_at: string; updated_at: string;
+      }>(
+        `SELECT * FROM routing_rules ${where} ORDER BY priority,created_at LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      )
+    ]);
+    return pagedResult(result.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      leadType: row.lead_type,
+      region: row.region,
+      preferredAccountId: row.preferred_account_id,
+      fallbackAccountId: row.fallback_account_id,
+      priority: Number(row.priority),
+      enabled: toBoolean(row.enabled),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    })), Number(countResult.rows[0]?.total ?? 0), { limit, offset });
   }
 
   async createRoutingRule(input: Omit<RoutingRule, "id" | "createdAt" | "updatedAt"> & { ownerUserId?: string }): Promise<RoutingRule> {

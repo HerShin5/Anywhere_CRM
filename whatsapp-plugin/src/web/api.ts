@@ -193,6 +193,8 @@ export interface PagedResult<T> {
   limit: number;
   offset: number;
   hasMore: boolean;
+  /** 联系人分页专用：当前账号已关联 CRM 客户数（与列表徽标同口径）。 */
+  linkedTotal?: number;
 }
 
 export interface ListPageParams {
@@ -200,6 +202,7 @@ export interface ListPageParams {
   q?: string;
   page?: number;
   pageSize?: number;
+  origin?: string;
 }
 
 /** 英文报错统一中文：后端 error 原文不直接上屏。 */
@@ -269,6 +272,7 @@ class ApiClient {
     query.set("q", params.q ?? "");
     query.set("page", String(params.page ?? 1));
     query.set("pageSize", String(params.pageSize ?? 50));
+    if (params.origin && params.origin !== "all") query.set("origin", params.origin);
     return this.request<PagedResult<Contact>>(`/v1/contacts?${query.toString()}`);
   };
   createContact = (input: { accountId: string; displayName: string; phone: string; createCrmContact?: boolean }) =>
@@ -278,6 +282,11 @@ class ApiClient {
     });
   createContactConversation = (contactId: string) =>
     this.request<Conversation>(`/v1/contacts/${contactId}/conversation`, { method: "POST" });
+  deleteContact = (contactId: string) =>
+    this.request<{ deleted: boolean; contactId: string; deletedConversations: number; deletedMessages: number }>(
+      `/v1/contacts/${contactId}`,
+      { method: "DELETE" }
+    );
   conversations = (accountId?: string) =>
     this.request<Conversation[]>(`/v1/conversations${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ""}`);
   conversationsPage = (params: ListPageParams) => {
@@ -423,6 +432,13 @@ class ApiClient {
   ) => this.request<MetaAccountConfiguration>(`/v1/accounts/${accountId}/meta`, { method: "PUT", body: JSON.stringify(input) });
 
   routingRules = () => this.request<RoutingRule[]>("/v1/routing/rules");
+  routingRulesPage = (params: ListPageParams) => {
+    const query = new URLSearchParams();
+    query.set("q", params.q ?? "");
+    query.set("page", String(params.page ?? 1));
+    query.set("pageSize", String(params.pageSize ?? 50));
+    return this.request<PagedResult<RoutingRule>>(`/v1/routing/rules?${query.toString()}`);
+  };
   createRoutingRule = (input: object) =>
     this.request<RoutingRule>("/v1/routing/rules", { method: "POST", body: JSON.stringify(input) });
   updateRoutingRule = ({ id, input }: { id: string; input: object }) =>
