@@ -1,5 +1,5 @@
-import { type FormEvent, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   Check,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
   UserPlus,
   Users,
   Zap,
@@ -16,8 +17,8 @@ import {
 } from "lucide-react";
 import type { Contact } from "@shared/types";
 import { api } from "../api";
-import { queryKeys, useAccounts, useCapabilities } from "../data";
-import { Select, EmptyState, Modal, Spinner, StatusBadge, Toggle, WhatsAppNumberLink } from "../components/ui";
+import { queryKeys, useAccounts, useCapabilities, useMe } from "../data";
+import { Select, ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, Toggle, WhatsAppNumberLink } from "../components/ui";
 
 interface Props {
   selectedAccountId?: string;
@@ -51,6 +52,9 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const capabilitiesQuery = useCapabilities();
+  const meQuery = useMe();
+  // 删除联系人后端限主管以上，销售不显示按钮，免得点了才报无权。
+  const canDeleteContact = ["manager", "admin", "super_admin"].includes(meQuery.data?.role ?? "");
   const [search, setSearch] = useState("");
   const [origin, setOrigin] = useState<Contact["origin"] | "all">("all");
   const [showManualAdd, setShowManualAdd] = useState(false);
@@ -58,12 +62,29 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
   const [showHistoryImport, setShowHistoryImport] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const contactsQuery = useQuery({
-    queryKey: queryKeys.contacts(selectedAccountId),
-    queryFn: () => api.contacts(selectedAccountId),
-    enabled: Boolean(selectedAccountId)
+  const [deleteCandidate, setDeleteCandidate] = useState<Contact | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  // 真分页 50/页 + 服务端搜索/来源筛选：千条联系人不再整表下发、整表渲染。
+  const contactsQuery = useInfiniteQuery({
+    queryKey: [...queryKeys.contacts(selectedAccountId), debouncedSearch, origin],
+    queryFn: ({ pageParam }) => api.contactsPage({
+      accountId: selectedAccountId,
+      q: debouncedSearch,
+      origin,
+      page: pageParam,
+      pageSize: 50
+    }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    enabled: Boolean(selectedAccountId),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === (selectedAccountId ?? "all") ? previousData : undefined
   });
-  const crmQuery = useQuery({ queryKey: queryKeys.crmContacts, queryFn: api.crmContacts });
+  const crmQuery = useQuery({ queryKey: queryKeys.crmContacts, queryFn: api.crmContacts, staleTime: 60_000 });
   const preferenceQuery = useQuery({ queryKey: queryKeys.preference, queryFn: api.translationPreference });
   const sync = useMutation({
     mutationFn: () => api.syncContacts(selectedAccountId!),
@@ -104,16 +125,33 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
     onError: (reason) => setError(reason.message)
   });
 
+  const deleteContact = useMutation({
+    mutationFn: api.deleteContact,
+    onSuccess: (result) => {
+      setError(null);
+      setDeleteCandidate(null);
+      setFeedback(`联系人已删除（连带会话 ${result.deletedConversations} 个、消息 ${result.deletedMessages} 条）；已登录账号和 CRM 客户没动。`);
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (reason) => setError(reason.message)
+  });
+
   const account = accountsQuery.data?.find((item) => item.id === selectedAccountId);
   const provisionableAccounts = (accountsQuery.data ?? []).filter((a) => canProvisionContact(a, capabilitiesQuery.data));
   const manualAddReady = Boolean(capabilitiesQuery.data) && provisionableAccounts.length > 0;
   const contacts = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return (contactsQuery.data ?? []).filter((item) => {
-      const matchesSearch = !needle || item.displayName.toLowerCase().includes(needle) || item.phone.includes(needle);
-      return matchesSearch && (origin === "all" || item.origin === origin);
+    const seen = new Set<string>();
+    return (contactsQuery.data?.pages ?? []).flatMap((page) => page.items).filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
     });
-  }, [contactsQuery.data, origin, search]);
+  }, [contactsQuery.data]);
+  const contactsTotal = contactsQuery.data?.pages[0]?.total ?? contacts.length;
+  // 页眉已关联数与列表徽标同口径（服务端 linkedTotal），不再数 CRM 客户表另一套数。
+  const linkedTotal = contactsQuery.data?.pages[0]?.linkedTotal ?? contacts.filter((item) => item.crmContactSource === "anywhere_crm").length;
+  const filtering = Boolean(debouncedSearch) || origin !== "all";
 
   return (
     <div className="page page-contacts">
@@ -159,8 +197,8 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
       {error && <div className="notice error-notice" role="alert"><span>{error}</span><button onClick={() => setError(null)}>关闭</button></div>}
 
       <div className="summary-strip">
-        <div><Users size={18} /><span><strong>{contactsQuery.data?.length ?? 0}</strong> 当前账号联系人</span></div>
-        <div><ContactRound size={18} /><span><strong>{crmQuery.data?.length ?? 0}</strong> 已关联 CRM 客户</span></div>
+        <div><Users size={18} /><span><strong>{contactsTotal}</strong> {filtering ? "符合条件联系人" : "当前账号联系人"}</span></div>
+        <div><ContactRound size={18} /><span><strong>{linkedTotal}</strong> 当前账号已关联 CRM 客户</span></div>
         <div><StatusBadge status={account?.status ?? "unconfigured"} /><span>{account?.provider === "meta" ? "官方基础 API 仅获取发生互动的客户" : account?.provider === "baileys" ? "同步范围取决于 WhatsApp Web 下发" : "Demo 数据已就绪"}</span></div>
       </div>
 
@@ -187,13 +225,15 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
       </div>
 
       {contactsQuery.isLoading ? (
-        <div className="center-loading"><Spinner /> 正在读取联系人</div>
+        <SkeletonRows rows={6} />
       ) : contacts.length === 0 ? (
         <EmptyState
           icon={<ContactRound size={24} />}
-          title="没有符合条件的联系人"
-          description={manualAddReady ? "等待 WhatsApp 事件自动写入，或手动添加一个 E.164 号码开始联系。" : "WhatsApp 账号未开通/未连接，手动添加暂不可用；先扫码绑定或配置官方账号。"}
-          action={<button className="button primary" disabled={!manualAddReady} title={manualAddReady ? undefined : "WhatsApp 账号未开通/未连接"} onClick={() => setShowManualAdd(true)}><Plus size={16} /> {manualAddReady ? "手动添加" : "手动添加（未开通）"}</button>}
+          title={filtering ? "没有匹配的联系人" : "还没有联系人"}
+          description={filtering ? "当前搜索/筛选下没有结果，清除后可查看全部联系人。" : manualAddReady ? "等待 WhatsApp 事件自动写入，或手动添加一个 E.164 号码开始联系。" : "WhatsApp 账号未开通/未连接，手动添加暂不可用；先扫码绑定或配置官方账号。"}
+          action={filtering
+            ? <button className="button primary" onClick={() => { setSearch(""); setDebouncedSearch(""); setOrigin("all"); }}>清除搜索</button>
+            : <button className="button primary" disabled={!manualAddReady} title={manualAddReady ? undefined : "WhatsApp 账号未开通/未连接"} onClick={() => setShowManualAdd(true)}><Plus size={16} /> {manualAddReady ? "手动添加" : "手动添加（未开通）"}</button>}
         />
       ) : (
         <div className="account-table-wrap">
@@ -209,12 +249,37 @@ export function ContactsPage({ selectedAccountId, onSelectAccount, onOpenConvers
                 <td><div className="row-actions">
                   {contact.crmContactSource !== "anywhere_crm" && <button className="button compact" disabled={createCrm.isPending} onClick={() => createCrm.mutate(contact.id)}>{createCrm.isPending && createCrm.variables === contact.id ? <Spinner /> : <UserPlus size={15} />} {createCrm.isPending && createCrm.variables === contact.id ? "建档中…" : "建到 CRM"}</button>}
                   <button className="button compact" disabled={startConversation.isPending} onClick={() => startConversation.mutate(contact.id)}>{startConversation.isPending && startConversation.variables === contact.id ? <Spinner /> : <MessageSquarePlus size={15} />} {startConversation.isPending && startConversation.variables === contact.id ? "打开中…" : "发消息"}</button>
+                  {canDeleteContact && <button className="button compact danger-text" disabled={deleteContact.isPending} title="删除联系人" aria-label={`删除联系人 ${contact.displayName}`} onClick={() => { deleteContact.reset(); setDeleteCandidate(contact); }}><Trash2 size={15} /> 删除</button>}
                 </div></td>
               </tr>
             ))}</tbody>
           </table>
+          {contactsTotal > 50 && (
+            <div className="list-load-more">
+              <span>已显示 {contacts.length} / 共 {contactsTotal} 个联系人</span>
+              {contactsQuery.error && <span className="error-text" role="alert">加载更多失败：{contactsQuery.error.message}</span>}
+              {contactsQuery.hasNextPage ? (
+                <button type="button" className="button primary" disabled={contactsQuery.isFetchingNextPage} onClick={() => void contactsQuery.fetchNextPage()}>
+                  {contactsQuery.isFetchingNextPage ? "加载中…" : `加载更多（还剩 ${contactsTotal - contacts.length} 个）`}
+                </button>
+              ) : <span>已全部显示</span>}
+            </div>
+          )}
         </div>
       )}
+      {deleteCandidate && <ConfirmModal
+        title="删除联系人"
+        message={`将删除联系人「${deleteCandidate.displayName}」（${deleteCandidate.phone}）。`}
+        consequences={[
+          "这个联系人的会话和消息记录会一起删除，删了找不回来",
+          "已登录的 WhatsApp 账号不动，CRM 客户档案不动",
+          "对方之后再发消息过来，会按新联系人重新建档"
+        ]}
+        confirmLabel="删除联系人"
+        pending={deleteContact.isPending}
+        onClose={() => setDeleteCandidate(null)}
+        onConfirm={() => deleteContact.mutate(deleteCandidate.id)}
+      />}
 
       {showManualAdd && selectedAccountId && (
         <ManualContactModal

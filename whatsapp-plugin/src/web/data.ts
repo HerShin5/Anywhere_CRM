@@ -72,7 +72,8 @@ export function useMetaConfigurations() {
 export function useRealtimeInvalidation(onEvent?: (event: RealtimeEvent) => void): void {
   const queryClient = useQueryClient();
   useEffect(() => {
-    const socket = io({ path: `${pluginBasePath}/socket.io` });
+    // 先走 WebSocket（后端代理支持 upgrade），不行再退轮询；默认先轮询长连会占连接、拖慢首屏请求。
+    const socket = io({ path: `${pluginBasePath}/socket.io`, transports: ["websocket", "polling"] });
     socket.on("plugin:event", (event: RealtimeEvent) => {
       onEvent?.(event);
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });

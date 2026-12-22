@@ -1,5 +1,6 @@
 import {
   Browsers,
+  DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
@@ -89,6 +90,7 @@ export class BaileysProvider implements ChannelProvider {
   private readonly pendingSends = new Map<string, Promise<ChatMessage>>();
   private readonly retryAttempts = new Map<string, number>();
   private readonly retryTimers = new Map<string, NodeJS.Timeout>();
+  private readonly connectWatchdogs = new Map<string, NodeJS.Timeout>();
   private readonly logger = pino({ level: "silent" });
   private readonly proxyAgent?: HttpsProxyAgent<string>;
   private readonly fetchDispatcher?: ProxyAgent;
@@ -152,7 +154,15 @@ export class BaileysProvider implements ChannelProvider {
       const requestOptions = this.fetchDispatcher
         ? ({ dispatcher: this.fetchDispatcher } as RequestInit)
         : undefined;
-      const { version } = await fetchLatestBaileysVersion(requestOptions);
+      // 版本查询走外网且自身无超时：网络不通时会把账号永久卡在「连接中」。
+      // 10 秒拿不到就用库内置版本先连，连接本身比版本号新旧重要。
+      const { version } = await Promise.race([
+        fetchLatestBaileysVersion(requestOptions),
+        new Promise<{ version: typeof DEFAULT_CONNECTION_CONFIG.version }>((resolve) => {
+          const timer = setTimeout(() => resolve({ version: DEFAULT_CONNECTION_CONFIG.version }), 10_000);
+          timer.unref();
+        })
+      ]);
       this.throwIfConnectionCancelled(accountId);
       const currentAccount = await this.repository.getAccount(accountId);
       this.throwIfConnectionCancelled(accountId);
@@ -174,6 +184,7 @@ export class BaileysProvider implements ChannelProvider {
       this.sockets.set(accountId, activeSocket);
       activeSocket.ev.on("creds.update", saveCreds);
       activeSocket.ev.on("connection.update", (update) => this.enqueueConnectionUpdate(accountId, activeSocket, update));
+      this.armConnectWatchdog(accountId, activeSocket);
       activeSocket.ev.on("contacts.upsert", (contacts) => this.runProviderEvent(accountId, "contacts.upsert", () => this.handleContacts(accountId, contacts)));
       activeSocket.ev.on("contacts.update", (contacts) => this.runProviderEvent(accountId, "contacts.update", () => this.handleContacts(accountId, contacts)));
       activeSocket.ev.on("messaging-history.set", (history) => {
@@ -210,6 +221,7 @@ export class BaileysProvider implements ChannelProvider {
 
   async disconnect(accountId: string, logout: boolean): Promise<void> {
     this.cancelledConnections.add(accountId);
+    this.clearConnectWatchdog(accountId);
     const timer = this.retryTimers.get(accountId);
     if (timer) clearTimeout(timer);
     this.retryTimers.delete(accountId);
@@ -390,6 +402,8 @@ export class BaileysProvider implements ChannelProvider {
     for (const accountId of this.sockets.keys()) this.cancelledConnections.add(accountId);
     for (const timer of this.retryTimers.values()) clearTimeout(timer);
     this.retryTimers.clear();
+    for (const timer of this.connectWatchdogs.values()) clearTimeout(timer);
+    this.connectWatchdogs.clear();
 
     await Promise.allSettled([...this.inFlightConnections.values()]);
     for (const socket of this.sockets.values()) socket.end(new Error("Service shutdown"));
@@ -452,6 +466,10 @@ export class BaileysProvider implements ChannelProvider {
     update: { connection?: string; qr?: string; lastDisconnect?: { error?: unknown } }
   ): Promise<void> {
     if (this.shuttingDown || this.cancelledConnections.has(accountId) || this.sockets.get(accountId) !== socket) return;
+    // 收到二维码/连上/断开都说明连接在推进，看门狗撤掉（等扫码可以慢慢来）。
+    if (update.qr || update.connection === "open" || update.connection === "close") {
+      this.clearConnectWatchdog(accountId);
+    }
     if (update.qr) {
       const qrDataUrl = await QRCode.toDataURL(update.qr, { width: 320, margin: 1 });
       if (this.isConnectionCancelled(accountId) || this.sockets.get(accountId) !== socket) return;
@@ -509,6 +527,39 @@ export class BaileysProvider implements ChannelProvider {
     });
     this.realtime.publish("account.connection.changed", accountId, reconnecting);
     this.scheduleReconnect(accountId);
+  }
+
+  private clearConnectWatchdog(accountId: string): void {
+    const timer = this.connectWatchdogs.get(accountId);
+    if (timer) clearTimeout(timer);
+    this.connectWatchdogs.delete(accountId);
+  }
+
+  /**
+   * 连接看门狗：socket 建好后 90 秒内既没出二维码、没连上、也没断开，
+   * 说明卡在半路（网络不通等），状态不能一直停在「连接中」骗人。
+   * 转「异常」写明原因并走正常重连退避，诊断页也能如实报需要处理。
+   */
+  private armConnectWatchdog(accountId: string, socket: WASocket): void {
+    this.clearConnectWatchdog(accountId);
+    const timer = setTimeout(() => {
+      this.connectWatchdogs.delete(accountId);
+      void (async () => {
+        if (this.shuttingDown || this.cancelledConnections.has(accountId)) return;
+        if (this.sockets.get(accountId) !== socket || this.connected.has(accountId)) return;
+        const account = await this.repository.getAccount(accountId).catch(() => null);
+        if (!account || !["connecting", "reconnecting"].includes(account.status)) return;
+        this.sockets.delete(accountId);
+        socket.end(new Error("Connection watchdog timeout"));
+        const failed = await this.repository.updateAccountStatus(accountId, "degraded", {
+          error: "连接超时：90 秒没连上 WhatsApp，已自动安排重连；一直这样请检查服务器网络或到账号页重新扫码。"
+        });
+        this.realtime.publish("account.connection.changed", accountId, failed);
+        this.scheduleReconnect(accountId);
+      })().catch((error) => this.publishProviderError(accountId, "connection.watchdog", error));
+    }, 90_000);
+    timer.unref();
+    this.connectWatchdogs.set(accountId, timer);
   }
 
   private scheduleReconnect(accountId: string): void {

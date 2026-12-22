@@ -37,7 +37,7 @@ import {
 import type { ChannelAccount, ChatMessage, Conversation, ConversationAnalysis, ConversationFollowUp } from "@shared/types";
 import { api, type ConversationIntelligenceSnapshot, type CrmCustomerSnapshot, type CrmTodoSnapshot } from "../api";
 import { queryKeys, useAccounts, useCapabilities } from "../data";
-import { Select, EmptyState, Modal, Spinner, StatusBadge, WhatsAppNumberLink, accountStatusLabel } from "../components/ui";
+import { Select, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, WhatsAppNumberLink, accountStatusLabel } from "../components/ui";
 
 /**
  * 生成客户端消息 ID。
@@ -164,8 +164,8 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
     }),
     enabled: Boolean(selectedAccountId && selectedConversation)
   });
-  const crmCustomersQuery = useQuery({ queryKey: queryKeys.crmCustomers, queryFn: api.crmCustomers, enabled: Boolean(selectedConversationId), staleTime: 30_000 });
-  const crmTodosQuery = useQuery({ queryKey: queryKeys.crmTodos, queryFn: api.crmTodos, enabled: Boolean(selectedConversationId), staleTime: 15_000 });
+  const crmCustomersQuery = useQuery({ queryKey: queryKeys.crmCustomers, queryFn: api.crmCustomers, enabled: Boolean(selectedConversationId), staleTime: 60_000 });
+  const crmTodosQuery = useQuery({ queryKey: queryKeys.crmTodos, queryFn: api.crmTodos, enabled: Boolean(selectedConversationId), staleTime: 60_000 });
 
   useEffect(() => {
     // 搜索请求未回（占位旧数据）/首屏未加载时不 reconciling，避免误清或误切会话。
@@ -314,7 +314,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
         </div>
         <div className="search-box"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索姓名、号码或消息" /></div>
         <div className="conversation-list">
-          {conversationsQuery.isLoading ? <div className="center-loading"><Spinner /> 加载会话</div> : conversationsQuery.isError && conversations.length === 0 ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : conversations.length === 0 ? (
+          {conversationsQuery.isLoading ? <SkeletonRows rows={6} /> : conversationsQuery.isError && conversations.length === 0 ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : conversations.length === 0 ? (
             <EmptyState
               icon={<MessageSquareText size={22} />}
               title={debouncedSearch ? "没有找到会话" : "暂无会话"}

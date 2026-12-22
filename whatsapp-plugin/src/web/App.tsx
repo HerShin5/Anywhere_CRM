@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Component, Suspense, lazy, type ErrorInfo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   Bot,
@@ -15,16 +15,18 @@ import {
 } from "lucide-react";
 import type { RealtimeEvent } from "@shared/types";
 import { useAccounts, useMe, useRealtimeInvalidation } from "./data";
-import { AccountsPage } from "./pages/AccountsPage";
-import { AccessSettingsPage } from "./pages/AccessSettingsPage";
-import { AiSettingsPage } from "./pages/AiSettingsPage";
-import { ContactsPage } from "./pages/ContactsPage";
-import { DiagnosticsPage } from "./pages/DiagnosticsPage";
-import { RoutingPage } from "./pages/RoutingPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
-import { AutomationPage } from "./pages/AutomationPage";
-import { CommercialReadinessPage } from "./pages/CommercialReadinessPage";
-import { TrainingPage } from "./pages/TrainingPage";
+import { SkeletonRows } from "./components/ui";
+// 首屏只下会话页：其余 9 页按需加载（此前单包 752KB，训练页等全挤在首屏里）。
+const AccountsPage = lazy(() => import("./pages/AccountsPage").then((m) => ({ default: m.AccountsPage })));
+const AccessSettingsPage = lazy(() => import("./pages/AccessSettingsPage").then((m) => ({ default: m.AccessSettingsPage })));
+const AiSettingsPage = lazy(() => import("./pages/AiSettingsPage").then((m) => ({ default: m.AiSettingsPage })));
+const ContactsPage = lazy(() => import("./pages/ContactsPage").then((m) => ({ default: m.ContactsPage })));
+const DiagnosticsPage = lazy(() => import("./pages/DiagnosticsPage").then((m) => ({ default: m.DiagnosticsPage })));
+const RoutingPage = lazy(() => import("./pages/RoutingPage").then((m) => ({ default: m.RoutingPage })));
+const AutomationPage = lazy(() => import("./pages/AutomationPage").then((m) => ({ default: m.AutomationPage })));
+const CommercialReadinessPage = lazy(() => import("./pages/CommercialReadinessPage").then((m) => ({ default: m.CommercialReadinessPage })));
+const TrainingPage = lazy(() => import("./pages/TrainingPage").then((m) => ({ default: m.TrainingPage })));
 import * as Tabs from "@radix-ui/react-tabs";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { AnimatePresence, motion } from "motion/react";
@@ -162,7 +164,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="app-main"><AnimatePresence mode="wait" initial={false}><motion.div key={view} className="page-motion" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}>
+      <main className="app-main"><AnimatePresence mode="wait" initial={false}><motion.div key={view} className="page-motion" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}><Suspense fallback={<div className="page"><SkeletonRows rows={6} /></div>}>
         {view === "accounts" && (
           <AccountsPage selectedAccountId={selectedAccountId} onSelectAccount={setSelectedAccountId} onOpenWorkspace={() => setView("workspace")} onOpenAccessSettings={() => setView("access")} />
         )}
@@ -185,7 +187,7 @@ export function App() {
         {view === "diagnostics" && <DiagnosticsPage lastEvent={lastEvent} />}
         {view === "automation" && <AutomationPage />}
         {view === "readiness" && <CommercialReadinessPage onNavigate={setView} />}
-      </motion.div></AnimatePresence></main>
+      </Suspense></motion.div></AnimatePresence></main>
     </div>
   );
 }

@@ -2215,3 +2215,15 @@ html, body, #root { height: 100%; max-height: 100dvh; }
   :root[data-color-scheme="dark"] .chat-pane, :root[data-color-scheme="dark"] .message-bubble,
   :root[data-color-scheme="dark"] .composer, :root[data-color-scheme="dark"] .account-rail { transition: none; }
 }
+
+/* 2026-12-22 全站模拟整批（插件）：
+   ① 手动添加弹窗复选框巨大/标签竖排根因：上面 .modal label input{width:100%!important}
+      把复选框也撑满整行，标签被挤成竖排。复选/单选不参与满宽，check-row 内固定 18px 不伸缩。
+   ② 联系人/路由加载更多条、删除按钮危险色、路由搜索框间距。 */
+.modal label input[type="checkbox"], .modal label input[type="radio"] { width: 18px !important; }
+.check-row > input[type="checkbox"], .check-row > input[type="radio"] { flex: 0 0 auto; width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0; }
+.check-row > span { min-width: 0; overflow-wrap: anywhere; }
+.list-load-more { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 14px 12px; color: var(--muted); font-size: 13px; text-align: center; }
+.button.danger-text { color: var(--red); }
+.button.danger-text:hover:not(:disabled) { border-color: var(--red); }
+.routing-search { margin: 12px 18px 4px; width: auto; }

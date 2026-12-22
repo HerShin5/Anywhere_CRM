@@ -8,7 +8,8 @@
     <title>WhatsApp CRM 插件控制台</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-skeleton" role="status" aria-label="正在加载 WhatsApp"><i style="width:38%"></i><i style="width:72%"></i><i style="width:56%"></i><i style="width:64%"></i><span>正在加载 WhatsApp…</span></div></div>
+    <style>.boot-skeleton{display:grid;gap:12px;padding:28px;max-width:760px;margin:0 auto}.boot-skeleton i{display:block;height:18px;border-radius:6px;background:linear-gradient(90deg,#e8ebef,#f4f6f8,#e8ebef);background-size:200% 100%;animation:boot-pulse 1.4s ease-in-out infinite}.boot-skeleton span{color:#667085;font:13px/1.5 system-ui,sans-serif}@keyframes boot-pulse{0%{background-position:120% 0}100%{background-position:-80% 0}}@media(prefers-reduced-motion:reduce){.boot-skeleton i{animation:none}}</style>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
 </html>
