@@ -2227,3 +2227,67 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 .button.danger-text { color: var(--red); }
 .button.danger-text:hover:not(:disabled) { border-color: var(--red); }
 .routing-search { margin: 12px 18px 4px; width: auto; }
+
+/* 深色全站审计补口（2026-12-22）：上一批深色覆盖漏了自动化/就绪/徽标等页，
+   写死浅底配继承浅字（rhythm-hero、移动端账号表尾行、run-health）直接看不清，
+   淡底 token 已转深但字还是写死深色（linked/origin/trait/behavior 等）也压不住。
+   只加深色覆盖，浅色原样。 */
+:root[data-color-scheme="dark"] .rhythm-hero {
+  background: linear-gradient(135deg, var(--green-soft), var(--surface));
+  border-color: rgba(74, 222, 128, 0.35); color: var(--ink);
+}
+:root[data-color-scheme="dark"] .account-table td:last-child { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .run-health { background: var(--surface-subtle); color: var(--muted); }
+:root[data-color-scheme="dark"] .run-health.success,
+:root[data-color-scheme="dark"] .automation-run-row.success .automation-run-status,
+:root[data-color-scheme="dark"] .automation-status { color: #4ade80; }
+:root[data-color-scheme="dark"] .run-health.success { background: var(--green-soft); }
+:root[data-color-scheme="dark"] .run-health.running,
+:root[data-color-scheme="dark"] .automation-run-row.running .automation-run-status { color: #93c5fd; }
+:root[data-color-scheme="dark"] .run-health.running { background: var(--blue-soft); }
+:root[data-color-scheme="dark"] .run-health.failed,
+:root[data-color-scheme="dark"] .automation-run-row.failed .automation-run-status { color: #f87171; }
+:root[data-color-scheme="dark"] .run-health.failed { background: var(--red-soft); }
+:root[data-color-scheme="dark"] .automation-progress-track { background: var(--surface-subtle); }
+/* 自动化图标/引擎/跟进状态：浅底深字整套换深色淡底+亮字 */
+:root[data-color-scheme="dark"] .automation-card-icon.blue,
+:root[data-color-scheme="dark"] .followup-item-status.is-existing { color: #93c5fd; background: var(--blue-soft); }
+:root[data-color-scheme="dark"] .automation-card-icon.purple,
+:root[data-color-scheme="dark"] .followup-engine.is-ai { color: #c4b5fd; background: rgba(124, 58, 237, 0.24); }
+:root[data-color-scheme="dark"] .automation-card-icon.amber,
+:root[data-color-scheme="dark"] .followup-engine.is-none { color: #fbbf24; background: var(--amber-soft); }
+:root[data-color-scheme="dark"] .automation-card-icon.green,
+:root[data-color-scheme="dark"] .followup-engine.is-cli,
+:root[data-color-scheme="dark"] .followup-item-status.is-written { color: #4ade80; background: var(--green-soft); }
+:root[data-color-scheme="dark"] .followup-item-status.is-skipped { background: var(--surface-subtle); }
+:root[data-color-scheme="dark"] .followup-item-status.is-failed { color: #f87171; background: var(--red-soft); }
+:root[data-color-scheme="dark"] .readiness-list article.warning .readiness-check-icon { color: #fbbf24; background: var(--amber-soft); }
+:root[data-color-scheme="dark"] .readiness-gates > div.blocking svg { color: #fbbf24; }
+/* 淡底 token 已深、字写死深色的徽标/提示条 */
+:root[data-color-scheme="dark"] .trait-list span,
+:root[data-color-scheme="dark"] .linked-state.neutral,
+:root[data-color-scheme="dark"] .origin-manual,
+:root[data-color-scheme="dark"] .behavior-note,
+:root[data-color-scheme="dark"] .provider-icon.mock { color: #93c5fd; }
+:root[data-color-scheme="dark"] .linked-state,
+:root[data-color-scheme="dark"] .origin-inbound_message,
+:root[data-color-scheme="dark"] .linked-pill,
+:root[data-color-scheme="dark"] .provider-test-result.success,
+:root[data-color-scheme="dark"] .strategy-segments > button.is-selected { color: #4ade80; }
+:root[data-color-scheme="dark"] .origin-crm_import,
+:root[data-color-scheme="dark"] .pending-pill,
+:root[data-color-scheme="dark"] .behavior-note.warning { color: #fbbf24; }
+:root[data-color-scheme="dark"] .linked-state { border-color: rgba(74, 222, 128, 0.4); }
+:root[data-color-scheme="dark"] .linked-state.neutral { border-color: rgba(147, 197, 253, 0.4); }
+/* 写死深灰字落在深底：确认影响/翻译块/能力对比/迁移方向/空状态与模板图标/字段错误 */
+:root[data-color-scheme="dark"] .confirm-impact li,
+:root[data-color-scheme="dark"] .translation-block,
+:root[data-color-scheme="dark"] .capability-comparison td { color: var(--muted); }
+:root[data-color-scheme="dark"] .migration-direction span { color: var(--muted); }
+:root[data-color-scheme="dark"] .empty-icon,
+:root[data-color-scheme="dark"] .template-button,
+:root[data-color-scheme="dark"] .provider-icon { color: var(--muted); }
+:root[data-color-scheme="dark"] .field-error { color: #f87171; }
+/* 危险按钮底走 --red（深色已提亮为 #f87171），白字压不住改深字 */
+:root[data-color-scheme="dark"] .button.danger,
+:root[data-color-scheme="dark"] .button.danger:hover:not(:disabled) { color: #1c1917; }

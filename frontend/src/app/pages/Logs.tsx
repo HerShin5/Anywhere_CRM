@@ -36,7 +36,7 @@ const ACTION_LABEL: Record<string, string> = {
 function Highlight({ text, kw }: { text: string; kw: string }): ReactNode {
   const k = kw.trim(); if (!k) return text;
   const i = text.toLowerCase().indexOf(k.toLowerCase()); if (i < 0) return text;
-  return <>{text.slice(0, i)}<mark style={{ background: "#fde68a", padding: "0 1px", borderRadius: 2 }}>{text.slice(i, i + k.length)}</mark>{text.slice(i + k.length)}</>;
+  return <>{text.slice(0, i)}<mark className="log-mark" style={{ background: "#fde68a", padding: "0 1px", borderRadius: 2 }}>{text.slice(i, i + k.length)}</mark>{text.slice(i + k.length)}</>;
 }
 
 export function Logs() {
@@ -123,7 +123,7 @@ export function Logs() {
                     <Badge tone={LEVEL_TONE[l.level]} dot>{LEVEL_LABEL[l.level] || l.level}</Badge>
                     <span style={{ fontSize: 13 }}>{l.businessCategoryLabel || BIZ[l.businessCategory || ""] || "系统其他"}</span>
                     <span style={{ fontSize: 13 }}><Highlight text={ACTION_LABEL[l.action] || (l.action.startsWith("iam_") ? "权限变更" : l.action || "—")} kw={applied} />
-                      {l.sensitive && <span title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 13 }}>⚠ 敏感</span>}</span>
+                      {l.sensitive && <span className="log-sensitive" title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 13 }}>⚠ 敏感</span>}</span>
                     <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={l.message || "—"} kw={applied} /></span>
                     <span style={{ fontSize: 13 }}><Highlight text={l.actorName || "—"} kw={applied} /></span>
                     <span style={{ fontSize: 13, color: "var(--muted)" }}>{formatShanghaiDateTime(l.createdAt)}</span>
@@ -131,10 +131,10 @@ export function Logs() {
                   </button>
                   {open && (
                     <div style={{ padding: "4px 16px 16px 104px", fontSize: 13, display: "grid", gap: 8 }}>
-                      {l.sensitive && <div style={{ color: "#be123c", background: "rgba(244,63,94,.08)", padding: "8px 10px", borderRadius: 8 }}>⚠ 敏感动作警告：{l.sensitiveReason}。请确认是本人有意操作。</div>}
+                      {l.sensitive && <div className="log-sensitive-box" style={{ color: "#be123c", background: "rgba(244,63,94,.08)", padding: "8px 10px", borderRadius: 8 }}>⚠ 敏感动作警告：{l.sensitiveReason}。请确认是本人有意操作。</div>}
                       <div><b>完整内容：</b><Highlight text={l.message || "—"} kw={applied} /></div>
                       <div><b>对象：</b>{l.object?.href
-                        ? <a href={l.object.href} style={{ color: "var(--accent, #ea580c)" }}>{l.object.label} → 去查看</a>
+                        ? <a className="log-object-link" href={l.object.href} style={{ color: "var(--accent, #ea580c)" }}>{l.object.label} → 去查看</a>
                         : l.object?.label || "—"}</div>
                       {l.changes && l.changes.length > 0 ? (
                         <div><b>变更前后：</b>

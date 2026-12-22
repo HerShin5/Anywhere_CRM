@@ -2782,3 +2782,65 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
   .deals-board-c { grid-template-columns: 1fr; }
   .deals-board-stages { position: static; }
 }
+
+/* ===== 深色全站审计修复（2026-12-22，大哥截图：站内通知未读白底白字）=====
+   根因：文件后段主色统一块 `:root, :root[data-palette], html[data-palette]`
+   特异性与深色块 `:root[data-color-scheme="dark"]` 相同且更靠后，
+   把 --brand-tint 刷回近白 #eef6ff、--amber 刷回深棕 #b45309；
+   未读条目底走 --brand-tint、字走 --ink（深色近白），白底白字。
+   修法：只在深色档尾部重申 token 并收口写死浅底/深字小件，
+   选择器带 [data-palette] 压过后段覆盖；浅色档一行不动。 */
+:root[data-color-scheme="dark"][data-palette] {
+  --brand-tint: rgba(0, 113, 227, 0.24);
+  --amber: #fbbf24;
+  --chart-bar: #4da3ff;
+  --chart-bar-dim: rgba(0, 113, 227, 0.45);
+  --chart-line: #4da3ff;
+  --chart-area: rgba(0, 113, 227, 0.18);
+}
+/* 品牌蓝作文字色时深色下太暗（#0071e3/#0077ed 在深底约 3.5:1），文字档提亮；
+   按钮底色仍走 --brand 不变，白字对比不降。 */
+:root[data-color-scheme="dark"] a,
+:root[data-color-scheme="dark"] .badge-brand,
+:root[data-color-scheme="dark"] .count-pill,
+:root[data-color-scheme="dark"] .kpi-ico,
+:root[data-color-scheme="dark"] .topbar-notif-state.is-unread,
+:root[data-color-scheme="dark"] .topbar-dropdown-action,
+:root[data-color-scheme="dark"] .topbar-dropdown-foot,
+:root[data-color-scheme="dark"] .toast-action,
+:root[data-color-scheme="dark"] .stage-select-item.is-current,
+:root[data-color-scheme="dark"] .cust-tl-icon.tone-brand,
+:root[data-color-scheme="dark"] .deal-edit-btn,
+:root[data-color-scheme="dark"] .dp-day-btn.today,
+:root[data-color-scheme="dark"] .dp-foot button:not(.dp-confirm),
+:root[data-color-scheme="dark"] .select-check,
+:root[data-color-scheme="dark"] .topbar-menu-check,
+:root[data-color-scheme="dark"] .acc-head[aria-expanded="true"] .acc-chev { color: #6cb8ff; }
+/* 写死浅底小件：进度轨道/闲置筛选与徽标/趋势柱与坐标字 */
+:root[data-color-scheme="dark"] .kpi-bar,
+:root[data-color-scheme="dark"] .funnel-track { background: var(--surface-muted); }
+:root[data-color-scheme="dark"] .bar.dim { background: rgba(180, 83, 9, 0.55); }
+:root[data-color-scheme="dark"] .deals-idle-filter {
+  background: var(--amber-tint); border-color: rgba(251, 191, 36, 0.45); color: var(--amber);
+}
+:root[data-color-scheme="dark"] .deal-idle-badge.is-warn { background: var(--amber-tint); color: var(--amber); }
+:root[data-color-scheme="dark"] .cust-note.is-warn,
+:root[data-color-scheme="dark"] .cust-tl-icon.tone-amber { color: var(--amber); }
+:root[data-color-scheme="dark"] .trend-bar,
+:root[data-color-scheme="dark"] .trend-hbar-fill { background: rgba(0, 113, 227, 0.45) !important; }
+:root[data-color-scheme="dark"] .trend-bar.is-max,
+:root[data-color-scheme="dark"] .trend-hbar-fill.is-max { background: #4da3ff !important; }
+:root[data-color-scheme="dark"] .trend-bar--gradient { background: linear-gradient(180deg, #4da3ff, rgba(0, 113, 227, 0.45)) !important; }
+:root[data-color-scheme="dark"] .trend-ylabel,
+:root[data-color-scheme="dark"] .trend-bar-label,
+:root[data-color-scheme="dark"] .trend-grid-label,
+:root[data-color-scheme="dark"] .trend-point-label { color: var(--muted) !important; fill: var(--muted) !important; }
+/* 等级色块：深色语义色是亮档（绿/红/蓝），白字压不住，改深字 */
+:root[data-color-scheme="dark"] .grade-s,
+:root[data-color-scheme="dark"] .grade-a,
+:root[data-color-scheme="dark"] .grade-d { color: #1c1917; }
+/* 日志页内联写死色（高亮/敏感/对象链接）：深色下用 !important 压内联，浅色原样 */
+:root[data-color-scheme="dark"] .log-mark { background: rgba(251, 191, 36, 0.32) !important; color: var(--ink); }
+:root[data-color-scheme="dark"] .log-sensitive { color: #fb7185 !important; }
+:root[data-color-scheme="dark"] .log-sensitive-box { color: #fda4af !important; background: rgba(244, 63, 94, 0.14) !important; }
+:root[data-color-scheme="dark"] .log-object-link { color: #6cb8ff !important; }

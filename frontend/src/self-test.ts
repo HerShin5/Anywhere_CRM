@@ -517,4 +517,27 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/pages/Wecom.tsx").includes("指令回调端点已全部停用"), "企微端点全停用也应标未开通");
 }
 
+
+// 深色全站审计（2026-12-22）：后段主色块不得把深色 token 刷回浅底（通知未读白底白字根因），
+// 写死浅底/深字小件须有深色覆盖；浅色档不许被深色块误伤（覆盖选择器必须带 dark）。
+{
+  const appCss = read("./app/app.css");
+  const darkAt = appCss.indexOf("深色全站审计修复");
+  check(darkAt > appCss.indexOf("--brand-tint: #eef6ff"), "深色审计块须在主色统一块之后重申 token");
+  const darkBlock = appCss.slice(darkAt);
+  check(darkBlock.includes(':root[data-color-scheme="dark"][data-palette]') && darkBlock.includes("--brand-tint: rgba(0, 113, 227, 0.24)") && darkBlock.includes("--amber: #fbbf24"), "深色须重申 brand-tint/amber，通知未读不得白底白字");
+  for (const sel of [".deals-idle-filter", ".deal-idle-badge.is-warn", ".kpi-bar", ".funnel-track", ".trend-bar", ".grade-s", ".log-mark", ".topbar-notif-state.is-unread"]) {
+    check(darkBlock.includes(`:root[data-color-scheme="dark"] ${sel}`) || darkBlock.includes(sel), `深色覆盖须含 ${sel}`);
+  }
+  check(!/^\.(deals-idle-filter|kpi-bar|grade-s) \{[^}]*#fbbf24/m.test(appCss.slice(0, darkAt)), "深色值不得写进浅色基础规则");
+  const logs = read("./app/pages/Logs.tsx");
+  check(logs.includes('className="log-mark"') && logs.includes('className="log-sensitive"'), "日志高亮/敏感须挂类供深色覆盖压内联色");
+  check(!read("./app/pages/Customers.tsx").includes('"#B45309"'), "客户页闲置色须走 --amber token 不写死深棕");
+  const pluginCss = read("../../whatsapp-plugin/src/web/styles.css");
+  const pluginDark = pluginCss.slice(pluginCss.indexOf("深色全站审计补口"));
+  for (const sel of [".rhythm-hero", ".run-health", ".automation-card-icon.blue", ".followup-item-status.is-failed", ".linked-pill", ".origin-crm_import", ".confirm-impact li", ".button.danger"]) {
+    check(pluginDark.includes(sel), `插件深色覆盖须含 ${sel}`);
+  }
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

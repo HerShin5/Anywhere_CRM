@@ -402,8 +402,8 @@ export function Customers() {
                   const nextAt = nextAtByCustomer.get(r.id);
                   const rank = followRank(nextAt);
                   const idle = idleDays(r);
-                  const color = rank === 0 ? "var(--rose)" : rank === 1 ? "var(--green, #16a34a)" : rank === 2 ? "#B45309" : "var(--muted)";
-                  const idleColor = idle === null ? "var(--muted)" : idle >= 14 ? "var(--rose)" : idle >= 7 ? "#B45309" : "var(--muted)";
+                  const color = rank === 0 ? "var(--rose)" : rank === 1 ? "var(--green, #16a34a)" : rank === 2 ? "var(--amber)" : "var(--muted)";
+                  const idleColor = idle === null ? "var(--muted)" : idle >= 14 ? "var(--rose)" : idle >= 7 ? "var(--amber)" : "var(--muted)";
                   return (
                     <span style={{ display: "grid", gap: 2, fontSize: 13 }}>
                       <span style={{ color, fontWeight: rank <= 1 ? 600 : 400 }}>
