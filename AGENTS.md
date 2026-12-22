@@ -9,6 +9,7 @@
 ## 协作 Agent 清单
 
 | Agent | 名字 | 角色 | 负责 |
+| 2026-12-22 | 听澜🌊 | 币种手输框布局修复：换行到下拉下方不溢出 | frontend ui.tsx/app.css/self-test、AGENTS.md | 复验发现窄列里下拉+手输框并排重叠溢出弹窗、标签竖排（弹窗.input满宽规则顶掉手输框96px）。CurrencyInput改纵向：下拉满宽单行省略、手输框换行到下方满宽，选项文案缩为其他币种；self-test加断言310项过、frontend build过。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 4c5441a 币种真下拉（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 59724397本地/服务器一致，正式重建gateway 4c5441a --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-ag5eI9is.js与本地一致含迪拜迪拉姆/其他币种、health ok、backend近5分钟error0，镜像当前4c5441a/上一版5627908/回滚5e3bd0e三版，磁盘58%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-22 | 听澜🌊 | 币种改真下拉：常用四种带中文名点开全显+其他手输 | frontend ui.tsx/self-test、deep/ProspectDeep.tsx、deep/DocumentDeep.tsx、AGENTS.md | 大哥截图指新建商机币种只露USD：旧CurrencyInput是datalist候选，框里预填USD把候选过滤只剩USD。换全站统一Radix Select，USD美元/CNY人民币/EUR欧元/AED迪拜迪拉姆点开全显；选其他币种旁出三位代码输入框，手输不砍；已有非常用币种打开编辑自动进其他模式值不丢；对外value/onChange接口不变，商机/订单新建/记回款/单据/产品五处零改动，另搜客回复币种与单据默认币种两处纯输入一并换（匹配币种多值逗号串不动）。未做大哥登录态真点验收 |
 | 2026-12-22 | 听澜🌊 | 部署 5627908 商机看板预览整批（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 170f951b本地/服务器一致，正式重建gateway 5627908 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，纯前端未备份，四容器healthy、首页200新包index-CwSbacdZ.js与本地一致、health ok、backend error0，镜像当前5627908/上一版5e3bd0e/回滚09b485b三版，磁盘58%。未做大哥登录态真点验收。本行仅文档 |

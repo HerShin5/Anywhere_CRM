@@ -2706,3 +2706,10 @@ html:root[data-palette] { --chart-bar:#0071e3; --chart-bar-dim:#bcd9fb; --chart-
 .kanban-card-amount { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .deal-idle-badge { font-size: 12px; color: var(--muted); background: var(--surface-muted); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 .deal-idle-badge.is-warn { color: #b25e00; background: #fff3e0; font-weight: 600; }
+
+/* 币种手输布局（2026-12-22 复验）：窄列里下拉+手输框并排会溢出弹窗、标签竖排；
+   手输框换行到下拉下方，两者满宽不溢出，下拉文字单行省略不竖排。 */
+.currency-input { width: 100%; min-width: 0; max-width: 100%; }
+.currency-input .select-trigger { width: 100%; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
+.currency-input .select-trigger > *:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.currency-input .input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
