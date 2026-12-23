@@ -10,13 +10,14 @@ import { apiClient } from "../../api";
 import { Button, Card, EmptyState, Input, Select, Spinner } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { AccordionSection } from "../../components/Accordion";
+import { CrmTutorial } from "./CrmTutorial";
 import { roleLabel, statusLabel } from "../../labels";
 import {
   DeepTabs, Field, JsonView, Kv, Notice, RowActions, SmallButton, StatusBadge, Unavailable,
   asArr, asObj, errMsg, fmtTime, s, useLoader, type AnyObj,
 } from "./DeepShared";
 
-type Tab = "tenants" | "operators" | "support" | "audit";
+type Tab = "tenants" | "operators" | "support" | "audit" | "tutorial";
 
 export function PlatformDeep() {
   const capsQ = useLoader(() => apiClient<AnyObj>("/api/iam/capabilities", { timeoutMs: 8000 }), []);
@@ -64,7 +65,7 @@ export function PlatformDeep() {
       <div className="page-head">
         <div>
           <h1>平台运营</h1>
-          <p>租户 · 运营商 · 支持会话 · 平台审计（全部动作留审计）</p>
+          <p>租户 · 运营商 · 支持会话 · 平台审计 · 使用教程（全部动作留审计）</p>
         </div>
       </div>
       <Card title="平台运营深水" sub="支持会话读租户数据必须先申请并获批，禁止绕过流程直接看客户数据">
@@ -75,6 +76,7 @@ export function PlatformDeep() {
               { key: "operators", label: "运营商" },
               { key: "support", label: "支持会话" },
               { key: "audit", label: "概览与审计" },
+              { key: "tutorial", label: "使用教程" },
             ]}
             value={tab}
             onChange={setTab}
@@ -83,6 +85,7 @@ export function PlatformDeep() {
           {tab === "operators" && <OperatorsTab />}
           {tab === "support" && <SupportTab />}
           {tab === "audit" && <AuditTab />}
+          {tab === "tutorial" && <CrmTutorial />}
         </div>
       </Card>
     </div>
