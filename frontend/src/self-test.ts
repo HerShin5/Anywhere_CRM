@@ -642,6 +642,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 // AI 管家思考中动效 + 提示词仅超管（2026-12-23 大哥定）
 {
   const steward = read("./app/pages/AiSteward.tsx");
+  check(steward.includes("我是CRM系统管家") && steward.includes("CRM系统管家 · 用一句话操作 CRM") && !steward.includes("大内总管"), "AI 管家开场白与副标题应为 CRM系统管家");
   check(steward.includes("思考中") && steward.includes("thinking-dots") && !steward.includes("想了一下"), "AI 管家等待须是思考中加动效");
   const css = read("./app/app.css");
   check(css.includes("@keyframes thinking-bounce") && css.includes("translateY(-8px)") && css.includes("animation: thinking-bounce .9s"), "思考中三点须明显弹跳（7px/跳高8px/0.9s）");

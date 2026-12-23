@@ -1,5 +1,5 @@
 /**
- * AI 管家（大内总管）：自然语言对话界面。
+ * AI 管家：自然语言对话界面。
  * 危险操作（删客户、发邮件）后端会返回 confirmToken，需要点确认才会执行。
  */
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +20,7 @@ interface StewardPromptState {
 
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
-    { role: "assistant", text: "我是大内总管。试试这样问我：\n“帮我找一下上周联系过的客户”\n“给张三发一封跟进邮件”\n“这个月成交了多少？”" },
+    { role: "assistant", text: "我是CRM系统管家。试试这样问我：\n“帮我找一下上周联系过的客户”\n“给张三发一封跟进邮件”\n“这个月成交了多少？”" },
   ]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -138,7 +138,7 @@ export function AiSteward() {
       <div className="page-head">
         <div>
           <h1>AI 管家</h1>
-          <p>大内总管 · 用一句话操作 CRM，危险操作会先问你再执行</p>
+          <p>CRM系统管家 · 用一句话操作 CRM，危险操作会先问你再执行</p>
         </div>
       </div>
 
