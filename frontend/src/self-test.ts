@@ -631,6 +631,11 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(tut.includes(word), `教程须覆盖：${word}`);
   }
   check(tut.includes("用于什么") && tut.includes("作用：") && tut.includes("搜教程"), "教程须讲清用途作用并可搜索");
+  // 搜索同义词（2026-12-23 复验：搜「深色」搜不到，正文只有「深浅色/始终深」）
+  check(tut.includes("SEARCH_SYNONYMS") && tut.includes("SEARCH_SYNONYMS[x.id]"), "教程搜索须带同义词表");
+  for (const word of ["深色", "浅色", "深色模式", "夜间模式", "备份", "恢复", "公池", "丢单", "回款", "回收站", "授权码", "企微", "租户", "快捷键"]) {
+    check(tut.includes(word), `教程同义词须含：${word}`);
+  }
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -44,13 +44,47 @@ const SECTIONS: Section[] = [
   { id: "search", group: "日常", title: "全局搜索与小技巧", purpose: "找东西最快的方法。", steps: ["按 Ctrl+K 全局搜索客户、线索、商机。", "列表搜索无果会给「清除搜索」按钮，一点恢复。", "编辑弹窗没改动时保存按钮是灰的，改了才亮，防误保存。", "页面看着是旧样子时刷新一次；按钮找不到先看首屏底部。"], effect: "少翻页、少误操作，日常效率拉满。" },
 ];
 
+/**
+ * 搜索同义词：正文用正式叫法，用户常按口语搜（如「深色」正文只有「深浅色/始终深」，
+ * 直接匹配搜不到）。每节补常用别名，只参与搜索、不显示。
+ */
+const SEARCH_SYNONYMS: Record<string, string> = {
+  flow: "新手 入门 怎么用 流程 主线 第一次",
+  dashboard: "首页 工作台 概览 今日 待办 逾期",
+  leads: "潜在客户 意向 来源 转客户",
+  customers: "公池 公共池 领取 客户档案 联系人 标签 跟进记录",
+  whatsapp: "WA 聊天 扫码 登录 多账号 自动建档 翻译 快捷回复 封号",
+  deals: "销售机会 机会 阶段 推进 丢单 复盘 重新打开 金额 币种 在途",
+  todo: "提醒 跟进提醒 日报 备忘 任务 截止 逾期 计划",
+  orders: "回款 收款 欠款 产品 供应商 明细 金额",
+  shipments: "物流 快递 单号 发货单 运输",
+  documents: "报价单 形式发票 PI 发票 审批 驳回 三方",
+  reports: "统计 导出 Excel 排行 排行榜 漏斗 转化 月报 业绩",
+  files: "上传 下载 回收站 删除 恢复 附件 合同 图片",
+  mail: "邮箱 邮件 开发信 模板 授权码 同步 签名 自动方案 回流",
+  "lead-finder": "找客户 获客 地图 商家 表单 搜客清单 关键词 地区",
+  ai: "翻译 模型 Key 密钥 中转站 智能体 技能 管家 自动回复",
+  knowledge: "资料库 知识库 培训 考试 话术 题目 新人",
+  competitors: "竞品 竞争对手 案例 问题 同行 情报 价格",
+  members: "权限 账号 角色 授权 组织 部门 停用 离职 谁能看",
+  approvals: "批准 驳回 流程 节点 草稿 发布 待审批",
+  integration: "API 密钥 企微 企业微信 Google Microsoft 谷歌 微软 对接 吊销",
+  maintenance: "备份 恢复 还原 日志 通知 系统通知 界面开通 模块 权限 健康 告警",
+  platform: "租户 开户 公司 支持会话 暂停 运营",
+  appearance: "深色 浅色 深色模式 浅色模式 夜间模式 夜晚 白天 黑天 主题 外观 日出 日落 自动 护眼 刺眼 跟随系统",
+  search: "查找 快捷键 Ctrl K 全局搜索 清除搜索 刷新 旧页面",
+};
+
 export function CrmTutorial() {
   const [keyword, setKeyword] = useState("");
   const refs = useRef<Record<string, HTMLElement | null>>({});
   const visible = useMemo(() => {
-    const k = keyword.trim().toLowerCase();
-    if (!k) return SECTIONS;
-    return SECTIONS.filter((x) => [x.group, x.title, x.purpose, x.effect, x.note || "", ...x.steps].join(" ").toLowerCase().includes(k));
+    const terms = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return SECTIONS;
+    return SECTIONS.filter((x) => {
+      const haystack = [x.group, x.title, x.purpose, x.effect, x.note || "", SEARCH_SYNONYMS[x.id] || "", ...x.steps].join(" ").toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
   }, [keyword]);
   const groups = useMemo(() => [...new Set(visible.map((x) => x.group))], [visible]);
   const jump = (id: string) => refs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -62,7 +96,7 @@ export function CrmTutorial() {
           <h2>CRM 使用教程</h2>
           <p>每个地方讲清三件事：用于什么、怎么用、作用是什么。未开通的功能会如实标注。</p>
         </div>
-        <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜教程，如：商机、备份、WhatsApp" aria-label="搜索教程" />
+        <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜教程，如：深色、备份、商机、WhatsApp" aria-label="搜索教程" />
       </div>
       {visible.length === 0 ? (
         <EmptyState title="没有匹配的教程" hint="换个关键词试试，或清空搜索看全部。" />
