@@ -14,6 +14,7 @@ import { encryptProviderConfiguration } from "../credential-security.js";
 import { assertMysqlDataImportToken, beginMysqlDataImport, cancelMysqlDataImport, completeMysqlDataImport, failMysqlDataImport, getMysqlDataImport, importMysqlDataBatch, listMysqlDataImports, mysqlDataImportEnabled, MysqlDataImportError, mysqlImportableSchema } from "../mysql-data-import.js";
 import { backupGpgConfig, backupGpgRecipientFingerprint, beginDatabaseBackup, cancelDatabaseBackup, databaseBackupDownload, deleteDatabaseBackup, getDatabaseBackupJob, listDatabaseBackupJobs, mysqlLocalBackupConfig } from "../database-backup.js";
 import { getStore } from "../store.js";
+import { readDailyBackupStatus } from "../daily-backup-status.js";
 import { appendAuditLog } from "../audit-log.js";
 import { getTodayExchangeRates } from "../exchange-rates.js";
 import { applyUpdate, checkForUpdate, getLastCheckResult, getMirrorConfig, getUpdateProgress, setMirrorUrl } from "../auto-updater.js";
@@ -229,6 +230,7 @@ export function registerSystemRoutes(app: Express) {
         encryption: backupEncryption,
         reason: backup.enabled ? "" : "服务器已禁止本地备份"
       },
+      dailyBackup: await readDailyBackupStatus(),
       latest: latest || null
     });
   }));

@@ -195,6 +195,8 @@ services:
       MYSQL_LOCAL_BACKUP_ENABLED: ${MYSQL_LOCAL_BACKUP_ENABLED:-true}
       MYSQL_LOCAL_BACKUP_DIR: /app/backend/.data/backups/database
       MYSQL_LOCAL_BACKUP_RETENTION_DAYS: ${MYSQL_LOCAL_BACKUP_RETENTION_DAYS:-7}
+      # 每日 cron 备份只把元数据状态文件只读挂进来；备份本体留在仅 root 可读目录，不进容器。
+      DAILY_BACKUP_STATUS_FILE: /run/anywhere-backup-status/status.json
       BACKUP_GPG_PUBLIC_KEY_PATH: ${BACKUP_GPG_PUBLIC_KEY_PATH-}
       BACKUP_GPG_PUBLIC_KEY: ${BACKUP_GPG_PUBLIC_KEY:-}
       SERVICE_CRM_RELEASE_ID: ${SERVICE_CRM_RELEASE_ID}
@@ -301,6 +303,7 @@ services:
       - uploads_data:/app/uploads
       - storage_data:/app/storage
       - /opt/service-crm/shared/backend-data:/app/backend/.data
+      - ${DAILY_BACKUP_STATUS_HOST_DIR:-/root/backups-daily-status}:/run/anywhere-backup-status:ro
     expose:
       - "4188"
     depends_on:
