@@ -249,6 +249,9 @@ export async function callAiModel(
       if (!compatibilityMode && !reasoningModelWithoutTemperature(config.model)) {
         body.temperature = config.temperature ?? 0.1;
       }
+      // 调用方给了输出上限就带上（AI 管家意图 JSON 只需几百 token）：
+      // 慢/推理模型不限长会生成很久，是聊天超时的帮凶。
+      if (maxOutputTokens) body.max_tokens = maxOutputTokens;
       const response = await request(endpoint, {
         method: "POST",
         signal: controller.signal,

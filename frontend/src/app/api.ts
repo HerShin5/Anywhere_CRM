@@ -493,14 +493,17 @@ export const api = {
   },
   aiSteward: {
     chat: async (text: string) => {
-      const r = await apiClient<{ execution?: { resultSummary?: string; confirmToken?: string; id?: string; intent?: string }; message?: string }>(
+      // 后端模型超时上限 120 秒，前端必须等得比它久；旧的写请求 30 秒
+      // 会在慢模型回复前先掐断，报「AI 服务调用超时」（2026-12-23 实测）。
+      const r = await apiClient<{ execution?: { resultSummary?: string; confirmToken?: string; needsConfirm?: boolean; id?: string; intent?: string }; needsConfirm?: boolean; message?: string }>(
         "/api/ai-steward/chat",
-        { method: "POST", body: JSON.stringify({ message: text }) },
+        { method: "POST", body: JSON.stringify({ message: text }), timeoutMs: 150_000 },
       );
       return {
         reply: r.execution?.resultSummary || r.message || "已处理。",
         intent: r.execution?.intent,
         confirmToken: r.execution?.confirmToken,
+        needsConfirm: Boolean(r.needsConfirm || r.execution?.needsConfirm),
         executionId: r.execution?.id,
       };
     },
@@ -508,6 +511,7 @@ export const api = {
       apiClient<{ ok: boolean; message?: string }>("/api/ai-steward/confirm", {
         method: "POST",
         body: JSON.stringify({ confirmToken, confirmed }),
+        timeoutMs: 90_000,
       }),
     executions: () => apiClient<{ executions: unknown[] }>("/api/ai-steward/executions"),
   },

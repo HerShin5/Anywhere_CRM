@@ -43,6 +43,7 @@ export type StewardIntent =
   | "create_followup"      // 创建跟进
   | "send_email"           // 发送邮件
   | "query_stats"          // 查询统计
+  | "chat"                 // 普通聊天/测试连通，直接回复
   | "unknown";             // 无法识别
 
 export type StewardRiskLevel = "safe" | "confirm" | "dangerous";
@@ -171,6 +172,7 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 - create_followup: 创建跟进记录
 - send_email: 发送邮件（需确认）
 - query_stats: 查询统计数据（客户数、商机金额等）
+- chat: 普通聊天、打招呼、测试是否正常等不操作 CRM 的话，直接在 explanation 里回复用户
 - unknown: 无法识别的指令
 
 输出 JSON 格式：
@@ -183,8 +185,8 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 }
 
 风险等级规则：
-- safe: 纯查询操作
-- confirm: 创建、更新、发送邮件（需用户确认）
+- safe: 纯查询操作、普通聊天
+- confirm: 创建、更新、创建跟进、发送邮件（需用户确认）
 - dangerous: 删除、批量操作（必须二次确认）
 
 注意：
@@ -205,6 +207,15 @@ function escapeForPrompt(input: string): string {
     .slice(0, 2000); // 长度上限
 }
 
+/** 风险等级以意图为准，不信模型自报：写操作一律确认、删除一律危险、查询/聊天一律安全。
+ *  旧逻辑漏了 create_followup，模型报 safe 时会走到「需要确认」文案却没生成确认令牌，
+ *  前端没有确认卡可点（2026-12-23 大哥实测）。 */
+export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
+  if (intent === "delete_customer") return "dangerous";
+  if (["create_customer", "update_customer", "create_followup", "send_email"].includes(intent)) return "confirm";
+  return "safe";
+}
+
 export async function parseStewardIntent(
   instruction: string,
   user: SessionUser
@@ -217,7 +228,9 @@ export async function parseStewardIntent(
   const escaped = escapeForPrompt(instruction);
   const prompt = `${INTENT_SYSTEM_PROMPT}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
 
-  const result = await callAiModel(config, prompt, 2000);
+  // 意图 JSON 很短：限输出长度让慢模型少生成、少超时；后端给满 120 秒，
+  // 前端聊天请求同步放宽到 150 秒（旧前端 30 秒先掐断，模型还没回就报超时）。
+  const result = await callAiModel(config, prompt, 2000, undefined, 120_000, 400);
   const text = result.trim();
 
   // 提取 JSON（可能被 markdown 包裹）
@@ -245,23 +258,13 @@ export async function parseStewardIntent(
       "query_customers", "query_leads", "query_deals",
       "create_customer", "update_customer", "delete_customer",
       "query_followups", "create_followup", "send_email",
-      "query_stats", "unknown",
+      "query_stats", "chat", "unknown",
     ];
     const intent = validIntents.includes(parsed.intent as StewardIntent)
       ? (parsed.intent as StewardIntent)
       : "unknown";
 
-    const riskLevel: StewardRiskLevel =
-      parsed.riskLevel === "dangerous" ? "dangerous"
-      : parsed.riskLevel === "confirm" ? "confirm"
-      : "safe";
-
-    // 危险操作强制标记
-    let finalRisk = riskLevel;
-    if (intent === "delete_customer") finalRisk = "dangerous";
-    if (intent === "create_customer" || intent === "update_customer" || intent === "send_email") {
-      if (finalRisk === "safe") finalRisk = "confirm";
-    }
+    const finalRisk = stewardRiskForIntent(intent);
 
     return {
       intent,
@@ -337,8 +340,13 @@ export async function executeStewardQuery(
         data,
       };
     }
+    case "chat":
+      return { summary: parsed.explanation || "我在，模型调用正常。", data: null };
+    case "unknown":
+      return { summary: parsed.explanation || "没听懂这句，换个说法试试，比如「帮我找一下上周联系过的客户」。", data: null };
     default:
-      return { summary: "该操作需要确认后执行", data: null };
+      // 写操作不该走到这里（风险归一后必经确认）；真走到也说人话，不再假装有确认卡。
+      return { summary: "这句我没法直接执行，换个说法试试，或到对应页面手动操作。", data: null };
   }
 }
 

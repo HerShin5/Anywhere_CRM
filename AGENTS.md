@@ -7,6 +7,7 @@
 ---
 
 ## 协作 Agent 清单
+| 2026-12-23 | 听澜🌊 | AI管家超时与确认卡修复：前端等150秒/风险以意图为准/普通聊天直回 | backend ai-steward-service/routes/ai-steward/ai-model-runtime/ai-steward-test/package.json、frontend api/AiSteward/self-test、AGENTS.md | 大哥配deepseek-v4.1-flash-1017连通通过但聊天30秒超时、需确认无卡：根因前端写请求30秒先于后端模型120秒掐断，且create_followup漏强制确认、unknown走需要确认文案却无令牌。聊天请求放宽150秒确认90秒，后端意图限输出400 token，风险归一（写必确认删必危险查聊必安全），新增chat意图普通话直回，未知意图说人话，无令牌明说没执行，确认卡显示具体操作，超时报错人话。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 eb60888 教程搜索同义词（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 44709879本地/服务器一致，正式重建gateway eb60888 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-Bgmdyxy-.js与本地一致、线上PlatformDeep chunk含深色模式/夜间模式/搜教程如深色、health ok、backend近5分钟error0，镜像当前eb60888/上一版71c5053/回滚103aa10三版，磁盘74%。frontend build+test473过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | 教程搜索补同义词：深色/浅色/备份等口语词可搜 | frontend deep/CrmTutorial/self-test、AGENTS.md | 复验搜「深色」搜不到：正文只有「深浅色/始终深」，子串匹配落空。新增 SEARCH_SYNONYMS 每节常用别名（深色/浅色/夜间模式/备份/恢复/公池/丢单/回款/回收站/授权码/企微/租户/快捷键等）只参与搜索不显示，搜索支持空格多词全匹配，搜索框示例加深色。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 71c5053 CRM使用教程进平台运营（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 45d7c572本地/服务器一致，正式重建gateway 71c5053 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-D_0w46zc.js、health ok、线上PlatformDeep chunk含使用教程/CRM使用教程、backend近5分钟error0，镜像当前71c5053/上一版103aa10/回滚6f98cb1三版，磁盘73%。frontend build+test458过。未做大哥登录态真点验收。本行仅文档 |
