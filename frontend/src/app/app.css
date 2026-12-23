@@ -2934,3 +2934,13 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
 .modal .kanban-col-more:hover { background: var(--surface-hover); }
 /* 客户标签整行：原在两列表单左列只半宽，标签多就挤成一团 */
 .form-grid-2 > .customer-tags-field { grid-column: 1 / -1; }
+
+/* 弹窗底栏吸底（2026-12-23 审查：角色弹窗保存按钮要滚到底才看得见） */
+.modal-body .modal-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  padding: 12px 0 20px;
+  margin-bottom: -20px;
+  background: var(--surface);
+}

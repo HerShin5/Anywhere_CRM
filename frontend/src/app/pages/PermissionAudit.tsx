@@ -24,6 +24,7 @@ interface AuditEvent {
 
 interface OverviewRole {
   id: string;
+  status?: string;
   name: string;
   code?: string;
   summary?: string;
@@ -49,7 +50,7 @@ function fmt(iso?: string): string {
 const ACTION_LABEL: Record<string, string> = {
   "member.create": "新建成员", "member.update": "修改成员", "member.delete": "删除成员",
   "organization.create": "新建组织", "organization.update": "修改组织", "organization.assign": "调整组织归属",
-  "role.create": "新建角色", "role.clone": "复制角色", "role.update": "修改角色", "role.disable": "停用角色",
+  "role.create": "新建角色", "role.clone": "复制角色", "role.update": "修改角色", "role.disable": "停用角色", "role.delete": "删除角色",
   "role.permissions.replace": "变更角色权限", "member.roles.replace": "变更成员角色",
   "member.grants.create": "新增成员授权", "member.grants.revoke": "撤销成员授权",
 };
@@ -71,7 +72,7 @@ export function PermissionAudit() {
         .some((v) => (v || "").toLowerCase().includes(kw)),
     );
   }, [auditQ.data, keyword]);
-  const roles = overviewQ.data?.roles ?? [];
+  const roles = (overviewQ.data?.roles ?? []).filter((r) => r.status !== "disabled");
   const permissions = overviewQ.data?.permissions ?? [];
 
   return (
@@ -80,7 +81,7 @@ export function PermissionAudit() {
         <div>
           <h1>权限审计</h1>
           <p>
-            {auditQ.data ? `${events.length} 条审计事件` : "加载中"} · 权限变更留痕与角色权限矩阵
+            {auditQ.data ? (keyword.trim() ? `筛选后 ${events.length} 条 · 共 ${(auditQ.data.events ?? []).length} 条审计事件` : `${events.length} 条审计事件`) : "加载中"} · 权限变更留痕与角色权限矩阵
             {overviewQ.data ? ` · 共 ${permissions.length} 项权限（已授权与覆盖同源统计）` : ""}
           </p>
         </div>
@@ -96,6 +97,7 @@ export function PermissionAudit() {
           <EmptyState title="没有角色数据" hint="权限总览接口暂无返回。" />
         ) : (
           <Table<OverviewRole>
+            pageSize={20}
             columns={[
               // 已授权与覆盖必须同源：都从同一份权限目录的授权标记数，
               // 不再一边用后端绑定行数、一边前端数目录（56 vs 55 就是这么来的）。
@@ -140,6 +142,7 @@ export function PermissionAudit() {
           <ListEmptyState noun="审计事件" keyword={keyword} onClear={() => setKeyword("")} title="暂无权限变更记录" hint="角色、成员授权等变更后，会自动记录在这里。" />
         ) : (
           <Table<AuditEvent>
+            pageSize={20}
             columns={[
               { key: "actorName", label: "操作人", render: (e) => e.actorName || e.actorId || "—" },
               { key: "action", label: "动作", render: (e) => ACTION_LABEL[e.action || ""] || statusLabel(e.action, "权限变更") },

@@ -41,6 +41,8 @@ import {
   McpToolError,
 } from "../mcp-tools.js";
 import type { McpApiKey } from "../types.js";
+import { auditOp } from "../audit-log.js";
+import { getStore } from "../store.js";
 
 declare global {
   namespace Express {
@@ -256,6 +258,7 @@ export function registerMcpRoutes(app: Express): void {
       return;
     }
     const { record, plaintext } = await generateMcpApiKey(req.user!, parsed.data);
+    auditOp(getStore(), req.user!, "新建API密钥", `新建 API 密钥「${record.name}」（${record.keyPrefix}…）`, { objectLabel: record.name });
     // 明文只返回这一次；前端必须当场展示并提醒用户保存。
     res.status(201).json({
       ok: true,
@@ -281,6 +284,7 @@ export function registerMcpRoutes(app: Express): void {
 
   app.delete("/api/mcp/keys/:id", requireAuth, asyncRoute(async (req, res) => {
     // 吊销限本人或管理员（integration.manage）。
+    const target = listMcpApiKeys(req.user!.teamId).find((k) => k.id === req.params.id);
     const ok = canManageMcpKeys(req)
       ? await revokeMcpApiKey(req.user!.teamId, req.params.id)
       : await revokeMcpApiKey(req.user!.teamId, req.params.id, req.user!.id);
@@ -288,6 +292,7 @@ export function registerMcpRoutes(app: Express): void {
       res.status(404).json({ ok: false, message: "密钥不存在或已吊销" });
       return;
     }
+    auditOp(getStore(), req.user!, "吊销API密钥", `吊销 API 密钥「${target?.name || req.params.id}」`, { objectLabel: target?.name || "API 密钥" });
     res.json({ ok: true });
   }));
 }

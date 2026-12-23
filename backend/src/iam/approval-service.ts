@@ -25,6 +25,7 @@ export interface ApprovalService {
   resolveWorkflow(actor: SessionUser, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   validateWorkflow(actor: SessionUser, id: string): Promise<Record<string, unknown>>;
   publishWorkflow(actor: SessionUser, id: string): Promise<Record<string, unknown>>;
+  deleteWorkflow(actor: SessionUser, id: string): Promise<Record<string, unknown>>;
   listInstances(actor: SessionUser, status?: string): Promise<Record<string, unknown>>;
   getInstance(actor: SessionUser, id: string): Promise<Record<string, unknown>>;
   createInstance(actor: SessionUser, input: Record<string, unknown>, context?: Context): Promise<Record<string, unknown>>;
@@ -466,6 +467,24 @@ export function createMysqlApprovalService(pool: mysql.Pool): ApprovalService {
       await pool.query(`UPDATE approval_workflow_definitions SET status='active',current_version_id=?,draft_version_id=NULL,updated_by=?,updated_at=NOW(3) WHERE tenant_id=? AND id=?`, [version.id, member.id, actor.teamId, workflowId]);
       return { workflow: await workflowDetail(actor, workflowId) };
     },
+    async deleteWorkflow(actor, workflowId) {
+      const [defResult] = await pool.query(`SELECT id,name,status,current_version_id FROM approval_workflow_definitions WHERE tenant_id=? AND id=? LIMIT 1`, [actor.teamId, workflowId]);
+      const definition = one<Record<string, unknown>>(defResult) || fail(404, "审批流程不存在");
+      if (definition.current_version_id || definition.status === "active") fail(409, "已发布的审批流程不能删除，请先停用触发");
+      const [instResult] = await pool.query(`SELECT COUNT(*) AS total FROM approval_instances WHERE tenant_id=? AND workflow_definition_id=?`, [actor.teamId, workflowId]);
+      if (Number(one<{ total: number }>(instResult)?.total || 0)) fail(409, "该流程已有审批记录，不能删除");
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.query(`DELETE n FROM approval_nodes n JOIN approval_workflow_versions v ON v.id=n.workflow_version_id WHERE n.tenant_id=? AND v.definition_id=?`, [actor.teamId, workflowId]);
+        await connection.query(`UPDATE approval_workflow_definitions SET draft_version_id=NULL WHERE tenant_id=? AND id=?`, [actor.teamId, workflowId]);
+        await connection.query(`DELETE FROM approval_workflow_versions WHERE tenant_id=? AND definition_id=?`, [actor.teamId, workflowId]);
+        await connection.query(`DELETE FROM approval_workflow_definitions WHERE tenant_id=? AND id=?`, [actor.teamId, workflowId]);
+        await connection.commit();
+      } catch (error) { await connection.rollback(); throw error; }
+      finally { connection.release(); }
+      return { ok: true, deleted: true, workflow: { id: workflowId, name: definition.name } };
+    },
     async listInstances(actor, status) {
       const values = status ? [status] : [];
       return { instances: (await instanceRows(actor, status ? "AND i.status=?" : "", values)).map(publicInstance) };
@@ -628,6 +647,13 @@ export function createMemoryApprovalService(): ApprovalService {
       workflow.publishedTriggerConfig = JSON.parse(JSON.stringify(workflow.triggerConfig || {}));
       workflow.status = "active"; workflow.currentVersionId = workflow.draftVersionId; workflow.draftVersionId = "";
       return { workflow };
+    },
+    async deleteWorkflow(actor, workflowId) {
+      const workflow = workflowFor(actor, workflowId);
+      if (workflow.currentVersionId || workflow.status === "active") fail(409, "已发布的审批流程不能删除，请先停用触发");
+      if (instances.some((row) => row.workflowId === workflowId)) fail(409, "该流程已有审批记录，不能删除");
+      workflows.splice(workflows.indexOf(workflow), 1);
+      return { ok: true, deleted: true, workflow: { id: workflowId, name: workflow.name } };
     },
     async listInstances(actor, status) { return { instances: instances.filter((row) => owned(actor, row) && (!status || row.status === status)) }; },
     async getInstance(actor, instanceId) { const instance = instances.find((row) => owned(actor, row) && row.id === instanceId) || fail(404, "审批实例不存在"); return { instance, tasks: tasks.filter((row) => row.instanceId === instanceId), actions: actions.filter((row) => row.instanceId === instanceId) }; },

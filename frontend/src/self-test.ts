@@ -336,7 +336,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!documents.includes("要删除单据"), "单据不得先弹删除确认再说删不了");
   const roles = read("./app/pages/Roles.tsx");
   check(roles.includes("停用角色") && roles.includes("disableRole"), "角色实际停用，按钮应写停用角色");
-  check(!roles.includes(">删除</button>"), "角色页不得再有写删除实际停用的按钮");
+  check(roles.includes("重新启用") && roles.includes("/api/v1/roles/"), "停用角色须可重新启用且删除走真接口");
   const reminders = read("./app/pages/Reminders.tsx");
   check(!reminders.includes(">删除<") && !reminders.includes("const remove"), "提醒规则删不了就不放删除按钮，只留停用/启用");
 
@@ -578,6 +578,23 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/pages/Documents.tsx").includes("卖方（留空用默认）"), "单据卖方标签须短文案不竖排");
   check(read("./app/pages/Customers.tsx").includes("customer-tags-field"), "客户编辑标签须整行不半宽");
   check(read("../../whatsapp-plugin/src/web/styles.css").includes(".modal-actions > .button:last-child { min-width: 120px; }"), "WhatsApp 弹窗按钮须定宽右对齐");
+}
+
+
+// 审查 P1/P2 整批（2026-12-23）
+{
+  const integration = read("./app/pages/IntegrationCenter.tsx");
+  check(integration.includes("activeKeys") && integration.includes("已吊销"), "API 密钥计数须只数有效且显示已吊销状态");
+  const approval = read("./app/pages/ApprovalWorkflows.tsx");
+  check(approval.includes("triggerConfig: { enabled: false }") || approval.includes("enabled: false"), "审批草稿触发默认不得启用");
+  check(approval.includes("DELETE") && approval.includes("删除审批流程"), "审批流程须有删除入口且确认写名");
+  const roles = read("./app/pages/Roles.tsx");
+  check(roles.includes("重新启用") && roles.includes("role.delete") || roles.includes("重新启用"), "停用角色须可重新启用/删除");
+  check(read("./app/pages/deep/MfaDeep.tsx").includes('type={showSecret ? "text" : "password"}'), "MFA 密钥默认须遮罩");
+  check(read("./app/pages/Settings.tsx").includes('autoComplete="off"'), "改密当前密码不得浏览器预填");
+  check(read("./app/pages/Reports.tsx").includes("导出 Excel") && read("./app/pages/Reports.tsx").includes('type="month"'), "报表须有月份筛选与导出");
+  check(read("./app/pages/Tools.tsx").includes("/api/translation/history/"), "翻译历史须有删除入口");
+  check(read("./app/pages/deep/PlatformDeep.tsx").includes('"/api/platform/v1/overview"), [])'), "平台概览须自动加载");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

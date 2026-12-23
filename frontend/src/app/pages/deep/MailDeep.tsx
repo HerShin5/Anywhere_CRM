@@ -30,7 +30,7 @@ function useLoader<T>(fn: () => Promise<T>, deps: unknown[], auto = true) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { if (auto) void reload(); }, [reload, auto]);
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, setData };
 }
 
 export type MailTabKey = "inbox" | "compose" | "dev" | "tracking" | "accounts";
@@ -539,13 +539,13 @@ function ComposeTab() {
           <Field label="或填已有邮件 ID（读那封处理）"><Input value={assist.messageId} onChange={(e) => setAssist({ ...assist, messageId: e.target.value })} /></Field>
         </div>
         <RowActions>
-          <SmallButton onClick={personalize} disabled={Boolean(busy)}>{busy === "personalize" ? "生成中（可能约1分钟）…" : "千人千面（按客户背调改写）"}</SmallButton>
-          <SmallButton onClick={runAssist} disabled={Boolean(busy)}>{busy === "assist" ? "AI 处理中…" : "AI 助手处理正文"}</SmallButton>
+          <SmallButton onClick={personalize} disabled={Boolean(busy) || accounts.length === 0 || !form.content.trim()} title={accounts.length === 0 ? "先绑定发件邮箱" : !form.content.trim() ? "先写正文素材" : undefined}>{busy === "personalize" ? "生成中（可能约1分钟）…" : "千人千面（按客户背调改写）"}</SmallButton>
+          <SmallButton onClick={runAssist} disabled={Boolean(busy) || (!form.content.trim() && !assist.messageId.trim())} title={!form.content.trim() && !assist.messageId.trim() ? "先写正文或填邮件 ID" : undefined}>{busy === "assist" ? "AI 处理中…" : "AI 助手处理正文"}</SmallButton>
         </RowActions>
         <Notice text={notice} error={error} />
         <div>
-          <Button className="deep-btn" onClick={send} disabled={Boolean(busy) || !form.to.trim() || !form.subject.trim() || !form.content.trim()}>
-            {busy === "send" ? "发送中…" : "发送邮件"}
+          <Button className="deep-btn" onClick={send} disabled={Boolean(busy) || accounts.length === 0 || !form.mailboxId || !form.to.trim() || !form.subject.trim() || !form.content.trim()}>
+            {busy === "send" ? "发送中…" : accounts.length === 0 ? "先绑定邮箱" : "发送邮件"}
           </Button>
         </div>
         {aiResult ? <JsonView title="AI/发送结果原文" data={aiResult} /> : null}
@@ -651,7 +651,7 @@ function DevTab() {
             <label className="deep-check"><input type="checkbox" checked={draftOpts.requireAi} onChange={(e) => setDraftOpts({ ...draftOpts, requireAi: e.target.checked })} /> 必须 AI（未配置就报错，不用模板）</label>
           </div>
           <RowActions>
-            <SmallButton onClick={genDraft} disabled={Boolean(busy)}>{busy === "draft" ? "生成中…" : "生成开发信草稿"}</SmallButton>
+            <SmallButton onClick={genDraft} disabled={Boolean(busy) || !entity.entityId.trim()} title={!entity.entityId.trim() ? "先填对象 ID" : undefined}>{busy === "draft" ? "生成中…" : "生成开发信草稿"}</SmallButton>
             <SmallButton onClick={() => loadJourney("overview")} disabled={Boolean(busy)}>开发信总览（我的）</SmallButton>
             <SmallButton onClick={() => loadJourney("journey")} disabled={Boolean(busy)}>该对象旅程</SmallButton>
             <SmallButton onClick={() => loadJourney("draft")} disabled={Boolean(busy)}>旅程下一封草稿</SmallButton>
@@ -703,10 +703,11 @@ function OutreachPlansCard() {
   }
   async function create() {
     if (!form.name.trim()) { setError("方案名称必填。"); return; }
-    if (!await confirmDialog("确定创建自动发送方案吗？创建后后台会按规则持续取目标投递，可随时暂停/停止。")) return;
+    const targetCount = preview ? Number((preview as AnyObj).total ?? (preview as AnyObj).count ?? NaN) : NaN;
+    if (!await confirmDialog(`确定创建自动发送方案「${form.name.trim()}」吗？${Number.isFinite(targetCount) ? `预览命中 ${targetCount} 个目标。` : "还没预览目标，命中数未知。"}创建后后台会按规则持续投递，可随时暂停/停止。`)) return;
     setBusy("create"); setError(""); setNotice("");
     try {
-      await apiClient("/api/outreach-plans", {
+      const created = await apiClient<AnyObj>("/api/outreach-plans", {
         method: "POST",
         body: JSON.stringify({
           name: form.name.trim(),
@@ -719,6 +720,8 @@ function OutreachPlansCard() {
         }),
       });
       setNotice("自动发送方案已创建。");
+      const createdPlan = created.plan as AnyObj | undefined;
+      if (createdPlan) q.setData((prev: AnyObj | null) => prev ? { ...prev, plans: [createdPlan, ...asArr(prev.plans).filter((x) => s(x.id) !== s(createdPlan.id))] } : prev);
       await q.reload();
     } catch (e) { setError(errMsg(e, "创建方案失败（无发送权限时后端会明确拦截）")); } finally { setBusy(""); }
   }
@@ -735,6 +738,8 @@ function OutreachPlansCard() {
         });
       }
       setNotice(`方案已${label}。`);
+      const nextStatus = { pause: "paused", resume: "active", stop: "stopped", delete: "" }[action];
+      q.setData((prev: AnyObj | null) => prev ? { ...prev, plans: asArr(prev.plans).filter((x) => action !== "delete" || s(x.id) !== s(plan.id)).map((x) => s(x.id) === s(plan.id) ? { ...x, status: nextStatus } : x) } : prev);
       await q.reload();
     } catch (e) { setError(errMsg(e, "方案操作失败")); } finally { setBusy(""); }
   }
@@ -766,7 +771,7 @@ function OutreachPlansCard() {
           <Button className="deep-btn" onClick={create} disabled={Boolean(busy)}>{busy === "create" ? "创建中…" : "创建自动发送方案"}</Button>
           <RefreshButton small label="刷新方案" onRefresh={async () => { await q.reload(); }} />
         </RowActions>
-        {preview ? <JsonView title="目标预览原文" data={preview} /> : null}
+        {preview ? <Kv rows={[["命中目标", s(preview.total ?? preview.count ?? asArr(preview.targets ?? preview.items).length)], ["样例", asArr(preview.targets ?? preview.items ?? preview.sample).slice(0, 5).map((i) => s(i.company || i.name || i.email)).filter(Boolean).join("、") || "—"]]} /> : null}
         {q.loading && !q.data ? <Spinner /> : plans.length === 0 ? (
           <EmptyState title="还没有自动发送方案" hint="填好规则先预览目标，再创建。" />
         ) : (
@@ -781,9 +786,9 @@ function OutreachPlansCard() {
                     <RowActions>
                       <StatusBadge value={p.status} />
                       <SmallButton onClick={() => loadDetail(p)}>详情</SmallButton>
-                      <SmallButton disabled={Boolean(busy)} onClick={() => control(p, "pause")}>暂停</SmallButton>
-                      <SmallButton disabled={Boolean(busy)} onClick={() => control(p, "resume")}>恢复</SmallButton>
-                      <SmallButton danger disabled={Boolean(busy)} onClick={() => control(p, "stop")}>停止</SmallButton>
+                      {s(p.status) === "paused" ? <SmallButton disabled={Boolean(busy)} onClick={() => control(p, "resume")}>恢复</SmallButton>
+                        : s(p.status) !== "stopped" && s(p.status) !== "completed" ? <SmallButton disabled={Boolean(busy)} onClick={() => control(p, "pause")}>暂停</SmallButton> : null}
+                      {s(p.status) !== "stopped" && s(p.status) !== "completed" ? <SmallButton danger disabled={Boolean(busy)} onClick={() => control(p, "stop")}>停止</SmallButton> : null}
                       <SmallButton danger disabled={Boolean(busy)} onClick={() => control(p, "delete")}>删除</SmallButton>
                     </RowActions>
                   </div>

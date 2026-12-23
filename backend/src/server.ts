@@ -134,12 +134,19 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
       number: "单据号", issueDate: "出单日期", items: "明细", days: "天数", dueAt: "提醒时间",
       password: "密码", username: "用户名", role: "角色", source: "来源", intent: "意向",
       status: "状态", category: "类目", sourceUrl: "资料链接", recipient: "发送对象",
+      thresholdDays: "超期天数（1–180 天）", intervalHours: "巡检间隔（1–168 小时）",
+      intervalMinutes: "扫描间隔（5–10080 分钟）", inactivityDays: "未跟进天数", inactiveDays: "未跟进天数",
+      healthBelow: "健康度阈值（0–100）", maxPerScan: "每轮最多条数", maxTodosPerRun: "单次最多待办数",
+      priority: "优先级（1–999）", dailyLimit: "每日上限", maxTargets: "目标上限",
+      stepIntervalHours: "步骤间隔（小时）", startHour: "开始小时（0–23）", endHour: "结束小时（0–23）",
     };
     const first = error.issues[0];
     const field = first?.path?.length ? String(first.path[first.path.length - 1]) : "";
     const label = FIELD_LABEL[field] || field || "参数";
     const raw = first?.message || "";
-    const detail = /received undefined|required/i.test(raw) ? "必填，还没填"
+    const range = first && "minimum" in first && "maximum" in first ? `须在 ${String((first as {minimum:unknown}).minimum)}–${String((first as {maximum:unknown}).maximum)} 之间` : "";
+    const detail = range && /too small|too big|at least|at most/i.test(raw) ? range
+      : /received undefined|required/i.test(raw) ? "必填，还没填"
       : /expected string/i.test(raw) ? "须填写文字"
       : /expected number|expected int/i.test(raw) ? "须填写数字"
       : /too small|at least/i.test(raw) ? "填写太短或太小"

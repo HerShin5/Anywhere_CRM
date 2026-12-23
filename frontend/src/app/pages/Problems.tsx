@@ -155,7 +155,7 @@ export function Problems() {
       <div className="page-head">
         <div>
           <h1>问题清单</h1>
-          <p>{q.data ? `${rows.length} 条问题 · ${openCount} 条未解决` : "加载中"} · 跟踪业务问题的原因与下一步</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 条 · 共 ${(q.data.problems ?? []).length} 条问题 · ${openCount} 条未解决` : `${rows.length} 条问题 · ${openCount} 条未解决` : "加载中"} · 跟踪业务问题的原因与下一步</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

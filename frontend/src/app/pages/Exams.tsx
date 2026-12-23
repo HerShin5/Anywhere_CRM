@@ -462,7 +462,7 @@ export function Exams() {
       <div className="page-head">
         <div>
           <h1>在线考试</h1>
-          <p>{q.data ? `${rows.length} 场考试` : "加载中"} · 题库出题、发布考试、查看成绩</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 场 · 共 ${(q.data.exams ?? []).length} 场考试` : `${rows.length} 场考试` : "加载中"} · 题库出题、发布考试、查看成绩</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

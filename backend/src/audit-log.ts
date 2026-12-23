@@ -199,7 +199,7 @@ export function enrichLog(e: LogEntry) {
   // 存量 iam_* 日志对象不能露技术名，给人话（新日志带 objectLabel=角色/成员名）。
   const IAM_ACTION_LABEL: Record<string, string> = {
     iam_role_permissions_replace: "角色权限", iam_role_update: "角色资料", iam_role_create: "新建角色",
-    iam_role_clone: "复制角色", iam_role_disable: "停用角色", iam_member_roles_replace: "成员角色",
+    iam_role_clone: "复制角色", iam_role_disable: "停用角色", iam_role_delete: "删除角色", iam_member_roles_replace: "成员角色",
     iam_member_grants_create: "成员临时授权", iam_member_grants_revoke: "撤销临时授权",
     iam_member_create: "新建成员", iam_member_update: "成员资料", iam_member_delete: "删除成员",
     iam_organization_create: "组织节点", iam_organization_update: "组织节点", iam_organization_assign: "成员组织归属",

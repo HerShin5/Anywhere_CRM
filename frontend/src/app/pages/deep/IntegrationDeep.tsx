@@ -582,6 +582,9 @@ function WorkspaceTab() {
   const [calResult, setCalResult] = useState<AnyObj | null>(null);
   const [availResult, setAvailResult] = useState<AnyObj | null>(null);
   const label = provider === "google" ? "Google" : "Microsoft";
+  const connsQ = useLoader(() => client.connections());
+  const connected = (connsQ.data ?? []).some((c) => c.status === "active" && c.connectorId.toLowerCase().includes(provider));
+  const unavailable = !connsQ.loading && !connected;
 
   async function run(label2: string, fn: () => Promise<void>) {
     setBusy(label2); setError(""); setNotice("");
@@ -669,8 +672,9 @@ function WorkspaceTab() {
         onChange={(k) => { setProvider(k); setMessages([]); setMessageDetail(null); setCalResult(null); setAvailResult(null); }}
       />
       <p className="deep-muted" style={{ margin: 0 }}>
-        这里用的是已授权连接的 {label} 账号。还没连的话先去「连接器与连接」授权；
-        发信和建日程必须关联一个 CRM 客户（从下拉里选），高风险调用会先进人工审批。
+        {unavailable
+          ? `${label} 账号还没连接，下面的邮件/日历表单已禁用；先去「连接器与连接」授权连上，回来这里自动可用。`
+          : `这里用的是已授权连接的 ${label} 账号。发信和建日程必须关联一个 CRM 客户（从下拉里选），高风险调用会先进人工审批。`}
       </p>
 
       <div className="deep-item">
@@ -681,7 +685,7 @@ function WorkspaceTab() {
           </Field>
         </div>
         <RowActions>
-          <SmallButton disabled={busy === "search"} onClick={() => void searchMail()}>拉取邮件</SmallButton>
+          <SmallButton disabled={busy === "search" || unavailable} onClick={() => void searchMail()}>拉取邮件</SmallButton>
         </RowActions>
         <div className="deep-list" style={{ marginTop: 8 }}>
           {messages.map((m) => {
@@ -724,7 +728,7 @@ function WorkspaceTab() {
             onChange={(e) => setSendForm({ ...sendForm, body: e.target.value })} />
         </Field>
         <RowActions>
-          <Button className="deep-btn" disabled={busy === "send" || !sendForm.customerId.trim() || !sendForm.to.trim() || !sendForm.subject.trim() || !sendForm.body.trim()}
+          <Button className="deep-btn" disabled={unavailable || busy === "send" || !sendForm.customerId.trim() || !sendForm.to.trim() || !sendForm.subject.trim() || !sendForm.body.trim()}
             onClick={() => void sendMail()}>用 {label} 邮箱发送</Button>
         </RowActions>
       </div>
@@ -752,9 +756,9 @@ function WorkspaceTab() {
           </Field>
         </div>
         <RowActions>
-          <SmallButton disabled={busy === "events"} onClick={() => void listEvents()}>查看日程</SmallButton>
-          <SmallButton disabled={busy === "avail"} onClick={() => void checkAvailability()}>查忙闲</SmallButton>
-          <Button className="deep-btn" disabled={busy === "create-event" || !calForm.customerId.trim() || !calForm.subject.trim()}
+          <SmallButton disabled={busy === "events" || unavailable} onClick={() => void listEvents()}>查看日程</SmallButton>
+          <SmallButton disabled={busy === "avail" || unavailable} onClick={() => void checkAvailability()}>查忙闲</SmallButton>
+          <Button className="deep-btn" disabled={unavailable || busy === "create-event" || !calForm.customerId.trim() || !calForm.subject.trim()}
             onClick={() => void createEvent()}>创建日程</Button>
         </RowActions>
         {calResult ? <JsonView title="日程列表（原文）" data={calResult} /> : null}

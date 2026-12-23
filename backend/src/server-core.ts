@@ -159,6 +159,7 @@ import "./wecom-command-gateway.js"; // 保持模块加载顺序与拆分前一�
 import "./mysql-data-import.js"; // 保持模块加载顺序与拆分前一致
 import "./database-backup.js"; // 保持模块加载顺序与拆分前一致
 import { getStore, setStore, type CrmStore } from "./store.js";
+import { auditOp } from "./audit-log.js";
 import "./lead-providers.js"; // 保持模块加载顺序与拆分前一致
 import { defaultSearchProviderIdsFor, LEAD_PROVIDERS, type LeadProvider, providerMeta } from "./lead-providers.js";
 import "./trade-providers.js"; // 保持模块加载顺序与拆分前一致
@@ -465,6 +466,33 @@ export const websiteLeadLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "网站询盘请求过于频繁" }
 });
+// 删除审计兜底（2026-12-23 审查）：各删除接口审计覆盖不齐，统一在成功响应后留痕。
+// 已有专门审计的路径跳过，避免重复；只记路径与对象 id，不记请求体。
+const DELETE_AUDIT_LABELS: Array<[RegExp, string]> = [
+  [/mail-templates/u, "邮件模板"], [/outreach-plans/u, "邮件自动方案"], [/ai-config/u, "AI 配置"],
+  [/agent\/triggers/u, "智能体触发器"], [/exam-questions/u, "考试题目"], [/exams\//u, "考试"],
+  [/knowledge\/assets/u, "资料"], [/plan-tasks/u, "计划任务"], [/plan-templates/u, "计划模板"],
+  [/auto-search\/configs/u, "自动搜客配置"], [/sender-mailboxes/u, "发件邮箱"],
+  [/kb\/training\/knowledge-bases/u, "知识库"], [/lead-finder\/source-config/u, "搜客数据源配置"],
+  [/exchange\/endpoints/u, "对接方"], [/independent-sites/u, "独立站"], [/payments/u, "回款"],
+  [/prospect-schedules/u, "搜客计划"], [/document-assets/u, "单据素材"], [/competitors/u, "竞争公司"],
+  [/case-studies/u, "成功案例"], [/problems/u, "问题"], [/memos/u, "备忘"], [/todos/u, "待办"],
+  [/peers/u, "同行"], [/tools\/products/u, "产品"], [/tools\/shipments/u, "发货单"],
+  [/customers/u, "客户记录"], [/leads/u, "线索"], [/deals/u, "商机"], [/files/u, "文件"],
+];
+app.use((req, res, next) => {
+  if (req.method.toUpperCase() !== "DELETE" || !String(req.url || "").startsWith("/api/")) { next(); return; }
+  const pathName = String(req.url || "").split("?")[0];
+  if (/\/api\/(mcp\/keys|v1\/|agent\/skill-resources)/u.test(pathName)) { next(); return; }
+  res.on("finish", () => {
+    if (res.statusCode >= 300 || !req.user) return;
+    const label = DELETE_AUDIT_LABELS.find(([re]) => re.test(pathName))?.[1] || "记录";
+    const objectId = decodeURIComponent(pathName.split("/").filter(Boolean).pop() || "");
+    auditOp(getStore(), req.user, `删除${label}`, `删除${label}（${objectId}）`, { objectLabel: label });
+  });
+  next();
+});
+
 app.use("/api/integrations", integrationHttpRouter);
 
 function iamBusinessPermission(req: Request) {

@@ -128,7 +128,7 @@ export function Cases() {
       <div className="page-head">
         <div>
           <h1>成功案例</h1>
-          <p>{q.data ? `${rows.length} 个案例` : "加载中"} · 可复用的成交故事与打法</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 个 · 共 ${(q.data.caseStudies ?? []).length} 个案例` : `${rows.length} 个案例` : "加载中"} · 可复用的成交故事与打法</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

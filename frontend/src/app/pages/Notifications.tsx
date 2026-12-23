@@ -22,6 +22,7 @@ export function Notifications() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
+  const [visible, setVisible] = useState(20);
   const targetRef = useRef<HTMLDivElement | null>(null);
 
   async function load() {
@@ -107,7 +108,7 @@ export function Notifications() {
           <EmptyState title="收件箱是空的" hint="公告、商机提醒和站内信会出现在这里。" />
         ) : (
           <div className="deep-grid notif-list">
-            {items.map((m) => {
+            {items.slice(0, visible).map((m) => {
               const unreadItem = isUnread(m);
               const isTarget = m.id === targetId;
               return (
@@ -136,6 +137,11 @@ export function Notifications() {
                 </div>
               );
             })}
+            {items.length > visible && (
+              <Button variant="subtle" onClick={() => setVisible((v) => v + 20)}>
+                加载更多（已显示 {visible} / 共 {items.length} 条）
+              </Button>
+            )}
           </div>
         )}
       </Card>

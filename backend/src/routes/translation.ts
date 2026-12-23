@@ -165,6 +165,16 @@ const page = items.slice(query.offset, query.offset + query.limit);
 res.json({ items: page, total, limit: query.limit, offset: query.offset});
 }));
 
+/** 删除一条翻译历史（本团队内，2026-12-23 审查残留清理入口）。 */
+app.delete("/api/translation/history/:id", requireAuth, asyncRoute(async (req, res) => {
+const store = ensureTranslationCollections(getStore());
+const idx = store.translationHistory.findIndex((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+if (idx < 0) { res.status(404).json({ message: "翻译记录不存在" }); return; }
+store.translationHistory.splice(idx, 1);
+await store.persist();
+res.json({ ok: true });
+}));
+
 /**
 * 把一条翻译记录同步写入客户跟进记录。
 * 请求：{ translationId, customerId}。translationId 必须属于本团队，

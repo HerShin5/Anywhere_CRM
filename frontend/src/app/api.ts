@@ -30,6 +30,10 @@ export function humanizeApiMessage(message: string): string {
   }
   if (/^Invalid input/i.test(m)) return "请检查填写内容：有必填项还没填或格式不正确。";
   if (/^Failed to fetch|NetworkError|Load failed/i.test(m)) return "连接服务失败，请检查网络后重试。";
+  if (/Docker/i.test(m)) return "该服务未开通：服务器上需要的服务还没跑起来，开通后会自动恢复。";
+  if (/^403|Forbidden/i.test(m)) return "没有权限做这个操作，如需开通请联系管理员。";
+  if (/^401|Unauthorized/i.test(m)) return "登录已过期，请重新登录。";
+  if (/^500|Internal Server Error/i.test(m)) return "服务器处理失败，请稍后重试；一直失败请联系管理员。";
   return m;
 }
 

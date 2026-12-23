@@ -403,8 +403,8 @@ export function LeadFinder() {
           {searchError && <ErrorState error={new Error(searchError)} />}
           {notice && <p style={{ margin: 0 }}>{notice}</p>}
           <div>
-            <Button magnetic onClick={search} disabled={searching}>
-              {searching ? "搜索中…" : "开始搜索"}
+            <Button magnetic onClick={search} disabled={searching || (providers.length > 0 && !providers.some((p) => p.ready))}>
+              {searching ? "搜索中…" : providers.length > 0 && !providers.some((p) => p.ready) ? "未配置搜索源" : "开始搜索"}
             </Button>
           </div>
         </div>

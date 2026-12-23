@@ -117,7 +117,7 @@ export function Peers() {
       <div className="page-head">
         <div>
           <h1>同行管理</h1>
-          <p>{q.data ? `${rows.length} 家同行` : "加载中"} · 友商与渠道商资料，同公司+同国家不可重复</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 家 · 共 ${(q.data.peers ?? []).length} 家同行` : `${rows.length} 家同行` : "加载中"} · 友商与渠道商资料，同公司+同国家不可重复</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

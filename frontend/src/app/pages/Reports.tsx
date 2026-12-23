@@ -67,7 +67,8 @@ function moneyRows(rows: MoneyRow[]): string {
 }
 
 export function Reports() {
-  const report = useQuery("reports-executive", () => apiClient<ExecutiveReport>("/api/reports/executive"));
+  const [month, setMonth] = useState(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 7));
+  const report = useQuery(`reports-executive-${month}`, () => apiClient<ExecutiveReport>(`/api/reports/executive?month=${month}`));
   const customers = useQuery("reports-customers", () => apiClient<{ customers: Customer[]; total: number }>("/api/customers?scope=team&page=1&pageSize=1"));
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
@@ -169,7 +170,11 @@ export function Reports() {
             {report.data?.headline ? ` · ${report.data.headline}` : ""}
           </p>
         </div>
-        <RefreshButton onRefresh={refresh} />
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label style={{ fontSize: 13 }}>月份 <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+          <Button variant="subtle" onClick={() => { window.location.href = `/api/reports/executive/export?month=${month}`; }}>导出 Excel</Button>
+          <RefreshButton onRefresh={refresh} />
+        </div>
       </div>
 
       <div className="stats-row">
@@ -183,6 +188,21 @@ export function Reports() {
         {funnelRows.length === 0 ? (
           <EmptyState title="暂无漏斗数据" hint="新增或同步商机后，系统将自动生成漏斗快照。" />
         ) : (
+          <>
+          <div style={{ display: "grid", gap: 6, marginBottom: 12 }} aria-label="商机漏斗条形图">
+            {funnelRows.map((r) => {
+              const max = Math.max(1, ...funnelRows.map((x) => x.count));
+              return (
+                <div key={r.id} style={{ display: "grid", gridTemplateColumns: "72px 1fr 48px", gap: 8, alignItems: "center", fontSize: 13 }}>
+                  <span>{r.stage}</span>
+                  <span style={{ height: 14, borderRadius: 4, background: "var(--surface-2, rgba(127,127,127,.15))", overflow: "hidden" }}>
+                    <span style={{ display: "block", height: "100%", width: `${Math.round((r.count / max) * 100)}%`, background: "var(--accent, #0071e3)", borderRadius: 4 }} />
+                  </span>
+                  <span className="num">{r.count}</span>
+                </div>
+              );
+            })}
+          </div>
           <Table
             columns={[
               { key: "stage", label: "阶段", render: (r) => <span className="cell-primary">{r.stage}</span> },
@@ -197,6 +217,7 @@ export function Reports() {
             ]}
             rows={funnelRows}
           />
+          </>
         )}
       </Card>
 

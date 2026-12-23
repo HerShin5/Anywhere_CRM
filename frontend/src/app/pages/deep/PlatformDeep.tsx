@@ -351,7 +351,7 @@ function SupportTab() {
             </Field>
           </div>
           <RowActions>
-            <SmallButton disabled={!!busy} onClick={() => void act(`approve-${s(r.id)}`, async () => {
+            <SmallButton disabled={!!busy || !["pending","submitted","requested"].includes(s(r.status))} onClick={() => void act(`approve-${s(r.id)}`, async () => {
               const reviewNote = form[`review-${s(r.id)}`]?.trim() || "";
               if (reviewNote.length < 3) throw new Error("审批意见至少 3 个字。");
               await apiClient(`/api/platform/v1/support-requests/${encodeURIComponent(s(r.id))}/approve`, {
@@ -359,7 +359,7 @@ function SupportTab() {
               });
               return "申请已批准，可开支持会话。";
             })}>批准</SmallButton>
-            <SmallButton danger disabled={!!busy} onClick={() => void act(`reject-${s(r.id)}`, async () => {
+            <SmallButton danger disabled={!!busy || !["pending","submitted","requested"].includes(s(r.status))} onClick={() => void act(`reject-${s(r.id)}`, async () => {
               const reviewNote = form[`review-${s(r.id)}`]?.trim() || "";
               if (reviewNote.length < 3) throw new Error("审批意见至少 3 个字。");
               await apiClient(`/api/platform/v1/support-requests/${encodeURIComponent(s(r.id))}/reject`, {
@@ -367,7 +367,7 @@ function SupportTab() {
               });
               return "申请已拒绝。";
             })}>拒绝</SmallButton>
-            <SmallButton disabled={!!busy} onClick={() => void act(`start-${s(r.id)}`, async () => {
+            <SmallButton disabled={!!busy || s(r.status) !== "approved"} onClick={() => void act(`start-${s(r.id)}`, async () => {
               if (!await confirmDialog("开启支持会话吗？会话期间读取租户数据会全程留审计，用完立即终止。", { danger: true })) return "已取消。";
               const res = await apiClient<AnyObj>(`/api/platform/v1/support-requests/${encodeURIComponent(s(r.id))}/start-session`, {
                 method: "POST", body: "{}",
@@ -429,18 +429,18 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
 };
 
 function AuditTab() {
-  const overviewQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/overview"), [], false);
-  const healthQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/health"), [], false);
-  const auditQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/audit?limit=100"), [], false);
+  const overviewQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/overview"), []);
+  const healthQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/health"), []);
+  const auditQ = useLoader(() => apiClient<AnyObj>("/api/platform/v1/audit?limit=100"), []);
   const metrics = asObj(overviewQ.data?.metrics);
   const services = asArr(healthQ.data?.services);
   const events = asArr(auditQ.data?.events);
   return (
     <div className="deep-grid">
       <RowActions>
-        <SmallButton onClick={() => void overviewQ.reload()}>加载平台概览</SmallButton>
-        <SmallButton onClick={() => void healthQ.reload()}>加载平台健康</SmallButton>
-        <SmallButton onClick={() => void auditQ.reload()}>加载平台审计（100 条）</SmallButton>
+        <SmallButton onClick={() => void overviewQ.reload()}>刷新平台概览</SmallButton>
+        <SmallButton onClick={() => void healthQ.reload()}>刷新平台健康</SmallButton>
+        <SmallButton onClick={() => void auditQ.reload()}>刷新平台审计（100 条）</SmallButton>
       </RowActions>
       {overviewQ.loading && <Spinner />}
       {overviewQ.error && <Notice error={`概览加载失败：${overviewQ.error}（可点上方按钮重试）`} />}

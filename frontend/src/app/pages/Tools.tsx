@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { confirmDialog } from "../components/Confirm";
 import { MiscDeep } from "./deep/MiscDeep";
 import { shanghaiToday } from "../local-date";
 import { PageRelationNotice } from "../components/StatusNotice";
@@ -58,13 +59,13 @@ export function Tools() {
     apiClient<{ languages: LanguageOption[]; channels: string[] }>("/api/translation/meta"),
   );
   const historyQ = useQuery("tools-translation-history", () =>
-    apiClient<{ records: TranslationRecord[] }>("/api/translation/history?limit=20"),
+    apiClient<{ items: TranslationRecord[]; total: number }>("/api/translation/history?limit=20"),
   );
   const ratesQ = useQuery("tools-exchange-rates", () =>
     apiClient<TodayRates>("/api/exchange-rates/today"),
   );
   const languages = metaQ.data?.languages ?? [];
-  const history = historyQ.data?.records ?? [];
+  const history = historyQ.data?.items ?? [];
 
   async function translate(sourceOverride?: string, targetOverride?: string) {
     const source = (sourceOverride ?? text).trim();
@@ -202,9 +203,15 @@ export function Tools() {
                 key: "actions",
                 label: "操作",
                 render: (r) => (
-                  <button className="btn btn-ghost" disabled={translating} onClick={() => void retranslate(r)}>
-                    再译一次
-                  </button>
+<span style={{ display: "inline-flex", gap: 6 }}>
+                    <button className="btn btn-ghost" disabled={translating} onClick={() => void retranslate(r)}>再译一次</button>
+                    <button className="btn btn-ghost" onClick={() => void (async () => {
+                      if (!await confirmDialog(`确定删除这条翻译记录吗？原文：${(r.originalText || "").slice(0, 30)}`, { danger: true })) return;
+                      await apiClient(`/api/translation/history/${encodeURIComponent(r.id)}`, { method: "DELETE" });
+                      invalidateQueries("tools-translation-history");
+                      await historyQ.refetch();
+                    })()}>删除</button>
+                  </span>
                 ),
               },
             ]}
@@ -212,9 +219,6 @@ export function Tools() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-        翻译记录暂不支持删除（后端未提供删除翻译记录的接口）。
-      </p>
 
       <Card title={ratesQ.data ? `参考汇率（${ratesQ.data.date === shanghaiToday() ? "今日" : ratesQ.data.date}）` : "参考汇率"} extra={ratesQ.data ? <Badge tone="muted">{ratesQ.data.source}</Badge> : undefined}>
         {ratesQ.loading ? (

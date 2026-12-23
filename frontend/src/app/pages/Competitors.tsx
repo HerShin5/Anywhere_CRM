@@ -181,7 +181,7 @@ export function Competitors() {
       <div className="page-head">
         <div>
           <h1>竞争公司</h1>
-          <p>{q.data ? `${rows.length} 家竞争公司` : "加载中"} · 只记录有依据的竞品信息</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 家 · 共 ${(q.data.competitors ?? []).length} 家竞争公司` : `${rows.length} 家竞争公司` : "加载中"} · 只记录有依据的竞品信息</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

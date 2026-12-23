@@ -15,6 +15,7 @@ import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
+import { confirmDialog } from "../components/Confirm";
 
 type BusinessType = "quote" | "discount" | "customer_transfer" | "export" | "custom";
 
@@ -74,7 +75,7 @@ export function ApprovalWorkflows() {
       [w.name, w.code, w.businessType, BUSINESS_LABEL[w.businessType as BusinessType],
         statusLabel(w.status, "草稿"), w.status,
         String(w.priority ?? 100), `优先级 ${w.priority ?? 100}`,
-        w.triggerConfig?.enabled === false ? "未启用" : "已启用",
+        w.status !== "active" && w.status !== "published" ? "未发布" : w.triggerConfig?.enabled === false ? "未启用" : "已启用",
         w.isDefault ? "默认" : ""]
         .some((v) => (v || "").toLowerCase().includes(kw)),
     );
@@ -127,7 +128,7 @@ export function ApprovalWorkflows() {
       allowParallel: false,
       priority,
       isDefault: false,
-      triggerConfig: { enabled: true, conditions: [] },
+      triggerConfig: { enabled: false, conditions: [] },
       formSchema: {},
       nodes: [
         { id: startId, type: "start", name: "开始", position: { x: 80, y: 250 } },
@@ -221,6 +222,17 @@ export function ApprovalWorkflows() {
     }
   }
 
+  async function remove(w: ApprovalWorkflow) {
+    if (!await confirmDialog(`删除审批流程「${w.name}」？草稿和未发布版本会一起删掉，不能恢复；已发布的流程不能删。`, { danger: true, confirmLabel: "删除流程" })) return;
+    setBusyId(w.id); setFormError(""); setFormMsg("");
+    try {
+      await apiClient(`/api/v1/approval-workflows/${encodeURIComponent(w.id)}`, { method: "DELETE" });
+      setFormMsg(`审批流程「${w.name}」已删除`);
+      await refresh();
+    } catch (err) { setFormError(err instanceof Error ? err.message : "删除失败"); }
+    finally { setBusyId(""); }
+  }
+
   async function publish(id: string) {
     setBusyId(id);
     setFormError("");
@@ -244,7 +256,7 @@ export function ApprovalWorkflows() {
       <div className="page-head">
         <div>
           <h1>审批设置</h1>
-          <p>{q.data ? `${rows.length} 条审批流程` : "加载中"} · 触发条件、审批人与节点规则</p>
+          <p>{q.data ? (keyword.trim() ? `筛选后 ${rows.length} 条 · 共 ${(q.data.workflows ?? []).length} 条审批流程` : `${rows.length} 条审批流程`) : "加载中"} · 触发条件、审批人与节点规则</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />
@@ -276,20 +288,21 @@ export function ApprovalWorkflows() {
               <AccordionSection
                 key={w.id}
                 title={w.name}
-                summary={`${BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType} · ${statusLabel(w.status, "草稿")} · 触发${w.triggerConfig?.enabled === false ? "未启用" : "已启用"} · 优先级 ${w.priority ?? 100}`}
+                summary={`${BUSINESS_LABEL[w.businessType as BusinessType] || w.businessType} · ${statusLabel(w.status, "草稿")} · 触发${w.status !== "active" && w.status !== "published" ? "未发布" : w.triggerConfig?.enabled === false ? "未启用" : "已启用"} · 优先级 ${w.priority ?? 100}`}
                 forceOpen={keyword.trim() ? true : undefined}
               >
                 <div style={{ display: "grid", gap: 10, padding: "4px 2px" }}>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: "var(--muted)" }}>
                     <span>编码 {w.code}</span>
                     <Badge tone={w.status === "published" ? "green" : "muted"} dot>{statusLabel(w.status, "草稿")}</Badge>
-                    <span>触发{w.triggerConfig?.enabled === false ? "未启用" : "已启用"}</span>
+                    <span>触发{w.status !== "active" && w.status !== "published" ? "未发布" : w.triggerConfig?.enabled === false ? "未启用" : "已启用"}</span>
                     <span>优先级 {String(w.priority ?? 100)}</span>
                   </div>
                   <span style={{ display: "flex", gap: 8 }}>
                     <Button variant="subtle" disabled={busyId === w.id} onClick={() => openEdit(w)}>编辑</Button>
                     <Button variant="subtle" disabled={busyId === w.id} onClick={() => validate(w.id)}>校验</Button>
                     <Button magnetic disabled={busyId === w.id} onClick={() => publish(w.id)}>发布</Button>
+                    <Button variant="danger" disabled={busyId === w.id} onClick={() => void remove(w)}>删除</Button>
                   </span>
                 </div>
               </AccordionSection>
@@ -332,7 +345,7 @@ export function ApprovalWorkflows() {
             </label>
             {showCreate && (
               <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-                新建流程默认含“开始 → 审批（申请人上级）→ 结束”三个节点，审批人策略为申请人上级。
+                新建流程是草稿，默认含“开始 → 审批（申请人上级）→ 结束”三个节点，触发未启用；校验通过并发布后才会生效。
               </p>
             )}
             {editing && (

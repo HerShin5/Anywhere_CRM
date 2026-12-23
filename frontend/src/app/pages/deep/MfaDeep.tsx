@@ -32,6 +32,7 @@ export function MfaDeep() {
   const [disablePassword, setDisablePassword] = useState("");
   const [disableCode, setDisableCode] = useState("");
   const [savedRecovery, setSavedRecovery] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -150,7 +151,10 @@ export function MfaDeep() {
                   ) : null}
                   <div className="deep-grid" style={{ flex: 1, minWidth: 240 }}>
                     <Field label="扫不了码时手动输入密钥">
-                      <Input readOnly value={enrollment.secret} />
+                      <span style={{ display: "flex", gap: 8 }}>
+                        <Input readOnly type={showSecret ? "text" : "password"} value={enrollment.secret} autoComplete="off" />
+                        <SmallButton onClick={() => setShowSecret((v) => !v)}>{showSecret ? "隐藏" : "显示"}</SmallButton>
+                      </span>
                     </Field>
                     <Field label="恢复码（只显示这一次，抄下来放安全处；手机丢了靠它登录）">
                       <textarea className="input" rows={4} readOnly style={{ width: "100%" }}
