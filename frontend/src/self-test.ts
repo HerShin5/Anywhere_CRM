@@ -643,7 +643,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 {
   const steward = read("./app/pages/AiSteward.tsx");
   check(steward.includes("思考中") && steward.includes("thinking-dots") && !steward.includes("想了一下"), "AI 管家等待须是思考中加动效");
-  check(read("./app/app.css").includes(".chat-thinking .thinking-dots i"), "思考中三点须有弹跳动效");
+  const css = read("./app/app.css");
+  check(css.includes("@keyframes thinking-bounce") && css.includes("translateY(-8px)") && css.includes("animation: thinking-bounce .9s"), "思考中三点须明显弹跳（7px/跳高8px/0.9s）");
+  check(css.includes(".chat-thinking .thinking-dots i { animation-name: thinking-bounce !important; animation-duration: .9s !important; animation-iteration-count: infinite !important;"), "思考中三点须豁免全局减动效压制（大哥明确要动效）");
   check(steward.includes('user?.role === "super_admin"') && steward.includes("{isSuperAdmin && ("), "提示词入口只展示给 super_admin");
   check(steward.includes("/api/ai-steward/prompt") && steward.includes("恢复默认") && steward.includes("保存提示词"), "提示词须可查看编辑保存恢复默认");
   const route = read("../../backend/src/routes/ai-steward.ts");

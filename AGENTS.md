@@ -7,6 +7,7 @@
 ---
 
 ## 协作 Agent 清单
+| 2026-12-23 | 听澜🌊 | AI管家思考中三点动效明显化：专用thinking-bounce+豁免全局减动效压制 | frontend app.css/self-test、AGENTS.md | 大哥截图指思考中三点没动效：旧版5px/跳高4px/1.4s且60%周期静止太不明显，且全局prefers-reduced-motion把动画压成0.01ms一次、本地规则又animation:none。改专用thinking-bounce（7px/跳高8px/0.9s错峰弹跳呼吸、落地压扁再小跳），仅这三颗点以!important豁免全局减动效（大哥明确要动效），其余全站减动效口径不变。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 1705fb0 AI管家问候修复+思考中动效+提示词超管可改（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 426fc92e本地/服务器一致，部署前明文备份 /root/backups-pre-1705fb0-20261223/db.sql.gz（624K、600、gzip校验过）；正式重建backend+gateway 1705fb0 --no-deps部署，communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-BRTGPK8v.js与本地一致、线上AiSteward chunk含思考中/管家提示词、health ok、提示词接口未登录401、backend近5分钟error0，镜像当前1705fb0/上一版f66adb9/回滚eb60888三版，磁盘80%。backend build+ai-steward专项过、frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | AI管家思考中动效+提示词页面可改（仅super_admin可见可改） | backend ai-steward-service/routes/ai-steward/ai-steward-test、frontend AiSteward/app.css/self-test、AGENTS.md | 大哥定：等待文案改「思考中」加弹跳三点动效（减动效静止）；管家提示词放AI管家页查看/编辑/保存/恢复默认，保存下一次对话立即生效（按团队存module_state、重启灌回），可编辑部分与固定JSON契约后缀分离防改坏；提示词只能super_admin看和改，前端非超管不渲染不请求、后端GET/PUT/DELETE一律403且不回内容。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | AI管家问候泄漏内部判断修复：纯问候本地固定回复/chat只认reply字段 | backend ai-steward-service/ai-steward-test、AGENTS.md | 大哥发「哈喽」回复泄漏内部判断：根因explanation是内部理解说明、chat却原样当回复。纯问候/道谢/应答本地固定回复不经模型（未开通仍先报错不假装），chat新增reply字段与explanation分离，回复过内部判断口吻过滤、命中换固定问候，unknown同样不外发explanation。backend tsc+ai-steward专项过。未做大哥登录态真点验收 |
