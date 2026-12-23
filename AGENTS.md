@@ -7,6 +7,7 @@
 ---
 
 ## 协作 Agent 清单
+| 2026-12-23 | 听澜🌊 | AI管家开场白与副标题改「CRM系统管家」+自定义提示词补四行 | frontend AiSteward/self-test、backend ai-steward-service默认提示词、AGENTS.md | 大哥定开场白说「我是CRM系统管家」、副标题大内总管一并改，默认提示词去掉大内总管称呼防恢复默认又冒出来；他自定义提示词保留原文案，只补 query_todos查待办/query_orders查订单/create_todo建待办/update_deal_stage推进商机四行。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 e7dffb3 管家提示词重写+意图补齐（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 4cb0d83b本地/服务器一致，正式重建backend+gateway e7dffb3 --no-deps部署（须带--env-file /opt/service-crm/shared/deploy.env，漏带后端因MYSQL_DATABASE为空起不来、已同法恢复），communication同digest重打标签未重建、mysql未动，四容器healthy、首页200、health ok、后端dist含query_todos、backend近3分钟error0，镜像当前e7dffb3/上一版3ee70a7/回滚1705fb0三版，磁盘85%。backend build+ai-steward专项过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | AI管家提示词按批准方案重写+补齐待办/订单/推进商机意图+查询列具体结果 | backend ai-steward-service/routes/ai-steward/ai-steward-test、AGENTS.md | 大哥批准能干的都写进提示词：默认提示词重写（查客户线索商机待办订单跟进报表、建改客户跟进待办、推进商机含丢单、发邮件、删客户，简洁不编数据、写操作确认、定位不清不猜id）；后端此前不支持查待办/查订单/建待办/推进商机，一并补齐真执行（丢单必填原因、成交必填依据、已关闭/归档拦截、商机重名让说清、阶段事件落时间线），查询回复列具体条目不再只报个数，报表列具体数字。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 3ee70a7 思考中三点动效明显化（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 ca8b545a本地/服务器一致，正式重建gateway 3ee70a7 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-BvVv-_vX.js、线上CSS含thinking-bounce .9s与减动效豁免、health ok，镜像当前3ee70a7/上一版1705fb0/回滚f66adb9三版，磁盘81%。纯前端未备份。未做大哥登录态真点验收。本行仅文档 |
