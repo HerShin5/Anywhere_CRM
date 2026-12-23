@@ -7,6 +7,7 @@
 ---
 
 ## 协作 Agent 清单
+| 2026-12-23 | 听澜🌊 | 部署 e7dffb3 管家提示词重写+意图补齐（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 4cb0d83b本地/服务器一致，正式重建backend+gateway e7dffb3 --no-deps部署（须带--env-file /opt/service-crm/shared/deploy.env，漏带后端因MYSQL_DATABASE为空起不来、已同法恢复），communication同digest重打标签未重建、mysql未动，四容器healthy、首页200、health ok、后端dist含query_todos、backend近3分钟error0，镜像当前e7dffb3/上一版3ee70a7/回滚1705fb0三版，磁盘85%。backend build+ai-steward专项过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | AI管家提示词按批准方案重写+补齐待办/订单/推进商机意图+查询列具体结果 | backend ai-steward-service/routes/ai-steward/ai-steward-test、AGENTS.md | 大哥批准能干的都写进提示词：默认提示词重写（查客户线索商机待办订单跟进报表、建改客户跟进待办、推进商机含丢单、发邮件、删客户，简洁不编数据、写操作确认、定位不清不猜id）；后端此前不支持查待办/查订单/建待办/推进商机，一并补齐真执行（丢单必填原因、成交必填依据、已关闭/归档拦截、商机重名让说清、阶段事件落时间线），查询回复列具体条目不再只报个数，报表列具体数字。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 3ee70a7 思考中三点动效明显化（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 ca8b545a本地/服务器一致，正式重建gateway 3ee70a7 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-BvVv-_vX.js、线上CSS含thinking-bounce .9s与减动效豁免、health ok，镜像当前3ee70a7/上一版1705fb0/回滚f66adb9三版，磁盘81%。纯前端未备份。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | AI管家思考中三点动效明显化：专用thinking-bounce+豁免全局减动效压制 | frontend app.css/self-test、AGENTS.md | 大哥截图指思考中三点没动效：旧版5px/跳高4px/1.4s且60%周期静止太不明显，且全局prefers-reduced-motion把动画压成0.01ms一次、本地规则又animation:none。改专用thinking-bounce（7px/跳高8px/0.9s错峰弹跳呼吸、落地压扁再小跳），仅这三颗点以!important豁免全局减动效（大哥明确要动效），其余全站减动效口径不变。未做大哥登录态真点验收 |
