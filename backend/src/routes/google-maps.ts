@@ -93,7 +93,7 @@ export function registerGoogleMapsRoutes(app: Express): void {
     res.json({
       ok: true,
       dockerAvailable: available,
-      message: available ? "Docker 可用，可以使用 Google Maps 搜索" : "Docker 不可用，请先安装 Docker"
+      message: available ? "地图搜索服务可用" : "地图搜索服务未开通，开通后这里会自动恢复"
     });
   }));
 

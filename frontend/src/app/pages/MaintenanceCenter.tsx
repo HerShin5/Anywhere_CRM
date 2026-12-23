@@ -117,6 +117,7 @@ export function MaintenanceCenter() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [formOk, setFormOk] = useState("");
+  const [showCancelled, setShowCancelled] = useState(false);
 
   const health = useQuery("maint-health", () => apiClient<Health>("/api/health"));
   const maintStatus = useQuery("db-maintenance-status", () =>
@@ -138,7 +139,11 @@ export function MaintenanceCenter() {
           ),
   );
 
-  const watchList = watches.data?.watches ?? [];
+  const allWatches = watches.data?.watches ?? [];
+  const watchList = showCancelled ? allWatches : allWatches.filter((w) => w.status !== "cancelled");
+  const cancelledCount = allWatches.filter((w) => w.status === "cancelled").length;
+  const latestBackup = (maintJobs.data?.jobs ?? []).filter((j) => j.type === "backup" && j.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const backupAgeDays = latestBackup?.createdAt ? Math.floor((Date.now() - new Date(latestBackup.createdAt).getTime()) / 86400000) : null;
   const activeWatch = useMemo(
     () => watchList.find((w) => w.id === activeWatchId),
     [watchList, activeWatchId],
@@ -169,7 +174,7 @@ export function MaintenanceCenter() {
   }
 
   async function watchAction(watch: MaintenanceWatch, action: "run" | "pause" | "resume" | "cancel") {
-    if (action === "cancel" && !await confirmDialog(`确定取消守护策略「${watch.name}」吗？取消后它不再巡检客户。`)) return;
+    if (action === "cancel" && !await confirmDialog(`确定取消守护策略「${watch.name}」吗？取消后它不再巡检客户。`, { danger: true })) return;
     setBusyId(watch.id);
     setFormError("");
     try {
@@ -212,7 +217,7 @@ export function MaintenanceCenter() {
           rules: {
             intervalHours: Number(intervalHours) || 24,
             inactivityDays: Number(inactivityDays) || 7,
-            healthBelow: Number(healthBelow) || 60,
+            healthBelow: healthBelow.trim() === "" ? 60 : Math.max(0, Math.min(100, Number(healthBelow) || 0)),
             includeOverdueReminder: true,
             includeMissingNextAction: true,
             grades: grades.length ? grades : ["A", "B", "C", "D"],
@@ -298,6 +303,11 @@ export function MaintenanceCenter() {
         <StatCard label="运行中的守护策略" value={String(runningCount)} sub={`上次命中 ${lastMatched} · 建待办 ${lastCreated}`} />
       </div>
 
+      {maintStatus.data && !isForbidden(maintStatus.error) && (backupAgeDays === null || backupAgeDays >= 2) && (
+        <p role="alert" style={{ margin: 0, padding: "10px 14px", borderRadius: 10, background: "var(--amber-tint, rgba(217,119,6,.12))", color: "var(--amber, #b45309)", fontSize: 13 }}>
+          {backupAgeDays === null ? "还没有成功的数据库备份记录，建议立即备份一次。" : `最近一次数据库备份已是 ${backupAgeDays} 天前，建议立即备份。`}
+        </p>
+      )}
       <PageRelationNotice links={[{ label: "数据库维护", path: "/db-maintenance" }]}>
         本页是总览：系统健康、备份状态和客户自动维护策略；备份/迁移/导入等数据库操作去「数据库维护」。
         侧边栏只留本页入口，数据库维护从这里进，路由和功能都保留。
@@ -355,16 +365,16 @@ export function MaintenanceCenter() {
             </label>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                巡检间隔（小时）
-                <Input value={intervalHours} onChange={(e) => setIntervalHours(e.target.value)} style={{ width: 120 }} />
+                巡检间隔（小时，1–168）
+                <Input type="number" min={1} max={168} value={intervalHours} onChange={(e) => setIntervalHours(e.target.value)} style={{ width: 120 }} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                未跟进天数
-                <Input value={inactivityDays} onChange={(e) => setInactivityDays(e.target.value)} style={{ width: 120 }} />
+                未跟进天数（1–365）
+                <Input type="number" min={1} max={365} value={inactivityDays} onChange={(e) => setInactivityDays(e.target.value)} style={{ width: 120 }} />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                健康度低于
-                <Input value={healthBelow} onChange={(e) => setHealthBelow(e.target.value)} style={{ width: 120 }} />
+                健康度低于（0–100）
+                <Input type="number" min={0} max={100} value={healthBelow} onChange={(e) => setHealthBelow(e.target.value)} style={{ width: 120 }} />
               </label>
             </div>
             <div>
@@ -387,6 +397,12 @@ export function MaintenanceCenter() {
       )}
 
       {/* —— 守护策略列表 —— */}
+      {cancelledCount > 0 && (
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+          <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} />
+          显示已取消的守护策略（{cancelledCount} 条）
+        </label>
+      )}
       <Card title="客户守护策略">
         {watches.loading ? (
           <Spinner />
@@ -425,9 +441,9 @@ export function MaintenanceCenter() {
                     <Button variant="subtle" disabled={busyId === w.id} onClick={() => setActiveWatchId(w.id)}>
                       查看命中
                     </Button>
-                    <Button variant="subtle" disabled={busyId === w.id} onClick={() => watchAction(w, "run")}>
-                      立即巡检
-                    </Button>
+                    {w.status === "active" && (
+                      <Button variant="subtle" disabled={busyId === w.id} onClick={() => watchAction(w, "run")}>立即巡检</Button>
+                    )}
                     {w.status === "active" ? (
                       <Button variant="subtle" disabled={busyId === w.id} onClick={() => watchAction(w, "pause")}>
                         暂停

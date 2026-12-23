@@ -343,6 +343,11 @@ export function registerIamRoutes(app: Express) {
     await sendIamMutation(req, res, "role.clone", { ...body, sourceRoleId: req.params.id });
   }));
 
+  app.delete("/api/v1/roles/:id", requireAuth, asyncRoute(async (req, res) => {
+    const body = z.object({ tenantId: z.string().max(64).optional(), reason: z.string().max(500).optional() }).parse(req.body || {});
+    await sendIamMutation(req, res, "role.delete", { ...body, roleId: req.params.id });
+  }));
+
   app.post("/api/v1/roles/:id/disable", requireAuth, asyncRoute(async (req, res) => {
     const body = z.object({ tenantId: z.string().max(64).optional(), reason: z.string().max(500).optional() }).parse(req.body);
     await sendIamMutation(req, res, "role.disable", { ...body, roleId: req.params.id });
@@ -553,6 +558,16 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     res.json(result);
+  }));
+
+  app.delete("/api/v1/approval-workflows/:id", requireAuth, asyncRoute(async (req, res) => {
+    const service = approvalServiceOrFail(res); if (!service) return;
+    const before = await service.getWorkflow(req.user!, req.params.id)
+      .then((r) => approvalResultPart(r, "workflow")).catch(() => ({} as Record<string, unknown>));
+    const result = await service.deleteWorkflow(req.user!, req.params.id);
+    const name = String(before.name || req.params.id);
+    const auditLogged = await auditWorkflow(req, "删除审批流程", `删除审批流程「${name}」`, { objectLabel: name }, "warning");
+    res.json({ ...result, auditLogged });
   }));
 
   app.post("/api/v1/approval-workflows/:id/publish", requireAuth, asyncRoute(async (req, res) => {

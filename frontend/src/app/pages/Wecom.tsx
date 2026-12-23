@@ -147,7 +147,7 @@ export function Wecom() {
   }
 
   async function disableEndpoint(e: WecomEndpoint) {
-    if (!await confirmDialog(`确定停用指令回调端点「${e.name || e.id}」吗？停用后企业微信的指令回调将不再响应；重新启用请用同一连接 ID 重新提交配置。`)) return;
+    if (!await confirmDialog(`确定停用指令回调端点「${e.name || e.id}」吗？停用后企业微信的指令回调将不再响应；重新启用请用同一连接 ID 重新提交配置。`, { danger: true })) return;
     setBusyId(e.id);
     setFormError("");
     setFormMsg("");

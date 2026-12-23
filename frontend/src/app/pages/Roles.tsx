@@ -275,6 +275,27 @@ export function Roles() {
     }
   };
 
+  const enableRole = async (r: RoleOverview) => {
+    setBusyId(r.id); setActionError("");
+    try {
+      await apiClient(`/api/v1/roles/${encodeURIComponent(r.id)}`, { method: "PATCH", body: JSON.stringify({ status: "active", reason: `重新启用角色：${r.name}` }) });
+      toast.success(`角色「${r.name}」已重新启用`);
+      invalidateQueries("roles"); await q.refetch();
+    } catch (e) { setActionError(e instanceof Error ? e.message : "重新启用失败"); }
+    finally { setBusyId(""); }
+  };
+  const deleteRole = async (r: RoleOverview) => {
+    if (r.memberCount && r.memberCount > 0) { toast.error(`角色「${r.name}」下还有 ${r.memberCount} 名成员，不能删除。`); return; }
+    if (!await confirmDialog(`彻底删除角色「${r.name}」？权限绑定会一起删掉，不能恢复。`, { danger: true, confirmLabel: "删除角色" })) return;
+    setBusyId(r.id); setActionError("");
+    try {
+      await apiClient(`/api/v1/roles/${encodeURIComponent(r.id)}`, { method: "DELETE", body: JSON.stringify({ reason: `删除角色：${r.name}` }) });
+      toast.success(`角色「${r.name}」已删除`);
+      invalidateQueries("roles"); await q.refetch();
+    } catch (e) { setActionError(e instanceof Error ? e.message : "删除失败"); }
+    finally { setBusyId(""); }
+  };
+
   if (!isAdmin) {
     return (
       <div className="page-grid">
@@ -296,7 +317,7 @@ export function Roles() {
       <div className="page-head">
         <div>
           <h1>角色管理</h1>
-          <p>{q.data ? `${rows.length} 个角色` : "加载中"} · 角色决定成员能看、能改哪些数据</p>
+          <p>{q.data ? (keyword.trim() ? `筛选后 ${rows.length} 个 · 共 ${roles.length} 个角色` : `${rows.length} 个角色`) : "加载中"} · 角色决定成员能看、能改哪些数据</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
@@ -324,6 +345,7 @@ export function Roles() {
           <ListEmptyState noun="角色" keyword={keyword} onClear={() => setKeyword("")} title="还没有角色" hint="先建一个自定义角色，再给它开功能。" action={<Button variant="subtle" onClick={openCreate}>新建角色</Button>} />
         ) : (
           <Table<RoleOverview>
+            pageSize={20}
             columns={[
               { key: "name", label: "角色名", render: (r) => <span className="cell-primary">{roleLabel(r.code || r.id, r.name)}</span> },
               { key: "kind", label: "类型", render: (r) => (isLegacyRole(r) ? "系统预设" : "自定义") },
@@ -338,7 +360,7 @@ export function Roles() {
                   return `${granted.length}/${permissions.length} 项 · ${modules} 个模块`;
                 },
               },
-              { key: "summary", label: "权限范围", render: (r) => r.summary || r.description || roleScopeLabel(r.code || r.id) },
+              { key: "summary", label: "说明", render: (r) => r.description || r.summary || roleScopeLabel(r.code || r.id) },
               {
                 key: "status",
                 label: "状态",
@@ -362,9 +384,10 @@ export function Roles() {
                   ) : (
                     <span style={{ display: "inline-flex", gap: 8 }}>
                       <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => openEdit(r)}>编辑</button>
-                      {r.status && r.status !== "active" ? (
-                        <span style={{ fontSize: 13, color: "var(--muted)" }}>已停用</span>
-                      ) : (
+                      {r.status && r.status !== "active" ? (<>
+                        <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void enableRole(r)}>重新启用</button>
+                        <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void deleteRole(r)}>删除</button>
+                      </>) : (
                         <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void disableRole(r)}>停用角色</button>
                       )}
                     </span>

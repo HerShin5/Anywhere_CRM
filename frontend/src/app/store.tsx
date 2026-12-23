@@ -77,6 +77,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
   const seqRef = useRef(0);
+  const fetcherRef = useRef(fetcher); fetcherRef.current = fetcher;
   const refetch = useCallback(async (): Promise<boolean> => {
     const entry = getEntry();
     // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
@@ -103,7 +104,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     // 自动重取一次，别把 "signal is aborted without reason" 这种原始报错直接甩给用户。
     // 只有取消/超时才重试，其他错（比如 500、权限）不重试。
     for (let attempt = 0; attempt < 2; attempt++) {
-      const promise = fetcher();
+      const promise = fetcherRef.current();
       entry.promise = promise;
       try {
         const data = await promise;

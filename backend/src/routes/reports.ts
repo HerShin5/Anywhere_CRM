@@ -516,7 +516,7 @@ export function registerReportsRoutes(app: Express) {
 
   app.get("/api/reports/executive", requireAuth, (req, res) => {
     try {
-      res.json(buildExecutiveReport(req.user!));
+      res.json(buildExecutiveReport(req.user!, String(req.query.month || "")));
     } catch (error) {
       console.error("[reports] 经营报表计算失败:", error);
       res.status(500).json({ message: "报表计算失败，请稍后重试；如果一直失败，请联系管理员查看系统日志" });
@@ -526,7 +526,7 @@ export function registerReportsRoutes(app: Express) {
   // 经营报表导出 Excel（2026-12-07）：漏斗 + 成员对比 + 风险商机三个表，
   // 与 GET /api/reports/executive 同一份计算结果，不另写取数逻辑。
   app.get("/api/reports/executive/export", requireAuth, asyncRoute(async (req, res) => {
-    const report = buildExecutiveReport(req.user!);
+    const report = buildExecutiveReport(req.user!, String(req.query.month || ""));
     auditOp(getStore(), req.user!, "导出经营报表", `导出经营报表（${report.period.start} 至 ${report.period.end}，风险商机 ${report.riskRows.length} 条）`, { count: report.riskRows.length });
     await sendMultiSheetXlsxDownload(res, `经营报表-${report.period.start.slice(0, 7)}.xlsx`, [
       {
@@ -591,12 +591,14 @@ export function registerReportsRoutes(app: Express) {
 }
 
 // 经营报表计算（GET /api/reports/executive 与导出共用，改一处两处都生效）。
-function buildExecutiveReport(user: SessionUser) {
+function buildExecutiveReport(user: SessionUser, monthParam = "") {
     const store = getStore();
     const reportOwner = store.users.find((item) => item.id === user.id);
-    const asOfDate = shanghaiToday();
-    const periodStart = `${asOfDate.slice(0, 7)}-01`;
-    const periodEnd = monthEndDateKey(asOfDate);
+    const today = shanghaiToday();
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : today.slice(0, 7);
+    const periodStart = `${month}-01`;
+    const periodEnd = monthEndDateKey(periodStart);
+    const asOfDate = month === today.slice(0, 7) ? today : periodEnd;
     const scopedCustomers = store.customers.filter((customer) => canSeeOwner(user, customer.ownerId, customer.teamId));
     const scopedCustomerIds = new Set(scopedCustomers.map((customer) => customer.id));
     const scopedDeals = store.deals.filter((deal) => canSeeOwner(user, deal.ownerId, deal.teamId) && scopedCustomerIds.has(deal.customerId));

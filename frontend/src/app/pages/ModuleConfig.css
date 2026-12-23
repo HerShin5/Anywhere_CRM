@@ -596,3 +596,11 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* 深色下预览卡跟随深色（2026-12-23 审查）：data-palette 作用域变量是浅色值，
+   会把预览子树刷回浅底；深色档在预览容器上重申深色 token，品牌色仍按所选配色。 */
+:root[data-color-scheme="dark"] .mc-preview[data-palette] {
+  --bg: #12142a; --surface: #1b1e38; --surface-2: #23264a; --surface-muted: #23264a;
+  --card-bg: #1b1e38; --ink: #f5f4ff; --text: #e6e4f5; --muted: #b9b5d6;
+  --line: #343863; --side: #10122a; --side-text: #b9b5d6;
+}

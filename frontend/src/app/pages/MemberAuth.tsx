@@ -168,7 +168,7 @@ export function MemberAuth() {
         <div>
           <h1>成员授权</h1>
           <p>
-            {q.data ? `${rows.length} 名成员` : "加载中"}
+            {q.data ? keyword.trim() ? `筛选后 ${rows.length} 名 · 共 ${members.length} 名成员` : `${rows.length} 名成员` : "加载中"}
             {q.data ? ` · 待审核 ${members.filter((m) => m.status === "pending").length} 名（与成员管理/组织架构同源）` : ""}
             {" "}· 行内下拉框可直接改角色
           </p>
@@ -200,7 +200,7 @@ export function MemberAuth() {
               <AccordionSection
                 key={m.id}
                 title={m.name}
-                summary={`${roleLabel(m.roleCode, m.roleName)} · ${m.department || "未设置团队"} · ${m.status === "pending" ? "待审核" : statusLabel(m.status)}`}
+                summary={`${roleLabel(m.roleCode, m.roleName)} · ${m.department || (m.organizationUnitName && m.organizationUnitName !== "未分配组织" ? m.organizationUnitName : "未设置团队（部门）")} · ${m.status === "pending" ? "待审核" : statusLabel(m.status)}`}
                 forceOpen={keyword.trim() ? true : undefined}
               >
                 <div style={{ display: "grid", gap: 10, padding: "4px 2px" }}>

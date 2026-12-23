@@ -215,7 +215,7 @@ export function Knowledge() {
       <div className="page-head">
         <div>
           <h1>资料维护</h1>
-          <p>{q.data ? `${rows.length} 份资料` : "加载中"} · 知识库文章、产品资料与外部链接</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 份 · 共 ${(q.data.assets ?? []).length} 份资料` : `${rows.length} 份资料` : "加载中"} · 知识库文章、产品资料与外部链接</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />

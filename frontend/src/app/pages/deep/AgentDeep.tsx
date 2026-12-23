@@ -413,19 +413,19 @@ function TriggersTab() {
               {Object.entries(TRIGGER_MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
           </Field>
-          <Field label="扫描间隔（分钟）">
+          <Field label="扫描间隔（分钟，5–10080）">
             <Input type="number" min={5} max={10080} value={form.intervalMinutes}
               onChange={(e) => setForm({ ...form, intervalMinutes: Number(e.target.value) || 60 })} />
           </Field>
-          <Field label="超期天数阈值">
+          <Field label="超期天数阈值（1–180 天）">
             <Input type="number" min={1} max={180} value={form.thresholdDays}
               onChange={(e) => setForm({ ...form, thresholdDays: Number(e.target.value) || 3 })} />
           </Field>
-          <Field label="健康度低于">
+          <Field label="健康度低于（0–100，0 表示不按健康度）">
             <Input type="number" min={0} max={100} value={form.healthBelow}
-              onChange={(e) => setForm({ ...form, healthBelow: Number(e.target.value) || 60 })} />
+              onChange={(e) => setForm({ ...form, healthBelow: e.target.value === "" ? 0 : Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} />
           </Field>
-          <Field label="每轮最多处理">
+          <Field label="每轮最多处理（1–20）">
             <Input type="number" min={1} max={20} value={form.maxPerScan}
               onChange={(e) => setForm({ ...form, maxPerScan: Number(e.target.value) || 5 })} />
           </Field>

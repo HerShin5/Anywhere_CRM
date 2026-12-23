@@ -14,7 +14,7 @@ import { shanghaiWallDateTimeToIso } from "../local-date.js";
 type Queryable = mysql.Pool | mysql.PoolConnection;
 type AuditContext = { requestId?: string; ip?: string; reason?: string; ticketNo?: string };
 type Mutation = "member.create" | "member.update" | "member.delete" | "organization.create" | "organization.update" | "organization.assign" |
-  "role.create" | "role.clone" | "role.update" | "role.disable" | "role.permissions.replace" |
+  "role.create" | "role.clone" | "role.update" | "role.disable" | "role.delete" | "role.permissions.replace" |
   "member.roles.replace" | "member.grants.create" | "member.grants.revoke";
 
 export interface IamManagementService {
@@ -600,6 +600,18 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           before = { name: role.name, status: role.status }; const name = payload.name === undefined ? role.name : String(payload.name).trim(); const status = operation === "role.disable" ? "disabled" : (payload.status === "draft" ? "draft" : "active");
           await connection.query(`UPDATE roles SET name = ?, description = ?, status = ?, version_no = version_no + 1, updated_by = ?, updated_at = NOW(3) WHERE tenant_id = ? AND id = ?`, [name, String(payload.description || role.description || ""), status, actor.id, tenantId, targetId]); after = { name, status };
           logDetail = { objectLabel: `角色「${name}」`, objectHref: "#/ui-access", summary: operation === "role.disable" ? `停用角色「${name}」` : `修改角色「${name}」`, before: { 角色名: String(role.name), 状态: role.status === "disabled" ? "已停用" : "启用" }, after: { 角色名: name, 状态: status === "disabled" ? "已停用" : "启用" } };
+        } else if (operation === "role.delete") {
+          targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT * FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]);
+          if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
+          if (role.is_protected) throw Object.assign(new Error("系统保护角色不能删除"), { status: 400 });
+          if (role.status === "active") throw Object.assign(new Error("请先停用角色再删除"), { status: 409 });
+          const assigned = one<{ count: number }>((await connection.query(`SELECT COUNT(*) AS count FROM member_role_assignments WHERE tenant_id = ? AND role_id = ? AND status = 'active'`, [tenantId, targetId]))[0]);
+          if (Number(assigned?.count || 0)) throw Object.assign(new Error("该角色仍有成员，不能删除"), { status: 409 });
+          before = { name: role.name, status: role.status };
+          await connection.query(`DELETE FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);
+          await connection.query(`DELETE FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]);
+          after = { name: role.name, deleted: true };
+          logDetail = { objectLabel: `角色「${role.name}」`, objectHref: "#/roles", summary: `删除角色「${role.name}」`, before: { 角色名: String(role.name), 状态: "已停用" }, after: { 角色名: String(role.name), 状态: "已删除" } };
         } else if (operation === "role.permissions.replace") {
           targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT id, code, name, is_protected FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]); if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
           const [beforeBindingRows] = await connection.query(`SELECT permission_code, scope_mode FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);

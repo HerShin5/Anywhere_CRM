@@ -102,6 +102,8 @@ export function AiAgent() {
   const runs = useQuery("agent-runs", () =>
     apiClient<{ runs: AgentRun[] }>("/api/agent/runs?limit=20"),
   );
+  const modelStatus = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
+  const modelConfigured = modelStatus.data?.configured === true;
 
   const tools = useMemo(() => {
     const list = catalog.data?.tools ?? [];
@@ -163,7 +165,7 @@ export function AiAgent() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />
-          <Button magnetic onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : "下发任务"}</Button>
+          <Button magnetic disabled={!modelConfigured} title={modelConfigured ? undefined : "AI 模型未配置，先去 AI 配置页开通"} onClick={() => setShowForm((v) => !v)}>{showForm ? "收起" : modelConfigured ? "下发任务" : "未配置模型"}</Button>
         </div>
       </div>
 
@@ -195,7 +197,7 @@ export function AiAgent() {
         </Card>
       )}
 
-      {(runs.data?.runs ?? []).some((r) => r.status === "waiting_user" && /未开通|未配置|没有可用模型/.test(r.summary || "")) && (
+      {modelStatus.data && !modelConfigured && (
         <NotEnabledNotice title="AI 模型未配置，智能体未开通，任务还没执行。" badge="未配置">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>
         </NotEnabledNotice>

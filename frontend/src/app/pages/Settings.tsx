@@ -189,7 +189,7 @@ export function Settings() {
             value={pwd.currentPassword}
             onChange={(e) => setPwd({ ...pwd, currentPassword: e.target.value })}
             placeholder="请输入当前密码"
-            autoComplete="current-password"
+            autoComplete="off"
           />
         </div>
         <div className="setting-row">
@@ -219,7 +219,7 @@ export function Settings() {
           </p>
         )}
         <div style={{ marginTop: 12 }}>
-          <Button onClick={changePassword} disabled={pwdSaving}>
+          <Button onClick={changePassword} disabled={pwdSaving || !pwd.currentPassword || !pwd.newPassword || !pwd.confirmPassword}>
             {pwdSaving ? "修改中…" : "修改密码"}
           </Button>
         </div>

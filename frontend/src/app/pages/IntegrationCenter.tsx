@@ -75,6 +75,7 @@ export function IntegrationCenter() {
   );
 
   const keys = mcpQ.data?.keys ?? [];
+  const activeKeys = keys.filter((k) => !k.revokedAt);
   const exchangeEndpoints = exchangeQ.data?.endpoints ?? [];
   const wecomEndpoints = wecomQ.data?.endpoints ?? [];
   const leadAdsEnabled = leadAdsQ.data?.settings.enabled;
@@ -84,15 +85,15 @@ export function IntegrationCenter() {
       id: "mcp",
       name: "MCP / Claude Code / Codex",
       desc: "同一枚 gj_mcp_ 密钥：AI 编程助手通过 MCP 协议读写 CRM（搜客户、建线索、发邮件等 10 个工具）。",
-      status: keys.length > 0 ? "connected" : "not_connected",
-      statusText: keys.length > 0 ? `已连接（${keys.length} 枚密钥）` : "未创建密钥",
+      status: activeKeys.length > 0 ? "connected" : "not_connected",
+      statusText: activeKeys.length > 0 ? `已连接（${activeKeys.length} 枚有效密钥）` : "无有效密钥",
     },
     {
       id: "rest",
       name: "REST API（n8n 等）",
       desc: "n8n 直接调 REST API 读写数据，用同一枚 gj_mcp_ 密钥做 Bearer 认证，读要 crm:read、写要 crm:write。",
-      status: keys.length > 0 ? "connected" : "not_connected",
-      statusText: keys.length > 0 ? "可用（用下方密钥）" : "未创建密钥",
+      status: activeKeys.length > 0 ? "connected" : "not_connected",
+      statusText: activeKeys.length > 0 ? "可用（用下方有效密钥）" : "无有效密钥",
       link: "#/settings",
       linkLabel: "去设置页看 n8n 示例",
     },
@@ -147,8 +148,8 @@ export function IntegrationCenter() {
       id: "n8n",
       name: "n8n 工作流",
       desc: "没有专用 n8n 集成接口；n8n 用上方 REST API 密钥直接调 CRM 接口。",
-      status: keys.length > 0 ? "partial" : "not_connected",
-      statusText: keys.length > 0 ? "走 REST API 密钥" : "未创建密钥",
+      status: activeKeys.length > 0 ? "partial" : "not_connected",
+      statusText: activeKeys.length > 0 ? "走 REST API 密钥" : "无有效密钥",
     },
   ];
 
@@ -187,8 +188,10 @@ export function IntegrationCenter() {
     }
   }
 
-  async function revoke(id: string) {
-    if (!await confirmDialog("吊销这枚密钥？正在用它的集成会立即断开。")) return;
+  async function revoke(k: McpKey) {
+    if (k.revokedAt) return;
+    if (!await confirmDialog(`吊销密钥「${k.name}」（${k.keyPrefix}…）？正在用它的集成会立即断开，吊销后不能恢复。`, { danger: true, confirmLabel: "吊销密钥" })) return;
+    const id = k.id;
     setBusyId(id);
     setFormError("");
     try {
@@ -316,7 +319,7 @@ export function IntegrationCenter() {
         />
       </Card>
 
-      <Card title={`API 密钥（${keys.length} 枚）`}>
+      <Card title={`API 密钥（有效 ${activeKeys.length} 枚 · 共 ${keys.length} 枚）`}>
         {mcpQ.loading ? (
           <Spinner />
         ) : mcpQ.error ? (
@@ -342,12 +345,13 @@ export function IntegrationCenter() {
                 ),
               },
               { key: "createdAt", label: "创建时间", render: (k) => fmt(k.createdAt) },
+              { key: "status", label: "状态", render: (k) => k.revokedAt ? <Badge tone="muted">已吊销 {fmt(k.revokedAt)}</Badge> : <Badge tone="green" dot>有效</Badge> },
               {
                 key: "action",
                 label: "操作",
                 render: (k) => (
-                  <Button variant="danger" disabled={busyId === k.id} onClick={() => void revoke(k.id)}>
-                    吊销
+                  <Button variant="danger" disabled={busyId === k.id || !!k.revokedAt} onClick={() => void revoke(k)}>
+                    {k.revokedAt ? "已吊销" : busyId === k.id ? "吊销中…" : "吊销"}
                   </Button>
                 ),
               },

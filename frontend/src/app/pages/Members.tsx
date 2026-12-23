@@ -339,7 +339,7 @@ export function Members() {
       <div className="page-head">
         <div>
           <h1>成员管理</h1>
-          <p>{q.data ? `${rows.length} 名成员` : "加载中"} · 姓名是真实姓名，用户名是登录账号</p>
+          <p>{q.data ? keyword.trim() ? `筛选后 ${rows.length} 名 · 共 ${members.length} 名成员` : `${rows.length} 名成员` : "加载中"} · 姓名是真实姓名，用户名是登录账号</p>
         </div>
         <Button magnetic onClick={openCreate}>新增成员</Button>
       </div>
@@ -365,6 +365,7 @@ export function Members() {
           <ListEmptyState noun="成员" keyword={keyword} onClear={() => setKeyword("")} title={tab === "pending" ? "暂无待审核成员" : "还没有成员"} hint={tab === "pending" ? "新建成员默认进入待审核，批准后才能登录。" : "先加一名销售试试。"} action={<Button variant="subtle" onClick={openCreate}>新增成员</Button>} />
         ) : (
           <Table
+            pageSize={20}
             columns={[
               { key: "name", label: "姓名" },
               { key: "username", label: "用户名", render: (m) => m.username || "—" },
@@ -445,7 +446,9 @@ export function Members() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               密码 {showCreate ? "*" : "（留空不改）"}
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={showCreate ? "至少 8 位" : "留空则保持原密码"} autoComplete="new-password" />
-              {showCreate && <span style={{ fontSize: 13, color: "var(--muted)" }}>密码要求：至少 8 位。</span>}
+              {form.password && (() => { const pw = form.password; const score = (pw.length >= 8 ? 1 : 0) + (pw.length >= 12 ? 1 : 0) + (/[A-Z]/.test(pw) && /[a-z]/.test(pw) ? 1 : 0) + (/\d/.test(pw) ? 1 : 0) + (/[^A-Za-z0-9]/.test(pw) ? 1 : 0);
+                const label = pw.length < 8 ? "太短，至少 8 位" : score <= 2 ? "强度：弱，建议加数字/大小写/符号" : score <= 3 ? "强度：中" : "强度：强";
+                return <span style={{ fontSize: 13, color: pw.length < 8 ? "var(--rose)" : "var(--muted)" }}>{label}（要求：至少 8 位）</span>; })()}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
