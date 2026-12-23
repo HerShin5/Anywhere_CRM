@@ -622,4 +622,15 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!read("../../deploy/docker-compose/compose.yml").includes("/root/backups-daily:"), "备份本体不得挂进容器");
 }
 
+// CRM 使用教程（2026-12-23 大哥要求放平台运营）
+{
+  const platform = read("./app/pages/deep/PlatformDeep.tsx");
+  check(platform.includes('label: "使用教程"') && platform.includes("<CrmTutorial />"), "平台运营须有使用教程页签");
+  const tut = read("./app/pages/deep/CrmTutorial.tsx");
+  for (const word of ["仪表盘","客户与客户公池","商机","WhatsApp","待办","订单","发货","单据与审批","报表","文件中心","邮件中心","AI 管家","搜客","集成中心","成员、角色","维护中心、备份","外观与日出至日落","未开通"]) {
+    check(tut.includes(word), `教程须覆盖：${word}`);
+  }
+  check(tut.includes("用于什么") && tut.includes("作用：") && tut.includes("搜教程"), "教程须讲清用途作用并可搜索");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
