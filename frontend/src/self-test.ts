@@ -613,4 +613,13 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/pages/deep/PlatformDeep.tsx").includes('"/api/platform/v1/overview"), [])'), "平台概览须自动加载");
 }
 
+// 每日备份状态对齐（2026-12-23）
+{
+  const maintenance = read("./app/pages/MaintenanceCenter.tsx");
+  check(maintenance.includes("dailyBackup?.completedAt") && maintenance.includes("每日自动备份"), "维护中心须认每日自动备份真时间");
+  check(maintenance.includes("backupCandidates") && maintenance.includes("backupAgeDays"), "备份告警须取应用内与每日备份最近一次");
+  check(read("../../deploy/docker-compose/compose.yml").includes(":/run/anywhere-backup-status:ro"), "每日备份状态目录须只读挂载");
+  check(!read("../../deploy/docker-compose/compose.yml").includes("/root/backups-daily:"), "备份本体不得挂进容器");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

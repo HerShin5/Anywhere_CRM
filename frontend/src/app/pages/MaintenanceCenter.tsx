@@ -33,6 +33,15 @@ interface MaintStatus {
   store: string;
   migration: { enabled: boolean };
   backup: { enabled: boolean; retentionDays: number; reason: string };
+  dailyBackup?: {
+    configured: boolean;
+    completedAt: string | null;
+    fileName: string | null;
+    fileSize: number | null;
+    retentionDays: number | null;
+    schedule: string | null;
+    error: string;
+  };
   latest: { id: string; type: string; status?: string; createdAt?: string } | null;
 }
 
@@ -142,8 +151,15 @@ export function MaintenanceCenter() {
   const allWatches = watches.data?.watches ?? [];
   const watchList = showCancelled ? allWatches : allWatches.filter((w) => w.status !== "cancelled");
   const cancelledCount = allWatches.filter((w) => w.status === "cancelled").length;
-  const latestBackup = (maintJobs.data?.jobs ?? []).filter((j) => j.type === "backup" && j.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
-  const backupAgeDays = latestBackup?.createdAt ? Math.floor((Date.now() - new Date(latestBackup.createdAt).getTime()) / 86400000) : null;
+  const latestAppBackup = (maintJobs.data?.jobs ?? []).filter((j) => j.type === "backup" && j.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  const dailyBackup = maintStatus.data?.dailyBackup;
+  const backupCandidates = [
+    latestAppBackup?.createdAt ? { at: latestAppBackup.createdAt, source: "应用内备份" } : null,
+    dailyBackup?.completedAt ? { at: dailyBackup.completedAt, source: "每日自动备份" } : null,
+  ].filter((item): item is { at: string; source: string } => Boolean(item))
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  const latestBackup = backupCandidates[0];
+  const backupAgeDays = latestBackup ? Math.floor((Date.now() - new Date(latestBackup.at).getTime()) / 86400000) : null;
   const activeWatch = useMemo(
     () => watchList.find((w) => w.id === activeWatchId),
     [watchList, activeWatchId],
@@ -295,17 +311,23 @@ export function MaintenanceCenter() {
                   : "未开启"
           }
           sub={
-            maintStatus.data?.backup.enabled
-              ? `保留 ${maintStatus.data.backup.retentionDays} 天`
-              : maintStatus.data?.backup.reason || undefined
+            dailyBackup?.completedAt
+              ? `每日自动备份 · 最近 ${fmt(dailyBackup.completedAt)} · 保留 ${dailyBackup.retentionDays ?? maintStatus.data?.backup.retentionDays ?? 7} 天`
+              : maintStatus.data?.backup.enabled
+                ? `保留 ${maintStatus.data.backup.retentionDays} 天`
+                : maintStatus.data?.backup.reason || undefined
           }
         />
         <StatCard label="运行中的守护策略" value={String(runningCount)} sub={`上次命中 ${lastMatched} · 建待办 ${lastCreated}`} />
       </div>
 
-      {maintStatus.data && !isForbidden(maintStatus.error) && (backupAgeDays === null || backupAgeDays >= 2) && (
+      {maintStatus.data && !isForbidden(maintStatus.error) && (Boolean(dailyBackup?.error) || backupAgeDays === null || backupAgeDays >= 2) && (
         <p role="alert" style={{ margin: 0, padding: "10px 14px", borderRadius: 10, background: "var(--amber-tint, rgba(217,119,6,.12))", color: "var(--amber, #b45309)", fontSize: 13 }}>
-          {backupAgeDays === null ? "还没有成功的数据库备份记录，建议立即备份一次。" : `最近一次数据库备份已是 ${backupAgeDays} 天前，建议立即备份。`}
+          {dailyBackup?.error
+            ? `${dailyBackup.error}，请检查每日自动备份。`
+            : backupAgeDays === null
+              ? "还没有成功的数据库备份记录，建议立即备份一次。"
+              : `最近一次数据库备份已是 ${backupAgeDays} 天前，建议立即备份。`}
         </p>
       )}
       <PageRelationNotice links={[{ label: "数据库维护", path: "/db-maintenance" }]}>
@@ -331,7 +353,13 @@ export function MaintenanceCenter() {
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13 }}>
-              存储模式：{maintStatus.data?.store || "—"} · 迁移导入：
+              存储模式：{maintStatus.data?.store || "—"} · 每日自动备份：
+              {dailyBackup?.completedAt
+                ? `${dailyBackup.schedule || "每天 03:00"}，最近 ${fmt(dailyBackup.completedAt)}${dailyBackup.fileSize ? `（${(dailyBackup.fileSize / 1024 / 1024).toFixed(1)} MB）` : ""}`
+                : dailyBackup?.configured
+                  ? "已配置，暂无成功记录"
+                  : "未配置"}
+              {" "}· 迁移导入：
               {maintStatus.data?.migration.enabled ? "已开启" : "未开启"} · 最近任务：
               {maintStatus.data?.latest
                 ? `${maintStatus.data.latest.type === "backup" ? "备份" : "迁移"} · ${statusLabel(maintStatus.data.latest.status, "")} · ${fmt(maintStatus.data.latest.createdAt)}`
