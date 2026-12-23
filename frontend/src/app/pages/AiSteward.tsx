@@ -2,13 +2,21 @@
  * AI 管家（大内总管）：自然语言对话界面。
  * 危险操作（删客户、发邮件）后端会返回 confirmToken，需要点确认才会执行。
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, apiClient } from "../api";
 import type { StewardMessage } from "../api";
 import { Button, Card, Input, Typewriter, isPlainEnter } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { navigate } from "../router";
-import { useQuery } from "../store";
+import { useAuth, useQuery } from "../store";
+
+interface StewardPromptState {
+  prompt: string;
+  isCustom: boolean;
+  updatedAt?: string;
+  defaultPrompt: string;
+  message?: string;
+}
 
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
@@ -22,6 +30,61 @@ export function AiSteward() {
   const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
   const notConfigured = statusQ.data?.configured === false;
   const statusUnknown = !statusQ.data;
+  // 管家提示词：只有 super_admin 看得到入口、才会去拉接口；其他用户一律不展示不请求。
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === "super_admin";
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [promptDraft, setPromptDraft] = useState("");
+  const [promptSaved, setPromptSaved] = useState("");
+  const [promptIsCustom, setPromptIsCustom] = useState(false);
+  const [promptBusy, setPromptBusy] = useState(false);
+  const [promptMsg, setPromptMsg] = useState("");
+  useEffect(() => {
+    if (!isSuperAdmin || !promptOpen || promptSaved) return;
+    let alive = true;
+    apiClient<StewardPromptState>("/api/ai-steward/prompt")
+      .then((r) => {
+        if (!alive) return;
+        setPromptDraft(r.prompt);
+        setPromptSaved(r.prompt);
+        setPromptIsCustom(r.isCustom);
+      })
+      .catch((err) => { if (alive) setPromptMsg(err instanceof Error ? err.message : "提示词加载失败"); });
+    return () => { alive = false; };
+  }, [isSuperAdmin, promptOpen, promptSaved]);
+  const savePrompt = async () => {
+    setPromptBusy(true);
+    setPromptMsg("");
+    try {
+      const r = await apiClient<StewardPromptState>("/api/ai-steward/prompt", {
+        method: "PUT",
+        body: JSON.stringify({ prompt: promptDraft }),
+      });
+      setPromptSaved(r.prompt);
+      setPromptDraft(r.prompt);
+      setPromptIsCustom(r.isCustom);
+      setPromptMsg(r.message || "提示词已保存，下一次对话立即生效");
+    } catch (err) {
+      setPromptMsg(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setPromptBusy(false);
+    }
+  };
+  const resetPrompt = async () => {
+    setPromptBusy(true);
+    setPromptMsg("");
+    try {
+      const r = await apiClient<StewardPromptState>("/api/ai-steward/prompt", { method: "DELETE" });
+      setPromptSaved(r.prompt);
+      setPromptDraft(r.prompt);
+      setPromptIsCustom(r.isCustom);
+      setPromptMsg(r.message || "已恢复默认提示词");
+    } catch (err) {
+      setPromptMsg(err instanceof Error ? err.message : "恢复失败");
+    } finally {
+      setPromptBusy(false);
+    }
+  };
 
   const scrollDown = () => {
     requestAnimationFrame(() => {
@@ -96,7 +159,14 @@ export function AiSteward() {
                 {i === messages.length - 1 && m.role === "assistant" ? <Typewriter text={m.text} /> : m.text}
               </div>
             ))}
-            {busy && <div className="chat-msg assistant">想了一下…（模型慢时可能要等一会儿，最多约 2 分钟）</div>}
+            {busy && (
+              <div className="chat-msg assistant" aria-live="polite">
+                <span className="chat-thinking">
+                  思考中
+                  <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                </span>
+              </div>
+            )}
           </div>
           {pendingConfirm && (
             <div style={{ display: "flex", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-soft)" }}>
@@ -123,6 +193,43 @@ export function AiSteward() {
           </div>
         </div>
       </Card>
+
+      {isSuperAdmin && (
+        <Card>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0" }}>
+            <strong style={{ flex: 1 }}>管家提示词</strong>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>{promptIsCustom ? "当前：自定义" : "当前：默认"}</span>
+            <Button variant="subtle" onClick={() => setPromptOpen((v) => !v)}>
+              {promptOpen ? "收起" : "查看 / 编辑"}
+            </Button>
+          </div>
+          {promptOpen && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 8 }}>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+                只有超级管理员能看和改。保存后下一次对话立即生效；输出格式与安全规则由系统固定在后面，改不坏。
+              </p>
+              <textarea
+                className="input"
+                rows={14}
+                value={promptDraft}
+                onChange={(e) => setPromptDraft(e.target.value)}
+                disabled={promptBusy || !promptSaved}
+                placeholder={promptSaved ? "" : "加载中…"}
+                style={{ width: "100%", resize: "vertical", fontFamily: "inherit", lineHeight: 1.6 }}
+              />
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <span style={{ flex: 1, fontSize: 13, color: "var(--muted)" }}>{promptMsg}</span>
+                <Button variant="subtle" onClick={resetPrompt} disabled={promptBusy || !promptIsCustom}>
+                  恢复默认
+                </Button>
+                <Button onClick={savePrompt} disabled={promptBusy || !promptSaved || promptDraft.trim() === promptSaved.trim()}>
+                  保存提示词
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

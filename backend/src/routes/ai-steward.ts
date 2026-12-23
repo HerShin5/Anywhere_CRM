@@ -39,6 +39,10 @@ import {
   getOrCreateConversation,
   addStewardMessage,
   updateStewardExecution,
+  getStewardPrompt,
+  setStewardPrompt,
+  resetStewardPrompt,
+  DEFAULT_STEWARD_PROMPT,
   type StewardMutationContext,
 } from "../ai-steward-service.js";
 
@@ -49,6 +53,35 @@ export function registerAiStewardRoutes(app: Express): void {
     const config = getAiConfig(req.user!);
     const configured = Boolean(config?.enabled && config.apiKey && config.baseUrl && config.model);
     res.json({ configured });
+  });
+
+  // 管家提示词：只能 super_admin 看和改，其他用户一律 403 且不回任何提示词内容。
+  const requireSuperAdmin = (req: { user?: { role?: string } }, res: { status: (code: number) => { json: (body: unknown) => void } }): boolean => {
+    if (req.user?.role === "super_admin") return true;
+    res.status(403).json({ ok: false, message: "无权查看或修改 AI 管家提示词" });
+    return false;
+  };
+
+  app.get("/api/ai-steward/prompt", requireAuth, (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    res.json({ ok: true, ...getStewardPrompt(req.user!.teamId), defaultPrompt: DEFAULT_STEWARD_PROMPT });
+  });
+
+  app.put("/api/ai-steward/prompt", requireAuth, (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
+    if (prompt.length < 10 || prompt.length > 8000) {
+      res.status(400).json({ ok: false, message: "提示词长度需在 10–8000 字之间" });
+      return;
+    }
+    const saved = setStewardPrompt(req.user!.teamId, prompt, req.user!.id);
+    res.json({ ok: true, ...saved, defaultPrompt: DEFAULT_STEWARD_PROMPT, message: "提示词已保存，下一次对话立即生效" });
+  });
+
+  app.delete("/api/ai-steward/prompt", requireAuth, (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const reset = resetStewardPrompt(req.user!.teamId);
+    res.json({ ok: true, ...reset, defaultPrompt: DEFAULT_STEWARD_PROMPT, message: "已恢复默认提示词" });
   });
 
   // 发送自然语言指令
