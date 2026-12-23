@@ -7,6 +7,7 @@
 ---
 
 ## 协作 Agent 清单
+| 2026-12-23 | 听澜🌊 | 部署 eb60888 教程搜索同义词（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 44709879本地/服务器一致，正式重建gateway eb60888 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-Bgmdyxy-.js与本地一致、线上PlatformDeep chunk含深色模式/夜间模式/搜教程如深色、health ok、backend近5分钟error0，镜像当前eb60888/上一版71c5053/回滚103aa10三版，磁盘74%。frontend build+test473过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | 教程搜索补同义词：深色/浅色/备份等口语词可搜 | frontend deep/CrmTutorial/self-test、AGENTS.md | 复验搜「深色」搜不到：正文只有「深浅色/始终深」，子串匹配落空。新增 SEARCH_SYNONYMS 每节常用别名（深色/浅色/夜间模式/备份/恢复/公池/丢单/回款/回收站/授权码/企微/租户/快捷键等）只参与搜索不显示，搜索支持空格多词全匹配，搜索框示例加深色。未做大哥登录态真点验收 |
 | 2026-12-23 | 听澜🌊 | 部署 71c5053 CRM使用教程进平台运营（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 45d7c572本地/服务器一致，正式重建gateway 71c5053 --no-deps部署，backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-D_0w46zc.js、health ok、线上PlatformDeep chunk含使用教程/CRM使用教程、backend近5分钟error0，镜像当前71c5053/上一版103aa10/回滚6f98cb1三版，磁盘73%。frontend build+test458过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-23 | 听澜🌊 | CRM使用教程放平台运营：全站用途/操作/作用+目录搜索 | frontend deep/CrmTutorial.tsx+css/PlatformDeep/self-test、AGENTS.md | 大哥要求教程放系统管理平台运营：新增使用教程页签，24节覆盖主线/仪表盘/线索客户公池/WhatsApp/商机/待办日报/订单产品供应商/发货/单据审批/报表排行/文件/邮件/搜客地图/AI/资料考试/情报/成员角色授权/审批/集成企微/维护备份日志界面开通/平台运营/外观日出至日落/全局搜索，每节用于什么+怎么用+作用，未开通与WhatsApp非官方/多公司隔离如实标注；左目录点击滚动定位（hash路由不用锚点）、顶部搜索过滤、无结果空状态，扁平细边框深浅色token、辅助字≥13px。frontend build过、test458过。未做大哥登录态真点验收 |
