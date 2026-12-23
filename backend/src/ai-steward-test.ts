@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { executeStewardQuery, stewardRiskForIntent } from "./ai-steward-service.js";
+import {
+  executeStewardQuery,
+  stewardChatReply,
+  stewardRiskForIntent,
+  stewardSmallTalkReply,
+  STEWARD_CHAT_FALLBACK,
+} from "./ai-steward-service.js";
 
 // 2026-12-23 大哥实测：模型慢被前端 30 秒掐断；「需要确认」却没有确认卡。
 // 风险以意图为准：写操作必确认（必有令牌）、删除必危险、聊天/查询必安全。
@@ -19,11 +25,34 @@ const ctx = {
   getFollowups: async () => [],
   getStats: async () => ({}),
 };
-const chat = await executeStewardQuery(
-  { intent: "chat", confidence: 1, params: {}, riskLevel: "safe", explanation: "正常" },
+// 2026-12-23 大哥发「哈喽」：纯问候本地固定回复，不经模型、不回推理。
+assert.ok(stewardSmallTalkReply("哈喽")?.startsWith("你好，我在"));
+assert.ok(stewardSmallTalkReply("你好！")?.startsWith("你好，我在"));
+assert.ok(stewardSmallTalkReply("hello")?.startsWith("你好，我在"));
+assert.equal(stewardSmallTalkReply("谢谢"), "不客气，有事直接说就行。");
+assert.equal(stewardSmallTalkReply("帮我找一下上周联系过的客户"), null);
+assert.equal(stewardSmallTalkReply("你好，帮我查客户"), null, "带业务的句子不许走问候快路");
+
+// chat 只认 reply：explanation 里的内部判断永不外发。
+const leaked = await executeStewardQuery(
+  {
+    intent: "chat", confidence: 1, params: {}, riskLevel: "safe",
+    explanation: "用户打招呼，属于普通聊天，无需操作 CRM",
+  },
   ctx,
 );
-assert.equal(chat.summary, "正常");
+assert.equal(leaked.summary, STEWARD_CHAT_FALLBACK);
+assert.ok(!/用户|判断|普通聊天/.test(leaked.summary), "内部判断不许泄漏到回复");
+const metaReply = stewardChatReply({
+  intent: "chat", confidence: 1, params: {}, riskLevel: "safe",
+  explanation: "", reply: "判断为普通聊天，用户只是打招呼",
+});
+assert.equal(metaReply, STEWARD_CHAT_FALLBACK, "reply 带分析口吻也要换固定问候");
+const chat = await executeStewardQuery(
+  { intent: "chat", confidence: 1, params: {}, riskLevel: "safe", explanation: "内部说明", reply: "正常，我在。" },
+  ctx,
+);
+assert.equal(chat.summary, "正常，我在。");
 const unknown = await executeStewardQuery(
   { intent: "unknown", confidence: 0, params: {}, riskLevel: "safe", explanation: "" },
   ctx,
