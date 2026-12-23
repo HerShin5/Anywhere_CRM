@@ -529,6 +529,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(router.includes('"not-found"') && read("./app/main.tsx").includes("页面不存在"), "未知路由应提示页面不存在，不得静默回仪表盘");
   check(read("./app/pages/AiSteward.tsx").includes("/api/ai-steward/status") && read("./app/pages/AiSteward.tsx").includes("AI 管家未开通"), "AI 管家应进页探活标未开通");
   check(read("../../backend/src/routes/ai-steward.ts").includes("/api/ai-steward/status"), "后端应有 AI 管家开通状态探活口");
+  check(read("./app/api.ts").includes("timeoutMs: 150_000") && read("./app/pages/AiSteward.tsx").includes("没能生成确认卡"), "AI 管家聊天应等满模型时长且无令牌不留假确认卡");
   check(read("./app/pages/GlobalMap.tsx").includes("dockerAvailable !== true"), "地图搜商家状态未确认可用时应禁用搜索");
   check(read("./app/pages/Wecom.tsx").includes("指令回调端点已全部停用"), "企微端点全停用也应标未开通");
 }

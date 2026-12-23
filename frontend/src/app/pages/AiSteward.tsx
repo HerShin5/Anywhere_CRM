@@ -16,7 +16,7 @@ export function AiSteward() {
   ]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{ token: string; summary: string } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   // 进页先探活：模型没配就标未开通并禁用输入，不假装能聊、发了才报错。
   const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
@@ -39,9 +39,18 @@ export function AiSteward() {
     try {
       const res = await api.aiSteward.chat(value);
       setMessages((m) => [...m, { role: "assistant", text: res.reply }]);
-      if (res.confirmToken) setPendingConfirm(res.confirmToken);
+      if (res.confirmToken) {
+        setPendingConfirm({ token: res.confirmToken, summary: res.reply });
+      } else if (res.needsConfirm) {
+        // 后端说要确认却没给令牌：明说没执行，不留一张点不了的假卡。
+        setMessages((m) => [...m, { role: "assistant", text: "这个操作没能生成确认卡，所以没有执行。请再发一次，或到对应页面手动操作。" }]);
+      }
     } catch (err) {
-      setMessages((m) => [...m, { role: "assistant", text: `出错了：${err instanceof Error ? err.message : "请求失败"}` }]);
+      const raw = err instanceof Error ? err.message : "请求失败";
+      const text = /超时/.test(raw)
+        ? "模型这次响应太慢，超时了，操作没有执行。可以再发一次；一直超时就去「AI 配置」换个响应更快的模型。"
+        : `出错了：${raw}`;
+      setMessages((m) => [...m, { role: "assistant", text }]);
     } finally {
       setBusy(false);
       scrollDown();
@@ -50,7 +59,7 @@ export function AiSteward() {
 
   const confirm = async (confirmed: boolean) => {
     if (!pendingConfirm) return;
-    const token = pendingConfirm;
+    const token = pendingConfirm.token;
     setPendingConfirm(null);
     try {
       const res = await api.aiSteward.confirm(token, confirmed);
@@ -87,11 +96,11 @@ export function AiSteward() {
                 {i === messages.length - 1 && m.role === "assistant" ? <Typewriter text={m.text} /> : m.text}
               </div>
             ))}
-            {busy && <div className="chat-msg assistant">想了一下…</div>}
+            {busy && <div className="chat-msg assistant">想了一下…（模型慢时可能要等一会儿，最多约 2 分钟）</div>}
           </div>
           {pendingConfirm && (
             <div style={{ display: "flex", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-soft)" }}>
-              <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>这个操作需要你确认才会执行。</span>
+              <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>{pendingConfirm.summary}（点「确认执行」才会真的做，10 分钟内有效）</span>
               <Button onClick={() => confirm(true)}>确认执行</Button>
               <Button variant="subtle" onClick={() => confirm(false)}>
                 取消

@@ -73,7 +73,7 @@ export function registerAiStewardRoutes(app: Express): void {
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : "AI 解析失败";
       addStewardMessage(conv.id, "assistant", errMsg);
-      res.status(/未开通|未配置/.test(errMsg) ? 503 : 500).json({ ok: false, message: errMsg });
+      res.status(/未开通|未配置/.test(errMsg) ? 503 : /超时/.test(errMsg) ? 504 : 500).json({ ok: false, message: errMsg });
       return;
     }
 
