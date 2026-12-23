@@ -24,6 +24,7 @@ import type { SessionUser } from "./types.js";
 import { callAiModel } from "./ai-model-runtime.js";
 import { getAiConfig } from "./server-core.js";
 import {
+  deleteModuleRecord,
   persistModuleRecord,
   registerModuleStateLoader
 } from "./module-state-persistence.js";
@@ -161,7 +162,8 @@ registerModuleStateLoader("ai-steward", async (load) => {
 // 意图识别提示词
 // ============================================================
 
-const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负责理解用户的自然语言指令并解析为结构化操作。
+/** 可编辑提示词默认值（超管可在页面改，存 module_state；见 getStewardPrompt）。 */
+export const DEFAULT_STEWARD_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负责理解用户的自然语言指令并解析为结构化操作。
 
 支持的操作类型：
 - query_customers: 查询客户（按名称、公司、时间、状态等）
@@ -175,9 +177,10 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 - send_email: 发送邮件（需确认）
 - query_stats: 查询统计数据（客户数、商机金额等）
 - chat: 普通聊天、打招呼、测试是否正常等不操作 CRM 的话，把直接回复用户的话写进 reply
-- unknown: 无法识别的指令
+- unknown: 无法识别的指令`;
 
-输出 JSON 格式：
+/** 固定契约后缀：JSON 格式/风险/防泄漏规则系统写死，超管改提示词也改不掉，防改坏。 */
+const STEWARD_PROMPT_CONTRACT = `输出 JSON 格式：
 {
   "intent": "操作类型",
   "confidence": 0.0-1.0,
@@ -197,6 +200,58 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 - explanation 是内部判断，禁止写进 reply；reply 里不许出现「用户打招呼/属于普通聊天/判断为/无需操作」这类分析口吻，只说对用户的话
 - params 中的值必须是字符串、数字或布尔值，不要嵌套对象
 - 时间表达要转换为标准格式，如 "上周" -> {"timeRange": "last_week"}`;
+
+// ============================================================
+// 管家提示词（超管页面可改，按团队存，保存即生效）
+// ============================================================
+
+const STEWARD_PROMPTS = "ai_steward_prompts";
+
+export interface StewardPromptState {
+  prompt: string;
+  isCustom: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+const stewardPrompts = new Map<string, { prompt: string; updatedAt: string; updatedBy: string }>();
+
+registerModuleStateLoader("ai-steward-prompt", async (load) => {
+  for (const record of await load(STEWARD_PROMPTS)) {
+    const payload = record.payload as { prompt?: string; updatedAt?: string; updatedBy?: string };
+    if (record.teamId && typeof payload.prompt === "string" && payload.prompt.trim()) {
+      stewardPrompts.set(record.teamId, {
+        prompt: payload.prompt,
+        updatedAt: payload.updatedAt ?? "",
+        updatedBy: payload.updatedBy ?? "",
+      });
+    }
+  }
+});
+
+export function getStewardPrompt(teamId: string): StewardPromptState {
+  const custom = stewardPrompts.get(teamId);
+  if (!custom) return { prompt: DEFAULT_STEWARD_PROMPT, isCustom: false };
+  return { prompt: custom.prompt, isCustom: true, updatedAt: custom.updatedAt, updatedBy: custom.updatedBy };
+}
+
+export function setStewardPrompt(teamId: string, prompt: string, updatedBy: string): StewardPromptState {
+  const entry = { prompt: prompt.trim(), updatedAt: new Date().toISOString(), updatedBy };
+  stewardPrompts.set(teamId, entry);
+  persistModuleRecord(STEWARD_PROMPTS, teamId, teamId, { ...entry });
+  return { prompt: entry.prompt, isCustom: true, updatedAt: entry.updatedAt, updatedBy: entry.updatedBy };
+}
+
+export function resetStewardPrompt(teamId: string): StewardPromptState {
+  stewardPrompts.delete(teamId);
+  deleteModuleRecord(STEWARD_PROMPTS, teamId);
+  return { prompt: DEFAULT_STEWARD_PROMPT, isCustom: false };
+}
+
+/** 实际发给模型的系统提示词：可编辑部分（自定义或默认）+ 固定契约后缀。 */
+export function buildStewardSystemPrompt(teamId: string): string {
+  return `${getStewardPrompt(teamId).prompt}\n\n${STEWARD_PROMPT_CONTRACT}`;
+}
 
 // ============================================================
 // 意图解析
@@ -260,7 +315,7 @@ export async function parseStewardIntent(
   }
 
   const escaped = escapeForPrompt(instruction);
-  const prompt = `${INTENT_SYSTEM_PROMPT}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
+  const prompt = `${buildStewardSystemPrompt(user.teamId)}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
 
   // 意图 JSON 很短：限输出长度让慢模型少生成、少超时；后端给满 120 秒，
   // 前端聊天请求同步放宽到 150 秒（旧前端 30 秒先掐断，模型还没回就报超时）。

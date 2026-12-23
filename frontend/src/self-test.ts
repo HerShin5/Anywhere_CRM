@@ -639,4 +639,15 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   }
 }
 
+// AI 管家思考中动效 + 提示词仅超管（2026-12-23 大哥定）
+{
+  const steward = read("./app/pages/AiSteward.tsx");
+  check(steward.includes("思考中") && steward.includes("thinking-dots") && !steward.includes("想了一下"), "AI 管家等待须是思考中加动效");
+  check(read("./app/app.css").includes(".chat-thinking .thinking-dots i"), "思考中三点须有弹跳动效");
+  check(steward.includes('user?.role === "super_admin"') && steward.includes("{isSuperAdmin && ("), "提示词入口只展示给 super_admin");
+  check(steward.includes("/api/ai-steward/prompt") && steward.includes("恢复默认") && steward.includes("保存提示词"), "提示词须可查看编辑保存恢复默认");
+  const route = read("../../backend/src/routes/ai-steward.ts");
+  check(route.includes('req.user?.role === "super_admin"') && route.includes("无权查看或修改 AI 管家提示词"), "后端提示词接口须只认 super_admin");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import {
+  buildStewardSystemPrompt,
   executeStewardQuery,
+  getStewardPrompt,
+  resetStewardPrompt,
+  setStewardPrompt,
   stewardChatReply,
   stewardRiskForIntent,
   stewardSmallTalkReply,
+  DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
 
@@ -58,4 +63,14 @@ const unknown = await executeStewardQuery(
   ctx,
 );
 assert.ok(!unknown.summary.includes("需要确认"), "未知意图不许假装有确认卡");
+// 提示词可改且真生效：自定义进系统提示词，固定契约后缀改不掉；恢复默认回原样。
+assert.equal(getStewardPrompt("team-test").prompt, DEFAULT_STEWARD_PROMPT);
+setStewardPrompt("team-test", "你是测试管家，只用一句话回复。", "u_admin");
+assert.equal(getStewardPrompt("team-test").isCustom, true);
+const built = buildStewardSystemPrompt("team-test");
+assert.ok(built.startsWith("你是测试管家"), "保存的提示词必须进实际系统提示词");
+assert.ok(built.includes('"intent"') && built.includes("explanation 是内部判断"), "固定契约后缀必须保留");
+assert.equal(getStewardPrompt("team-other").isCustom, false, "提示词按团队隔离");
+resetStewardPrompt("team-test");
+assert.equal(getStewardPrompt("team-test").prompt, DEFAULT_STEWARD_PROMPT);
 console.log("ai-steward-test ok");
