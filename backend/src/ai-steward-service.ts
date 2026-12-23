@@ -58,8 +58,10 @@ export interface StewardParsedIntent {
   riskLevel: StewardRiskLevel;
   /** 给用户的确认文案（危险操作） */
   confirmMessage?: string;
-  /** AI 的理解说明 */
+  /** AI 的内部理解说明（不直接发给用户，chat 尤其不许原样当回复） */
   explanation: string;
+  /** chat 意图直接发给用户的回复（与内部 explanation 分开） */
+  reply?: string;
 }
 
 export interface StewardExecutionResult {
@@ -172,7 +174,7 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 - create_followup: 创建跟进记录
 - send_email: 发送邮件（需确认）
 - query_stats: 查询统计数据（客户数、商机金额等）
-- chat: 普通聊天、打招呼、测试是否正常等不操作 CRM 的话，直接在 explanation 里回复用户
+- chat: 普通聊天、打招呼、测试是否正常等不操作 CRM 的话，把直接回复用户的话写进 reply
 - unknown: 无法识别的指令
 
 输出 JSON 格式：
@@ -181,7 +183,8 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
   "confidence": 0.0-1.0,
   "params": {"提取的参数，如 name, company, timeRange 等"},
   "riskLevel": "safe|confirm|dangerous",
-  "explanation": "用中文简要说明理解"
+  "explanation": "内部理解说明，只给系统看，绝不发给用户",
+  "reply": "仅 chat 时填：直接对用户说的话，如问候的回应；不要写判断过程"
 }
 
 风险等级规则：
@@ -191,6 +194,7 @@ const INTENT_SYSTEM_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负
 
 注意：
 - 只输出 JSON，不要输出其他内容
+- explanation 是内部判断，禁止写进 reply；reply 里不许出现「用户打招呼/属于普通聊天/判断为/无需操作」这类分析口吻，只说对用户的话
 - params 中的值必须是字符串、数字或布尔值，不要嵌套对象
 - 时间表达要转换为标准格式，如 "上周" -> {"timeRange": "last_week"}`;
 
@@ -216,6 +220,30 @@ export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
   return "safe";
 }
 
+/** 纯问候/道谢/应答走本地固定回复，不经模型：既不泄漏内部判断，也不吃慢模型超时。
+ *  2026-12-23 大哥发「哈喽」，模型把 explanation 里的内部判断当回复发了出来。 */
+export function stewardSmallTalkReply(instruction: string): string | null {
+  const text = instruction.trim().replace(/[\s!！。．.,，~～👍🙏😊😀]+$/u, "");
+  if (/^(?:谢谢|感谢|多谢|辛苦了|thanks|thank you)$/iu.test(text)) return "不客气，有事直接说就行。";
+  if (/^(?:好的|好|嗯|哦|明白了|知道了|收到|ok|okay)$/iu.test(text)) return "好的。";
+  if (/^(?:你好|您好|嗨|哈喽|哈啰|hello|hi|hey|早上好|上午好|下午好|晚上好|在吗|在么)$/iu.test(text)) {
+    return "你好，我在。想查什么，或想让我在 CRM 里做什么，直接说就行。";
+  }
+  return null;
+}
+
+/** 内部判断口吻（分析用户意图的话）不许发给用户。 */
+const STEWARD_META_REPLY = /用户(?:说|发|打|问|想|的|只是|在)|意图|判断为|识别为|解析为|属于(?:普通)?(?:聊天|问候|打招呼)|普通聊天|无需操作|不操作\s*CRM|打招呼|explanation|intent/iu;
+
+export const STEWARD_CHAT_FALLBACK = "你好，我在。想查什么，或想让我在 CRM 里做什么，直接说就行。";
+
+/** chat 回复只认 reply 字段且过内部判断过滤；explanation 永不原样外发。 */
+export function stewardChatReply(parsed: StewardParsedIntent): string {
+  const reply = (parsed.reply ?? "").trim().slice(0, 500);
+  if (reply && !STEWARD_META_REPLY.test(reply)) return reply;
+  return STEWARD_CHAT_FALLBACK;
+}
+
 export async function parseStewardIntent(
   instruction: string,
   user: SessionUser
@@ -223,6 +251,12 @@ export async function parseStewardIntent(
   const config = getAiConfig(user);
   if (!config?.enabled || !config.apiKey || !config.baseUrl || !config.model) {
     throw new Error("AI 管家未开通：还没配置 AI 模型，配好后才能用一句话操作 CRM；其他功能不受影响。");
+  }
+
+  // 纯问候本地直回（配置检查之后，未开通仍如实报错，不假装能聊）。
+  const smallTalk = stewardSmallTalkReply(instruction);
+  if (smallTalk) {
+    return { intent: "chat", confidence: 1, params: {}, riskLevel: "safe", explanation: "", reply: smallTalk };
   }
 
   const escaped = escapeForPrompt(instruction);
@@ -252,6 +286,7 @@ export async function parseStewardIntent(
       params?: Record<string, unknown>;
       riskLevel?: string;
       explanation?: string;
+      reply?: string;
     };
 
     const validIntents: StewardIntent[] = [
@@ -272,6 +307,7 @@ export async function parseStewardIntent(
       params: parsed.params ?? {},
       riskLevel: finalRisk,
       explanation: parsed.explanation ?? "已理解您的指令",
+      reply: typeof parsed.reply === "string" ? parsed.reply : undefined,
     };
   } catch {
     return {
@@ -341,9 +377,11 @@ export async function executeStewardQuery(
       };
     }
     case "chat":
-      return { summary: parsed.explanation || "我在，模型调用正常。", data: null };
+      // 只回问候/直接回复，内部 explanation 永不原样外发。
+      return { summary: stewardChatReply(parsed), data: null };
     case "unknown":
-      return { summary: parsed.explanation || "没听懂这句，换个说法试试，比如「帮我找一下上周联系过的客户」。", data: null };
+      // 同样不外发内部 explanation，固定人话引导。
+      return { summary: "没听懂这句，换个说法试试，比如「帮我找一下上周联系过的客户」。", data: null };
     default:
       // 写操作不该走到这里（风险归一后必经确认）；真走到也说人话，不再假装有确认卡。
       return { summary: "这句我没法直接执行，换个说法试试，或到对应页面手动操作。", data: null };
