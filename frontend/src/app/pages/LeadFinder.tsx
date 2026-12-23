@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { maskContactInfo } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { LeadFinderDeep } from "./deep/LeadFinderDeep";
@@ -95,6 +95,7 @@ export function LeadFinder() {
   const [configApiKey, setConfigApiKey] = useState("");
   const [configBaseUrl, setConfigBaseUrl] = useState("");
   const [configEnabled, setConfigEnabled] = useState(true);
+  const configFormDirty = useEditDirty(configProvider?.id ?? configProvider?.name ?? null, { configApiKey, configBaseUrl, configEnabled });
   const [configBusy, setConfigBusy] = useState(false);
   const [configError, setConfigError] = useState("");
   // Scrapling 网页抓取（2026-12-07）：直接抓目标站页面，命中同步为线索。
@@ -154,7 +155,7 @@ export function LeadFinder() {
     setConfigProvider(p);
     setConfigApiKey("");
     setConfigBaseUrl("");
-    setConfigEnabled(true);
+    setConfigEnabled(p.enabled ?? true);
     setConfigError("");
   }
 
@@ -663,7 +664,7 @@ export function LeadFinder() {
             {configError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{configError}</p>}
             <div className="modal-actions">
               <Button variant="subtle" onClick={() => setConfigProvider(null)}>取消</Button>
-              <Button onClick={saveConfig} disabled={configBusy}>{configBusy ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveConfig} disabled={configBusy || !configFormDirty}>{configBusy ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

@@ -356,7 +356,7 @@ export function Competitors() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={create} disabled={saving || !form.company.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={create} disabled={saving || !form.company.trim() || (Boolean(editing) && !isFormDirty(form, formBaseline))}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

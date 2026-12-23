@@ -9,7 +9,7 @@ import { api, apiClient } from "../api";
 import type { MailTemplate } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DeepTabs } from "./deep/DeepShared";
 import { NotEnabledNotice } from "../components/StatusNotice";
@@ -54,6 +54,7 @@ export function Mail() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<MailTemplate | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const templates = q.data?.templates ?? [];
@@ -221,6 +222,7 @@ export function Mail() {
               },
             ]}
             rows={templates}
+            pageSize={20}
             onRowClick={(r) => setPreview(r)}
           />
         )}
@@ -276,7 +278,7 @@ export function Mail() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div className="modal-actions">
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !formDirty}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

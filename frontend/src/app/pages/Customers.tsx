@@ -598,7 +598,7 @@ export function Customers() {
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
           <div className="modal-actions">
             <ModalCancelButton disabled={saving} />
-            <Button onClick={create} disabled={saving}>
+            <Button onClick={create} disabled={saving || (Boolean(editing) && !isFormDirty(form, formBaseline))}>
               {saving ? "保存中…" : "保存"}
             </Button>
           </div>

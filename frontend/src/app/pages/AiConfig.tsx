@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
@@ -95,6 +95,7 @@ export function AiConfig() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<AiModelConfig | null>(null);
   const [modelForm, setModelForm] = useState<ModelForm>(EMPTY_MODEL_FORM);
+  const modelFormDirty = useEditDirty(editing?.id ?? null, modelForm);
   const [modelSaving, setModelSaving] = useState(false);
   const [modelError, setModelError] = useState("");
   const [modelMsg, setModelMsg] = useState("");
@@ -105,6 +106,14 @@ export function AiConfig() {
   );
   const settings = q.data?.settings;
   const configs = modelsQ.data?.configs ?? [];
+
+  const settingsDirty = Boolean(settings) && (
+    (researchSource && researchSource !== (settings?.researchSource || "")) ||
+    (emailSource && emailSource !== (settings?.emailSource || "")) ||
+    (cliAdapter && cliAdapter !== (settings?.cliAdapter || "")) ||
+    (cliModel.trim() && cliModel.trim() !== (settings?.cliModel || "")) ||
+    (cliTimeout.trim() && cliTimeout.trim() !== (settings?.cliTimeoutSeconds ? String(settings.cliTimeoutSeconds) : ""))
+  );
 
   function fillFromLoaded() {
     if (!settings) return;
@@ -359,7 +368,7 @@ export function AiConfig() {
               </label>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <Button onClick={save} disabled={saving || !q.data?.canManage}>
+              <Button onClick={save} disabled={saving || !q.data?.canManage || !settingsDirty}>
                 保存设置
               </Button>
               <Button variant="subtle" onClick={fillFromLoaded}>
@@ -487,7 +496,7 @@ export function AiConfig() {
             {modelError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{modelError}</p>}
             <div className="modal-actions">
               <Button onClick={closeModelForm}>取消</Button>
-              <Button onClick={saveModel} disabled={modelSaving}>{modelSaving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveModel} disabled={modelSaving || !modelFormDirty}>{modelSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

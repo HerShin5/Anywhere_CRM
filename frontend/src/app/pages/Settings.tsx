@@ -142,7 +142,7 @@ export function Settings() {
               <Button variant="ghost" onClick={() => { setEditing(false); setProfileMsg(null); }}>
                 取消
               </Button>
-              <Button onClick={saveProfile} disabled={saving}>
+              <Button onClick={saveProfile} disabled={saving || (form.name.trim() === user.name && (Boolean(user.username) || !form.username.trim()))}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

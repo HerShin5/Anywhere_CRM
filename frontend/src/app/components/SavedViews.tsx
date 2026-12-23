@@ -141,7 +141,7 @@ export function SavedViewsBar({
           {saveError && <p style={{ color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
           <div className="modal-actions" style={{ marginTop: 16 }}>
             <ModalCancelButton disabled={saving} />
-            <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存视图"}</Button>
+            <Button onClick={save} disabled={saving || !name.trim()}>{saving ? "保存中…" : "保存视图"}</Button>
           </div>
         </Modal>
       )}

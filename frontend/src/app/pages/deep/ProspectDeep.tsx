@@ -1062,7 +1062,7 @@ function BatchItem({ item, editable, busy, onAct }: {
               <Field label="主题"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
               <Field label="正文"><textarea className="input" rows={6} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
               <RowActions>
-                <SmallButton disabled={busy} onClick={() => onAct(item, "edit", { stepIndex, subject, body })}>保存这封</SmallButton>
+                <SmallButton disabled={busy || (subject === s(step.subject) && body === s(step.body))} onClick={() => onAct(item, "edit", { stepIndex, subject, body })}>保存这封</SmallButton>
                 <Input value={stageKey} onChange={(e) => setStageKey(e.target.value)} placeholder="阶段 key（留空自动推导）" style={{ width: 200 }} />
                 <SmallButton disabled={busy} onClick={() => onAct(item, "stage", { stageKey })}>按阶段重写</SmallButton>
                 {s(item.status) === "ready"

@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
 import { confirmDialog } from "../components/Confirm";
 
@@ -60,6 +60,7 @@ export function ApprovalWorkflows() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<ApprovalWorkflow | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [busyId, setBusyId] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -356,7 +357,7 @@ export function ApprovalWorkflows() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={() => { setShowCreate(false); setEditing(null); }}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.name.trim() || !form.code.trim()}>
+              <Button onClick={save} disabled={saving || !form.name.trim() || !form.code.trim() || !formDirty}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

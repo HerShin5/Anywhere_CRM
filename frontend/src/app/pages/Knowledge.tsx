@@ -352,7 +352,7 @@ export function Knowledge() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={save} disabled={saving}>
+              <Button onClick={save} disabled={saving || (Boolean(editing) && !isFormDirty({ form, newCategoryMode }, formBaseline))}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

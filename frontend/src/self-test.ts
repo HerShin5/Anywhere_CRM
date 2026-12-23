@@ -309,6 +309,22 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(src.includes("ModalCancelButton"), `${page} 取消按钮应走 dirty 守卫，不能直关丢表单`);
   }
 
+  // 没改动禁用保存全站铺开 + 邮件模板分页。
+  check(uiSrc.includes("export function useEditDirty"), "应有 useEditDirty 编辑未改动判断");
+  check(read("./app/pages/Mail.tsx").includes("pageSize={20}"), "邮件模板长列表应分页每页20条");
+  for (const page of ["AgentSkills", "AutoFlow", "CustomerPool", "Memos", "PlanTasks", "Products", "Suppliers", "ApprovalWorkflows", "Cases", "Peers", "Problems", "ProspectList", "Mail"]) {
+    check(read(`./app/pages/${page}.tsx`).includes("!formDirty"), `${page} 编辑未改动应禁用保存`);
+  }
+  for (const page of ["Customers", "DailyReports", "Deals", "Documents", "Leads", "OrgStructure", "Reminders", "Shipments", "Todo", "Competitors", "Knowledge", "Members", "Roles"]) {
+    check(read(`./app/pages/${page}.tsx`).includes("Boolean(editing) && !isFormDirty("), `${page} 编辑未改动应禁用保存`);
+  }
+  check(read("./app/pages/Orders.tsx").includes("!isFormDirty(editForm, editBaseline)"), "Orders 编辑未改动应禁用保存");
+  check(read("./app/pages/Exams.tsx").includes("!examFormDirty") && read("./app/pages/Exams.tsx").includes("!questionFormDirty"), "Exams 考试/题目编辑未改动应禁用保存");
+  check(read("./app/pages/AiConfig.tsx").includes("!modelFormDirty") && read("./app/pages/AiConfig.tsx").includes("!settingsDirty"), "AiConfig 模型/设置未改动应禁用保存");
+  check(read("./app/pages/deep/SystemDeep.tsx").includes("ocrForm === null") && read("./app/pages/deep/SystemDeep.tsx").includes("companyForm === null"), "OCR/公司资料未改动应禁用保存");
+  check(read("./app/pages/deep/DocumentDeep.tsx").includes("defaultsForm === null"), "单据公司信息未改动应禁用保存");
+  check(read("./app/pages/deep/MailDeep.tsx").includes("!mailboxFormDirty"), "发件邮箱编辑未改动应禁用保存");
+
   // 登录：MFA 独立表单 + label/aria/autoComplete + 小屏可滚动不裁切。
   const login = read("./app/pages/Login.tsx");
   check(login.includes('autoComplete="username"'), "登录用户名应允许浏览器自动填充");
@@ -324,7 +340,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   // Exchange 保存防重复：函数层加锁 + 按钮禁用/保存中文案。
   const exchange = read("./app/pages/Exchange.tsx");
   check(exchange.includes("savingRef.current"), "Exchange 保存应有函数层防重复锁");
-  check(exchange.includes("disabled={saving || !form.name.trim()}"), "Exchange 保存中按钮应禁用");
+  check(exchange.includes("disabled={saving || !form.name.trim() || (Boolean(editing) && !isFormDirty(form, formBaseline))}"), "Exchange 保存中/编辑未改动按钮应禁用");
   check(exchange.includes('saving ? "保存中…" : "保存"'), "Exchange 保存中应明示状态");
 
   // 删除按钮名与后果一致：删不了先说清，实际停用就写停用。

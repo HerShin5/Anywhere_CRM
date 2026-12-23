@@ -13,7 +13,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { SampleBadge, maskContactInfo } from "../components/SampleTag";
 import { OutreachBatches, ProspectDeepPanel } from "./deep/ProspectDeep";
 import { AccordionGroup, AccordionSection } from "../components/Accordion";
@@ -70,6 +70,7 @@ export function ProspectList() {
   const [formError, setFormError] = useState("");
   const [editing, setEditing] = useState<Opportunity | null>(null);
   const [editForm, setEditForm] = useState({ company: "", business: "", country: "", website: "", contact: "", contactInfo: "", description: "", ownerId: "" });
+  const formDirty = useEditDirty(editing?.id ?? null, editForm);
   const [saving, setSaving] = useState(false);
   const [deep, setDeep] = useState<Opportunity | null>(null);
 
@@ -430,7 +431,7 @@ export function ProspectList() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button variant="subtle" onClick={() => setEditing(null)}>取消</Button>
-              <Button onClick={saveEdit} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveEdit} disabled={saving || !formDirty}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

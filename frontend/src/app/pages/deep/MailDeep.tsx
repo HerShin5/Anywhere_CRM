@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { safeRandomUUID } from "../../store";
-import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton , useEditDirty } from "../../components/ui";
 import { AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
 import { DatePicker } from "../../components/DatePicker";
@@ -273,7 +273,7 @@ function AccountRow({ account, busy, onSync, onCheck, onSettings }: {
         <span className="deep-muted">每</span>
         <Input type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} style={{ width: 90 }} />
         <span className="deep-muted">分钟（5–1440）</span>
-        <SmallButton disabled={busy} onClick={() => onSettings(enabled, Math.max(5, Math.min(1440, Number(minutes) || 60)))}>保存同步设置</SmallButton>
+        <SmallButton disabled={busy || (enabled === (account.syncEnabled !== false) && minutes === (s(account.syncIntervalMinutes) || "60"))} onClick={() => onSettings(enabled, Math.max(5, Math.min(1440, Number(minutes) || 60)))}>保存同步设置</SmallButton>
       </RowActions>
     </div>
   );
@@ -877,7 +877,7 @@ function TrackingTab() {
             </Field>
           </div>
           <RowActions>
-            <SmallButton onClick={saveConfig} disabled={busy === "config"}>保存追踪域名</SmallButton>
+            <SmallButton onClick={saveConfig} disabled={busy === "config" || baseUrl.trim() === s(config.baseUrl)}>保存追踪域名</SmallButton>
             <RefreshButton small label="刷新追踪数据" onRefresh={async () => { await Promise.all([logsQ.reload(), replyQ.reload(), configQ.reload()]); }} />
           </RowActions>
           <Notice text={notice} error={error || logsQ.error || configQ.error} />
@@ -946,6 +946,7 @@ function AccountsTab() {
   const boxesQ = useLoader(() => apiClient<AnyObj>("/api/sender-mailboxes"), []);
   const profileQ = useLoader(() => apiClient<AnyObj>("/api/profile"), []);
   const [form, setForm] = useState({ ...EMPTY_MAILBOX });
+  const mailboxFormDirty = useEditDirty(form.id || null, form);
   const [signature, setSignature] = useState("");
   const [signatureBoxId, setSignatureBoxId] = useState("");
   const [testTo, setTestTo] = useState("");
@@ -1151,7 +1152,7 @@ function AccountsTab() {
           </div>
           <Field label="签名尾缀"><textarea className="input" rows={3} value={form.signature} onChange={(e) => setForm({ ...form, signature: e.target.value })} placeholder={"Best regards,\nYour Name | Company"} /></Field>
           <RowActions>
-            <Button className="deep-btn" onClick={saveBox} disabled={Boolean(busy)}>{busy === "save-box" ? "保存中…" : form.id ? "保存修改" : "绑定邮箱"}</Button>
+            <Button className="deep-btn" onClick={saveBox} disabled={Boolean(busy) || !mailboxFormDirty}>{busy === "save-box" ? "保存中…" : form.id ? "保存修改" : "绑定邮箱"}</Button>
             <SmallButton onClick={testConnection} disabled={Boolean(busy)}>{busy === "test-conn" ? "测试中…" : "测试连接（不发信）"}</SmallButton>
             {form.id ? <SmallButton onClick={() => setForm({ ...EMPTY_MAILBOX })}>取消编辑</SmallButton> : null}
           </RowActions>
@@ -1168,7 +1169,7 @@ function AccountsTab() {
             </Field>
           </div>
           <Field label="新签名尾缀"><textarea className="input" rows={3} value={signature} onChange={(e) => setSignature(e.target.value)} /></Field>
-          <div><SmallButton onClick={saveSignature} disabled={busy === "signature"}>只保存签名</SmallButton></div>
+          <div><SmallButton onClick={saveSignature} disabled={busy === "signature" || !signatureBoxId || signature === s(boxes.find((b) => s(b.id) === signatureBoxId)?.signature)}>只保存签名</SmallButton></div>
         </div>
       </Card></AccordionSection>
 
@@ -1205,7 +1206,7 @@ function AccountsTab() {
             </>
           ) : <Spinner />}
           <RowActions>
-            <Button className="deep-btn" onClick={saveBinding} disabled={Boolean(busy) || !binding}>{busy === "binding" ? "保存中…" : "保存主邮箱绑定"}</Button>
+            <Button className="deep-btn" onClick={saveBinding} disabled={Boolean(busy) || !binding || (binding !== null && s(binding.outboundEmail) === s(user.outboundEmail) && s(binding.emailSenderName) === s(user.emailSenderName) && s(binding.emailSignature) === s(user.emailSignature) && s(binding.smtpHost) === s(user.smtpHost) && s(binding.smtpPort) === (s(user.smtpPort) || "465") && Boolean(binding.smtpSecure) === (user.smtpSecure !== false) && s(binding.smtpUser) === s(user.smtpUser) && !s(binding.smtpPassword) && s(binding.imapHost) === s(user.imapHost) && s(binding.imapPort) === (s(user.imapPort) || "993") && Boolean(binding.imapSecure) === (user.imapSecure !== false) && s(binding.imapUser) === s(user.imapUser) && !s(binding.imapPassword) && Boolean(binding.inboundSyncEnabled) === Boolean(user.inboundSyncEnabled))}>{busy === "binding" ? "保存中…" : "保存主邮箱绑定"}</Button>
             <SmallButton disabled={Boolean(busy)} onClick={() => profileAct("test-email")}>发测试邮件</SmallButton>
             <SmallButton disabled={Boolean(busy)} onClick={() => profileAct("inbound-test")}>测试 IMAP 连接</SmallButton>
             <SmallButton disabled={Boolean(busy)} onClick={() => profileAct("inbound-sync")}>立即同步收信</SmallButton>

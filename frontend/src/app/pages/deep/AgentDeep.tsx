@@ -339,7 +339,7 @@ function MemoriesTab() {
                       onChange={(e) => setEditForm({ ...editForm, content: e.target.value })} />
                   </Field>
                   <RowActions>
-                    <SmallButton onClick={() => void act(`edit-${s(m.id)}`, async () => {
+                    <SmallButton disabled={editForm.title.trim() === s(m.title) && editForm.content.trim() === s(m.content)} onClick={() => void act(`edit-${s(m.id)}`, async () => {
                       await apiClient(`/api/agent/memories/${encodeURIComponent(s(m.id))}`, {
                         method: "PATCH",
                         body: JSON.stringify({ title: editForm.title.trim(), content: editForm.content.trim() }),

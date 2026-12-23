@@ -187,7 +187,7 @@ export function Profile() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div className="modal-actions">
               <Button onClick={() => setShowEdit(false)}>取消</Button>
-              <Button onClick={saveProfile} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveProfile} disabled={saving || (editName.trim() === (user?.name || "") && editUsername.trim() === (user?.username || ""))}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

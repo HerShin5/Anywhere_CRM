@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { PageRelationNotice } from "../components/StatusNotice";
 
@@ -93,6 +93,7 @@ export function AgentSkills() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<SkillResource | null>(null);
   const [form, setForm] = useState<SkillForm>(EMPTY_SKILL_FORM);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
@@ -427,7 +428,7 @@ export function AgentSkills() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={closeForm}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !formDirty}>{saving ? "保存中…" : showCreate ? "保存并上架（草稿）" : "保存"}</Button>
             </div>
           </div>
         </Modal>

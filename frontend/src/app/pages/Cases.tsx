@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, TableSkeleton, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, TableSkeleton, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 
@@ -34,6 +34,7 @@ export function Cases() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<CaseStudy | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -225,7 +226,7 @@ export function Cases() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={create} disabled={saving || !form.title.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={create} disabled={saving || !form.title.trim() || !formDirty}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

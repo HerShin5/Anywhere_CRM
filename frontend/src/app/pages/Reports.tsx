@@ -257,7 +257,7 @@ export function Reports() {
             {noteError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{noteError}</p>}
             <div className="modal-actions">
               <Button onClick={() => setShowNoteModal(false)}>取消</Button>
-              <Button onClick={saveNote} disabled={noteSaving}>
+              <Button onClick={saveNote} disabled={noteSaving || noteDraft === (report.data?.reportNote ?? "")}>
                 {noteSaving ? "保存中…" : "保存"}
               </Button>
             </div>

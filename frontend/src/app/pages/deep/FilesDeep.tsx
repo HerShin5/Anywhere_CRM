@@ -383,6 +383,7 @@ function AuditTab() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [autoPurge, setAutoPurge] = useState(false);
+  const [autoPurgeTouched, setAutoPurgeTouched] = useState(false);
 
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
@@ -414,15 +415,16 @@ function AuditTab() {
       <div className="deep-item deep-grid">
         <strong>存储设置（平台超级管理员）</strong>
         <label className="deep-check">
-          <input type="checkbox" checked={autoPurge} onChange={(e) => setAutoPurge(e.target.checked)} />
+          <input type="checkbox" checked={autoPurge} onChange={(e) => { setAutoPurge(e.target.checked); setAutoPurgeTouched(true); }} />
           自动清理回收站过期文件
         </label>
         <RowActions>
-          <SmallButton disabled={!!busy} onClick={() => void act("storage-settings", async () => {
+          <SmallButton disabled={!!busy || !autoPurgeTouched} onClick={() => void act("storage-settings", async () => {
             if (!await confirmDialog(`确定${autoPurge ? "开启" : "关闭"}回收站自动清理吗？`)) return "已取消。";
             await apiClient("/api/storage/settings", {
               method: "POST", body: JSON.stringify({ autoPurgeEnabled: autoPurge }),
             });
+            setAutoPurgeTouched(false);
             return "存储设置已保存。";
           })}>保存存储设置</SmallButton>
         </RowActions>

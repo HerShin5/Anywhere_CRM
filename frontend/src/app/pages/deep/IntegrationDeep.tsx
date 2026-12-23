@@ -349,7 +349,7 @@ function ConnectorsTab() {
                     </Field>
                   ))}
                   <RowActions>
-                    <SmallButton onClick={() => void act(`recred-${conn.id}`, async () => {
+                    <SmallButton disabled={fields.every((f) => !(reCreds[f.key] || "").trim())} onClick={() => void act(`recred-${conn.id}`, async () => {
                       await client.replaceApiCredentials(conn.id, reCreds);
                       setReCredsFor(""); setReCreds({});
                     }, "凭据已更新，正在重新发现工具。")}>保存新凭据</SmallButton>

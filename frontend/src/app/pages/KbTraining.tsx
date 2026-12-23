@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 
@@ -81,6 +81,7 @@ export function KbTraining() {
   const [editingKb, setEditingKb] = useState<KbKnowledgeBase | null>(null);
   const [kbFormName, setKbFormName] = useState("");
   const [kbFormVisibility, setKbFormVisibility] = useState<"owner" | "team">("owner");
+  const kbFormDirty = useEditDirty(editingKb?.id ?? null, { kbFormName, kbFormVisibility });
   const [kbSaving, setKbSaving] = useState(false);
   // 语料千条时复选框只渲染前 50 条，搜索/只看已选过滤后再加载更多；已选独立保存不丢。
   const [assetKeyword, setAssetKeyword] = useState("");
@@ -436,7 +437,7 @@ export function KbTraining() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={() => setEditingKb(null)}>取消</Button>
-              <Button onClick={saveKb} disabled={kbSaving}>{kbSaving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveKb} disabled={kbSaving || !kbFormDirty}>{kbSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>
