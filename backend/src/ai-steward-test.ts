@@ -22,13 +22,22 @@ assert.equal(stewardRiskForIntent("delete_customer"), "dangerous");
 assert.equal(stewardRiskForIntent("chat"), "safe");
 assert.equal(stewardRiskForIntent("unknown"), "safe");
 assert.equal(stewardRiskForIntent("query_customers"), "safe");
+assert.equal(stewardRiskForIntent("create_todo"), "confirm");
+assert.equal(stewardRiskForIntent("update_deal_stage"), "confirm");
+assert.equal(stewardRiskForIntent("query_todos"), "safe");
+assert.equal(stewardRiskForIntent("query_orders"), "safe");
+for (const w of ["query_todos", "query_orders", "create_todo", "update_deal_stage", "不编数据", "丢单必须带 reason"]) {
+  assert.ok(DEFAULT_STEWARD_PROMPT.includes(w), `默认提示词须含 ${w}`);
+}
 
 const ctx = {
   getCustomers: async () => [],
   getLeads: async () => [],
   getDeals: async () => [],
   getFollowups: async () => [],
-  getStats: async () => ({}),
+  getTodos: async () => [{ title: "跟进安师大", dueAt: "2026-12-24", done: false }],
+  getOrders: async () => [{ orderNo: "AW-SO-1", customerName: "安师大", status: "confirmed", currency: "USD", amount: 100 }],
+  getStats: async () => ({ totalCustomers: 3, totalLeads: 0, totalDeals: 1, totalDealAmount: 213123, wonDeals: 0, totalOrders: 0, openTodos: 6 }),
 };
 // 2026-12-23 大哥发「哈喽」：纯问候本地固定回复，不经模型、不回推理。
 assert.ok(stewardSmallTalkReply("哈喽")?.startsWith("你好，我在"));
@@ -73,4 +82,10 @@ assert.ok(built.includes('"intent"') && built.includes("explanation 是内部判
 assert.equal(getStewardPrompt("team-other").isCustom, false, "提示词按团队隔离");
 resetStewardPrompt("team-test");
 assert.equal(getStewardPrompt("team-test").prompt, DEFAULT_STEWARD_PROMPT);
+const todos = await executeStewardQuery({ intent: "query_todos", confidence: 1, params: {}, riskLevel: "safe", explanation: "" }, ctx);
+assert.ok(todos.summary.includes("跟进安师大"), "查待办须列具体条目");
+const orders = await executeStewardQuery({ intent: "query_orders", confidence: 1, params: {}, riskLevel: "safe", explanation: "" }, ctx);
+assert.ok(orders.summary.includes("AW-SO-1"), "查订单须列具体条目");
+const stats = await executeStewardQuery({ intent: "query_stats", confidence: 1, params: {}, riskLevel: "safe", explanation: "" }, ctx);
+assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未完成待办 6 项"), "报表须列具体数字");
 console.log("ai-steward-test ok");
