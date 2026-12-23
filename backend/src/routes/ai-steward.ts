@@ -21,7 +21,7 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, getAiConfig, sendOutboundEmail } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiConfig, sendOutboundEmail } from "../server-core.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import { getStore } from "../store.js";
 import type { Customer } from "../types.js";
@@ -146,7 +146,25 @@ export function registerAiStewardRoutes(app: Express): void {
             return list.slice(0, 20);
           },
           getDeals: async (filters) => {
-            const list = store.deals.filter((d) => d.teamId === teamId);
+            let list = store.deals.filter((d) => d.teamId === teamId);
+            const keyword = (filters["keyword"] ?? filters["title"] ?? filters["name"]) as string | undefined;
+            const stage = filters["stage"] as string | undefined;
+            if (keyword) list = list.filter((d) => d.title?.includes(keyword));
+            if (stage) list = list.filter((d) => d.stage === stage);
+            return list.slice(0, 20);
+          },
+          getTodos: async (filters) => {
+            let list = store.todos.filter((t) => t.teamId === teamId && !t.done);
+            const keyword = filters["keyword"] as string | undefined;
+            if (keyword) list = list.filter((t) => t.title?.includes(keyword) || t.related?.includes(keyword));
+            return list.slice(0, 20);
+          },
+          getOrders: async (filters) => {
+            let list = store.orders.filter((o) => o.teamId === teamId);
+            const keyword = (filters["keyword"] ?? filters["name"]) as string | undefined;
+            const status = filters["status"] as string | undefined;
+            if (keyword) list = list.filter((o) => o.orderNo?.includes(keyword) || o.customerName?.includes(keyword) || o.companyOrderNo?.includes(keyword));
+            if (status) list = list.filter((o) => o.status === status);
             return list.slice(0, 20);
           },
           getFollowups: async () => {
@@ -164,6 +182,9 @@ export function registerAiStewardRoutes(app: Express): void {
             totalDealAmount: store.deals
               .filter((d) => d.teamId === teamId)
               .reduce((sum, d) => sum + (d.amount ?? 0), 0),
+            wonDeals: store.deals.filter((d) => d.teamId === teamId && d.stage === "成交").length,
+            totalOrders: store.orders.filter((o) => o.teamId === teamId).length,
+            openTodos: store.todos.filter((t) => t.teamId === teamId && !t.done).length,
           }),
         });
 
@@ -305,6 +326,66 @@ export function registerAiStewardRoutes(app: Express): void {
         customer.nextReminder = input.nextReminder || input.content?.slice(0, 100) || "待跟进";
         await store.persist();
         return { summary: `已为客户「${customer.company}」创建跟进提醒：${customer.nextReminder}`, data: customer };
+      },
+      createTodo: async (input) => {
+        const todo = {
+          id: `t_${Date.now()}_${randomIdSuffix()}`,
+          title: input.title,
+          type: "other" as const,
+          priority: "normal" as const,
+          status: "pending" as const,
+          pinState: "" as const,
+          dueAt: input.dueAt || "",
+          ownerId: user.id,
+          teamId: user.teamId,
+          related: input.related || "",
+          done: false,
+          createdAt: new Date().toISOString(),
+          historyAt: "",
+        };
+        store.todos.unshift(todo);
+        await store.persist();
+        return { summary: `已新建待办「${todo.title}」${todo.dueAt ? `，到期 ${todo.dueAt}` : ""}`, data: todo };
+      },
+      updateDealStage: async (input) => {
+        const stages = ["询盘", "已联系", "已报价", "样品", "谈判", "成交", "丢单"] as const;
+        if (!(stages as readonly string[]).includes(input.stage)) throw new Error(`阶段「${input.stage}」不对，只能是：${stages.join("/")}`);
+        let deal = input.dealId ? store.deals.find((d) => d.id === input.dealId && d.teamId === user.teamId) : undefined;
+        if (!deal && input.title) {
+          const hits = store.deals.filter((d) => d.teamId === user.teamId && d.title?.includes(input.title!));
+          if (hits.length > 1) throw new Error(`找到 ${hits.length} 个名字相近的商机，请说清是哪一个：${hits.slice(0, 5).map((d) => d.title).join("、")}`);
+          deal = hits[0];
+        }
+        if (!deal) throw new Error("商机不存在或不属于本团队");
+        if (deal.archivedAt) throw new Error("已归档商机不能推进阶段");
+        if (deal.stage === "成交" || deal.stage === "丢单") throw new Error("已关闭商机不能直接推进，请先在商机页重新打开");
+        if (deal.stage === input.stage) throw new Error(`商机已经在「${input.stage}」阶段了`);
+        const fromStage = deal.stage;
+        const now = new Date().toISOString();
+        deal.stage = input.stage as typeof deal.stage;
+        deal.stageChangedAt = now;
+        if (input.stage === "丢单") {
+          deal.closedAt = now;
+          deal.lostReasonCategory = "AI 管家";
+          deal.lostReason = input.reason || "";
+          deal.nextAction = "完成丢单复盘";
+        } else if (input.stage === "成交") {
+          deal.closedAt = now;
+          deal.wonReason = input.wonReason || "";
+        }
+        createDealEvent({
+          dealId: deal.id,
+          type: input.stage === "丢单" ? "lost" : input.stage === "成交" ? "won" : "stage",
+          content: input.stage === "丢单" ? `AI 管家丢单：${input.reason}` : `AI 管家推进阶段：${fromStage} → ${input.stage}`,
+          operatorId: user.id,
+          fromStage,
+          toStage: deal.stage,
+          nextAction: deal.nextAction,
+          nextActionAt: deal.nextActionAt,
+          createdAt: now,
+        });
+        await store.persist();
+        return { summary: `商机「${deal.title}」已从「${fromStage}」推进到「${input.stage}」`, data: deal };
       },
       sendEmail: async (input) => {
         // 收件人必须是本团队客户/线索的邮箱，防止 AI 被诱导向任意邮箱发信。

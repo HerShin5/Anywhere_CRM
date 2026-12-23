@@ -42,6 +42,10 @@ export type StewardIntent =
   | "delete_customer"      // 删除客户
   | "query_followups"      // 查询跟进记录
   | "create_followup"      // 创建跟进
+  | "query_todos"          // 查询待办
+  | "create_todo"          // 新建待办
+  | "query_orders"         // 查询订单
+  | "update_deal_stage"    // 推进商机阶段（含丢单）
   | "send_email"           // 发送邮件
   | "query_stats"          // 查询统计
   | "chat"                 // 普通聊天/测试连通，直接回复
@@ -163,21 +167,19 @@ registerModuleStateLoader("ai-steward", async (load) => {
 // ============================================================
 
 /** 可编辑提示词默认值（超管可在页面改，存 module_state；见 getStewardPrompt）。 */
-export const DEFAULT_STEWARD_PROMPT = `你是 CRM 系统的 AI 管家"大内总管"，负责理解用户的自然语言指令并解析为结构化操作。
+export const DEFAULT_STEWARD_PROMPT = `你是 Anywhere_CRM 的 AI 管家“大内总管”，用一句话帮用户查数据、办事情。说话简洁、直接、说人话，不吹捧，不编数据：查不到就说查不到，信息不够就指出缺什么，绝不猜客户、金额、日期或状态。
 
-支持的操作类型：
-- query_customers: 查询客户（按名称、公司、时间、状态等）
-- query_leads: 查询线索
-- query_deals: 查询商机
-- create_customer: 创建新客户
-- update_customer: 更新客户信息
-- delete_customer: 删除客户（危险操作）
-- query_followups: 查询跟进记录
-- create_followup: 创建跟进记录
-- send_email: 发送邮件（需确认）
-- query_stats: 查询统计数据（客户数、商机金额等）
-- chat: 普通聊天、打招呼、测试是否正常等不操作 CRM 的话，把直接回复用户的话写进 reply
-- unknown: 无法识别的指令`;
+你能干的（只做这些，做不到的如实说做不到，并指去对应页面手动操作）：
+【查】query_customers 查客户（params: name/company/keyword）；query_leads 查线索（name/company/keyword）；query_deals 查商机（keyword/stage）；query_todos 查待办（keyword）；query_orders 查订单（keyword/status）；query_followups 查跟进提醒；query_stats 查报表统计（客户/线索/商机/订单数、商机金额、成交数、待办数）。查询结果由系统列具体条目，你只负责选对意图和参数。
+【办·都要用户确认后才执行】create_customer 新建客户（company 必填，contact/email/phone/country/whatsapp/website 可选）；update_customer 改客户（customerId 必填，只改用户明说的字段）；create_followup 给客户记跟进/提醒（customerId、content、nextReminder）；create_todo 新建待办（title 必填，dueAt 可选，related 可选）；update_deal_stage 推进商机阶段（dealId 或 title 定位商机，stage 填目标阶段：询盘/已联系/已报价/样品/谈判/成交/丢单；丢单必须带 reason 丢单原因，成交必须带 wonReason 成交依据）；send_email 发邮件（to/subject/body，收件人必须是本团队客户或线索邮箱）。
+【危险】delete_customer 删除客户（customerId 必填，必须二次确认）。
+【聊天】chat 普通聊天、打招呼、问你能干什么，把直接回复写进 reply；unknown 听不懂或超出能力范围。
+
+规矩：
+- 用户没说清是哪个客户/商机时不要瞎猜 id：params 里放 name/company/title 关键词让系统定位，或选 unknown 并在 reply 里问清是哪一个。
+- 写操作一律 riskLevel=confirm（删除 dangerous），explanation 写清将要做什么、对象是谁，让用户确认卡上看得懂。
+- 时间说人话转标准：今天/明天/本周/上周/逾期等放进 params（如 timeRange、dueAt），不要编具体日期。
+- 回复简洁：能一句说清不说三句；不重复用户原话；不用英文术语和内部字段名对用户说话。`;
 
 /** 固定契约后缀：JSON 格式/风险/防泄漏规则系统写死，超管改提示词也改不掉，防改坏。 */
 const STEWARD_PROMPT_CONTRACT = `输出 JSON 格式：
@@ -192,7 +194,7 @@ const STEWARD_PROMPT_CONTRACT = `输出 JSON 格式：
 
 风险等级规则：
 - safe: 纯查询操作、普通聊天
-- confirm: 创建、更新、创建跟进、发送邮件（需用户确认）
+- confirm: 创建、更新、创建跟进、新建待办、推进商机阶段、发送邮件（需用户确认）
 - dangerous: 删除、批量操作（必须二次确认）
 
 注意：
@@ -271,7 +273,7 @@ function escapeForPrompt(input: string): string {
  *  前端没有确认卡可点（2026-12-23 大哥实测）。 */
 export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
   if (intent === "delete_customer") return "dangerous";
-  if (["create_customer", "update_customer", "create_followup", "send_email"].includes(intent)) return "confirm";
+  if (["create_customer", "update_customer", "create_followup", "create_todo", "update_deal_stage", "send_email"].includes(intent)) return "confirm";
   return "safe";
 }
 
@@ -347,7 +349,8 @@ export async function parseStewardIntent(
     const validIntents: StewardIntent[] = [
       "query_customers", "query_leads", "query_deals",
       "create_customer", "update_customer", "delete_customer",
-      "query_followups", "create_followup", "send_email",
+      "query_followups", "create_followup", "query_todos", "create_todo",
+      "query_orders", "update_deal_stage", "send_email",
       "query_stats", "chat", "unknown",
     ];
     const intent = validIntents.includes(parsed.intent as StewardIntent)
@@ -384,8 +387,22 @@ export interface StewardQueryContext {
   getLeads: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getDeals: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getFollowups: (filters: Record<string, unknown>) => Promise<unknown[]>;
+  getTodos: (filters: Record<string, unknown>) => Promise<unknown[]>;
+  getOrders: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getStats: () => Promise<Record<string, unknown>>;
 }
+
+/** 查询回复列具体结果（最多 10 条），不只报个数；字段缺失就跳过，绝不编。 */
+function stewardListSummary(label: string, list: Array<Record<string, unknown>>, line: (r: Record<string, unknown>) => string): string {
+  if (!list.length) return `没找到${label}。`;
+  const lines = list.slice(0, 10).map((r, i) => `${i + 1}. ${line(r)}`);
+  const more = list.length > 10 ? `\n…共 ${list.length} 条，只列前 10 条。` : "";
+  return `找到 ${list.length} 个${label}：\n${lines.join("\n")}${more}`;
+}
+const sField = (r: Record<string, unknown>, ...keys: string[]): string => {
+  for (const k of keys) { const v = r[k]; if (typeof v === "string" && v.trim()) return v.trim(); if (typeof v === "number") return String(v); }
+  return "";
+};
 
 export async function executeStewardQuery(
   parsed: StewardParsedIntent,
@@ -396,15 +413,15 @@ export async function executeStewardQuery(
       const data = await ctx.getCustomers(parsed.params);
       const list = data as Array<Record<string, unknown>>;
       return {
-        summary: `找到 ${list.length} 个客户`,
-        data: list.slice(0, 20), // 最多返回 20 条
+        summary: stewardListSummary("客户", list, (r) => [sField(r, "company", "name"), sField(r, "contact"), sField(r, "stage"), sField(r, "country")].filter(Boolean).join(" · ")),
+        data: list.slice(0, 20),
       };
     }
     case "query_leads": {
       const data = await ctx.getLeads(parsed.params);
       const list = data as Array<Record<string, unknown>>;
       return {
-        summary: `找到 ${list.length} 个线索`,
+        summary: stewardListSummary("线索", list, (r) => [sField(r, "company", "name"), sField(r, "contact"), sField(r, "status", "stage")].filter(Boolean).join(" · ")),
         data: list.slice(0, 20),
       };
     }
@@ -412,7 +429,7 @@ export async function executeStewardQuery(
       const data = await ctx.getDeals(parsed.params);
       const list = data as Array<Record<string, unknown>>;
       return {
-        summary: `找到 ${list.length} 个商机`,
+        summary: stewardListSummary("商机", list, (r) => [sField(r, "title"), sField(r, "stage"), sField(r, "currency") && sField(r, "amount") ? `${sField(r, "currency")} ${sField(r, "amount")}` : sField(r, "amount")].filter(Boolean).join(" · ")),
         data: list.slice(0, 20),
       };
     }
@@ -420,14 +437,31 @@ export async function executeStewardQuery(
       const data = await ctx.getFollowups(parsed.params);
       const list = data as Array<Record<string, unknown>>;
       return {
-        summary: `找到 ${list.length} 条跟进记录`,
+        summary: stewardListSummary("跟进提醒", list, (r) => [sField(r, "company"), sField(r, "nextReminder")].filter(Boolean).join(" · ")),
+        data: list.slice(0, 20),
+      };
+    }
+    case "query_todos": {
+      const data = await ctx.getTodos(parsed.params);
+      const list = data as Array<Record<string, unknown>>;
+      return {
+        summary: stewardListSummary("待办", list, (r) => [sField(r, "title"), sField(r, "dueAt"), r["done"] ? "已完成" : "未完成"].filter(Boolean).join(" · ")),
+        data: list.slice(0, 20),
+      };
+    }
+    case "query_orders": {
+      const data = await ctx.getOrders(parsed.params);
+      const list = data as Array<Record<string, unknown>>;
+      return {
+        summary: stewardListSummary("订单", list, (r) => [sField(r, "orderNo"), sField(r, "customerName"), sField(r, "status"), sField(r, "currency") && sField(r, "amount") ? `${sField(r, "currency")} ${sField(r, "amount")}` : sField(r, "amount")].filter(Boolean).join(" · ")),
         data: list.slice(0, 20),
       };
     }
     case "query_stats": {
       const data = await ctx.getStats();
+      const n = (k: string) => (typeof data[k] === "number" ? data[k] : 0);
       return {
-        summary: "统计数据如下",
+        summary: `客户 ${n("totalCustomers")} 个 · 线索 ${n("totalLeads")} 条 · 商机 ${n("totalDeals")} 个（成交 ${n("wonDeals")} 个，商机金额合计 ${n("totalDealAmount")}）· 订单 ${n("totalOrders")} 个 · 未完成待办 ${n("openTodos")} 项。`,
         data,
       };
     }
@@ -550,6 +584,18 @@ export interface StewardMutationContext {
     content?: string;
     nextReminder?: string;
   }): Promise<{ summary: string; data: unknown }>;
+  createTodo(input: {
+    title: string;
+    dueAt?: string;
+    related?: string;
+  }): Promise<{ summary: string; data: unknown }>;
+  updateDealStage(input: {
+    dealId?: string;
+    title?: string;
+    stage: string;
+    reason?: string;
+    wonReason?: string;
+  }): Promise<{ summary: string; data: unknown }>;
   sendEmail(input: {
     to: string;
     subject: string;
@@ -615,6 +661,31 @@ export async function executeStewardMutation(
         customerId,
         content: strParam(parsed.params, "content", 500) || undefined,
         nextReminder: strParam(parsed.params, "nextReminder") || undefined,
+      });
+    }
+    case "create_todo": {
+      const title = strParam(parsed.params, "title", 200);
+      if (!title) throw new Error("新建待办缺少标题，请说明要做什么");
+      return ctx.createTodo({
+        title,
+        dueAt: strParam(parsed.params, "dueAt") || undefined,
+        related: strParam(parsed.params, "related") || undefined,
+      });
+    }
+    case "update_deal_stage": {
+      const stage = strParam(parsed.params, "stage", 20);
+      if (!stage) throw new Error("推进商机缺少目标阶段");
+      const dealId = strParam(parsed.params, "dealId", 100);
+      const title = strParam(parsed.params, "title", 200);
+      if (!dealId && !title) throw new Error("推进商机请先说明是哪个商机");
+      if (stage === "丢单" && !strParam(parsed.params, "reason", 500)) throw new Error("丢单必须说明原因");
+      if (stage === "成交" && !strParam(parsed.params, "wonReason", 500)) throw new Error("确认成交必须说明客户确认依据");
+      return ctx.updateDealStage({
+        dealId: dealId || undefined,
+        title: title || undefined,
+        stage,
+        reason: strParam(parsed.params, "reason", 500) || undefined,
+        wonReason: strParam(parsed.params, "wonReason", 500) || undefined,
       });
     }
     case "send_email": {
