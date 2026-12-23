@@ -52,6 +52,19 @@ export function formSnapshot(value: unknown): string {
 export function isFormDirty(current: unknown, initialSnapshot: string | null | undefined): boolean {
   return initialSnapshot !== null && initialSnapshot !== undefined && formSnapshot(current) !== initialSnapshot;
 }
+/** 编辑表单「没改动禁用保存」：key 为正在编辑记录的 id（新建传 null）。
+ * 打开编辑那一帧记下表单快照，之后与快照不同才算改过；新建恒为 true 不挡保存。
+ * key 变化时在渲染期重置快照（React 官方「prop 变化调整 state」模式），
+ * 前提是打开编辑时表单与 editing 同批 setState——全站 openEdit 都是这个写法。 */
+export function useEditDirty(key: string | null | undefined, current: unknown): boolean {
+  const [snap, setSnap] = useState<{ key: string | null; snapshot: string }>({ key: null, snapshot: "" });
+  const normalizedKey = key ?? null;
+  if (snap.key !== normalizedKey) {
+    setSnap({ key: normalizedKey, snapshot: normalizedKey ? formSnapshot(current) : "" });
+  }
+  if (!normalizedKey) return true;
+  return formSnapshot(current) !== snap.snapshot;
+}
 export function shouldConfirmModalClose(dirty: boolean | undefined, confirmClose = true): boolean {
   return Boolean(dirty && confirmClose);
 }

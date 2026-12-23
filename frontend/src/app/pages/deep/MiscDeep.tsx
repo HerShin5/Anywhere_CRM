@@ -137,6 +137,7 @@ function CardTab() {
         <EmptyState title="暂无名片批次" hint="展会收的名片拍照上传，识别出公司/联系人/邮箱后一键同步成线索。" />
       ) : jobs.map((job) => {
         const fields = jobFields(job);
+        const fieldsDirty = CARD_FIELDS.some(([k]) => fields[k] !== s(asObj(job.fields)[k]));
         return (
           <div key={s(job.id)} className="deep-item deep-grid">
             <Kv rows={[
@@ -159,7 +160,7 @@ function CardTab() {
               ))}
             </div>
             <RowActions>
-              <SmallButton disabled={!!busy} onClick={() => void act(`recognize-${s(job.id)}`, async () => {
+              <SmallButton disabled={!!busy || !fieldsDirty} onClick={() => void act(`recognize-${s(job.id)}`, async () => {
                 await apiClient(`/api/tools/ocr/jobs/${encodeURIComponent(s(job.id))}/recognize`, {
                   method: "POST", body: JSON.stringify(fields),
                 });

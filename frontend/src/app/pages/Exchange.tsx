@@ -483,7 +483,7 @@ export function Exchange() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={() => void save()} disabled={saving || !form.name.trim()}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={() => void save()} disabled={saving || !form.name.trim() || (Boolean(editing) && !isFormDirty(form, formBaseline))}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

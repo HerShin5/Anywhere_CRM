@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 interface Exam {
@@ -122,6 +122,8 @@ export function Exams() {
   const [showQuestionForm, setShowQuestionForm] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<ExamQuestion | null>(null);
   const [questionForm, setQuestionForm] = useState<QuestionForm>(EMPTY_QUESTION_FORM);
+  const examFormDirty = useEditDirty(editing?.id ?? null, { examForm, selectedQuestions });
+  const questionFormDirty = useEditDirty(editingQuestion?.id ?? null, questionForm);
   const [questionSaving, setQuestionSaving] = useState(false);
   const [detailId, setDetailId] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -781,7 +783,7 @@ export function Exams() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={closeExamForm}>取消</Button>
-              <Button onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0}>
+              <Button onClick={saveExam} disabled={examSaving || !examForm.title.trim() || selectedQuestions.length === 0 || !examFormDirty}>
                 {examSaving ? "保存中…" : showCreate ? "创建考试" : "保存"}
               </Button>
             </div>
@@ -853,7 +855,7 @@ export function Exams() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={closeQuestionForm}>取消</Button>
-              <Button onClick={saveQuestion} disabled={questionSaving}>{questionSaving ? "保存中…" : "保存"}</Button>
+              <Button onClick={saveQuestion} disabled={questionSaving || !questionFormDirty}>{questionSaving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

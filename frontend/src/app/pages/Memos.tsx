@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
 export interface Memo {
@@ -42,6 +42,7 @@ export function Memos() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Memo | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
@@ -247,7 +248,7 @@ export function Memos() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving || !form.title.trim()}>
+              <Button onClick={save} disabled={saving || !form.title.trim() || !formDirty}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

@@ -403,7 +403,7 @@ export function Todo() {
             {actionError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{actionError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={save} disabled={saving || !form.title.trim()}>
+              <Button onClick={save} disabled={saving || !form.title.trim() || (Boolean(editing) && !isFormDirty(form, formBaseline))}>
                 {saving ? "保存中…" : "保存"}
               </Button>
             </div>

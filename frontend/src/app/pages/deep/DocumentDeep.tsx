@@ -267,7 +267,7 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
               </Field>
             </div>
             <RowActions>
-              <SmallButton disabled={!!busy} onClick={() => void act("excel-opts", async () => {
+              <SmallButton disabled={!!busy || ((excelOpts.letterheadId || "") === s(doc?.letterheadId) && (excelOpts.stampId || "") === s(doc?.stampId) && (excelOpts.signatureId || "") === s(doc?.signatureId) && (excelOpts.images === "1") === (doc?.includeProductImages === true))} onClick={() => void act("excel-opts", async () => {
                 await apiClient(`/api/trade-documents/${encodeURIComponent(s(needDoc().id))}/excel-options`, {
                   method: "PATCH",
                   body: JSON.stringify({
@@ -674,7 +674,7 @@ function AssetsTab() {
           </Field>
         </div>
         <RowActions>
-          <Button className="deep-btn" disabled={!!busy} onClick={() => void act("defaults", async () => {
+          <Button className="deep-btn" disabled={!!busy || defaultsForm === null} onClick={() => void act("defaults", async () => {
             await apiClient("/api/document-defaults", {
               method: "PUT",
               body: JSON.stringify({

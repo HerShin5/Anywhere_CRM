@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
@@ -88,6 +88,7 @@ export function AutoFlow() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<AutoSearchConfig | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const formDirty = useEditDirty(editing?.id ?? null, form);
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
@@ -492,7 +493,7 @@ export function AutoFlow() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button variant="subtle" onClick={closeModal}>取消</Button>
-              <Button onClick={save} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={save} disabled={saving || !formDirty}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

@@ -292,7 +292,7 @@ export function DailyReports() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={submit} disabled={saving || !form.completedWork.trim()}>
+              <Button onClick={submit} disabled={saving || !form.completedWork.trim() || (Boolean(editing) && !isFormDirty(form, formBaseline))}>
                 {saving ? "提交中…" : "提交日报"}
               </Button>
             </div>

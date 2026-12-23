@@ -335,7 +335,7 @@ export function Wecom() {
             {formError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{formError}</p>}
             <div className="modal-actions">
               <Button onClick={() => setShowCreate(false)}>取消</Button>
-              <Button onClick={createEndpoint} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
+              <Button onClick={createEndpoint} disabled={saving || !connectionId.trim() || !corpId.trim() || !callbackToken.trim() || !/^[A-Za-z0-9]{43}$/.test(encodingAesKey.trim())}>{saving ? "保存中…" : "保存"}</Button>
             </div>
           </div>
         </Modal>

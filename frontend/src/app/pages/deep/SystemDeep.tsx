@@ -43,6 +43,7 @@ function UpdatesSection() {
   const [check, setCheck] = useState<AnyObj | null>(null);
   const [progress, setProgress] = useState<AnyObj | null>(null);
   const [mirrorUrl, setMirrorUrl] = useState("");
+  const [loadedMirrorUrl, setLoadedMirrorUrl] = useState("");
   const [confirmWord, setConfirmWord] = useState("");
 
   async function act(key: string, fn: () => Promise<string>) {
@@ -71,7 +72,7 @@ function UpdatesSection() {
             const r = await apiClient<AnyObj>("/api/admin/updates/progress");
             setProgress(r);
             const cfg = asObj(r.config);
-            if (s(cfg.mirrorUrl)) setMirrorUrl(s(cfg.mirrorUrl));
+            if (s(cfg.mirrorUrl)) { setMirrorUrl(s(cfg.mirrorUrl)); setLoadedMirrorUrl(s(cfg.mirrorUrl)); }
             return "更新进度与镜像源配置已加载。";
           })}>看进度与镜像源</SmallButton>
         </RowActions>
@@ -91,12 +92,13 @@ function UpdatesSection() {
           </Field>
         </div>
         <RowActions>
-          <SmallButton disabled={!!busy} onClick={() => void act("mirror", async () => {
+          <SmallButton disabled={!!busy || !mirrorUrl.trim() || mirrorUrl.trim() === loadedMirrorUrl} onClick={() => void act("mirror", async () => {
             if (!mirrorUrl.trim()) throw new Error("请填写镜像源 URL。");
             if (!await confirmDialog(`把更新镜像源改为 ${mirrorUrl.trim()} 吗？请确认这是可信来源，恶意镜像会带来供应链风险。`, { danger: true })) return "已取消。";
             await apiClient("/api/admin/updates/mirror", {
               method: "POST", body: JSON.stringify({ url: mirrorUrl.trim() }),
             });
+            setLoadedMirrorUrl(mirrorUrl.trim());
             return "镜像源已配置。";
           })}>保存镜像源</SmallButton>
         </RowActions>
@@ -753,7 +755,7 @@ function SettingsSection() {
             </label>
           </div>
           <RowActions>
-            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManage} onClick={() => void act("ocr-save", async () => {
+            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManage || ocrForm === null} onClick={() => void act("ocr-save", async () => {
               await apiClient("/api/system-settings/ocr", {
                 method: "PUT",
                 body: JSON.stringify({
@@ -782,7 +784,7 @@ function SettingsSection() {
             </Field>
           </div>
           <RowActions>
-            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManageCompany} onClick={() => void act("company-save", async () => {
+            <Button variant="subtle" className="deep-btn" disabled={!!busy || !canManageCompany || companyForm === null} onClick={() => void act("company-save", async () => {
               await apiClient("/api/company-profile", { method: "PUT", body: JSON.stringify(companyValues) });
               setCompanyForm(null);
               return "公司资料已保存。";
