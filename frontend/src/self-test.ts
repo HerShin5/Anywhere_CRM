@@ -776,6 +776,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const input=read("./app/components/login-ui/input.tsx");
   check(input.includes("bg-white") && input.includes("text-gray-900"),"登录输入框白底须深色字，不得白底白字");
   const login=read("./app/pages/Login.tsx");
+  check(login.includes("login-page") && login.includes("login-hero") && login.includes("login-panel") && !login.includes("bg-gradient-to-br from-gray-400") && !login.includes("bg-background"),"登录页须透出系统背景，不得固定灰渐变/白底");
   check(login.includes("登录状态没建立") && login.includes("const me = await refresh()"),"登录后会话没建立须显报错，不得假跳 dashboard 停表单");
 }
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

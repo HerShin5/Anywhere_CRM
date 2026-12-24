@@ -3175,3 +3175,10 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
    不被控件盖住截断；编辑提示改放页头副标题，不再底部悬浮遮挡今日待办。 */
 .dash-editing .card-head{padding-top:46px}
 .dash-editing .card-sub{white-space:normal;overflow:visible;text-overflow:clip}
+
+/* 登录页跟随系统背景（2026-12-24）：左右两半不再用固定灰渐变/白底盖住 body，
+   透出日出日落渐变、天气层与电影配色流动光影；文字走主题 token。 */
+.login-page { background: transparent; color: var(--ink); }
+.login-hero, .login-panel { background: transparent; }
+.login-hero { color: var(--ink); }
+:root[data-color-scheme="dark"] .login-page .text-muted-foreground { color: var(--muted); }

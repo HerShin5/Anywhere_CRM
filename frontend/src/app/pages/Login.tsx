@@ -163,9 +163,9 @@ export function Login() {
   const mfaActive = Boolean(mfaChallenge || mfaSetupToken);
 
   return (
-    <div className="grid min-h-dvh lg:h-dvh lg:grid-cols-2 lg:overflow-hidden">
+    <div className="login-page grid min-h-dvh lg:h-dvh lg:grid-cols-2 lg:overflow-hidden">
       {/* Left Content Section with Animated Characters */}
-      <div className="relative hidden lg:flex flex-col justify-center bg-gradient-to-br from-gray-400 via-gray-500 to-gray-600 dark:from-white/90 dark:via-white/80 dark:to-white/70 p-12 text-white dark:text-gray-900">
+      <div className="login-hero relative hidden lg:flex flex-col justify-center p-12">
         <div className="relative z-20 flex items-end justify-center h-[500px]">
           <AnimatedCharacters
             isTyping={isTyping}
@@ -181,7 +181,7 @@ export function Login() {
       </div>
 
       {/* Right Login Section */}
-      <div className="flex min-h-dvh flex-col items-center overflow-y-auto bg-background px-5 py-6 sm:justify-center sm:p-8 lg:min-h-0">
+      <div className="login-panel flex min-h-dvh flex-col items-center overflow-y-auto px-5 py-6 sm:justify-center sm:p-8 lg:min-h-0">
         {/* Mobile animated characters (small screens only) */}
         <div className="mb-4 flex h-[120px] w-full max-w-[320px] items-end justify-center overflow-hidden min-[480px]:h-[180px] min-[480px]:mb-6 lg:hidden">
           <AnimatedCharacters
