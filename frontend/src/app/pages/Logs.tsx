@@ -118,18 +118,18 @@ export function Logs() {
               return (
                 <div key={l.id} style={{ borderBottom: "1px solid var(--border)", background: l.sensitive ? "rgba(244,63,94,.05)" : undefined }}>
                   <button type="button" onClick={() => setOpenId(open ? "" : l.id)} aria-expanded={open}
-                    style={{ display: "grid", gridTemplateColumns: "86px 110px 130px 1fr 110px 150px 24px", gap: 10, width: "100%", textAlign: "left", background: "none", border: 0, padding: "10px 8px", cursor: "pointer", alignItems: "center", color: "inherit", font: "inherit" }}>
+                    style={{ display: "grid", gridTemplateColumns: "62px 92px 158px minmax(0, 1fr) 84px 146px 20px", gap: 12, width: "100%", textAlign: "left", background: "none", border: 0, padding: "9px 10px", cursor: "pointer", alignItems: "center", color: "inherit", font: "inherit" }}>
                     <Badge tone={LEVEL_TONE[l.level]} dot>{LEVEL_LABEL[l.level] || l.level}</Badge>
-                    <span style={{ fontSize: 13 }}>{l.businessCategoryLabel || BIZ[l.businessCategory || ""] || "系统其他"}</span>
-                    <span style={{ fontSize: 13 }}><Highlight text={ACTION_LABEL[l.action] || (l.action.startsWith("iam_") ? "权限变更" : l.action || "—")} kw={applied} />
+                    <span style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.businessCategoryLabel || BIZ[l.businessCategory || ""] || "系统其他"}</span>
+                    <span style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><Highlight text={ACTION_LABEL[l.action] || (l.action.startsWith("iam_") ? "权限变更" : l.action || "—")} kw={applied} />
                       {l.sensitive && <span className="log-sensitive" title={l.sensitiveReason} style={{ color: "#e11d48", marginLeft: 6, fontSize: 13 }}>⚠ 敏感</span>}</span>
                     <span style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Highlight text={l.message || "—"} kw={applied} /></span>
-                    <span style={{ fontSize: 13 }}><Highlight text={l.actorName || "—"} kw={applied} /></span>
-                    <span style={{ fontSize: 13, color: "var(--muted)" }}>{formatShanghaiDateTime(l.createdAt)}</span>
+                    <span style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><Highlight text={l.actorName || "—"} kw={applied} /></span>
+                    <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{formatShanghaiDateTime(l.createdAt)}</span>
                     <span style={{ transition: "transform .25s", transform: open ? "rotate(180deg)" : "none", color: "var(--muted)" }}>▾</span>
                   </button>
                   {open && (
-                    <div style={{ padding: "4px 16px 16px 104px", fontSize: 13, display: "grid", gap: 8 }}>
+                    <div style={{ padding: "4px 16px 16px 84px", fontSize: 13, display: "grid", gap: 8 }}>
                       {l.sensitive && <div className="log-sensitive-box" style={{ color: "#be123c", background: "rgba(244,63,94,.08)", padding: "8px 10px", borderRadius: 8 }}>⚠ 敏感动作警告：{l.sensitiveReason}。请确认是本人有意操作。</div>}
                       <div><b>完整内容：</b><Highlight text={l.message || "—"} kw={applied} /></div>
                       <div><b>对象：</b>{l.object?.href

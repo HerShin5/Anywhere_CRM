@@ -462,6 +462,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const logs = read("./app/pages/Logs.tsx");
   check(logs.includes('lazy(() => import("../components/DateRangePicker"))'), "日志日期范围应懒加载 day-picker，不进主包");
   check(read("./app/components/DateRangePicker.tsx").includes('mode="range"'), "日期范围试点应走 day-picker range 模式");
+  check(logs.includes('"62px 92px 158px minmax(0, 1fr) 84px 146px 20px"'), "日志行列宽应紧凑，信息 pill 右边不留大空白");
+  check(read("./app/app.css").includes("width: fit-content; justify-self: start;"), "徽章在网格里不得被拉满整列");
 }
 
 // 全站验证收尾（2026-12-17）：失败不许静默、指路不许指旧版、本地布局要说清。
