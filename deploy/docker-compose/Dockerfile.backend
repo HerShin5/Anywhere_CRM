@@ -22,7 +22,8 @@ FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     HOME=/home/node \
-    PUPPETEER_SKIP_DOWNLOAD=true
+    PUPPETEER_SKIP_DOWNLOAD=true \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 # 在线预览 Office/WPS 需要三样东西，缺一样就会「转换成功但内容不对」：
 #   1. LibreOffice 的 writer/impress/calc —— 只装 calc 的话 .docx/.pptx 直接转换失败
@@ -30,6 +31,8 @@ ENV NODE_ENV=production \
 #   3. Carlito/Caladea —— 分别等价于 Calibri/Cambria（Office 默认字体），决定版式保真度
 # poppler-utils 只为缩略图（pdftoppm）；不装也能预览正文，只是列表没有缩略图。
 # gnupg 为应用内备份加密（database-backup.ts 流式 gpg --encrypt）；只有公钥进镜像，私钥永不上服务器。
+# python3 + Chromium 运行库为网页抓取爬虫（Scrapling，见下方 venv 安装）；
+# 此前镜像里没有 python3，搜客页/自动流的爬虫在生产一直是「未开通」抓不了。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       ca-certificates curl dumb-init default-mysql-client \
@@ -37,7 +40,23 @@ RUN apt-get update \
       fonts-noto-cjk fonts-wqy-zenhei \
       fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation \
       poppler-utils gnupg \
+      python3 python3-pip python3-venv \
+      libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+      libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
+      libasound2 libpango-1.0-0 libcairo2 libatspi2.0-0 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
+
+# 网页抓取爬虫 Scrapling（2026-12-24 自动流关联爬虫时补装进镜像）：
+# venv 隔离装 scrapling[fetchers]（curl_cffi 普通抓取 + patchright 隐身浏览器），
+# /usr/local/bin/python3 指向 venv——后端 pythonPath 白名单只认 python3，
+# 默认配置不改就能用。隐身 Chromium 装到 /opt/ms-playwright（只读根容器
+# 也能执行，profile 走 tmpfs 的 HOME//tmp）。版本钉 0.5.2 与驱动脚本口径一致。
+RUN python3 -m venv /opt/scrapling-venv \
+    && /opt/scrapling-venv/bin/pip install --no-cache-dir "scrapling[fetchers]==0.5.2" \
+    && ln -sf /opt/scrapling-venv/bin/python /usr/local/bin/python3 \
+    && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m patchright install chromium \
+    && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright \
+    && python3 -c "import scrapling; from scrapling.fetchers import Fetcher, StealthyFetcher; print('scrapling ok')"
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
 #   1. 只装 backend 工作区的生产依赖（--workspace backend），前端 vite/react/tailwind、
