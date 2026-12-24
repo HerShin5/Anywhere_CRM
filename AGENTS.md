@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 业务员权限整批：企微/资料维护/计划任务对业务员隐藏+KPI本人范围文案 | frontend router/Dashboard、backend role-gate、AGENTS.md | 业务员验收发现集成设置企微与资料维护、系统管理计划任务不应业务员可见：router三路由去sales、后端role-gate对应前缀改MANAGER_UP防直达，竞争/供应商/公池保留；仪表盘KPI业务员改我的客户/我的线索/我的活跃商机/我的在途金额+本人范围，主管以上仍团队范围。frontend build+test559、backend build过。未部署未做登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 47de098 登录聚焦圆角（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 e74c198b本地/服务器一致，gateway正式重建47de098 --no-deps带--env-file（首次npm ci失败重跑成功），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-AoxUDWFy.js与本地一致、Login chunk 200、health ok、backend近5分钟error0，镜像47de098/016ee04/1b51057三版，磁盘37%。frontend build+test559过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 部署 016ee04 sonner悬停聚焦暂停+登录B（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 acddd526本地/服务器一致，gateway正式重建016ee04 --no-deps带--env-file，backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-CeLnLyFM.js与本地一致含visibilitychange、health ok、backend近5分钟error0，镜像016ee04/1b51057/5729441三版（447c253已删、构建缓存已清），磁盘37%。frontend build+test558过；本地Playwright harness真测：成功toast悬停6秒仍在、移开按剩余消失，聚焦关闭按钮5.5秒仍在、失焦后消失，同文案去重1条，错误5秒仍在（12秒口径），动作按钮可点。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 登录输入框聚焦保持12px圆角蓝环不尖角 | frontend login-tailwind.css、self-test、AGENTS.md | 大哥截图指点输入框后变长方形尖角：真因全局:focus-visible把border-radius压成4px并描方形outline。login-fixed内input/button聚焦outline:none、border-radius:12px、蓝环box-shadow。未部署未做大哥登录态真点验收 |

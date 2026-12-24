@@ -432,16 +432,16 @@ export function Dashboard() {
         return (
           <div className="stats-row">
             <StatCard
-              label="客户总数"
+              label={user?.role === "sales" ? "我的客户" : "客户总数"}
               value={String(stats.customers)}
               countTo={stats.customers}
-              delta="团队范围"
+              delta={user?.role === "sales" ? "本人范围" : "团队范围"}
               progress={100}
-              target="团队范围全部客户"
+              target={user?.role === "sales" ? "本人范围全部客户" : "团队范围全部客户"}
               icon={ICONS.customers ? <ICONS.customers /> : undefined}
             />
             <StatCard
-              label="线索总数"
+              label={user?.role === "sales" ? "我的线索" : "线索总数"}
               value={String(stats.leads)}
               countTo={stats.leads}
               delta={<><b>▲ {stats.leadsThisMonth}</b> 本月新增</>}
@@ -450,7 +450,7 @@ export function Dashboard() {
               icon={ICONS.leads ? <ICONS.leads /> : undefined}
             />
             <StatCard
-              label="活跃商机"
+              label={user?.role === "sales" ? "我的活跃商机" : "活跃商机"}
               value={String(stats.active)}
               countTo={stats.active}
               delta={`${stats.won} 个已成交 · 未成交/未丢单/未归档`}
@@ -459,7 +459,7 @@ export function Dashboard() {
               icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined}
             />
             <StatCard
-              label="在途金额"
+              label={user?.role === "sales" ? "我的在途金额" : "在途金额"}
               value={stats.pipelineText}
               countTo={stats.pipeline || undefined}
               format={(n) => formatMoney(stats.pipelineCurrency, Math.round(n))}
