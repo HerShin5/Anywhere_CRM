@@ -309,7 +309,7 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
 
       <aside className="conversation-pane">
         <div className="pane-header">
-          <div><h2>会话</h2><span>{conversationsQuery.isPlaceholderData || search.trim() !== debouncedSearch ? "搜索中…" : conversationsQuery.data ? `${conversationsTotal} 个客户` : "加载中"}</span></div>
+          <div><h2>会话</h2><span>{!selectedAccountId ? (accountsQuery.isLoading ? "加载中" : "还没有账号") : conversationsQuery.isPlaceholderData || search.trim() !== debouncedSearch ? "搜索中…" : conversationsQuery.data ? `${conversationsTotal} 个客户` : "加载中"}</span></div>
           {capabilitiesQuery.data?.demoProviderEnabled && selectedAccount?.provider === "demo" && <button className="icon-button" title="模拟客户发来消息" onClick={() => setShowSimulator(true)}><MessageCirclePlus size={18} /></button>}
         </div>
         <div className="search-box"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索姓名、号码或消息" /></div>
@@ -317,9 +317,9 @@ export function WorkspacePage({ selectedAccountId, requestedConversationId, onRe
           {conversationsQuery.isLoading ? <SkeletonRows rows={6} /> : conversationsQuery.isError && conversations.length === 0 ? (<div className="form-error" role="alert">会话加载失败：{(conversationsQuery.error as Error).message}<button type="button" className="button compact" onClick={() => void conversationsQuery.refetch()}>重试</button></div>) : conversations.length === 0 ? (
             <EmptyState
               icon={<MessageSquareText size={22} />}
-              title={debouncedSearch ? "没有找到会话" : "暂无会话"}
-              description={debouncedSearch ? `当前搜索「${debouncedSearch}」下没有结果，清除搜索可查看全部会话。` : hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
-              action={debouncedSearch ? <button type="button" className="button compact" onClick={() => { setSearch(""); setDebouncedSearch(""); }}>清除搜索</button> : undefined}
+              title={debouncedSearch ? "没有找到会话" : !selectedAccountId && !accountsQuery.isLoading ? "还没有 WhatsApp 账号" : "暂无会话"}
+              description={debouncedSearch ? `当前搜索「${debouncedSearch}」下没有结果，清除搜索可查看全部会话。` : !selectedAccountId && !accountsQuery.isLoading ? "点下面添加自己的账号，扫码登录后会话会显示在这里。" : hasDemoAccount ? "同步联系人或使用 Demo 入站消息开始测试。" : "同步联系人或从联系人页发起消息后，会话将显示在这里。"}
+              action={debouncedSearch ? <button type="button" className="button compact" onClick={() => { setSearch(""); setDebouncedSearch(""); }}>清除搜索</button> : !selectedAccountId && !accountsQuery.isLoading ? <button type="button" className="button compact primary" onClick={onManageAccounts}><Plus size={14} /> 添加账号</button> : undefined}
             />
           ) : (
             <>

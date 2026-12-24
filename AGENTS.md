@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 业务员WhatsApp加载不收尾+加号无反应：业务员可加自己账号 | whatsapp-plugin App/WorkspacePage/AccountsPage/server app、AGENTS.md | 真因业务员无自己账号时会话查询disabled、data永undefined致加载中不收尾；加号跳accounts又被角色标签拦截弹回会话，后端建/连/退/删账号限主管以上。修：sales标签加账号与扫码，后端四路由去requireManager靠owner隔离（财务仍全局拦、Meta配置仍管理员且业务员隐藏Meta入口），无账号时会话头显还没有账号+空状态添加账号按钮。plugin build过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 4ac0070 新建列表刷新seq按key（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 654b0ed3本地/服务器一致，gateway正式重建4ac0070 --no-deps带--env-file，backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-C6m-VBC9.js与本地一致、health ok、backend近5分钟error0，镜像4ac0070/adcbdbc/96f08df三版（47de098已删），磁盘39%。frontend build+test561过；本地harness真复现修复前EMPTY、修复后NEW。未做登录态业务员真点验收，待浏览器复验新建客户/订单自动刷新。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 新建客户/订单列表仍不自动刷新根因修复：useQuery seq按key分开 | frontend store/self-test、AGENTS.md | reloadNonce后仍复现，本地harness真复现：invalidate触发旧key重取、nonce换新key重取共用seq，旧请求被判过期丢弃后joinInFlight补取旧key反杀新key写入，新条目永不写、停keepPrev旧列表。seq改seqByKeyRef按key记，失效监听与join补取守currentKeyRef旧key不复活。harness修复前EMPTY/4次请求、修复后NEW/3次；frontend build+test561过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 adcbdbc（业务员权限/虚拟数据/全查/无权限隐藏四批） | 服务器 backend+gateway 正式重建、AGENTS.md | archive sha256 7693ef13 本地服务器一致；gateway npm ci 首次 ECONNRESET 重跑成功；四容器 healthy、首页200、health ok；镜像当前 adcbdbc/上一版96f08df/回滚47de098，构建缓存已清磁盘47%。未登录态业务员真点自验收，待浏览器验收 |

@@ -1145,7 +1145,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/accounts",
-    requireManager,
+    // 本人账号管理：owner 隔离在路由内，业务员可加/连/退/删自己的账号（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const input = accountSchema.parse(request.body);
       if (input.provider === "demo" && !demoProviderEnabled) {
@@ -1222,7 +1222,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/accounts/:id/connect",
-    requireManager,
+    // 本人账号管理：owner 隔离在路由内，业务员可加/连/退/删自己的账号（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const accountId = routeParam(request.params.id);
       await ownedAccount(request, accountId);
@@ -1232,7 +1232,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/accounts/:id/logout",
-    requireManager,
+    // 本人账号管理：owner 隔离在路由内，业务员可加/连/退/删自己的账号（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const accountId = routeParam(request.params.id);
       await ownedAccount(request, accountId);
@@ -1243,7 +1243,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.delete(
     "/api/v1/accounts/:id",
-    requireManager,
+    // 本人账号管理：owner 隔离在路由内，业务员可加/连/退/删自己的账号（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const account = await ownedAccount(request, routeParam(request.params.id));
       const routingReferences = await repository.countRoutingReferences(account.id);

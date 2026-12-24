@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { ChannelAccount, ProviderKind } from "@shared/types";
 import { api } from "../api";
-import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference } from "../data";
+import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference, useMe } from "../data";
 import { Select, ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
@@ -33,6 +33,8 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const capabilitiesQuery = useCapabilities();
+  const meQuery = useMe();
+  const canConfigureMeta = ["admin", "super_admin"].includes(meQuery.data?.role ?? "");
   const integrationPreferenceQuery = useIntegrationPreference();
   const mediaRetentionQuery = useQuery({ queryKey: queryKeys.mediaRetention, queryFn: api.mediaRetention });
   const [showCreate, setShowCreate] = useState(false);
@@ -293,7 +295,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
                   <td data-label="操作">
                     <div className="row-actions">
                       {account.status === "waiting_qr" && account.qrDataUrl && <button className="button compact secondary" title="查看登录二维码" onClick={() => openQr(account.id)}><QrCode size={15} /> 二维码</button>}
-                      {account.provider === "meta" && <button className="button compact secondary" title="配置 Meta 官方 API" onClick={() => { onSelectAccount(account.id); onOpenAccessSettings(); }}><Settings2 size={15} /> 配置</button>}
+                      {canConfigureMeta && account.provider === "meta" && <button className="button compact secondary" title="配置 Meta 官方 API" onClick={() => { onSelectAccount(account.id); onOpenAccessSettings(); }}><Settings2 size={15} /> 配置</button>}
                       {account.provider === "baileys" && account.status !== "connected" && account.status !== "waiting_qr" && (
                         <button className="button compact" disabled={accountPending} onClick={() => startQrLogin(account)}>
                           {accountPending ? <Spinner /> : <QrCode size={15} />} {["connecting", "reconnecting", "degraded"].includes(account.status) ? "重新扫码" : "扫码登录"}
@@ -318,7 +320,7 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
         </div>
       )}
 
-      {showCreate && <CreateAccountModal demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} officialOnly={capabilitiesQuery.data?.officialOnly === true} defaultProvider={integrationPreferenceQuery.data?.defaultProvider ?? "baileys"} onClose={() => setShowCreate(false)} onCreated={(account) => {
+      {showCreate && <CreateAccountModal canConfigureMeta={canConfigureMeta} demoProviderEnabled={capabilitiesQuery.data?.demoProviderEnabled ?? false} officialOnly={capabilitiesQuery.data?.officialOnly === true} defaultProvider={integrationPreferenceQuery.data?.defaultProvider ?? "baileys"} onClose={() => setShowCreate(false)} onCreated={(account) => {
         setShowCreate(false);
         onSelectAccount(account.id);
         updateAccountCache(account);
@@ -352,8 +354,9 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   );
 }
 
-function CreateAccountModal({ demoProviderEnabled, officialOnly, defaultProvider, onClose, onCreated }: { demoProviderEnabled: boolean; officialOnly: boolean; defaultProvider: "baileys" | "meta"; onClose(): void; onCreated(account: ChannelAccount): void }) {
-  const [provider, setProvider] = useState<ProviderKind>(officialOnly ? "meta" : defaultProvider);
+function CreateAccountModal({ canConfigureMeta, demoProviderEnabled, officialOnly, defaultProvider, onClose, onCreated }: {
+  canConfigureMeta: boolean; demoProviderEnabled: boolean; officialOnly: boolean; defaultProvider: "baileys" | "meta"; onClose(): void; onCreated(account: ChannelAccount): void }) {
+  const [provider, setProvider] = useState<ProviderKind>(!canConfigureMeta ? "baileys" : officialOnly ? "meta" : defaultProvider);
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({ mutationFn: api.createAccount, onSuccess: onCreated, onError: (reason) => setError(reason.message) });
@@ -372,7 +375,7 @@ function CreateAccountModal({ demoProviderEnabled, officialOnly, defaultProvider
   return (
     <Modal title="添加 WhatsApp 账号" onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        <label><span>通道</span><Select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys" disabled={officialOnly}>Baileys 免费非官方通道{officialOnly ? "（未开通）" : ""}</option><option value="meta">Meta Cloud API 官方通道</option>{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</Select></label>
+        <label><span>通道</span><Select value={provider} onChange={(event) => setProvider(event.target.value as ProviderKind)}><option value="baileys" disabled={officialOnly}>Baileys 免费非官方通道{officialOnly ? "（未开通）" : ""}</option>{canConfigureMeta && <option value="meta">Meta Cloud API 官方通道</option>}{demoProviderEnabled && <option value="demo">Demo 测试通道</option>}</Select></label>
         <div className="form-grid two"><label><span>账号名称</span><input name="name" required placeholder="例如：北美销售" /></label><label><span>号码（可选）</span><input name="phone" placeholder="登录后可自动获取" /></label></div>
         <div className="form-grid two"><label><span>用途标签</span><input name="purposeLabel" placeholder="例如：批发询盘" /></label><label><span>地区</span><input name="region" placeholder="例如：北美" /></label></div>
         <label><span>线索类型</span><input name="leadTypes" placeholder="批发，经销商，样品" /><small>使用逗号分隔，用于后续账号路由。</small></label>
