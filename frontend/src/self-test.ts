@@ -634,6 +634,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 {
   const appCss = read("./app/app.css");
   check(appCss.includes(".modal-actions {") && appCss.includes("grid-column: 1 / -1") && appCss.includes(".modal-actions > .btn:last-child { min-width: 112px; }"), "弹窗底部按钮须整行跨列右对齐且保存中定宽不跳");
+  check(appCss.includes(".modal-actions > .btn:last-child.is-busy { width: 112px; }") && appCss.includes(".btn.is-busy { opacity: .75; cursor: wait; padding-inline: 12px; gap: 4px; }"), "保存中按钮须定宽不变形、忙碌内边距收紧防撑宽");
+  check(read("./app/components/ui.tsx").includes("idleWidthRef") && read("./app/components/ui.tsx").includes("width: idleWidthRef.current"), "全站 Button 忙碌时须锁空闲宽度不变形");
   check(appCss.includes(".modal .kanban-col-more") && appCss.includes("background: var(--surface-muted)"), "弹窗内加载更多须次要样式不抢创建主按钮");
   const products = read("./app/pages/Products.tsx");
   check(products.includes("fieldErrors") && products.includes("不能小于 0") && products.includes("messages.join"), "新增产品负数须即时红框、改对清错、保存一次列全");
