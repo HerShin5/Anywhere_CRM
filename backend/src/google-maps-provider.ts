@@ -199,7 +199,7 @@ export async function searchGoogleMaps(
     try {
       await execFileAsync(bin, scraperArgs, {
         timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, DISABLE_TELEMETRY: "1", HOME: "/tmp", PLAYWRIGHT_DRIVER_PATH: "/opt/ms-playwright-go", PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers" },
+        env: { ...process.env, DISABLE_TELEMETRY: "1", HOME: "/opt/gmaps-home", PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers" },
       });
     } catch (binErr) {
       if (!(binErr instanceof Error) || !binErr.message.includes("ENOENT")) throw binErr;
