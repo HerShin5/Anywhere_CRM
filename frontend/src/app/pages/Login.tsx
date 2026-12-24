@@ -214,7 +214,7 @@ export function Login() {
               <div className="group relative">
                 <User
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-amber-700"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-[#0071e3]"
                 />
                 <Input
                   id="email"
@@ -244,7 +244,7 @@ export function Login() {
               <div className="group relative">
                 <Lock
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-amber-700"
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-[#0071e3]"
                 />
                 <Input
                   id="password"
@@ -263,7 +263,7 @@ export function Login() {
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
                   aria-pressed={showPassword}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700/30"
+                  className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3]/30"
                 >
                   {showPassword ? (
                     <EyeOff className="size-5" />
