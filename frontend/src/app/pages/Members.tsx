@@ -63,7 +63,12 @@ export function Members() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const q = useQuery("members", () => api.members.list());
-  const members = q.data?.accounts ?? [];
+  // 无权限直接隐藏：非超管只看自己和比自己低的成员，同级/上级（含超管）整行不显示，
+  // 不露邮箱再靠操作按钮隐藏遮掩。接口仍返回全量供组织/上级姓名等其他页使用。
+  const roleRankAll: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
+  const members = (q.data?.accounts ?? []).filter(
+    (m) => !user || user.role === "super_admin" || m.id === user.id || (roleRankAll[user.role] || 0) > (roleRankAll[m.role] || 99),
+  );
   // 自定义角色动态并入下拉：总览只有管理员/超级管理员能拉（主管拉不到，
   // 就只显示基础角色 + 当前值补位，不空白、不假装能指派自定义角色）。
   const canSeeOverview = Boolean(user && ["admin", "super_admin"].includes(user.role));
@@ -92,7 +97,7 @@ export function Members() {
     return map;
   }, [members]);
   // 上级经理候选：主管及以上（业务员不能当别人的上级）。
-  const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active");
+  const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active" && (!user || m.id === user.id || (roleRankAll[user.role] || 0) > (roleRankAll[m.role] || 99)));
 
   const rows = useMemo(() => {
     const base = tab === "pending" ? pendingMembers : members;
@@ -458,7 +463,7 @@ export function Members() {
               角色 *
               <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.id === user?.id || editing?.role === "super_admin" || (editing ? isLastAdmin(editing) : false)}>
                 {/* 当前角色不在选项里（超级管理员/已停用自定义/总览未加载）时补 option 显示，不空白 */}
-                {!MEMBER_ROLES.some((r) => r.value === form.role) && !customRoles.some((r) => `custom:${r.id}` === form.role) && (
+                {!assignableRoles.some((r) => r.value === form.role) && !customRoles.some((r) => `custom:${r.id}` === form.role) && (
                   <option value={form.role}>
                     {form.role.startsWith("custom:")
                       ? `${(editing && currentCustomRole(editing.id)?.name) || "当前自定义角色"}（当前）`

@@ -146,7 +146,7 @@ export function Cases() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint="把成交故事记录下来，谈新客户时能用。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建案例</Button> : undefined} />
+          <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint={canWrite ? "把成交故事记录下来，谈新客户时能用。" : "已发布的成交故事会出现在这里。"} action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建案例</Button> : undefined} />
         ) : (
           <Table<CaseStudy>
             key={keyword}
@@ -158,10 +158,10 @@ export function Cases() {
               { key: "product", label: "产品", render: (c) => c.product || "—" },
               { key: "result", label: "成果", render: (c) => (c.result || "").slice(0, 40) || "—" },
               { key: "status", label: "状态", render: (c) => (c.status === "published" ? <Badge tone="green" dot>已发布</Badge> : <Badge tone="muted" dot>草稿</Badge>) },
-              {
+              ...(canWrite ? [{
                 key: "action",
                 label: "操作",
-                render: (c) => (
+                render: (c: CaseStudy) => (
                   <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                     {c.status !== "published" && canWrite && (
                       <Button variant="subtle" disabled={busyId === c.id} onClick={() => publish(c.id)}>发布</Button>
@@ -170,7 +170,7 @@ export function Cases() {
                     {canWrite && <Button variant="danger" disabled={busyId === c.id} onClick={() => void remove(c)}>删除</Button>}
                   </span>
                 ),
-              },
+              }] : []),
             ]}
             rows={rows}
           />

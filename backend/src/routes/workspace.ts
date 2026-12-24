@@ -1593,7 +1593,8 @@ export function registerWorkspaceRoutes(app: Express) {
   }));
 
   app.get("/api/case-studies", requireAuth, (req, res) => {  const { caseStudies } = getStore();
-    const scoped = caseStudies.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId));
+    // 草稿只给超管看：非超管只读已发布案例，未发布的不露标题/客户。
+    const scoped = caseStudies.filter((item) => canSeeOwner(req.user!, item.ownerId, item.teamId) && (req.user!.role === "super_admin" || item.status === "published"));
     res.json({ caseStudies: scoped });
   });
 
