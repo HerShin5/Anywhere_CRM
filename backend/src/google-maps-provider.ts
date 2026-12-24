@@ -194,6 +194,8 @@ export async function searchGoogleMaps(
       "-lang", lang,
       "-exit-on-inactivity", "3m",
       ...(extractEmail ? ["-email"] : []),
+      // 服务器直连 Google 不通时配 GMAPS_PROXY（http://user:pass@host:port）走代理。
+      ...(process.env.GMAPS_PROXY?.trim() ? ["-proxies", process.env.GMAPS_PROXY.trim()] : []),
     ];
     const bin = process.env.GMAPS_SCRAPER_BIN || "google-maps-scraper";
     try {
