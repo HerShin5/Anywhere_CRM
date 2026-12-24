@@ -761,7 +761,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const cust=read("./app/pages/Customers.tsx");
   check(cust.includes("筛选后的数量，不是全部客户数"),"客户搜索计数须标注筛选后");
   const css=read("./app/app.css");
-  check(css.includes(".dash-edit-hint{position:fixed") && css.includes('data-color-mode="auto"][data-color-scheme="dark"]'),"仪表盘编辑提示不占位且深色背景压暗");
+  check(!css.includes(".dash-edit-hint{position:fixed") && css.includes('data-color-mode="auto"][data-color-scheme="dark"]'),"仪表盘编辑提示不得底部悬浮遮挡且深色背景压暗");
+  check(css.includes(".dash-editing .card-head{padding-top:46px}") && css.includes(".dash-editing .card-sub{white-space:normal"),"编辑态副标题须在控件下方整行显示不截断");
+  const dash=read("./app/pages/Dashboard.tsx");
+  check(dash.includes("布局只保存在这台电脑") && !dash.includes("dash-edit-hint"),"编辑提示须放页头副标题不悬浮");
   check(css.includes(".dash-editing .card-head-actions{position:absolute") && css.includes(".dash-editing .card-head{flex-wrap:nowrap}"),"仪表盘编辑控件须悬浮不进标题栏流，进出编辑卡片不重排");
   const ws=read("../../whatsapp-plugin/src/web/pages/WorkspacePage.tsx");
   check(!ws.includes('followup-item${linkedTodo'),"WhatsApp 跟进卡不得套 crm-todo 两列裁切");

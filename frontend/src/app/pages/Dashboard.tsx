@@ -726,7 +726,7 @@ export function Dashboard() {
       <div className="page-head">
         <div>
           <h1>仪表盘</h1>
-          <p>今日业务一览 · 数据来自客户、线索与商机</p>
+          <p>{editing ? "布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。" : "今日业务一览 · 数据来自客户、线索与商机"}</p>
         </div>
         {/* F2 编辑入口：只在桌面渲染（pointer:fine 且宽 > 1024px）。
             “添加模块”放在“编辑布局”旁边，只在编辑模式下出现。 */}
@@ -751,12 +751,6 @@ export function Dashboard() {
         )}
         </div>
       </div>
-
-      {editing && (
-        <p className="dash-edit-hint">
-          布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。
-        </p>
-      )}
 
       {/* 仪表盘模块：按布局配置的顺序渲染已开启的模块，位置与大小按 rect 走。
           默认布局下排出来的样子与原来 V2 一模一样（KPI 整行置顶、左 trend→funnel、

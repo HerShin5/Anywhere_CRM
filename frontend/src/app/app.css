@@ -3154,7 +3154,6 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 /* 2026-12-24 完整验收整批 */
 :root[data-color-mode="auto"][data-color-scheme="dark"] body{background:linear-gradient(180deg,rgba(8,10,24,.52),rgba(8,10,24,.62)),linear-gradient(180deg,var(--sun-bg-top,var(--bg)),var(--sun-bg-bottom,var(--bg)));background-attachment:fixed}
 :root[data-color-scheme="dark"] .page-head p,:root[data-color-scheme="dark"] .page-sub{color:#cbd5e1}
-.dash-edit-hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;margin:0;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;color:var(--muted);white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* 编辑态不重排（2026-12-24）：尺寸预设/删除/拖把手改悬浮层，不进标题栏流——
    此前控件挤进 card-head、窄卡换行撑高 grid-auto-rows 的 auto 行高，
    下方卡片（世界时间等）整排被顶移，看着像布局被改。悬浮后进/出编辑
@@ -3170,3 +3169,8 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .dash-cell .empty-state{min-height:0;padding:18px}
 .deals-board-row{max-width:720px}
 .list-empty-state{min-height:0}
+
+/* 编辑态小瑕疵（2026-12-24）：悬浮控件独占卡片顶部一行，标题/副标题在其下方整行显示，
+   不被控件盖住截断；编辑提示改放页头副标题，不再底部悬浮遮挡今日待办。 */
+.dash-editing .card-head{padding-top:46px}
+.dash-editing .card-sub{white-space:normal;overflow:visible;text-overflow:clip}
