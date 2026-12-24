@@ -115,7 +115,7 @@ export function Tools() {
       </div>
 
       <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }, { label: "对接中心", path: "/exchange" }]}>
-        小工具只放日常轻功能（翻译、汇率）；外部系统连接状态和密钥去「集成中心」，互发消息的对接方去「对接中心」。
+        小工具只放日常轻功能（翻译、汇率）。
       </PageRelationNotice>
       <Card title="在线翻译">
         <div style={{ display: "grid", gap: 12 }}>

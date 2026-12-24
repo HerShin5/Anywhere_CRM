@@ -6,7 +6,8 @@
  */
 import type { ReactNode } from "react";
 import { Badge } from "./ui";
-import { navigate } from "../router";
+import { ROUTES, navigate } from "../router";
+import { useAuth } from "../store";
 
 const boxStyle = {
   display: "flex",
@@ -51,11 +52,16 @@ export function PageRelationNotice({
   children: ReactNode;
   links?: { label: string; path: string }[];
 }) {
+  const { user } = useAuth();
+  const visibleLinks = links.filter((l) => {
+    const route = ROUTES.find((r) => r.path === l.path);
+    return Boolean(user && route?.allowedRoles.includes(user.role));
+  });
   return (
     <div role="note" data-page-relation="true" style={boxStyle}>
       <Badge tone="muted">分工说明</Badge>
       <span style={{ flex: 1, minWidth: 220 }}>{children}</span>
-      {links.map((l) => (
+      {visibleLinks.map((l) => (
         <button
           key={l.path}
           type="button"

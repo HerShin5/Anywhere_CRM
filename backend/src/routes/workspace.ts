@@ -460,7 +460,7 @@ export function registerWorkspaceRoutes(app: Express) {
     const store = getStore();
     const counts = new Map<string, number>();
     const deduped: typeof store.internalMessages = [];
-    for (const item of store.internalMessages.filter((i)=>box==="sent"?i.senderId===req.user!.id:i.recipientId===req.user!.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))) {
+    for (const item of store.internalMessages.filter((i)=>box==="sent"?i.senderId===req.user!.id:i.recipientId===req.user!.id).sort((a,b)=>(Number(Boolean(a.readAt))-Number(Boolean(b.readAt))) || b.createdAt.localeCompare(a.createdAt))) {
       const k = `${item.subject}|${item.content}`;
       counts.set(k,(counts.get(k)||0)+1);
       if (counts.get(k)===1) deduped.push(item);
@@ -612,11 +612,18 @@ export function registerWorkspaceRoutes(app: Express) {
       res.status(404).json({ message: "站内信不存在" });
       return;
     }
-    if (!message.readAt) {
-      message.readAt = new Date().toISOString();
-      message.updatedAt = message.readAt;
-      await store.persist();
+    // 列表把同主题+同内容合并成一条：标已读须同组一起标，
+    // 否则角标/未读数刷新后又回来，与列表对不上。
+    const readAt = new Date().toISOString();
+    let changed = false;
+    for (const item of store.internalMessages) {
+      if (item.recipientId === req.user!.id && !item.readAt && item.subject === message.subject && item.content === message.content) {
+        item.readAt = readAt;
+        item.updatedAt = readAt;
+        changed = true;
+      }
     }
+    if (changed) await store.persist();
     res.json({ message: publicInternalMessage(message) });
   }));
 

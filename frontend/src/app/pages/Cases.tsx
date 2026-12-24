@@ -9,7 +9,6 @@ import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, TableSkeleton, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
-import { NotEnabledNotice } from "../components/StatusNotice";
 
 interface CaseStudy {
   id: string;
@@ -137,12 +136,6 @@ export function Cases() {
         </div>
       </div>
 
-      {!canWrite && (
-        <NotEnabledNotice title="成功案例只读。" badge="未开通">
-          只有超级管理员可以新建、编辑、发布和删除案例；你当前可以查看和搜索。
-        </NotEnabledNotice>
-      )}
-
       <div className="toolbar">
         <Input placeholder="搜索标题、客户、产品…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
@@ -153,7 +146,7 @@ export function Cases() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint="把成交故事记录下来，谈新客户时能用。" action={<Button variant="subtle" onClick={openCreate}>新建案例</Button>} />
+          <ListEmptyState noun="成功案例" keyword={keyword} onClear={() => setKeyword("")} title="还没有成功案例" hint="把成交故事记录下来，谈新客户时能用。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建案例</Button> : undefined} />
         ) : (
           <Table<CaseStudy>
             key={keyword}

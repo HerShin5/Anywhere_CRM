@@ -109,7 +109,7 @@ export function Members() {
   // 与后端 canManageAccount 层级闸同口径：只能管比自己低的账号，自己只能改资料。
   const roleRank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
   const canManageTarget = (m: Member) => Boolean(user && (m.id === user.id || (roleRank[user.role] || 0) > (roleRank[m.role] || 99)));
-  const assignableRoles = MEMBER_ROLES.filter((r) => user?.role === "super_admin" || r.value !== "admin");
+  const assignableRoles = MEMBER_ROLES.filter((r) => (roleRank[user?.role || ""] || 0) > (roleRank[r.value] || 99));
 
   // 防锁死（与后端 isLastActiveAdmin 同口径）：不能停用/删除自己，
   // 也不能停用/删除/降级最后一个在用的管理员（admin/super_admin）。

@@ -211,7 +211,7 @@ check(statusLabel("completed") === "已完成", "completed 应显示已完成");
 check(statusLabel("mysql_polling") === "数据库轮询", "mysql_polling 应显示人话");
 check(statusLabel("some_unknown_code") === "其他状态", "未知英文状态不得原样上屏");
 check(!maskTokenTail("••••1234").includes("1234"), "令牌尾号不得显示");
-for (const page of ["GlobalMap", "Cases", "Mail", "AiConfig", "Wecom", "LeadFinder", "LeadAds"]) {
+for (const page of ["GlobalMap", "Mail", "AiConfig", "Wecom", "LeadFinder", "LeadAds"]) {
   check(read(`./app/pages/${page}.tsx`).includes("NotEnabledNotice"), `${page} 应有未开通标记`);
 }
 // 自动流×爬虫（2026-12-24）：定时已接通不再挂未开通标记；爬虫源字段齐全；五步条已进线索用真同步数。
@@ -454,6 +454,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(toast.includes("timer.remaining - (Date.now() - timer.startedAt)"), "toast 暂停后恢复应按剩余时间走，不重置整段时长");
   check(toast.includes("clearTimer(id)") && toast.includes("const id = `${kind}:${message}`"), "toast 同文案去重同 id 替换且计时重置");
   check(read("./app/components/Toast.css").includes("[data-close-button]:focus-visible"), "toast 关闭按钮键盘聚焦应有可见焦点环");
+  check(toast.includes("pauseSources.hover = false") && toast.includes("timers.size === 0"), "toast 消失后须复位悬停/聚焦暂停，防后续提示卡死堆叠");
+  check(read("./app/pages/Cases.tsx").includes("action={canWrite ?"), "成功案例空状态新建入口须按权限隐藏");
+  check(read("./app/components/StatusNotice.tsx").includes("visibleLinks"), "页首互链须按路由权限隐藏集成/AI入口");
+  check(read("./app/pages/Members.tsx").includes("roleRank[r.value]"), "成员角色下拉只能分配比自己低的角色");
   // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
   const loginInput = read("./app/components/login-ui/input.tsx");
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");

@@ -246,24 +246,24 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
     await request(runtime.app).get("/api/v1/training/library/export.md").set(manager).expect(200);
     await request(runtime.app).post("/api/v1/automation/run").set(sales).send({}).expect(403);
 
-    // Meta configuration is owner-scoped (both channels for sales/manager since 2026-12-24).
+    // 接入凭据只许超管：manager 建 Meta App 403。
     await request(runtime.app)
       .post("/api/v1/meta/apps")
       .set(manager)
       .send({ name: "Meta", appId: "1234567891", appSecret: "app-secret-value", verifyToken: "verify-token-16chars" })
-      .expect(201);
+      .expect(403);
     await request(runtime.app).get("/api/v1/commercial-readiness").set(manager).expect(403);
   });
 
   it("verify token must be at least 16 characters for new Meta apps", async () => {
     await request(runtime.app)
       .post("/api/v1/meta/apps")
-      .set(admin)
+      .set(superAdmin)
       .send({ name: "Meta", appId: "1234567890", appSecret: "app-secret-value", verifyToken: "too-short-15ch" })
       .expect(400);
     await request(runtime.app)
       .post("/api/v1/meta/apps")
-      .set(admin)
+      .set(superAdmin)
       .send({ name: "Meta", appId: "1234567890", appSecret: "app-secret-value", verifyToken: "verify-token-16chars" })
       .expect(201);
   });
