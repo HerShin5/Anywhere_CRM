@@ -6,6 +6,7 @@
 
 ---
 
+| 2026-12-24 | 听澜🌊 | 部署 b3a456c 自动流五件工具（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256本地/服务器一致，部署前明文备份/root/backups-pre-e1c906d-20261224/db.sql.gz（633K、600、gzip过、270表）；正式重建backend+gateway --no-deps带--env-file，communication同digest重打标签、mysql未动，四容器healthy、首页200、health ok、backend error0；容器内真跑：reacher验test@example.com回invalid、Crawl4AI抓example.com成功、gosom二进制+driver预装可启动但香港服务器直连google.com/maps超时（curl 000/20s，example 200）Maps抓不到商家、需配GMAPS_PROXY代理；Exa未配Key标未开通。镜像当前b3a456c/上一版ff7c8ea/回滚b8c019a三版，构建缓存已清磁盘36%。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | Maps运行时跳过浏览器重复安装+无活动退出3分钟 | backend google-maps-provider、AGENTS.md | 线上实测gosom每次运行先install chromium卡下载：浏览器构建期已预装，运行时SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL=1跳过；无活动退出2m改3m（上游最小口径）。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps浏览器目录改node属主 | deploy Dockerfile.backend、AGENTS.md | 线上实测gosom运行时还要往/opt/browsers补下载、只读权限卡住：改chown node。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps driver改构建期预装（服务器连不上Docker Hub） | deploy Dockerfile.backend、backend google-maps-provider、AGENTS.md | 从gosom镜像拷driver方案构建失败（服务器拉docker.io超时）：改构建期PLAYWRIGHT_INSTALL_ONLY=1预装driver到/opt/gmaps-home、浏览器/opt/browsers，provider HOME指过去。未部署未验收 |
