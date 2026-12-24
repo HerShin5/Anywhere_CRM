@@ -73,7 +73,9 @@ export function MemberAuth() {
   );
   const members = q.data?.members ?? [];
   // 下拉动态含自定义角色；停用的角色不给新选（当前正用着的停用角色在行内补 option 显示，不空白）。
-  const manageableBase = user?.role === "super_admin" ? ["admin", "manager", "sales", "finance"] : ["manager", "sales", "finance"];
+  // 按管理线（与后端 canManageRole 同口径）：主管只指派业务员，
+  // 管理员指派主管/业务员/财务，超管指派管理员及以下。
+  const manageableBase = ({ manager: ["sales"], admin: ["manager", "sales", "finance"], super_admin: ["admin", "manager", "sales", "finance"] } as Record<string, string[]>)[user?.role || ""] || [];
   const roleOptions = (q.data?.roles ?? []).filter(
     (r) => r.id !== "legacy_super_admin" && baseRoleCode(r.code) !== "super_admin" && (!r.status || r.status === "active")
       && (isCustomOverviewRole(r) ? user?.role === "super_admin" : manageableBase.includes(baseRoleCode(r.code))),

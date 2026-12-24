@@ -375,6 +375,17 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref
  * 键盘上下/Home/End/Esc、贴边翻转由 Radix 接管；Tab 关闭移焦见 focusAdjacentToSelect，扁平无阴影感。
  * Radix 不许选项值为空串，空值选项用哨兵映射，进出组件时互转，对外仍是 ""。 */
 const SELECT_EMPTY = "__anywhere_empty__";
+/** 下拉遮罩残留兜底：Radix 模态层（Dialog/Select）卸载时偶发把
+ * body 的 pointer-events:none / 滚动锁留在页面上，表现为一层看不见的
+ * 遮罩挡住点击。浮层全关后清掉这些残留；还有弹窗/下拉开着时不动。 */
+export function clearRadixOverlayResidue() {
+  window.setTimeout(() => {
+    if (document.querySelector('[role="dialog"], .select-content, [data-radix-popper-content-wrapper]')) return;
+    if (document.body.style.pointerEvents === "none") document.body.style.pointerEvents = "";
+    document.body.removeAttribute("data-scroll-locked");
+    if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+  }, 0);
+}
 /** Radix Select 默认模态：Content 对 Tab 直接 preventDefault（源码如此设计），
  * 焦点困在下拉里，与原生 select 的 Tab 关闭并移到下一控件不一致。
  * 全站统一口径：Tab/Shift+Tab 关闭下拉、不改值（不触发 onValueChange），
@@ -432,6 +443,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const emptyLabel = options.find((o) => o.value === "")?.label;
   const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
   const searchable = options.length > 12;
+  useEffect(() => () => clearRadixOverlayResidue(), []);
   useEffect(() => {
     if (!open || !searchable) return;
     const focusSearch = () => document.querySelector<HTMLInputElement>(".select-search")?.focus();
@@ -455,8 +467,10 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         // 弹窗内下拉：Portal 默认挂 body，在 Radix Dialog 模态层之外，
         // Dialog 的焦点陷阱/指针禁用会把搜索框焦点拉回触发按钮、键入只走首字母定位。
         // 挂进弹窗容器内才与弹窗同层，搜索框可聚焦输入（弹窗外仍挂 body）。
-        if (next) setPortalContainer(triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
-        setOpen(next); if (!next) setQuery("");
+        // 只有带搜索框的长下拉才挂进弹窗（焦点陷阱会抢搜索框焦点）；
+        // 普通下拉挂 body，弹窗关闭卸载时不把下拉浮层/遮罩残留在弹窗里。
+        if (next) setPortalContainer(searchable ? triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null : null);
+        setOpen(next); if (!next) { setQuery(""); clearRadixOverlayResidue(); }
       }}
       value={current}
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
@@ -899,6 +913,7 @@ export function Modal({
     previouslyFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => {
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+      clearRadixOverlayResidue();
     };
   }, []);
 

@@ -64,8 +64,15 @@ export function OrgStructure() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("org-accounts", () => api.members.list());
+  // 按管理线过滤（与 Members/后端同口径）：主管只看自己+业务员，
+  // 管理员看自己+主管/业务员/财务，超管全看——不按「非超管」一刀切。
+  const manageableRoles: Record<string, string[]> = {
+    manager: ["sales"],
+    admin: ["manager", "sales", "finance"],
+    super_admin: ["admin", "manager", "sales", "finance"],
+  };
   const members = (q.data?.accounts ?? []).filter(
-    (m) => !user || user.role === "super_admin" || m.id === user.id || ["manager", "sales", "finance"].includes(m.role),
+    (m) => !user || user.role === "super_admin" || m.id === user.id || (manageableRoles[user.role] || []).includes(m.role),
   );
   // 自定义角色动态并入下拉（本页只有管理员/超级管理员能进，总览可拉；拉不到就只显示基础角色+当前值补位）。
   const rolesQ = useQuery("org-role-overview", () =>
@@ -405,7 +412,7 @@ export function OrgStructure() {
                       : `${ROLE_LABEL[form.role] || form.role}（当前）`}
                   </option>
                 )}
-                {MEMBER_ROLES.filter((r) => (user?.role === "super_admin" ? ["admin", "manager", "sales", "finance"] : ["manager", "sales", "finance"]).includes(r.value)).map((r) => (
+                {MEMBER_ROLES.filter((r) => (manageableRoles[user?.role || ""] || []).includes(r.value) && (q.data?.assignableRoles ? q.data.assignableRoles.includes(r.value) : true)).map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
                 {customRoles.map((r) => (

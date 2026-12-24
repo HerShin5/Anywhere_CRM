@@ -797,4 +797,13 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(btn.includes("bg-[#1d1d1f]") && btn.includes("rounded-xl") && !btn.includes("amber") && cb.includes("bg-[#1d1d1f]"),"登录页B黑白极简：黑色按钮+黑色勾选，左小人右白底苹果输入框（大哥2026-12-24选B）");
   check(login.includes("登录状态没建立") && login.includes("const me = await refresh()"),"登录后会话没建立须显报错，不得假跳 dashboard 停表单");
 }
+// 主管成员下拉+遮罩残留（2026-12-25）
+{
+  const members=read("./app/pages/Members.tsx");
+  check(members.includes("assignableRoles.some((r) => r.value === form.role)"),"当前角色不在可指派清单时角色字段整块隐藏，不露主管/财务补位");
+  const org=read("./app/pages/OrgStructure.tsx"); const auth=read("./app/pages/MemberAuth.tsx");
+  check(org.includes('manager: ["sales"]') && auth.includes('manager: ["sales"]'),"组织架构/成员授权下拉同管理线，主管只指派业务员");
+  const ui=read("./app/components/ui.tsx");
+  check(ui.includes("searchable ? triggerRef.current") && ui.includes("clearRadixOverlayResidue"),"普通下拉挂body+卸载清遮罩残留，弹窗内下拉不留遮罩");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));
