@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 登录页跟随系统背景（日出日落/天气/电影配色） | frontend Login/app.css/self-test、AGENTS.md | 大哥指登录页固定原始背景：根因左半固定灰渐变、右半bg-background白底不透明盖住body渐变与天气层。改login-page/hero/panel透明透出同一背景体系、文字走--ink/--muted，输入框白底深字保留可读。frontend build+test过。未部署未做大哥登录态真点验收 |
 
 | 2026-12-24 | 听澜🌊 | 部署 162d614 登录修复+保存按钮定宽（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 76f6c625本地/服务器一致，部署前备份/root/backups-pre-162d614-20261224/db.sql.gz（651523字节、600、gzip过）；正式重建backend+gateway 162d614 --no-deps带--env-file（首次npm ci网络ECONNRESET失败、重跑成功），communication同digest重打标签、mysql未动，四容器healthy、首页200新包index-CQJ9G0Cb.js与本地一致、health ok、backend近5分钟error0，镜像当前162d614/上一版b51bc54/回滚b1175de三版（3fea430已删、构建缓存已清），磁盘47%。frontend build+test、backend build过。未做大哥登录态真点验收（待大哥用业务员账号再登录验证）。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 新账号登录卡住修复：成员批准即同步IAM关系+登录自愈+白底白字+会话失败显报错 | backend iam-foundation/mysql-store/store/routes iam+auth、frontend Login/store/login-ui input/self-test、AGENTS.md | 大哥建四角色测试账号业务员登不进：网关日志登录200、/api/auth/me 403，真因IAM成员关系只在后端启动种子对账同步，新建批准后tenant_memberships仍suspended/不存在被validateIamSession挡。新增syncLegacyUserMembership单人同步（租户/组织/成员状态/legacy角色指派），建成员/批准/改角色状态即调用，登录成功再自愈同步一次救已批准老账号；前端refresh回用户、会话没建立显报错不假跳dashboard；登录输入框白底加text-gray-900防深色继承白字。frontend build+test、backend build过。未部署未做大哥登录态真点验收 |
