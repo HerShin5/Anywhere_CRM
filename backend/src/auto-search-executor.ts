@@ -33,6 +33,7 @@ import { createLeadFromSource, findDuplicateLead, leadWritableSchema } from "./s
 import { searchGoogleMaps, toAutoSearchCandidate } from "./google-maps-provider.js";
 import { filterCountryMismatched, judgeRelevance } from "./prospect-search-accuracy.js";
 import { candidatesFromScrape, scrapeUrl, scraplingExternalId } from "./scrapling.js";
+import { crawl4aiScrape, exaSearchCompanies, verifyEmail } from "./lead-tools.js";
 import {
   addAutoSearchCandidate,
   createAutoSearchRun,
@@ -41,6 +42,7 @@ import {
   listAllAutoSearchConfigs,
   listAutoSearchRuns,
   markCandidateDuplicate,
+  markCandidateEmailStatus,
   markCandidateSynced,
   setAutoSearchNextRunAt,
   type AutoSearchConfig,
@@ -66,7 +68,7 @@ export async function executeAutoSearchRun(
   run: AutoSearchRun,
   user: SessionUser,
   // 测试注入假抓取（不真抓外网）；生产走 scrapling scrapeUrl。
-  deps: { scrape?: typeof scrapeUrl } = {},
+  deps: { scrape?: typeof scrapeUrl; verify?: typeof verifyEmail; exa?: typeof exaSearchCompanies; crawl4ai?: typeof crawl4aiScrape } = {},
 ): Promise<AutoSearchRun | undefined> {
   const store = getStore();
   const seenInRun = new Set<string>();
@@ -86,6 +88,13 @@ export async function executeAutoSearchRun(
     }
   };
   const errors: string[] = [];
+  // 邮箱验证闸（reacher）：勾了 verifyEmails 且候选有邮箱才验；
+  // invalid 返回 false 挡同步进线索（候选仍留池并标状态），unknown 不误杀。
+  const emailGate = async (email: string | undefined): Promise<{ ok: boolean; status?: string }> => {
+    if (!config.verifyEmails || !email) return { ok: true };
+    const r = await (deps.verify ?? verifyEmail)(email);
+    return { ok: r.status !== "invalid", status: r.status };
+  };
 
   try {
     if (config.sources.includes("google_maps")) {
@@ -180,6 +189,13 @@ export async function executeAutoSearchRun(
               continue;
             }
 
+            const gate = await emailGate(mapped.contactEmail);
+            if (gate.status) markCandidateEmailStatus(candidate.id, gate.status);
+            if (!gate.ok) {
+              duplicatesSkipped += 1;
+              recordSkip(gmapsStats, "invalid", mapped.companyName, "邮箱验证 invalid，不进线索");
+              continue;
+            }
             // 自动同步到 CRM（externalId 稳定，跨运行防重复建线索）。
             // 用 leadWritableSchema.parse 补全默认值，与独立站询盘转线索同一口径。
             if (config.autoSyncToCrm) {
@@ -225,12 +241,14 @@ export async function executeAutoSearchRun(
       } else {
         try {
           const country = scraper.country?.trim() || "";
-          const result = await (deps.scrape ?? scrapeUrl)(config.teamId, {
-            url: scraper.url.trim(),
-            selectors: scraper.selectors ?? [],
-            useStealth: scraper.useStealth,
-            limit: config.limitPerRun,
-          });
+          const result = scraper.engine === "crawl4ai"
+            ? await (deps.crawl4ai ?? crawl4aiScrape)(scraper.url.trim(), config.limitPerRun)
+            : await (deps.scrape ?? scrapeUrl)(config.teamId, {
+                url: scraper.url.trim(),
+                selectors: scraper.selectors ?? [],
+                useStealth: scraper.useStealth,
+                limit: config.limitPerRun,
+              });
           const scraped = candidatesFromScrape(result, country).slice(0, config.limitPerRun);
           scraperStats.found += scraped.length;
           totalFound += scraped.length;
@@ -263,6 +281,13 @@ export async function executeAutoSearchRun(
               markCandidateDuplicate(candidate.id);
               duplicatesSkipped += 1;
               recordSkip(scraperStats, "deduplicated", item.company, "CRM 里已有同公司同国家线索，去重");
+              continue;
+            }
+            const gate = await emailGate(item.email || undefined);
+            if (gate.status) markCandidateEmailStatus(candidate.id, gate.status);
+            if (!gate.ok) {
+              duplicatesSkipped += 1;
+              recordSkip(scraperStats, "invalid", item.company, "邮箱验证 invalid，不进线索");
               continue;
             }
             if (config.autoSyncToCrm) {
@@ -302,7 +327,55 @@ export async function executeAutoSearchRun(
       }
     }
 
-    const unwired = config.sources.filter((s) => s !== "google_maps" && s !== "web_scraper");
+    if (config.sources.includes("exa")) {
+      const exaStats = sourceStats.exa;
+      try {
+        const query = `${config.keywords.join(" ")} ${config.industry} companies in ${config.regions.join(", ")}`;
+        const companies = await (deps.exa ?? exaSearchCompanies)(query, config.limitPerRun);
+        exaStats.found += companies.length;
+        totalFound += companies.length;
+        for (const co of companies) {
+          const name = co.title.split(/[|\-–—·]/)[0].trim().slice(0, 120);
+          if (!name) { duplicatesSkipped += 1; recordSkip(exaStats, "invalid", "", "Exa 结果无公司名"); continue; }
+          const candidate = addAutoSearchCandidate({
+            runId: run.id, configId: config.id, teamId: config.teamId,
+            companyName: name, website: co.url, country: config.regions[0],
+            region: config.regions[0], industry: config.industry || undefined,
+            source: "exa", sourceUrl: co.url,
+          });
+          const runKey = `exa|${normalizeKey(name)}|${normalizeKey(co.url)}`;
+          if (seenInRun.has(runKey) || findDuplicateLead(store, config.teamId, name, config.regions[0] ?? "")) {
+            markCandidateDuplicate(candidate.id);
+            duplicatesSkipped += 1;
+            recordSkip(exaStats, "deduplicated", name, "已存在，去重");
+            continue;
+          }
+          seenInRun.add(runKey);
+          if (config.autoSyncToCrm) {
+            const { lead, duplicate } = createLeadFromSource(user, leadWritableSchema.parse({
+              company: name, contact: "", country: config.regions[0] ?? "", email: "", phone: "",
+              source: "Exa 找客户", intent: "中", stage: "新线索", sourceType: "outbound",
+              sourceChannel: "exa", sourceCampaign: config.name,
+              externalId: `exa:${createHash("sha256").update(co.url).digest("hex").slice(0, 16)}`,
+              sourceUrl: co.url.slice(0, 500),
+            }));
+            if (duplicate) {
+              markCandidateDuplicate(candidate.id);
+              duplicatesSkipped += 1;
+              recordSkip(exaStats, "deduplicated", name, "线索已存在，去重");
+              continue;
+            }
+            markCandidateSynced(candidate.id, lead.id);
+          }
+          newAdded += 1;
+          exaStats.added += 1;
+        }
+      } catch (err) {
+        errors.push(`Exa：${err instanceof Error ? err.message : "搜索失败"}`);
+      }
+    }
+
+    const unwired = config.sources.filter((s) => s !== "google_maps" && s !== "web_scraper" && s !== "exa");
     if (unwired.length > 0) {
       errors.push(`未接执行器的搜索源（本次计 0）：${unwired.join(", ")}`);
     }

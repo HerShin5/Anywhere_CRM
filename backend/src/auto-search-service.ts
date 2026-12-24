@@ -30,7 +30,7 @@ import {
 // 类型定义
 // ============================================================
 
-export type AutoSearchSource = "google_maps" | "linkedin" | "industry_sites" | "ai_web_search" | "web_scraper";
+export type AutoSearchSource = "google_maps" | "linkedin" | "industry_sites" | "ai_web_search" | "web_scraper" | "exa";
 
 /** 网页抓取爬虫源配置（2026-12-24 大哥批准关联自动流）：目标网址 + 国家/地区（去重用）+ CSS 选择器 + 隐身模式。 */
 export interface AutoSearchScraperConfig {
@@ -38,6 +38,8 @@ export interface AutoSearchScraperConfig {
   country: string;
   selectors: Array<{ name: string; css: string }>;
   useStealth: boolean;
+  /** 抓取引擎：scrapling（CSS 选择器）| crawl4ai（JS 渲染转 markdown 抽公司） */
+  engine?: "scrapling" | "crawl4ai";
 }
 
 export type AutoSearchStatus = "active" | "paused" | "completed" | "failed";
@@ -73,6 +75,8 @@ export interface AutoSearchConfig {
   scraper?: AutoSearchScraperConfig;
   /** 是否自动同步到 CRM */
   autoSyncToCrm: boolean;
+  /** 同步前用 reacher 验证候选邮箱，invalid 不进线索（2026-12-24） */
+  verifyEmails?: boolean;
   status: AutoSearchStatus;
   createdAt: string;
   updatedAt: string;
@@ -107,7 +111,8 @@ export function emptyAutoSearchRunSourceStats(): Record<AutoSearchSource, AutoSe
     linkedin: emptyAutoSearchSourceStats(),
     industry_sites: emptyAutoSearchSourceStats(),
     ai_web_search: emptyAutoSearchSourceStats(),
-    web_scraper: emptyAutoSearchSourceStats()
+    web_scraper: emptyAutoSearchSourceStats(),
+    exa: emptyAutoSearchSourceStats()
   };
 }
 
@@ -140,6 +145,8 @@ export interface AutoSearchCandidate {
   region?: string;
   industry?: string;
   contactEmail?: string;
+  /** reacher 邮箱验证结果 safe|risky|invalid|unknown */
+  emailStatus?: string;
   contactPhone?: string;
   source: AutoSearchSource;
   sourceUrl?: string;
@@ -164,7 +171,8 @@ export const autoSearchScraperSchema = z.object({
   url: z.string().trim().max(2000).default(""),
   country: z.string().trim().max(100).default(""),
   selectors: z.array(scraperSelectorSchema).max(10).default([]),
-  useStealth: z.boolean().default(false)
+  useStealth: z.boolean().default(false),
+  engine: z.enum(["scrapling", "crawl4ai"]).default("scrapling")
 }).strict();
 
 const autoSearchConfigBaseSchema = z.object({
@@ -175,12 +183,13 @@ const autoSearchConfigBaseSchema = z.object({
   regions: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
   keywords: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
   companySize: z.enum(["small", "medium", "large"]).optional(),
-  sources: z.array(z.enum(["google_maps", "linkedin", "industry_sites", "ai_web_search", "web_scraper"])).min(1).max(5),
+  sources: z.array(z.enum(["google_maps", "linkedin", "industry_sites", "ai_web_search", "web_scraper", "exa"])).min(1).max(6),
   scraper: autoSearchScraperSchema.nullable().optional(),
   limitPerRun: z.number().int().min(1).max(100).default(20),
   intervalHours: z.number().int().min(1).max(168).default(24),
   scheduleEnabled: z.boolean().default(false),
-  autoSyncToCrm: z.boolean().default(true)
+  autoSyncToCrm: z.boolean().default(true),
+  verifyEmails: z.boolean().default(false)
 }).strict();
 
 /**
@@ -306,6 +315,7 @@ export function createAutoSearchConfig(
       ? new Date(Date.now() + input.intervalHours * 3_600_000).toISOString()
       : undefined,
     autoSyncToCrm: input.autoSyncToCrm,
+    verifyEmails: input.verifyEmails,
     status: "active",
     createdAt: now,
     updatedAt: now
@@ -540,6 +550,14 @@ export function markCandidateDuplicate(candidateId: string): void {
     ...candidate,
     dedupeStatus: "duplicate"
   };
+  autoSearchCandidates.set(candidateId, updated);
+  persistCandidate(updated);
+}
+
+export function markCandidateEmailStatus(candidateId: string, emailStatus: string): void {
+  const candidate = autoSearchCandidates.get(candidateId);
+  if (!candidate) return;
+  const updated = { ...candidate, emailStatus };
   autoSearchCandidates.set(candidateId, updated);
   persistCandidate(updated);
 }
