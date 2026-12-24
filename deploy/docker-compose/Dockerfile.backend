@@ -63,6 +63,21 @@ RUN python3 -m venv /opt/scrapling-venv \
 # /usr/bin/python3，包装脚本装好也查不到 venv（2026-12-24 构建实测）。
 RUN python3 -c "import scrapling; from scrapling.fetchers import Fetcher, StealthyFetcher; print('scrapling ok')"
 
+# 自动流五件工具（2026-12-24 大哥批准）：gosom Maps 商家二进制、reacher 邮箱验证
+# CLI、Crawl4AI JS 爬取。版本钉死；gosom 需 Playwright chromium（复用下方
+# /opt/ms-playwright，PLAYWRIGHT_BROWSERS_PATH 已指过去，driver 首次运行自装到 HOME）。
+ARG GMAPS_VERSION=1.32.0
+ARG REACHER_VERSION=v0.11.12-beta.0
+RUN curl -fsSL "https://github.com/gosom/google-maps-scraper/releases/download/v${GMAPS_VERSION}/google_maps_scraper-${GMAPS_VERSION}-linux-amd64" -o /usr/local/bin/google-maps-scraper \
+    && chmod 0755 /usr/local/bin/google-maps-scraper \
+    && curl -fsSL "https://github.com/reacherhq/check-if-email-exists/releases/download/${REACHER_VERSION}/check_if_email_exists-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/reacher.tar.gz \
+    && tar -xzf /tmp/reacher.tar.gz -C /usr/local/bin check_if_email_exists \
+    && chmod 0755 /usr/local/bin/check_if_email_exists && rm /tmp/reacher.tar.gz \
+    && /opt/scrapling-venv/bin/pip install --no-cache-dir "crawl4ai==0.9.6" \
+    && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m playwright install chromium \
+    && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright
+RUN google-maps-scraper -h >/dev/null 2>&1; check_if_email_exists --help >/dev/null 2>&1; python3 -c "import crawl4ai; print('crawl4ai ok')"
+
 # 瘦身要点（2026-12-11，2.64G 起步）：
 #   1. 只装 backend 工作区的生产依赖（--workspace backend），前端 vite/react/tailwind、
 #      integration-worker 的 MCP、anywhere-runner 的 playwright 不再进后端镜像（约 -180MB）。

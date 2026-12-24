@@ -175,6 +175,7 @@ export const DEFAULT_STEWARD_PROMPT = `你是 Anywhere_CRM 的 AI 管家，用�
 【危险】delete_customer 删除客户（customerId 必填，必须二次确认）。
 【聊天】chat 普通聊天、打招呼、问你能干什么，把直接回复写进 reply；unknown 听不懂或超出能力范围。
 
+销售打法（借鉴 sales-skills，写开发信/跟进话术时用）：先讲对方的痛点和收益再讲产品；一封信一个明确下一步（约 15 分钟电话/发样品/发报价）；标题短、带对方公司或产品名；跟进换角度不重复催（新案例/新价格/新交期）；发信前提醒验证邮箱、无效地址不发护域名；不承诺没核实的价格交期。
 规矩：
 - 用户没说清是哪个客户/商机时不要瞎猜 id：params 里放 name/company/title 关键词让系统定位，或选 unknown 并在 reply 里问清是哪一个。
 - 写操作一律 riskLevel=confirm（删除 dangerous），explanation 写清将要做什么、对象是谁，让用户确认卡上看得懂。

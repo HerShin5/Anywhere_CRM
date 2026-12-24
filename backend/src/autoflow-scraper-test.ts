@@ -208,4 +208,33 @@ const fakeScrape = async () => ({
   ok(updated?.nextRunAt === undefined, "关定时应清掉下次运行时间");
 }
 
+
+/* ---- 五件工具：Exa 源 + 邮箱验证闸 + Crawl4AI 引擎（注入假函数） ---- */
+{
+  const exaConfig = createAutoSearchConfig(autoSearchConfigSchema.parse({
+    name: "Exa测试", industry: "parts", regions: ["德国"], keywords: ["distributor"],
+    sources: ["exa"], autoSyncToCrm: true,
+  }), user);
+  const exaRun = createAutoSearchRun(exaConfig.id, TEAM);
+  const exaDone = await executeAutoSearchRun(exaConfig, exaRun, user, {
+    exa: async () => [{ title: "Exa GmbH | Parts", url: "https://exa-test.example.de", summary: "" }],
+  });
+  ok(exaDone?.status === "completed" && exaDone.newAdded === 1, "Exa 源应入候选并同步线索");
+  ok(exaDone?.sourceStats.exa.added === 1, "Exa 分源账应记 added=1");
+
+  const verifyConfig = createAutoSearchConfig(autoSearchConfigSchema.parse({
+    name: "验证闸测试", sources: ["web_scraper"], verifyEmails: true, autoSyncToCrm: true,
+    scraper: { url: "https://example.com/list", country: "法国", selectors: [], useStealth: false, engine: "crawl4ai" },
+  }), user);
+  const vRun = createAutoSearchRun(verifyConfig.id, TEAM);
+  const vDone = await executeAutoSearchRun(verifyConfig, vRun, user, {
+    crawl4ai: async (url) => ({
+      url, title: "Bad Mail Co", description: "", emails: ["bad@invalid.example"],
+      phones: [], links: [], matches: {}, durationMs: 1,
+    }),
+    verify: async () => ({ status: "invalid" as const, detail: "test" }),
+  });
+  ok(vDone?.newAdded === 0 && vDone.duplicatesSkipped === 1, "邮箱 invalid 应挡同步进线索");
+}
+
 console.log(`autoflow-scraper-test: ${passed} 项全过（爬虫源校验/去重同步/真实计数/定时触发）`);

@@ -1,0 +1,13 @@
+{
+  "id": "sales-outreach",
+  "name": "销售获客打法",
+  "version": "1.0.0",
+  "category": "prospecting",
+  "description": "理想客户画像、邮箱验证、开发信与跟进节奏（借鉴 sales-skills 改写）。",
+  "status": "active",
+  "priority": 80,
+  "triggers": ["开发信怎么写", "跟进话术", "验证邮箱", "理想客户"],
+  "keywords": ["开发信", "跟进", "邮箱验证", "获客打法"],
+  "modules": ["auto-flow", "mail"],
+  "toolRefs": ["ui.navigate", "api.read"]
+}

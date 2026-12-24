@@ -24,7 +24,8 @@ interface AutoSearchConfig {
   keywords: string[];
   companySize?: "small" | "medium" | "large";
   sources: string[];
-  scraper?: { url: string; country: string; selectors: { name: string; css: string }[]; useStealth: boolean };
+  scraper?: { url: string; country: string; selectors: { name: string; css: string }[]; useStealth: boolean; engine?: string };
+  verifyEmails?: boolean;
   limitPerRun: number;
   intervalHours: number;
   scheduleEnabled?: boolean;
@@ -61,6 +62,7 @@ interface AutoSearchCandidate {
   source: string;
   dedupeStatus: string;
   syncedToCrm: boolean;
+  emailStatus?: string;
   discoveredAt: string;
 }
 
@@ -81,6 +83,7 @@ const SOURCE_LABEL: Record<string, string> = {
   industry_sites: "行业网站",
   ai_web_search: "AI 网页搜索",
   web_scraper: "网页抓取爬虫",
+  exa: "Exa 找客户",
 };
 
 const SOURCE_DESC: Record<string, string> = {
@@ -88,7 +91,8 @@ const SOURCE_DESC: Record<string, string> = {
   linkedin: "找公司与联系人（需开通）",
   industry_sites: "行业网站名录",
   ai_web_search: "AI 联网搜索（需配模型）",
-  web_scraper: "直接抓目标网址的名录页抽公司",
+  web_scraper: "直接抓目标网址的名录页抽公司（可选 Crawl4AI JS 渲染）",
+  exa: "语义找公司（需配 EXA_API_KEY，未配未开通）",
 };
 
 const SIZE_LABEL: Record<string, string> = {
@@ -114,6 +118,8 @@ const emptyForm = {
   scraperCountry: "",
   scraperSelectors: "company=.company-name",
   scraperStealth: false,
+  scraperEngine: "scrapling",
+  verifyEmails: false,
   limitPerRun: "20",
   intervalHours: "24",
   scheduleEnabled: false,
@@ -209,6 +215,8 @@ export function AutoFlow() {
       scraperCountry: c.scraper?.country || "",
       scraperSelectors: (c.scraper?.selectors || []).map((x) => `${x.name}=${x.css}`).join("\n") || "company=.company-name",
       scraperStealth: c.scraper?.useStealth || false,
+      scraperEngine: c.scraper?.engine || "scrapling",
+      verifyEmails: c.verifyEmails || false,
       limitPerRun: String(c.limitPerRun ?? 20),
       intervalHours: String(c.intervalHours ?? 24),
       scheduleEnabled: c.scheduleEnabled || false,
@@ -285,12 +293,14 @@ export function AutoFlow() {
             country: form.scraperCountry.trim(),
             selectors: scraperSelectors,
             useStealth: form.scraperStealth,
+            engine: form.scraperEngine,
           }
         : null,
       limitPerRun: Math.max(1, Math.min(100, Number(form.limitPerRun) || 20)),
       intervalHours: Math.max(1, Math.min(168, Number(form.intervalHours) || 24)),
       scheduleEnabled: form.scheduleEnabled,
       autoSyncToCrm: form.autoSync,
+      verifyEmails: form.verifyEmails,
     };
     try {
       if (editing) {
@@ -610,6 +620,7 @@ export function AutoFlow() {
                   <div key={x.id} style={{ fontSize: 13, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
                     {x.companyName}{x.country ? ` · ${x.country}` : ""}{x.contactEmail ? ` · ${x.contactEmail}` : ""}
                     {" · "}{SOURCE_LABEL[x.source] || x.source}
+                    {x.emailStatus ? ` · 邮箱${{ safe: "可达", risky: "有风险", invalid: "无效", unknown: "未验出" }[x.emailStatus] || x.emailStatus}` : ""}
                     {" · "}{x.syncedToCrm ? "已进线索" : x.dedupeStatus === "duplicate" ? "重复跳过" : "候选"}
                   </div>
                 ))}
@@ -705,6 +716,13 @@ export function AutoFlow() {
                     <input type="checkbox" checked={form.scraperStealth} onChange={(e) => setForm({ ...form, scraperStealth: e.target.checked })} />
                     隐身模式（JS 渲染 / 反爬站点用）
                   </label>
+                  <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                    抓取引擎
+                    <Select value={form.scraperEngine} onChange={(e) => setForm({ ...form, scraperEngine: e.target.value })} style={{ width: 220 }}>
+                      <option value="scrapling">普通抓取（CSS 选择器抽公司）</option>
+                      <option value="crawl4ai">Crawl4AI（JS 页面渲染后抽公司）</option>
+                    </Select>
+                  </label>
                 </div>
                 <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                   CSS 选择器（每行一个，格式 name=css）
@@ -747,6 +765,10 @@ export function AutoFlow() {
                   onChange={(e) => setForm({ ...form, intervalHours: e.target.value })}
                   style={{ width: 160 }}
                 />
+              </label>
+              <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
+                <input type="checkbox" checked={form.verifyEmails} onChange={(e) => setForm({ ...form, verifyEmails: e.target.checked })} />
+                <span>进线索前验证邮箱<span style={{ display: "block", fontSize: 13, color: "var(--muted)", fontWeight: 400 }}>勾上：候选邮箱先验真假，无效的不进线索，护发信域名。</span></span>
               </label>
               <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
                 <input type="checkbox" checked={form.autoSync} onChange={(e) => setForm({ ...form, autoSync: e.target.checked })} />

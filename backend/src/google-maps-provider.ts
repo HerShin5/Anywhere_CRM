@@ -184,30 +184,32 @@ export async function searchGoogleMaps(
     // 写入查询文件（每行一个查询）
     await writeFile(queriesFile, `${query}\n`, "utf-8");
 
-    // 构建 Docker 命令参数
-    // 注意：使用 execFile 而非 exec，参数以数组传递，防止命令注入
-    const dockerArgs = [
-      "run", "--rm",
-      "-v", `${workDir}:/work:rw`,
-      "gosom/google-maps-scraper",
-      "-input", "/work/queries.txt",
-      "-results", "/work/results.jsonl",
+    // 优先用镜像内 gosom 二进制直跑（2026-12-24：backend 容器里没有 docker，
+    // 旧 docker run 路径在生产一直跑不了）；本机开发没装二进制才回退 docker。
+    const scraperArgs = [
+      "-input", queriesFile,
+      "-results", resultsFile,
       "-json",
       "-depth", "1",
       "-lang", lang,
-      "-exit-on-inactivity", "2m"
+      "-exit-on-inactivity", "2m",
+      ...(extractEmail ? ["-email"] : []),
     ];
-
-    if (extractEmail) {
-      dockerArgs.push("-email");
+    const bin = process.env.GMAPS_SCRAPER_BIN || "google-maps-scraper";
+    try {
+      await execFileAsync(bin, scraperArgs, {
+        timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024,
+        env: { ...process.env, DISABLE_TELEMETRY: "1", HOME: process.env.HOME || "/tmp" },
+      });
+    } catch (binErr) {
+      if (!(binErr instanceof Error) || !binErr.message.includes("ENOENT")) throw binErr;
+      await execFileAsync("docker", [
+        "run", "--rm", "-v", `${workDir}:/work:rw`, "gosom/google-maps-scraper",
+        "-input", "/work/queries.txt", "-results", "/work/results.jsonl",
+        "-json", "-depth", "1", "-lang", lang, "-exit-on-inactivity", "2m",
+        ...(extractEmail ? ["-email"] : []),
+      ], { timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
     }
-
-    // 执行 Docker 命令，超时 5 分钟
-    // 注意：gosom 镜像较大，首次运行需下载，可能耗时较长
-    await execFileAsync("docker", dockerArgs, {
-      timeout: 5 * 60 * 1000,
-      maxBuffer: 10 * 1024 * 1024
-    });
 
     // 读取结果文件
     let content: string;
@@ -251,7 +253,7 @@ export async function searchGoogleMaps(
     const message = err instanceof Error ? err.message : "未知错误";
     // Docker 未安装或镜像下载失败
     if (message.includes("docker") || message.includes("ENOENT")) {
-      throw new Error("Docker 未安装或不可用，请先安装 Docker");
+      throw new Error("Google 地图找商家未开通：gosom 二进制和 Docker 都不可用");
     }
     if (message.includes("timeout")) {
       throw new Error("搜索超时（5 分钟），请减少搜索范围或稍后重试");
