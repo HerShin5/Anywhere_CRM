@@ -4,6 +4,7 @@
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
+| 2026-12-24 | 听澜🌊 | 新账号登录卡住修复：成员批准即同步IAM关系+登录自愈+白底白字+会话失败显报错 | backend iam-foundation/mysql-store/store/routes iam+auth、frontend Login/store/login-ui input/self-test、AGENTS.md | 大哥建四角色测试账号业务员登不进：网关日志登录200、/api/auth/me 403，真因IAM成员关系只在后端启动种子对账同步，新建批准后tenant_memberships仍suspended/不存在被validateIamSession挡。新增syncLegacyUserMembership单人同步（租户/组织/成员状态/legacy角色指派），建成员/批准/改角色状态即调用，登录成功再自愈同步一次救已批准老账号；前端refresh回用户、会话没建立显报错不假跳dashboard；登录输入框白底加text-gray-900防深色继承白字。frontend build+test、backend build过。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 保存中按钮定宽不变形（全站Button锁空闲宽度） | frontend components/ui、app.css、self-test、AGENTS.md | 大哥截图指新增成员保存中按钮变形变宽：根因文案保存变保存中…加三点spinner撑宽、弹窗只定min-width。Button记住空闲offsetWidth、忙碌锁死同一宽度，忙碌padding-inline收12px/gap4px，弹窗主按钮忙碌定宽112px兜底，全站同类保存/提交按钮同口径。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 b51bc54 编辑态两小瑕疵（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 27b27fbc本地/服务器一致，gateway正式重建b51bc54 --no-deps带--env-file（构建中SSH断线、nohup后台完成），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-BjArXpvu.js与本地一致、health ok、backend近5分钟error0，镜像当前b51bc54/上一版3fea430/回滚b1175de三版（8645bb1已删、构建缓存已清），磁盘36%。frontend build+test548过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 仪表盘编辑态两小瑕疵：副标题不截断+提示不遮待办 | frontend pages/Dashboard、app.css、self-test、AGENTS.md | 大哥问两小瑕疵弄了没：编辑控件悬浮盖住本月新线索副标题致截断，改编辑态card-head顶部留46px控件行、标题副标题在其下方整行显示可换行；底部fixed提示条浮在今日待办上方，改编辑时页头副标题换成布局保存提示、不再悬浮。卡片位置顺序不变。未部署未做大哥登录态真点验收 |

@@ -17,10 +17,10 @@ export { invalidateQueries, invalidateRelated, subscribeCacheInvalidated } from 
 interface AuthState {
   user: User | null;
   loading: boolean;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<User | null>;
 }
 
-const AuthContext = createContext<AuthState>({ user: null, loading: true, refresh: async () => {} });
+const AuthContext = createContext<AuthState>({ user: null, loading: true, refresh: async () => null });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -35,9 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (lastUserIdRef.current !== me.id) clearQueryCache();
       lastUserIdRef.current = me.id;
       setUser(me);
+      return me;
     } catch {
       lastUserIdRef.current = null;
       setUser(null);
+      return null;
     } finally {
       setLoading(false);
     }

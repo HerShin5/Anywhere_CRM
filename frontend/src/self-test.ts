@@ -771,4 +771,11 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const ws=read("../../whatsapp-plugin/src/web/pages/WorkspacePage.tsx");
   check(!ws.includes('followup-item${linkedTodo'),"WhatsApp 跟进卡不得套 crm-todo 两列裁切");
 }
+// 登录修复（2026-12-24 新账号登录卡住）
+{
+  const input=read("./app/components/login-ui/input.tsx");
+  check(input.includes("bg-white") && input.includes("text-gray-900"),"登录输入框白底须深色字，不得白底白字");
+  const login=read("./app/pages/Login.tsx");
+  check(login.includes("登录状态没建立") && login.includes("const me = await refresh()"),"登录后会话没建立须显报错，不得假跳 dashboard 停表单");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

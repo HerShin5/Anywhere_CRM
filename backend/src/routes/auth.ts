@@ -169,6 +169,12 @@ export function registerAuthRoutes(app: Express) {
         return;
       }
     }
+    // 已批准但 IAM 成员关系没同步的老账号自愈（2026-12-24）：登录成功先同步
+    // 成员关系再发会话，否则 /api/auth/me 被 validateIamSession 挡 403，
+    // 页面停在登录表单无报错。同步失败不挡登录（me 仍会如实报错）。
+    await store.syncIamMembership?.(user).catch((error) => {
+      console.error("IAM membership sync on login failed:", error);
+    });
     await appendAuditLog(store, {
       level: "success", category: "auth", action: "login",
       message: `${sessionUser.name} 登录成功${body.client === "plugin" ? "（插件）" : ""}`,

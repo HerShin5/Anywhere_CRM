@@ -95,7 +95,7 @@ import {
   ensureKnowledgeGovernanceSchema,
   setKnowledgeGovernanceRepository
 } from "./knowledge-governance.js";
-import { clampScopesToRoleCeiling, ensureIamFoundationSchema } from "./iam/iam-foundation.js";
+import { clampScopesToRoleCeiling, ensureIamFoundationSchema, syncLegacyUserMembership } from "./iam/iam-foundation.js";
 import { loadIamCapabilitySnapshot } from "./iam/iam-capabilities.js";
 import { createIamManagementService } from "./iam/iam-management-service.js";
 import { createMysqlApprovalService, ensureApprovalIndexes, ensureApprovalSchema } from "./iam/approval-service.js";
@@ -2002,6 +2002,7 @@ export async function createMysqlStore(
       const loaded = await loadUsers(pool);
       store.users.splice(0, store.users.length, ...loaded);
     },
+    syncIamMembership: async (user) => { await syncLegacyUserMembership(pool, user); },
     users: await loadUsers(pool),
     companyProfiles: await loadCompanyProfiles(pool),
     documentLetterheads: await loadDocumentLetterheads(pool),

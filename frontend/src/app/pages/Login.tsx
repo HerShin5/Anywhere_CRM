@@ -84,7 +84,13 @@ export function Login() {
         setMfaChallenge({ challengeId: res.challengeId, email: res.email || values.email, remember: !!res.remember });
         return;
       }
-      await refresh();
+      const me = await refresh();
+      if (!me) {
+        // 登录接口成功但会话没建立（如成员身份未生效）：明说，不假跳 dashboard
+        // 让地址变了却还停在登录表单、无任何提示（2026-12-24 新账号实测）。
+        setError("账号已通过密码校验，但登录状态没建立（成员身份可能还没生效），请联系管理员确认账号已批准后再试。");
+        return;
+      }
       navigate("/dashboard");
     } catch (err) {
       setError(
@@ -104,7 +110,11 @@ export function Login() {
         method: "POST",
         body: JSON.stringify({ email: mfaChallenge.email, challengeId: mfaChallenge.challengeId, code: mfaCode.trim(), remember: mfaChallenge.remember }),
       });
-      await refresh();
+      const me = await refresh();
+      if (!me) {
+        setError("验证码已通过，但登录状态没建立，请重新登录再试；一直这样请联系管理员。");
+        return;
+      }
       navigate("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "验证码不正确，请重试。");
