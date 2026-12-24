@@ -806,4 +806,13 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const ui=read("./app/components/ui.tsx");
   check(ui.includes("searchable ? triggerRef.current") && ui.includes("clearRadixOverlayResidue"),"普通下拉挂body+卸载清遮罩残留，弹窗内下拉不留遮罩");
 }
+// 下拉同时打开+遮罩残留（2026-12-25）：普通下拉挂body、长下拉挂弹窗内不在同一层，
+// 先开普通再开长下拉会两个同时打开；单开注册表开一关其他，残留清理分段重试到全关。
+{
+  const ui=read("./app/components/ui.tsx");
+  check(ui.includes("openSelectClosers") && ui.includes("closeOther !== closeSelf"),"下拉单开：开一个关其他，防两个同时打开");
+  check(ui.includes("[0, 80, 250, 600, 1200]"),"遮罩残留清理分段重试，先关的被否决后仍能清掉");
+  const topbar=read("./app/components/TopbarActions.tsx");
+  check(topbar.includes("clearRadixOverlayResidue"),"顶栏下拉关闭也清遮罩残留");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

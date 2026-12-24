@@ -22,6 +22,7 @@ import { currentWeatherLabel } from "../modules/weather-bg";
 import type { ColorMode, PaletteId } from "../modules/themes";
 import { ICONS } from "./icons";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
+import { clearRadixOverlayResidue } from "./ui";
 import {
   ROLE_LABELS, fmtNotificationTime, isUnread, maskPhoneNumbers, senderLabel,
   type InternalMessage,
@@ -35,7 +36,7 @@ function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg, palette, onPal
   const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[0];
   const Icon = ICONS[THEME_ICON[colorMode]] ?? ICONS.monitor;
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root onOpenChange={(open) => { if (!open) clearRadixOverlayResidue(); }}>
       <DropdownMenuPrimitive.Trigger asChild>
         <button
           type="button"
@@ -217,7 +218,7 @@ function NotificationBell() {
 
   const badge = unread > 99 ? "99+" : String(unread);
   return (
-    <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
+    <DropdownMenuPrimitive.Root open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) clearRadixOverlayResidue(); }} modal={false}>
       <DropdownMenuPrimitive.Trigger asChild>
         <button
           type="button"
@@ -293,7 +294,7 @@ function AvatarMenu({ name, role, onLogout }: { name: string; role: string; onLo
   const initials = (name || "?").trim().slice(0, 1).toUpperCase();
   const roleLabel = ROLE_LABELS[role] || role;
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root onOpenChange={(open) => { if (!open) clearRadixOverlayResidue(); }}>
       <DropdownMenuPrimitive.Trigger asChild>
         <button
           type="button"
