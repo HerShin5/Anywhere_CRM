@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 撤回登录页背景跟随、恢复固定原始背景，保留苹果风输入框 | frontend Login/app.css/self-test、AGENTS.md | 大哥纠正：登录页背景不改、最开始那种就行、和系统内背景不搭嘎。撤login-page/hero/panel透明与app.css跟随样式，左半恢复固定灰渐变、右半恢复bg-background；苹果风输入框（rounded-xl柔和填充聚焦蓝环）保留。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 a35eb2c 登录背景跟随+苹果风输入框（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 89e0c184本地/服务器一致，gateway正式重建a35eb2c --no-deps带--env-file（nohup后台构建防SSH断），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-DNA6vrV4.js与本地一致含login-page、health ok、backend近5分钟error0，镜像当前a35eb2c/上一版162d614/回滚b51bc54三版，磁盘47%。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 登录输入框苹果风：大圆角柔和填充聚焦蓝环 | frontend login-ui/input、Login、self-test、AGENTS.md | 大哥追加要求更美观苹果样式：12px圆角、柔和灰填充无边框、悬停加深、聚焦白底+#0071e3蓝环、图标聚焦同步蓝，深色半透明白填充。随登录背景跟随同批部署。未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 登录页跟随系统背景（日出日落/天气/电影配色） | frontend Login/app.css/self-test、AGENTS.md | 大哥指登录页固定原始背景：根因左半固定灰渐变、右半bg-background白底不透明盖住body渐变与天气层。改login-page/hero/panel透明透出同一背景体系、文字走--ink/--muted，输入框白底深字保留可读。frontend build+test过。未部署未做大哥登录态真点验收 |
