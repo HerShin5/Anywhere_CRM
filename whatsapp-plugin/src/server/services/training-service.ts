@@ -542,6 +542,11 @@ export class TrainingService {
    * 模型（点两次「开始训练」不该花两次 CLI/模型的钱）。要强制重训就换个名字或改范围。
    */
   async train(ownerUserId: string, input: TrainingTrainInput): Promise<{ profile: TrainingProfile; reused: boolean }> {
+    // 非超管看不到 Provider 配置：勾了 AI 提炼又没选 Provider 时，自动用超管默认模型。
+    if (input.useAi && !input.providerId) {
+      const providerId = (await this.repository.getEffectiveTranslationPreference(ownerUserId)).providerId;
+      if (providerId) input = { ...input, providerId };
+    }
     const name = input.name.trim();
     if (name.length < 1) throw new DomainError("TRAINING_NAME_REQUIRED", 400, "请给训练档案起一个名字");
 

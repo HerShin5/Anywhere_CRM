@@ -164,7 +164,7 @@ export function isPlaceholderAiHostname(hostname: string): boolean {
 }
 
 export function placeholderAiBaseUrlMessage(hostname: string): string {
-  return `翻译模型地址还是占位示例（${hostname}），还没配置真实模型。请到「AI 翻译」设置里填真实 Base URL 和 API Key 后再翻译。`;
+  return `翻译模型地址还是占位示例（${hostname}），还没配置真实模型。请联系超级管理员配置真实模型后再翻译。`;
 }
 
 /** 保存 Provider 前的同步校验：格式、协议、占位域名。DNS/内网在调用时再验。 */
@@ -188,7 +188,7 @@ export function humanizeAiProviderError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   if (/占位示例|还没配置真实模型/u.test(raw)) return raw;
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/iu.test(raw)) {
-    return "翻译模型地址解析不到，域名可能写错或还没配置真实模型。请到「AI 翻译」设置里检查 Base URL。";
+    return "翻译模型地址解析不到，域名可能写错或还没配置真实模型。请联系超级管理员检查模型配置。";
   }
   if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|fetch failed|network/iu.test(raw)) {
     return "连不上翻译模型服务，请检查 Base URL 是否正确、服务是否在线，稍后再试。";
@@ -196,7 +196,7 @@ export function humanizeAiProviderError(error: unknown): string {
   if (/abort|timeout|timed out/iu.test(raw)) {
     return "翻译模型响应超时，请稍后再试，或检查模型服务是否正常。";
   }
-  return raw || "翻译失败，请检查「AI 翻译」设置里的模型配置。";
+  return raw || "翻译失败，请联系超级管理员检查模型配置。";
 }
 
 export class TranslationService {
@@ -209,7 +209,7 @@ export class TranslationService {
 
   async processIncoming(message: ChatMessage): Promise<Translation | null> {
     const ownerUserId = await this.repository.getMessageOwnerUserId(message.id);
-    const preference = await this.repository.getTranslationPreference(ownerUserId ?? undefined);
+    const preference = await this.repository.getEffectiveTranslationPreference(ownerUserId ?? undefined);
     if (!preference.autoTranslate) return null;
     return this.translate(message.id, "automatic");
   }
@@ -219,19 +219,19 @@ export class TranslationService {
     if (!message || !isTranslatable(message.body)) return null;
 
     const ownerUserId = await this.repository.getMessageOwnerUserId(message.id);
-    const preference = await this.repository.getTranslationPreference(ownerUserId ?? undefined);
+    const preference = await this.repository.getEffectiveTranslationPreference(ownerUserId ?? undefined);
     const sourceLanguage = message.sourceLanguage ?? detectLanguage(message.body);
     if (normalizeLanguage(sourceLanguage) === normalizeLanguage(preference.targetLanguage)) return null;
     if (trigger === "automatic" && !preference.autoTranslate) return null;
     if (!preference.providerId) {
       if (trigger === "automatic") return null;
-      throw new DomainError("AI_PROVIDER_NOT_CONFIGURED", 409, "还没配置翻译模型，请先到「AI 翻译」设置里添加真实模型（Base URL + API Key）。");
+      throw new DomainError("AI_PROVIDER_NOT_CONFIGURED", 409, "还没配置翻译模型，请联系超级管理员配置真实模型。");
     }
 
-    const profile = await this.repository.getAiProfile(preference.providerId, ownerUserId ?? undefined);
+    const profile = await this.repository.getAiProfileForUse(preference.providerId, ownerUserId ?? undefined);
     if (!profile || !profile.enabled) {
       if (trigger === "automatic") return null;
-      throw new DomainError("AI_PROVIDER_UNAVAILABLE", 409, "当前翻译模型不可用（可能已被停用或删除），请到「AI 翻译」设置里重新选择或添加真实模型。");
+      throw new DomainError("AI_PROVIDER_UNAVAILABLE", 409, "当前翻译模型不可用（可能已被停用或删除），请联系超级管理员重新配置真实模型。");
     }
     // 自动翻译遇到占位示例地址直接跳过，不给每条新消息刷一条失败记录；
     // 手动翻译走下面的失败记录，把人话原因显示在气泡里。
@@ -295,8 +295,8 @@ export class TranslationService {
   }
 
   async completeStructuredJson(profileId: string, ownerUserId: string, system: string, user: string): Promise<{ content: string; model: string; tokenUsage: number }> {
-    const profile = await this.repository.getAiProfile(profileId, ownerUserId);
-    if (!profile || !profile.enabled) throw new Error("当前 AI 模型不可用（可能已被停用或删除），请检查模型配置。");
+    const profile = await this.repository.getAiProfileForUse(profileId, ownerUserId);
+    if (!profile || !profile.enabled) throw new Error("当前 AI 模型不可用（可能已被停用或删除），请联系超级管理员检查模型配置。");
     if (profile.kind !== "openai") throw new Error("模拟模型不能用于客户分析，请配置真实模型。");
     const result = await this.openAiChat(profile.baseUrl, profile.apiKeyCipher, profile.model, [
       { role: "system", content: system },
@@ -337,8 +337,8 @@ export class TranslationService {
     model: string,
     messages: Array<{ role: "system" | "user"; content: string }>
   ): Promise<{ content: string; tokenUsage: number }> {
-    if (!baseUrl) throw new Error("还没配置翻译模型地址（Base URL），请到「AI 翻译」设置里填写真实地址。");
-    if (!apiKeyCipher) throw new Error("还没配置翻译模型 API Key，请到「AI 翻译」设置里填写。");
+    if (!baseUrl) throw new Error("还没配置翻译模型地址（Base URL），请联系超级管理员填写真实地址。");
+    if (!apiKeyCipher) throw new Error("还没配置翻译模型 API Key，请联系超级管理员填写。");
     const endpoint = await this.validateEndpoint(baseUrl);
     const apiKey = this.encryption.decrypt(apiKeyCipher);
     // NEW-P2-1 FIX (2026-12-06): Set redirect to manual to prevent SSRF via
@@ -373,7 +373,7 @@ export class TranslationService {
     if (!response.ok) {
       const safeBody = (await response.text()).slice(0, 300);
       throw new Error(response.status === 401 || response.status === 403
-        ? `翻译模型拒绝了请求（HTTP ${response.status}），API Key 可能不正确或已失效，请到「AI 翻译」设置里检查。`
+        ? `翻译模型拒绝了请求（HTTP ${response.status}），API Key 可能不正确或已失效，请联系超级管理员检查。`
         : `翻译模型请求失败（HTTP ${response.status}）：${safeBody}`);
     }
     const payload = (await response.json()) as {
@@ -390,7 +390,7 @@ export class TranslationService {
     try {
       url = new URL(baseUrl);
     } catch {
-      throw new Error("翻译模型地址格式不对，请到「AI 翻译」设置里填完整的真实 Base URL。");
+      throw new Error("翻译模型地址格式不对，请联系超级管理员填写完整的真实 Base URL。");
     }
     if (isPlaceholderAiHostname(url.hostname)) {
       throw new Error(placeholderAiBaseUrlMessage(url.hostname));

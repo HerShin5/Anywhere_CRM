@@ -196,6 +196,7 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
   const sales = { authorization: `Bearer ${token("user-sales")}` };
   const manager = { authorization: `Bearer ${token("user-manager")}` };
   const admin = { authorization: `Bearer ${token("user-admin")}` };
+  const superAdmin = { authorization: `Bearer ${token("user-super")}` };
 
   beforeAll(async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "wa-security-audit-"));
@@ -212,7 +213,7 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
     });
     await runtime.database.query("CREATE TABLE users (id text PRIMARY KEY, role text)");
     await runtime.database.query(
-      "INSERT INTO users(id, role) VALUES ('user-sales','sales'),('user-manager','manager'),('user-admin','admin')"
+      "INSERT INTO users(id, role) VALUES ('user-sales','sales'),('user-manager','manager'),('user-admin','admin'),('user-super','super_admin')"
     );
   }, 30_000);
 
@@ -225,19 +226,19 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
     expect(live.body).toEqual({ status: "ok", live: true });
   });
 
-  it("sales cannot call management routes; manager/admin can", async () => {
-    await request(runtime.app)
+  it("sales can manage own account but cannot call management routes", async () => {
+    const salesAccount = await request(runtime.app)
       .post("/api/v1/accounts")
       .set(sales)
       .send({ name: "Sales WhatsApp", provider: "baileys", riskAccepted: true })
-      .expect(403)
-      .expect(({ body }) => expect(body.code).toBe("FORBIDDEN_ROLE"));
+      .expect(201);
+    await request(runtime.app).delete(`/api/v1/accounts/${salesAccount.body.id}`).set(sales).expect(204);
     const created = await request(runtime.app)
       .post("/api/v1/accounts")
       .set(manager)
       .send({ name: "Manager WhatsApp", provider: "baileys", riskAccepted: true })
       .expect(201);
-    await request(runtime.app).delete(`/api/v1/accounts/${created.body.id}`).set(sales).expect(403);
+    await request(runtime.app).delete(`/api/v1/accounts/${created.body.id}`).set(sales).expect(404);
     await request(runtime.app).delete(`/api/v1/accounts/${created.body.id}`).set(manager).expect(204);
 
     await request(runtime.app).post("/api/v1/training/export").set(sales).send({}).expect(403);
@@ -245,12 +246,12 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
     await request(runtime.app).get("/api/v1/training/library/export.md").set(manager).expect(200);
     await request(runtime.app).post("/api/v1/automation/run").set(sales).send({}).expect(403);
 
-    // Meta configuration is admin-only: manager is not enough.
+    // Meta configuration is owner-scoped (both channels for sales/manager since 2026-12-24).
     await request(runtime.app)
       .post("/api/v1/meta/apps")
       .set(manager)
-      .send({ name: "Meta", appId: "1234567890", appSecret: "app-secret-value", verifyToken: "verify-token-16chars" })
-      .expect(403);
+      .send({ name: "Meta", appId: "1234567891", appSecret: "app-secret-value", verifyToken: "verify-token-16chars" })
+      .expect(201);
     await request(runtime.app).get("/api/v1/commercial-readiness").set(manager).expect(403);
   });
 
@@ -267,15 +268,29 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
       .expect(201);
   });
 
-  it("AI provider test is owner-scoped (404 for another user)", async () => {
+  it("AI translation config is super_admin only; others use the super default", async () => {
     const profile = await runtime.repository.createAiProfile({
-      name: "Alice mock",
+      name: "Super mock",
       kind: "mock",
       model: "mock",
-      ownerUserId: "user-manager"
+      ownerUserId: "user-super"
     });
-    await request(runtime.app).post(`/api/v1/ai/providers/${profile.id}/test`).set(sales).send({}).expect(404);
-    const own = await request(runtime.app).post(`/api/v1/ai/providers/${profile.id}/test`).set(manager).send({}).expect(200);
+    // 配置接口：sales/manager/admin 全 403，只有超管能看能测。
+    for (const headers of [sales, manager, admin]) {
+      await request(runtime.app).get("/api/v1/ai/providers").set(headers).expect(403);
+      await request(runtime.app).post(`/api/v1/ai/providers/${profile.id}/test`).set(headers).send({}).expect(403);
+      await request(runtime.app).put("/api/v1/translation/preferences").set(headers).send({ autoTranslate: true }).expect(403);
+    }
+    const own = await request(runtime.app).post(`/api/v1/ai/providers/${profile.id}/test`).set(superAdmin).send({}).expect(200);
     expect(own.body.ok).toBe(true);
+    // 超管设默认翻译后，其他角色读到的是生效状态（能用翻译），自动建档仍是本人开关。
+    await request(runtime.app).put("/api/v1/translation/preferences").set(superAdmin)
+      .send({ autoTranslate: true, targetLanguage: "en", providerId: profile.id }).expect(200);
+    const salesPreference = await request(runtime.app).get("/api/v1/translation/preferences").set(sales).expect(200);
+    expect(salesPreference.body).toMatchObject({ autoTranslate: true, targetLanguage: "en", providerId: profile.id });
+    await request(runtime.app).put("/api/v1/translation/preferences").set(sales).send({ crmAutoCreate: true }).expect(200);
+    const after = await request(runtime.app).get("/api/v1/translation/preferences").set(sales).expect(200);
+    expect(after.body.crmAutoCreate).toBe(true);
+    expect(after.body.providerId).toBe(profile.id);
   });
 });

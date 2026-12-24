@@ -679,7 +679,7 @@ function MessageList({
   const revokeCandidate = revokeCandidateId ? messages.find((message) => message.id === revokeCandidateId) : undefined;
   const requestTranslation = (messageId: string) => {
     if (!providerId) {
-      setTranslationGuardError({ messageId, message: "请先在 AI 翻译页配置默认 Provider" });
+      setTranslationGuardError({ messageId, message: "翻译模型还没配置好，请联系超级管理员" });
       return;
     }
     setTranslationGuardError(null);

@@ -38,7 +38,7 @@ import type {
   TrainingProfile
 } from "@shared/types";
 import { api, type TrainingExportClientResult } from "../api";
-import { queryKeys, useAccounts } from "../data";
+import { queryKeys, useAccounts, useMe } from "../data";
 import { Select, ConfirmModal, EmptyState, Spinner, Toggle } from "../components/ui";
 
 const languages = [
@@ -175,7 +175,10 @@ export function TrainingPage() {
   const [trainElapsed, setTrainElapsed] = useState(0);
 
   const profilesQuery = useQuery({ queryKey: queryKeys.trainingProfiles, queryFn: api.trainingProfiles });
-  const providersQuery = useQuery({ queryKey: queryKeys.aiProviders, queryFn: api.aiProviders });
+  const meQuery = useMe();
+  const isSuperAdmin = meQuery.data?.role === "super_admin";
+  // AI Provider 配置只给超管看：非超管不请求、不显示选择，后端自动用超管默认模型。
+  const providersQuery = useQuery({ queryKey: queryKeys.aiProviders, queryFn: api.aiProviders, enabled: isSuperAdmin });
   const settingsQuery = useQuery({
     queryKey: queryKeys.autoChatSettings(accountId || undefined),
     queryFn: () => api.autoChatSettings(accountId || undefined)
@@ -346,7 +349,7 @@ export function TrainingPage() {
           <div className="training-fields">
             <label><span>档案名称</span><input value={profileName} onChange={(event) => setProfileName(event.target.value)} placeholder="例如：欧洲区跟进话术" /></label>
             <Toggle checked={useAi} onChange={setUseAi} label="使用 AI 深度提炼（需要可用的 Provider）" />
-            {useAi && (
+            {useAi && isSuperAdmin && (
               <label><span>提炼用 Provider</span>
                 <Select value={aiProviderId} onChange={(event) => setAiProviderId(event.target.value)}>
                   <option value="">请选择 Provider</option>
@@ -357,7 +360,7 @@ export function TrainingPage() {
             )}
           </div>
           <div className="training-actions">
-            <button className="button primary" disabled={trainMutation.isPending || (useAi && !aiProviderId)} onClick={() => trainMutation.mutate()}>
+            <button className="button primary" disabled={trainMutation.isPending || (isSuperAdmin && useAi && !aiProviderId)} onClick={() => trainMutation.mutate()}>
               {trainMutation.isPending ? <Spinner /> : <Wand2 size={16} />} {trainMutation.isPending ? `提炼中… ${trainElapsed}s` : "开始训练"}
             </button>
             <span className="training-hint">训练不会修改或删除任何聊天记录。走 CLI / AI 提炼时可能需要几十秒。</span>
@@ -457,13 +460,13 @@ export function TrainingPage() {
                 </Select>
                 {readyProfiles.length === 0 && <small>还没有可用的训练档案，请先完成第 2 步。</small>}
               </label>
-              <label><span>AI Provider（引擎选 AI 或自动时生效）</span>
+              {isSuperAdmin && <label><span>AI Provider（引擎选 AI 或自动时生效）</span>
                 <Select value={settings.providerId ?? ""} disabled={saveSettings.isPending} onChange={(event) => saveSettings.mutate({ enabled: settings.enabled, mode: settings.mode, accountId: accountId || null, providerId: event.target.value || null })}>
                   <option value="">未配置（跳过 AI 通道）</option>
                   {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name} · {provider.model}</option>)}
                 </Select>
                 <small>{providers.length === 0 ? "还没有 AI Provider。不用配也能自动回复：本机 CLI 或训练话术库都能顶。" : "留空则自动选择时不走 AI 通道。"}</small>
-              </label>
+              </label>}
               {(settings.engine === "cli" || settings.engine === "auto") && (
                 <>
                   <label><span>CLI 模型</span>

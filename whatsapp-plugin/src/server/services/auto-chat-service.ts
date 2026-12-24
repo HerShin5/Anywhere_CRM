@@ -495,8 +495,12 @@ export class AutoChatService {
    */
   private async resolveSettings(ownerUserId: string, accountId?: string): Promise<AutoChatSettings> {
     const settings = await this.repository.getAutoChatSettings(ownerUserId, accountId);
+    const providerId = settings.providerId ?? (settings.engine === "ai"
+      ? (await this.repository.getEffectiveTranslationPreference(ownerUserId)).providerId
+      : null);
     return {
       ...settings,
+      providerId,
       guardrails: settings.guardrails.length ? settings.guardrails : DEFAULT_GUARDRAILS,
       escalateKeywords: settings.escalateKeywords.length ? settings.escalateKeywords : DEFAULT_ESCALATE_KEYWORDS
     };
@@ -515,7 +519,7 @@ export class AutoChatService {
         throw new DomainError("TRAINING_PROFILE_EMPTY", 409, "该训练档案还没有可用的话术样本，请重新训练");
       }
     }
-    if (input.providerId && !(await this.repository.getAiProfile(input.providerId, ownerUserId))) {
+    if (input.providerId && !(await this.repository.getAiProfileForUse(input.providerId, ownerUserId))) {
       throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "AI Provider 不存在或已停用");
     }
     if (input.mode && input.mode !== "off" && !(input.profileId ?? current.profileId)) {
@@ -525,7 +529,11 @@ export class AutoChatService {
       throw new DomainError("ACCOUNT_NOT_FOUND", 404, "账号不存在");
     }
     const nextEngine = input.engine ?? current.engine;
-    const nextProviderId = input.providerId === undefined ? current.providerId : input.providerId;
+    let nextProviderId = input.providerId === undefined ? current.providerId : input.providerId;
+    // 非超管看不到 Provider 配置：引擎选 AI 又没选 Provider 时，自动用超管默认模型。
+    if (nextEngine === "ai" && !nextProviderId) {
+      nextProviderId = (await this.repository.getEffectiveTranslationPreference(ownerUserId)).providerId;
+    }
     if (nextEngine === "ai" && !nextProviderId && input.enabled && input.mode !== "off") {
       throw new DomainError("AI_PROVIDER_REQUIRED", 409, "引擎选择「AI Provider」时必须先选一个 Provider");
     }
