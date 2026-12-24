@@ -64,6 +64,11 @@ function kbTrainingEnabledOr503(res: Response): boolean {
   return false;
 }
 
+/** 主管只看/动自己的训练批次；管理员/超管看全团队。 */
+function kbRunVisible(actor: SessionUser, run: { ownerId?: string }): boolean {
+  return actor.role === "admin" || actor.role === "super_admin" || run.ownerId === actor.id;
+}
+
 /** 资料 id → 元数据。只取调用者可见的资产 —— 别的团队的资料不能当出处。 */
 function kbAssetIndex(actor: SessionUser, ids: string[]): Map<string, KbAssetRef> {
   const wanted = new Set(ids.map((id) => String(id || "").trim()).filter(Boolean));
@@ -236,7 +241,7 @@ export function registerKbRoutes(app: Express) {
       return;
     }
     const run = await repository.getRun(id, req.user!.teamId);
-    if (!run) {
+    if (!run || !kbRunVisible(req.user!, run)) {
       res.status(404).json({ message: "训练批次不存在" });
       return;
     }
@@ -255,7 +260,8 @@ export function registerKbRoutes(app: Express) {
     const repository = kbTrainingRepositoryOr503(res);
     if (!repository) return;
     const query = z.object({ limit: z.coerce.number().int().min(1).max(100).catch(30) }).parse(req.query);
-    res.json({ runs: await repository.listRuns(req.user!.teamId, query.limit) });
+    const all = await repository.listRuns(req.user!.teamId, 200);
+    res.json({ runs: all.filter((run) => kbRunVisible(req.user!, run)).slice(0, query.limit) });
   }));
 
   app.get("/api/kb/training/runs/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -263,7 +269,7 @@ export function registerKbRoutes(app: Express) {
     const repository = kbTrainingRepositoryOr503(res);
     if (!repository) return;
     const run = await repository.getRun(String(req.params.id || ""), req.user!.teamId);
-    if (!run) {
+    if (!run || !kbRunVisible(req.user!, run)) {
       res.status(404).json({ message: "训练批次不存在" });
       return;
     }

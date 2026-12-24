@@ -63,11 +63,15 @@ export function Members() {
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
 
   const q = useQuery("members", () => api.members.list());
-  // 无权限直接隐藏：非超管只看自己和比自己低的成员，同级/上级（含超管）整行不显示，
-  // 不露邮箱再靠操作按钮隐藏遮掩。接口仍返回全量供组织/上级姓名等其他页使用。
-  const roleRankAll: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
+  // 无权限直接隐藏：按管理线看成员——主管只看自己+业务员（财务不在
+  // 销售线，整行不露），管理员看自己+主管/业务员/财务，同级/上级不显示。
+  const manageableRoles: Record<string, string[]> = {
+    manager: ["sales"],
+    admin: ["manager", "sales", "finance"],
+    super_admin: ["admin", "manager", "sales", "finance"],
+  };
   const members = (q.data?.accounts ?? []).filter(
-    (m) => !user || user.role === "super_admin" || m.id === user.id || (roleRankAll[user.role] || 0) > (roleRankAll[m.role] || 99),
+    (m) => !user || user.role === "super_admin" || m.id === user.id || (manageableRoles[user.role] || []).includes(m.role),
   );
   // 自定义角色动态并入下拉：总览只有管理员/超级管理员能拉（主管拉不到，
   // 就只显示基础角色 + 当前值补位，不空白、不假装能指派自定义角色）。
@@ -97,7 +101,7 @@ export function Members() {
     return map;
   }, [members]);
   // 上级经理候选：主管及以上（业务员不能当别人的上级）。
-  const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active" && (!user || m.id === user.id || (roleRankAll[user.role] || 0) > (roleRankAll[m.role] || 99)));
+  const managers = members.filter((m) => ["manager", "admin", "super_admin"].includes(m.role) && m.status === "active");
 
   const rows = useMemo(() => {
     const base = tab === "pending" ? pendingMembers : members;
@@ -111,10 +115,9 @@ export function Members() {
   // 二开改动 2026-12-07：只有 super_admin / admin / 销售主管可以管理成员（内部添加账号），
   // 销售等其他角色看不到成员管理内容；外部人员无法注册，只能内部添加。
   const canManageMembers = user && ["super_admin", "admin", "manager"].includes(user.role);
-  // 与后端 canManageAccount 层级闸同口径：只能管比自己低的账号，自己只能改资料。
-  const roleRank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
-  const canManageTarget = (m: Member) => Boolean(user && (m.id === user.id || (roleRank[user.role] || 0) > (roleRank[m.role] || 99)));
-  const assignableRoles = MEMBER_ROLES.filter((r) => (roleRank[user?.role || ""] || 0) > (roleRank[r.value] || 99));
+  // 与后端 canManageAccount/canManageRole 管理线同口径。
+  const canManageTarget = (m: Member) => Boolean(user && (m.id === user.id || (manageableRoles[user.role] || []).includes(m.role)));
+  const assignableRoles = MEMBER_ROLES.filter((r) => (manageableRoles[user?.role || ""] || []).includes(r.value));
 
   // 防锁死（与后端 isLastActiveAdmin 同口径）：不能停用/删除自己，
   // 也不能停用/删除/降级最后一个在用的管理员（admin/super_admin）。

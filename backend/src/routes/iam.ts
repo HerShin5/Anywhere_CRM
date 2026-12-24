@@ -217,7 +217,11 @@ export function registerIamRoutes(app: Express) {
       return;
     }
     const { users } = getStore();
-    const accounts = users.filter((user) => canSeeOwner(req.user!, user.id, user.teamId));
+    // 非超管不露同级/上级/非管理线成员整行（邮箱/用户名一并藏）：
+    // 主管只看自己+业务员，管理员看自己+主管/业务员/财务。
+    // 前端成员页同口径过滤，这里后端再守一道防直达接口拿全量。
+    const accounts = users.filter((user) => canSeeOwner(req.user!, user.id, user.teamId)
+      && (req.user!.role === "super_admin" || user.id === req.user!.id || canManageAccount(req.user!, publicUser(user))));
     res.json({ accounts: accounts.map(accountUser) });
   });
 

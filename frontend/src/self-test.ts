@@ -457,7 +457,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(toast.includes("pauseSources.hover = false") && toast.includes("timers.size === 0"), "toast 消失后须复位悬停/聚焦暂停，防后续提示卡死堆叠");
   check(read("./app/pages/Cases.tsx").includes("action={canWrite ?"), "成功案例空状态新建入口须按权限隐藏");
   check(read("./app/components/StatusNotice.tsx").includes("visibleLinks"), "页首互链须按路由权限隐藏集成/AI入口");
-  check(read("./app/pages/Members.tsx").includes("roleRank[r.value]"), "成员角色下拉只能分配比自己低的角色");
+  check(read("./app/pages/Members.tsx").includes('manager: ["sales"]'), "主管成员管理线只能管业务员，财务/同级不露");
+  check(read("./app/pages/Cases.tsx").includes("canWrite && showCreate"), "成功案例新建弹窗非超管不得渲染");
+  check(read("./app/pages/KbTraining.tsx").includes("r.ownerId === user?.id"), "知识库训练取消按钮只露本人/管理员");
   // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
   const loginInput = read("./app/components/login-ui/input.tsx");
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
