@@ -334,19 +334,20 @@ export function candidatesFromScrape(
 ): Array<{ company: string; contact: string; email: string; phone: string; website: string }> {
   const seen = new Set<string>();
   const candidates: Array<{ company: string; contact: string; email: string; phone: string; website: string }> = [];
-  const push = (company: string, email: string, phone: string) => {
+  const push = (company: string, email: string, phone: string, website = result.url) => {
     const name = company.replace(/\s+/g, " ").trim().slice(0, 120);
     if (!name || name.length < 2) return;
     const key = `${name.toLowerCase()}|${country.toLowerCase()}`;
     if (seen.has(key)) return;
     seen.add(key);
-    candidates.push({ company: name, contact: "", email, phone, website: result.url });
+    candidates.push({ company: name, contact: "", email, phone, website });
   };
   for (const items of Object.values(result.matches)) {
     for (const item of items) {
       // 命中文本首行通常是公司/产品名，取首行当公司名。
       const firstLine = item.text.split(/[|\-–—·•]/)[0].trim();
-      push(firstLine, item.emails[0] || "", item.phones[0] || "");
+      // 命中元素带链接时用它当公司网址（名录页每家公司常链到自己官网），没有才用抓取页。
+      push(firstLine, item.emails[0] || "", item.phones[0] || "", item.href || result.url);
     }
   }
   if (candidates.length === 0 && result.title) {

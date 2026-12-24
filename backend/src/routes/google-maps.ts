@@ -36,6 +36,7 @@ import {
 import { filterCountryMismatched, judgeRelevance } from "../prospect-search-accuracy.js";
 import {
   addAutoSearchCandidate,
+  emptyAutoSearchRunSourceStats,
   emptyAutoSearchSourceStats,
   createAutoSearchRun,
   finishAutoSearchRun,
@@ -321,12 +322,7 @@ export function registerGoogleMapsRoutes(app: Express): void {
         totalFound: result.businesses.length,
         newAdded: syncedCount,
         duplicatesSkipped: skippedCount,
-        sourceStats: {
-          google_maps: gmapsStats,
-          linkedin: emptyAutoSearchSourceStats(),
-          industry_sites: emptyAutoSearchSourceStats(),
-          ai_web_search: emptyAutoSearchSourceStats()
-        }
+        sourceStats: { ...emptyAutoSearchRunSourceStats(), google_maps: gmapsStats }
       });
 
       res.json({
@@ -349,12 +345,7 @@ export function registerGoogleMapsRoutes(app: Express): void {
         totalFound: 0,
         newAdded: 0,
         duplicatesSkipped: 0,
-        sourceStats: {
-          google_maps: emptyAutoSearchSourceStats(),
-          linkedin: emptyAutoSearchSourceStats(),
-          industry_sites: emptyAutoSearchSourceStats(),
-          ai_web_search: emptyAutoSearchSourceStats()
-        },
+        sourceStats: emptyAutoSearchRunSourceStats(),
         errorMessage: message
       });
       res.status(500).json({ ok: false, message });

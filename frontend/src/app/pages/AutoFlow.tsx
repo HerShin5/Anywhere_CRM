@@ -1,20 +1,18 @@
 /**
- * 自动流获客：定时自动搜客规则（触发间隔 / 搜索源 / 自动同步进 CRM）。
- * 旧版：frontend/src/modules/auto-flow.ts（获客→背调→写信→发送→回信监控的
- * 流水线，状态存在浏览器 localStorage，本页只移植其中后端有接口的部分：
- * 自动搜客规则 + 手动触发；背调 / 写信 / 发送仍在旧版）。
+ * 自动流获客：自动搜客规则（搜索源 / 网页抓取爬虫源 / 定时或手动触发 /
+ * 自动同步进 CRM）。2026-12-24 大哥批准把网页抓取爬虫关联进来：
+ * 规则可选「网页抓取爬虫」源（目标网址、国家/地区、CSS 选择器、隐身模式），
+ * 定时（勾选后按间隔）/手动触发抓取，候选入池、公司+国家去重，
+ * 勾自动同步时同步为线索。流水线五步条计数来自后端真实统计
+ * （已进线索=候选里真同步数，不是候选新增数）。
  * 后端：GET/POST/PATCH /api/auto-search/configs、POST /api/auto-search/configs/:id/run、
  *       DELETE /api/auto-search/configs/:id、GET /api/auto-search/stats。
- * 缺口：后端没有启用 / 停用接口（PATCH 只接受创建时的字段，status 不在其中，
- * 且列表只返回 active 的配置），停用即删除配置；intervalHours 定时调度
- * 尚未实现，当前为手动触发（见 backend/src/routes/auto-search.ts 注释）。
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
-import { NotEnabledNotice } from "../components/StatusNotice";
 import { statusLabel } from "../labels";
 import { SourceFilterStatsList, type SourceFilterStat } from "../components/SourceFilterStats";
 
@@ -26,8 +24,11 @@ interface AutoSearchConfig {
   keywords: string[];
   companySize?: "small" | "medium" | "large";
   sources: string[];
+  scraper?: { url: string; country: string; selectors: { name: string; css: string }[]; useStealth: boolean };
   limitPerRun: number;
   intervalHours: number;
+  scheduleEnabled?: boolean;
+  nextRunAt?: string;
   autoSyncToCrm: boolean;
   status: string;
   createdAt: string;
@@ -55,6 +56,7 @@ const SOURCE_LABEL: Record<string, string> = {
   linkedin: "LinkedIn",
   industry_sites: "行业网站",
   ai_web_search: "AI 网页搜索",
+  web_scraper: "网页抓取爬虫",
 };
 
 const SOURCE_DESC: Record<string, string> = {
@@ -62,6 +64,7 @@ const SOURCE_DESC: Record<string, string> = {
   linkedin: "找公司与联系人（需开通）",
   industry_sites: "行业网站名录",
   ai_web_search: "AI 联网搜索（需配模型）",
+  web_scraper: "直接抓目标网址的名录页抽公司",
 };
 
 const SIZE_LABEL: Record<string, string> = {
@@ -83,8 +86,13 @@ const emptyForm = {
   keywords: "",
   companySize: "",
   sources: ["google_maps"] as string[],
+  scraperUrl: "",
+  scraperCountry: "",
+  scraperSelectors: "company=.company-name",
+  scraperStealth: false,
   limitPerRun: "20",
   intervalHours: "24",
+  scheduleEnabled: false,
   autoSync: false,
 };
 
@@ -142,8 +150,13 @@ export function AutoFlow() {
       keywords: (c.keywords || []).join("、"),
       companySize: c.companySize || "",
       sources: c.sources || ["google_maps"],
+      scraperUrl: c.scraper?.url || "",
+      scraperCountry: c.scraper?.country || "",
+      scraperSelectors: (c.scraper?.selectors || []).map((x) => `${x.name}=${x.css}`).join("\n") || "company=.company-name",
+      scraperStealth: c.scraper?.useStealth || false,
       limitPerRun: String(c.limitPerRun ?? 20),
       intervalHours: String(c.intervalHours ?? 24),
+      scheduleEnabled: c.scheduleEnabled || false,
       autoSync: c.autoSyncToCrm,
     });
     setFormError("");
@@ -151,25 +164,56 @@ export function AutoFlow() {
   }
 
   function toggleSource(id: string) {
-    setForm((f) => ({
-      ...f,
-      sources: f.sources.includes(id) ? f.sources.filter((s) => s !== id) : [...f.sources, id],
-    }));
+    setForm((f) => {
+      const adding = !f.sources.includes(id);
+      return {
+        ...f,
+        sources: adding ? [...f.sources, id] : f.sources.filter((s) => s !== id),
+        // 选爬虫默认勾上自动同步为线索（抓完直接进线索），不需要可再取消。
+        autoSync: id === "web_scraper" && adding ? true : f.autoSync,
+      };
+    });
+  }
+
+  /** 选择器文本框解析：每行 name=css，空行跳过（与搜客页抓取同一格式）。 */
+  function parseScraperSelectors() {
+    return form.scraperSelectors
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const eq = line.indexOf("=");
+        if (eq <= 0) throw new Error(`选择器格式不对：${line}（应为 name=css，例如 company=.company-name）`);
+        return { name: line.slice(0, eq).trim(), css: line.slice(eq + 1).trim() };
+      });
   }
 
   async function save() {
     const regionList = form.regions.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
     const keywordList = form.keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
+    const hasSearchSource = form.sources.some((x) => x !== "web_scraper");
+    const hasScraper = form.sources.includes("web_scraper");
     const missing = [
       !form.name.trim() && "规则名称",
-      !form.industry.trim() && "行业",
-      !regionList.length && "地区",
-      !keywordList.length && "关键词",
-      !form.sources.length && "搜索源（至少选一个）",
+      hasSearchSource && !form.industry.trim() && "行业",
+      hasSearchSource && !regionList.length && "地区",
+      hasSearchSource && !keywordList.length && "关键词",
+      !form.sources.length && "来源（至少选一个）",
+      hasScraper && !form.scraperUrl.trim() && "爬虫目标网址",
+      hasScraper && !form.scraperCountry.trim() && "爬虫国家/地区",
     ].filter(Boolean);
     if (missing.length) {
       setFormError(`还缺：${missing.join("、")}，填好再保存`);
       return;
+    }
+    let scraperSelectors: { name: string; css: string }[] = [];
+    if (hasScraper) {
+      try {
+        scraperSelectors = parseScraperSelectors();
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : "选择器格式错误");
+        return;
+      }
     }
     setFormError("");
     setSaving(true);
@@ -180,8 +224,17 @@ export function AutoFlow() {
       keywords: keywordList,
       companySize: form.companySize || undefined,
       sources: form.sources,
+      scraper: hasScraper
+        ? {
+            url: form.scraperUrl.trim(),
+            country: form.scraperCountry.trim(),
+            selectors: scraperSelectors,
+            useStealth: form.scraperStealth,
+          }
+        : null,
       limitPerRun: Math.max(1, Math.min(100, Number(form.limitPerRun) || 20)),
       intervalHours: Math.max(1, Math.min(168, Number(form.intervalHours) || 24)),
+      scheduleEnabled: form.scheduleEnabled,
       autoSyncToCrm: form.autoSync,
     };
     try {
@@ -196,7 +249,7 @@ export function AutoFlow() {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        setNotice("规则已创建。定时调度尚未实现，请手动点“立即运行”。");
+        setNotice(form.scheduleEnabled ? "规则已创建，会按间隔定时自动运行；也可手动点「立即运行」。" : "规则已创建。没勾定时，请手动点「立即运行」。");
       }
       closeModal();
       setForm(emptyForm);
@@ -209,8 +262,14 @@ export function AutoFlow() {
   }
 
   async function runNow(c: AutoSearchConfig) {
+    const who = c.sources.some((x) => x !== "web_scraper")
+      ? `搜谁：${c.industry} · ${c.regions.join("、")} · 关键词 ${c.keywords.join("、")}\n`
+      : "";
+    const scrape = c.sources.includes("web_scraper") && c.scraper
+      ? `抓哪页：${c.scraper.url}（${c.scraper.country}${c.scraper.useStealth ? " · 隐身模式" : ""}）\n`
+      : "";
     const ok = await confirmDialog(
-      `立即运行「${c.name}」？\n搜谁：${c.industry} · ${c.regions.join("、")} · 关键词 ${c.keywords.join("、")}\n去哪搜：${c.sources.map((x) => SOURCE_LABEL[x] || x).join("、")}，每次最多 ${c.limitPerRun} 条\n结果：${c.autoSyncToCrm ? "找到的会自动同步为线索" : "只留候选，不自动进线索"}`,
+      `立即运行「${c.name}」？\n${who}${scrape}来源：${c.sources.map((x) => SOURCE_LABEL[x] || x).join("、")}，每次最多 ${c.limitPerRun} 条\n结果：${c.autoSyncToCrm ? "找到的会自动同步为线索（公司+国家去重）" : "只留候选，不自动进线索"}`,
     );
     if (!ok) return;
     const id = c.id;
@@ -270,7 +329,7 @@ export function AutoFlow() {
           <h1>自动流获客</h1>
           <p>
             {q.data ? `${configs.length} 条自动搜客规则` : "加载中"}
-            {statsText ? ` · ${statsText}` : ""} · 定时自动跑尚未开通，当前手动触发
+            {statsText ? ` · ${statsText}` : ""} · 勾了定时的规则会按间隔自动跑，也可手动立即运行
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -283,9 +342,9 @@ export function AutoFlow() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
           {[
             ["自动搜客规则", `${configs.length} 条`, "定好行业地区关键词"],
-            ["累计运行", `${stats?.totalRuns ?? 0} 次`, "手动触发搜索"],
-            ["找到候选", `${stats?.totalFound ?? stats?.totalCandidates ?? 0} 条`, "搜到的公司"],
-            ["已进线索", `${stats?.totalAdded ?? stats?.totalSynced ?? 0} 条`, "同步进 CRM 跟进"],
+            ["累计运行", `${stats?.totalRuns ?? 0} 次`, "手动+定时触发"],
+            ["找到候选", `${stats?.totalFound ?? 0} 条`, "搜到/抓到的公司"],
+            ["已进线索", `${stats?.totalSynced ?? 0} 条`, "真同步进 CRM 跟进"],
             ["去重跳过", `${stats?.totalDuplicates ?? 0} 条`, "重复的不重复建"],
           ].map(([label, value, hint], i, arr) => (
             <div key={label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -300,10 +359,10 @@ export function AutoFlow() {
         </div>
       </Card>
 
-      <NotEnabledNotice title="定时自动获客未开通（建设中）。" badge="建设中">
-        规则可以先建好、手动点「立即运行」搜客；「每 N 小时自动跑」的定时调度后端还没接通，
-        间隔设置暂时不生效。「停用」是真暂停（不删规则，随时启用），「删除」才删规则。
-      </NotEnabledNotice>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+        定时自动运行：建/编辑规则时勾「按间隔定时自动运行」才会定时跑（老规则没勾不会被自动跑）；
+        停用是真暂停（不删规则，随时启用），删除才删规则。
+      </p>
 
       {notice && <p style={{ margin: 0 }}>{notice}</p>}
       {formError && <ErrorState error={new Error(formError)} />}
@@ -314,7 +373,7 @@ export function AutoFlow() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : configs.length === 0 ? (
-          <EmptyState title="没有自动搜客规则" hint="点右上角“新建规则”建好条件，手动点「立即运行」搜客；定时自动跑建设中。" />
+          <EmptyState title="没有自动搜客规则" hint="点右上角“新建规则”：选搜索源按行业地区搜，或选网页抓取爬虫抓目标网址；勾定时会按间隔自动跑，也可手动立即运行。" />
         ) : (
           <Table<AutoSearchConfig>
             columns={[
@@ -325,13 +384,18 @@ export function AutoFlow() {
                   <span className="cell-primary">
                     {c.name}
                     <span style={{ display: "block", fontWeight: 400, color: "var(--muted)" }}>
-                      {c.industry}
+                      {c.industry || (c.sources.includes("web_scraper") ? "网页抓取" : "—")}
                       {c.companySize ? ` · ${SIZE_LABEL[c.companySize] || "不限规模"}企业` : ""}
                     </span>
+                    {c.sources.includes("web_scraper") && c.scraper ? (
+                      <span style={{ display: "block", fontWeight: 400, color: "var(--muted)", wordBreak: "break-all" }}>
+                        抓 {c.scraper.url}（{c.scraper.country}{c.scraper.useStealth ? " · 隐身" : ""}）
+                      </span>
+                    ) : null}
                   </span>
                 ),
               },
-              { key: "regions", label: "地区", render: (c) => c.regions.join("、") || "—" },
+              { key: "regions", label: "地区", render: (c) => c.regions.join("、") || c.scraper?.country || "—" },
               { key: "keywords", label: "关键词", render: (c) => c.keywords.join("、") || "—" },
               {
                 key: "sources",
@@ -356,7 +420,9 @@ export function AutoFlow() {
                 label: "状态",
                 render: (c) => c.status === "paused"
                   ? <Badge tone="muted" dot>已停用</Badge>
-                  : <Badge tone="green" dot>手动运行（定时未开通）</Badge>,
+                  : c.scheduleEnabled
+                  ? <Badge tone="green" dot>定时运行 · 每 {c.intervalHours} 小时</Badge>
+                  : <Badge tone="green" dot>手动运行</Badge>,
               },
               {
                 key: "lastRun",
@@ -366,6 +432,9 @@ export function AutoFlow() {
                     <span>
                       {fmt(c.lastRunAt)}
                       <span style={{ display: "block", color: "var(--muted)" }}>找到 {c.lastFound ?? 0} 条 · 累计 {c.totalFound ?? 0} 条</span>
+                      {c.scheduleEnabled && c.nextRunAt ? (
+                        <span style={{ display: "block", color: "var(--muted)" }}>下次定时 {fmt(c.nextRunAt)}</span>
+                      ) : null}
                       {c.lastRunSourceStats ? (
                         <SourceFilterStatsList
                           stats={Object.entries(c.lastRunSourceStats)
@@ -381,7 +450,14 @@ export function AutoFlow() {
                       ) : null}
                     </span>
                   )
-                  : "还没跑过",
+                  : (
+                    <span>
+                      还没跑过
+                      {c.scheduleEnabled && c.nextRunAt ? (
+                        <span style={{ display: "block", color: "var(--muted)" }}>下次定时 {fmt(c.nextRunAt)}</span>
+                      ) : null}
+                    </span>
+                  ),
               },
               {
                 key: "results",
@@ -427,7 +503,7 @@ export function AutoFlow() {
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建自动搜客规则" : `编辑规则：${editing?.name}`} onClose={closeModal}>
           <div style={{ display: "grid", gap: 12 }}>
-            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>① 搜谁<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>想找什么样的客户</span></div>
+            <div style={{fontWeight:700,fontSize:14,marginTop:6}}>① 搜谁<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>想找什么样的客户（只用网页抓取爬虫时行业/地区/关键词可不填）</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
                 规则名称 *
@@ -439,7 +515,7 @@ export function AutoFlow() {
                 />
               </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                行业 *
+                行业{form.sources.some((x) => x !== "web_scraper") ? " *" : ""}
                 <Input
                   placeholder="例如：汽车配件"
                   value={form.industry}
@@ -458,7 +534,7 @@ export function AutoFlow() {
               </label>
             </div>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              地区 *（多个用逗号、顿号或换行分开）
+              地区{form.sources.some((x) => x !== "web_scraper") ? " *" : ""}（多个用逗号、顿号或换行分开）
               <Input
                 placeholder="例如：美国、德国"
                 value={form.regions}
@@ -466,7 +542,7 @@ export function AutoFlow() {
               />
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              关键词 *（多个用逗号、顿号或换行分开）
+              关键词{form.sources.some((x) => x !== "web_scraper") ? " *" : ""}（多个用逗号、顿号或换行分开）
               <Input
                 placeholder="例如：off-road accessories, 4x4 parts"
                 value={form.keywords}
@@ -474,7 +550,7 @@ export function AutoFlow() {
               />
             </label>
             <div style={{ fontSize: 13 }}>
-              <div style={{fontWeight:700,fontSize:14,marginTop:6}}>② 去哪搜<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>至少选一个；没开通的源跑不出结果</span></div><div style={{ marginBottom: 6 }}>搜索源 *</div>
+              <div style={{fontWeight:700,fontSize:14,marginTop:6}}>② 去哪找<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>至少选一个；没开通的源跑不出结果</span></div><div style={{ marginBottom: 6 }}>来源 *</div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {Object.entries(SOURCE_LABEL).map(([id, label]) => (
                   <label key={id} style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -484,6 +560,45 @@ export function AutoFlow() {
                 ))}
               </div>
             </div>
+            {form.sources.includes("web_scraper") && (
+              <div style={{ display: "grid", gap: 12, border: "1px solid var(--border)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>
+                  网页抓取爬虫
+                  <span style={{ display: "block", fontWeight: 400, fontSize: 13, color: "var(--muted)", marginTop: 2 }}>
+                    直接抓目标网站的公开页面（公司名录、黄页、展会名录等），按 CSS 选择器抽公司与联系方式，公司 + 国家自动去重。
+                  </span>
+                </div>
+                <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                  目标网址 *
+                  <Input
+                    placeholder="https://…（只允许公网地址）"
+                    value={form.scraperUrl}
+                    onChange={(e) => setForm({ ...form, scraperUrl: e.target.value })}
+                    style={{ width: "100%" }}
+                  />
+                </label>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                  <label style={{ flex: 1, minWidth: 140, display: "grid", gap: 4, fontSize: 13 }}>
+                    国家 / 地区 *（去重用）
+                    <Input placeholder="例如：德国" value={form.scraperCountry} onChange={(e) => setForm({ ...form, scraperCountry: e.target.value })} />
+                  </label>
+                  <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+                    <input type="checkbox" checked={form.scraperStealth} onChange={(e) => setForm({ ...form, scraperStealth: e.target.checked })} />
+                    隐身模式（JS 渲染 / 反爬站点用）
+                  </label>
+                </div>
+                <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                  CSS 选择器（每行一个，格式 name=css）
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={form.scraperSelectors}
+                    onChange={(e) => setForm({ ...form, scraperSelectors: e.target.value })}
+                    placeholder={"company=.company-name\ncontact=.contact-name"}
+                  />
+                </label>
+              </div>
+            )}
             <div style={{fontWeight:700,fontSize:14,marginTop:6}}>③ 结果怎么处理<span style={{display:"block",fontWeight:400,fontSize:13,color:"var(--muted)",marginTop:2}}>找到以后怎么办</span></div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
@@ -497,15 +612,19 @@ export function AutoFlow() {
                   style={{ width: 160 }}
                 />
               </label>
+              <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 22, fontSize: 13 }}>
+                <input type="checkbox" checked={form.scheduleEnabled} onChange={(e) => setForm({ ...form, scheduleEnabled: e.target.checked })} />
+                <span>按间隔定时自动运行<span style={{ display: "block", fontSize: 13, color: "var(--muted)", fontWeight: 400 }}>不勾：只手动点「立即运行」；勾上：每隔右边小时数自动跑一次。</span></span>
+              </label>
               <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                间隔（小时）· 定时未开通，暂不生效
+                间隔（小时）
                 <Input
                   type="number"
                   min={1}
                   max={168}
                   value={form.intervalHours}
-                  disabled
-                  title="定时调度未开通，当前手动运行"
+                  disabled={!form.scheduleEnabled}
+                  title={form.scheduleEnabled ? undefined : "先勾「按间隔定时自动运行」"}
                   onChange={(e) => setForm({ ...form, intervalHours: e.target.value })}
                   style={{ width: 160 }}
                 />

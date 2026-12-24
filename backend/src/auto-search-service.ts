@@ -30,7 +30,15 @@ import {
 // 类型定义
 // ============================================================
 
-export type AutoSearchSource = "google_maps" | "linkedin" | "industry_sites" | "ai_web_search";
+export type AutoSearchSource = "google_maps" | "linkedin" | "industry_sites" | "ai_web_search" | "web_scraper";
+
+/** 网页抓取爬虫源配置（2026-12-24 大哥批准关联自动流）：目标网址 + 国家/地区（去重用）+ CSS 选择器 + 隐身模式。 */
+export interface AutoSearchScraperConfig {
+  url: string;
+  country: string;
+  selectors: Array<{ name: string; css: string }>;
+  useStealth: boolean;
+}
 
 export type AutoSearchStatus = "active" | "paused" | "completed" | "failed";
 
@@ -53,6 +61,16 @@ export interface AutoSearchConfig {
   limitPerRun: number;
   /** 搜索间隔（小时） */
   intervalHours: number;
+  /**
+   * 是否按 intervalHours 定时自动运行（2026-12-24 接通调度）。
+   * 旧规则没有这个字段 = 不定时，只手动触发，避免上线调度后
+   * 存量规则被突然自动跑一遍；要定时须在规则里明确勾选。
+   */
+  scheduleEnabled?: boolean;
+  /** 下次定时运行时间（scheduleEnabled 时维护；手动运行也会顺延） */
+  nextRunAt?: string;
+  /** 网页抓取爬虫源配置（sources 含 web_scraper 时必填） */
+  scraper?: AutoSearchScraperConfig;
   /** 是否自动同步到 CRM */
   autoSyncToCrm: boolean;
   status: AutoSearchStatus;
@@ -79,6 +97,17 @@ export function emptyAutoSearchSourceStats(): AutoSearchSourceStats {
     relevanceFilteredCount: 0,
     invalidCount: 0,
     skippedReasons: []
+  };
+}
+
+/** 一次运行的全部分源账（新源只在这里加一处，各构造点共用，避免漏 web_scraper）。 */
+export function emptyAutoSearchRunSourceStats(): Record<AutoSearchSource, AutoSearchSourceStats> {
+  return {
+    google_maps: emptyAutoSearchSourceStats(),
+    linkedin: emptyAutoSearchSourceStats(),
+    industry_sites: emptyAutoSearchSourceStats(),
+    ai_web_search: emptyAutoSearchSourceStats(),
+    web_scraper: emptyAutoSearchSourceStats()
   };
 }
 
@@ -126,20 +155,80 @@ export interface AutoSearchCandidate {
 // 配置校验 Schema
 // ============================================================
 
-export const autoSearchConfigSchema = z.object({
+const scraperSelectorSchema = z.object({
+  name: z.string().trim().regex(/^[A-Za-z0-9_-]{1,40}$/, "选择器名称只允许字母数字 _ -"),
+  css: z.string().trim().min(1).max(200).refine((v) => !/[\r\n;]/.test(v), "选择器 CSS 不含换行与分号")
+}).strict();
+
+export const autoSearchScraperSchema = z.object({
+  url: z.string().trim().max(2000).default(""),
+  country: z.string().trim().max(100).default(""),
+  selectors: z.array(scraperSelectorSchema).max(10).default([]),
+  useStealth: z.boolean().default(false)
+}).strict();
+
+const autoSearchConfigBaseSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  industry: z.string().trim().min(1).max(100),
-  regions: z.array(z.string().trim().min(1).max(100)).min(1).max(20),
-  keywords: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
+  // 行业/地区/关键词只在选了搜索类源时必填（纯爬虫规则不用填假数据），
+  // 必填口径见 autoSearchConfigProblem。
+  industry: z.string().trim().max(100).default(""),
+  regions: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+  keywords: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
   companySize: z.enum(["small", "medium", "large"]).optional(),
-  sources: z.array(z.enum(["google_maps", "linkedin", "industry_sites", "ai_web_search"])).min(1).max(4),
+  sources: z.array(z.enum(["google_maps", "linkedin", "industry_sites", "ai_web_search", "web_scraper"])).min(1).max(5),
+  scraper: autoSearchScraperSchema.nullable().optional(),
   limitPerRun: z.number().int().min(1).max(100).default(20),
   intervalHours: z.number().int().min(1).max(168).default(24),
+  scheduleEnabled: z.boolean().default(false),
   autoSyncToCrm: z.boolean().default(true)
 }).strict();
 
-export const autoSearchConfigUpdateSchema = autoSearchConfigSchema.partial()
-  .extend({ status: z.enum(["active", "paused"]).optional() }).strict();
+/**
+ * 规则完整性口径（创建 schema 与编辑合并后共用）：
+ * - 选了搜索类源（非爬虫）必须有行业+地区+关键词；
+ * - 选了网页抓取爬虫必须有目标网址（http/https）+ 国家/地区（公司+国家去重用）。
+ * 返回人话问题，null 表示没问题。
+ */
+export function autoSearchConfigProblem(input: {
+  industry?: string;
+  regions?: string[];
+  keywords?: string[];
+  sources: AutoSearchSource[];
+  scraper?: AutoSearchScraperConfig | null;
+}): string | null {
+  if (input.sources.some((s) => s !== "web_scraper")) {
+    if (!input.industry?.trim()) return "选了搜索源时必须填行业";
+    if (!input.regions?.length) return "选了搜索源时必须填地区";
+    if (!input.keywords?.length) return "选了搜索源时必须填关键词";
+  }
+  if (input.sources.includes("web_scraper")) {
+    const url = input.scraper?.url?.trim() || "";
+    if (!url) return "选了网页抓取爬虫时必须填目标网址";
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return "爬虫目标网址格式不对，请填完整网址（https://…）";
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "爬虫目标网址只允许 http/https";
+    }
+    if (!input.scraper?.country?.trim()) return "选了网页抓取爬虫时必须填国家/地区（去重用）";
+  }
+  return null;
+}
+
+export const autoSearchConfigSchema = autoSearchConfigBaseSchema.superRefine((value, ctx) => {
+  const problem = autoSearchConfigProblem(value);
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+});
+
+export const autoSearchConfigUpdateSchema = autoSearchConfigBaseSchema.partial()
+  .extend({
+    status: z.enum(["active", "paused"]).optional(),
+    // 编辑时允许传 null 清掉爬虫配置（取消勾选爬虫源）
+    scraper: autoSearchScraperSchema.nullable().optional()
+  }).strict();
 
 export type CreateAutoSearchConfigInput = z.infer<typeof autoSearchConfigSchema>;
 export type UpdateAutoSearchConfigInput = z.infer<typeof autoSearchConfigUpdateSchema>;
@@ -208,8 +297,14 @@ export function createAutoSearchConfig(
     keywords: input.keywords,
     companySize: input.companySize,
     sources: input.sources,
+    scraper: input.scraper ?? undefined,
     limitPerRun: input.limitPerRun,
     intervalHours: input.intervalHours,
+    scheduleEnabled: input.scheduleEnabled,
+    // 定时从创建时刻起算一个间隔后首跑，不创建完立刻自动跑。
+    nextRunAt: input.scheduleEnabled
+      ? new Date(Date.now() + input.intervalHours * 3_600_000).toISOString()
+      : undefined,
     autoSyncToCrm: input.autoSyncToCrm,
     status: "active",
     createdAt: now,
@@ -267,14 +362,40 @@ export function updateAutoSearchConfig(
 ): AutoSearchConfig | undefined {
   const config = getAutoSearchConfig(id, teamId);
   if (!config) return undefined;
+  const { scraper, ...rest } = input;
   const updated: AutoSearchConfig = {
     ...config,
-    ...input,
+    ...rest,
+    // scraper 传 null = 清掉爬虫配置；不传 = 保持原样
+    ...(scraper === undefined ? {} : { scraper: scraper ?? undefined }),
     updatedAt: new Date().toISOString()
   };
+  // 定时开关/间隔变了就从现在起重新算下次运行，避免改完立刻被调度跑一遍；
+  // 关掉定时则清掉下次时间。只改 status（停用/启用）不动 nextRunAt：
+  // 停用期间到期的，启用后下一轮调度会补跑一次（只跑一次，不连环补）。
+  const scheduleTouched = input.scheduleEnabled !== undefined || input.intervalHours !== undefined;
+  if (scheduleTouched) {
+    updated.nextRunAt = updated.scheduleEnabled
+      ? new Date(Date.now() + updated.intervalHours * 3_600_000).toISOString()
+      : undefined;
+  }
   autoSearchConfigs.set(id, updated);
   persistConfig(updated);
   return updated;
+}
+
+/** 调度器用：全部团队的规则（执行时仍按规则自己的 teamId/ownerId 落数据）。 */
+export function listAllAutoSearchConfigs(): AutoSearchConfig[] {
+  return [...autoSearchConfigs.values()];
+}
+
+/** 调度器维护 nextRunAt（不改 updatedAt，避免把规则顶到列表最前）。 */
+export function setAutoSearchNextRunAt(id: string, nextRunAt: string | undefined): void {
+  const config = autoSearchConfigs.get(id);
+  if (!config) return;
+  const updated = { ...config, nextRunAt };
+  autoSearchConfigs.set(id, updated);
+  persistConfig(updated);
 }
 
 export function deleteAutoSearchConfig(id: string, teamId: string): boolean {
@@ -298,16 +419,19 @@ export function createAutoSearchRun(configId: string, teamId: string): AutoSearc
     totalFound: 0,
     newAdded: 0,
     duplicatesSkipped: 0,
-    sourceStats: {
-      google_maps: emptyAutoSearchSourceStats(),
-      linkedin: emptyAutoSearchSourceStats(),
-      industry_sites: emptyAutoSearchSourceStats(),
-      ai_web_search: emptyAutoSearchSourceStats()
-    },
+    sourceStats: emptyAutoSearchRunSourceStats(),
     startedAt: new Date().toISOString()
   };
   autoSearchRuns.set(run.id, run);
   persistRun(run);
+  // 手动/定时只要跑了一次，定时下次就顺延一个间隔，避免手动跑完紧接着定时又跑。
+  const config = autoSearchConfigs.get(configId);
+  if (config?.scheduleEnabled) {
+    setAutoSearchNextRunAt(
+      configId,
+      new Date(Date.parse(run.startedAt) + config.intervalHours * 3_600_000).toISOString()
+    );
+  }
   return run;
 }
 
@@ -340,15 +464,23 @@ export function getAutoSearchRunStats(teamId: string): {
   totalFound: number;
   totalAdded: number;
   totalDuplicates: number;
+  /** 候选池里真实条数 */
+  totalCandidates: number;
+  /** 真正同步进线索的条数（候选 syncedToCrm），流水线「已进线索」用这个，
+   *  不能用 totalAdded 冒充：没勾自动同步时新增的只是候选、没进线索。 */
+  totalSynced: number;
   activeConfigs: number;
 } {
   const runs = [...autoSearchRuns.values()].filter((r) => r.teamId === teamId);
   const configs = [...autoSearchConfigs.values()].filter((c) => c.teamId === teamId && c.status === "active");
+  const candidates = [...autoSearchCandidates.values()].filter((c) => c.teamId === teamId);
   return {
     totalRuns: runs.length,
     totalFound: runs.reduce((sum, r) => sum + r.totalFound, 0),
     totalAdded: runs.reduce((sum, r) => sum + r.newAdded, 0),
     totalDuplicates: runs.reduce((sum, r) => sum + r.duplicatesSkipped, 0),
+    totalCandidates: candidates.length,
+    totalSynced: candidates.filter((c) => c.syncedToCrm).length,
     activeConfigs: configs.length
   };
 }
