@@ -181,7 +181,7 @@ export function Login() {
       </div>
 
       {/* Right Login Section */}
-      <div className="flex min-h-dvh flex-col items-center overflow-y-auto bg-background px-5 py-6 sm:justify-center sm:p-8 lg:min-h-0">
+      <div className="flex min-h-dvh flex-col items-center overflow-y-auto bg-white text-gray-900 px-5 py-6 sm:justify-center sm:p-8 lg:min-h-0">
         {/* Mobile animated characters (small screens only) */}
         <div className="mb-4 flex h-[120px] w-full max-w-[320px] items-end justify-center overflow-hidden min-[480px]:h-[180px] min-[480px]:mb-6 lg:hidden">
           <AnimatedCharacters
@@ -291,7 +291,7 @@ export function Login() {
                 />
                 <Label
                   htmlFor="remember"
-                  className="cursor-pointer select-none text-sm font-normal leading-none text-muted-foreground transition-colors hover:text-foreground"
+                  className="cursor-pointer select-none text-sm font-normal leading-none text-gray-500 transition-colors hover:text-gray-900"
                 >
                   记住我 30 天
                 </Label>
@@ -339,10 +339,10 @@ export function Login() {
                   {mfaEnrollment.qrCode && (
                     <img src={mfaEnrollment.qrCode} alt="MFA 绑定二维码" width={180} height={180} />
                   )}
-                  <p className="m-0 break-all text-xs text-muted-foreground">
+                  <p className="m-0 break-all text-xs text-gray-500">
                     扫不了码手动输入密钥：{mfaEnrollment.secret}
                   </p>
-                  <p className="m-0 break-all text-xs text-muted-foreground">
+                  <p className="m-0 break-all text-xs text-gray-500">
                     恢复码（只显示一次，抄下来保存）：{(mfaEnrollment.recoveryCodes ?? []).join("  ")}
                   </p>
                 </div>
@@ -356,7 +356,7 @@ export function Login() {
                     <Suspense fallback={<Input id="mfa-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="6 位验证码 / 恢复码" autoComplete="one-time-code" aria-describedby="mfa-code-hint" className="h-12" />}>
                       <MfaCodeInput id="mfa-code" value={mfaCode} onChange={setMfaCode} autoFocus allowRecovery={Boolean(mfaChallenge)} describedBy="mfa-code-hint" />
                     </Suspense>
-                    <p id="mfa-code-hint" className="m-0 text-xs text-muted-foreground">
+                    <p id="mfa-code-hint" className="m-0 text-xs text-gray-500">
                       输入验证器里的 6 位验证码，或一组恢复码；按回车就是验证。
                     </p>
                   </div>
@@ -368,7 +368,7 @@ export function Login() {
               )}
               <button type="button" disabled={mfaBusy}
                 onClick={() => { setMfaChallenge(null); setMfaSetupToken(""); setMfaEnrollment(null); setMfaCode(""); setError(""); }}
-                className="cursor-pointer border-0 bg-transparent text-sm text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50">
+                className="cursor-pointer border-0 bg-transparent text-sm text-gray-500 disabled:cursor-not-allowed disabled:opacity-50">
                 返回重新登录
               </button>
             </form>

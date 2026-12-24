@@ -15,7 +15,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
           // 2026-12-11 参考 Ant Design / Mantine 输入框：圆角与登录按钮统一 rounded-lg，
           // 扁平无阴影（与 checkbox 同口径），hover 边框加深，focus 品牌色边框 + 柔和光环（ring-4 低透明度，
           // 不要生硬粗环）。
-          "flex h-10 w-full rounded-xl border border-solid border-transparent bg-black/[0.045] px-4 text-gray-900 caret-[#0071e3] py-2 text-base shadow-none transition-[background-color,box-shadow,border-color] duration-150 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-gray-500 hover:bg-black/[0.07] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0071e3]/25 focus-visible:border-[#0071e3] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-white/10 dark:text-gray-50 dark:placeholder:text-gray-400 dark:hover:bg-white/[0.14] dark:focus-visible:bg-white/[0.16]",
+          "flex h-10 w-full rounded-xl border border-solid border-transparent bg-black/[0.045] px-4 text-gray-900 caret-[#0071e3] py-2 text-base shadow-none transition-[background-color,box-shadow,border-color] duration-150 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-gray-500 hover:bg-black/[0.07] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0071e3]/25 focus-visible:border-[#0071e3] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           className
         )}
         ref={ref}

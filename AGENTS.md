@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 登录页右半固定浅色原始背景不随深色变黑 | frontend Login/login-ui input/self-test、AGENTS.md | 大哥截图指右边还是黑色：根因右半bg-background随深色变黑、输入框dark:变深。右半改bg-white+text-gray-900、辅助字固定gray-500，输入框删dark:变体保留苹果风浅色填充。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 0423af6 登录固定原始背景+保留苹果输入框（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 a59372d6本地/服务器一致，gateway正式重建0423af6 --no-deps带--env-file（nohup后台构建），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-BOI1jw_r.js与本地一致、Login chunk含bg-gradient-to-br与rounded-xl且无login-page、health ok、backend近5分钟error0，镜像当前0423af6/上一版a35eb2c/回滚162d614三版（b51bc54已删），磁盘39%。frontend build+test过（self-test 554项）。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 撤回登录页背景跟随、恢复固定原始背景，保留苹果风输入框 | frontend Login/app.css/self-test、AGENTS.md | 大哥纠正：登录页背景不改、最开始那种就行、和系统内背景不搭嘎。撤login-page/hero/panel透明与app.css跟随样式，左半恢复固定灰渐变、右半恢复bg-background；苹果风输入框（rounded-xl柔和填充聚焦蓝环）保留。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 a35eb2c 登录背景跟随+苹果风输入框（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 89e0c184本地/服务器一致，gateway正式重建a35eb2c --no-deps带--env-file（nohup后台构建防SSH断），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-DNA6vrV4.js与本地一致含login-page、health ok、backend近5分钟error0，镜像当前a35eb2c/上一版162d614/回滚b51bc54三版，磁盘47%。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
