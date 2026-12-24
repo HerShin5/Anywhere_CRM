@@ -464,6 +464,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/components/DateRangePicker.tsx").includes('mode="range"'), "日期范围试点应走 day-picker range 模式");
   check(logs.includes('"62px 92px 158px minmax(0, 1fr) 84px 146px 20px"'), "日志行列宽应紧凑，信息 pill 右边不留大空白");
   check(read("./app/app.css").includes("width: fit-content; justify-self: start;"), "徽章在网格里不得被拉满整列");
+  const topbar = read("./app/components/TopbarActions.tsx");
+  check(topbar.includes('lazy(() => import("./PaletteCarousel")') && topbar.includes("compact label=\"电影配色轮播\""), "顶栏外观菜单电影配色应走 embla 轮播且懒加载");
+  const drp = read("./app/components/DateRangePicker.tsx");
+  check(drp.includes("draftFrom") && drp.includes("onDayClick"), "日期范围应一次打开连选两端，首点不关闭");
 }
 
 // 全站验证收尾（2026-12-17）：失败不许静默、指路不许指旧版、本地布局要说清。

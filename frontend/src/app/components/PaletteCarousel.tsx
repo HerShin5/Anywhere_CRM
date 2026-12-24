@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 
-export function PaletteCarousel({ children, label }: { children: ReactNode[]; label: string }) {
-  const [emblaRef, emblaApi] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", dragFree: false });
+export function PaletteCarousel({ children, label, compact, initialIndex }: { children: ReactNode[]; label: string; compact?: boolean; initialIndex?: number }) {
+  const [emblaRef, emblaApi] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", dragFree: false, startIndex: initialIndex ?? 0 });
   const [selected, setSelected] = useState(0);
   const [snaps, setSnaps] = useState<number[]>([]);
 
@@ -26,7 +26,7 @@ export function PaletteCarousel({ children, label }: { children: ReactNode[]; la
   }, [emblaApi, onSelect]);
 
   return (
-    <div className="palette-carousel" role="region" aria-roledescription="轮播" aria-label={label}>
+    <div className={`palette-carousel${compact ? " is-compact" : ""}`} role="region" aria-roledescription="轮播" aria-label={label}>
       <div className="palette-carousel-viewport" ref={emblaRef}>
         <div className="palette-carousel-track">
           {children.map((child, i) => (
@@ -35,7 +35,7 @@ export function PaletteCarousel({ children, label }: { children: ReactNode[]; la
         </div>
       </div>
       <div className="palette-carousel-bar">
-        <button type="button" className="btn btn-ghost" onClick={() => emblaApi?.scrollPrev()} disabled={selected <= 0} aria-label="上一组配色">‹ 上一组</button>
+        <button type="button" className="btn btn-ghost" onClick={() => emblaApi?.scrollPrev()} disabled={selected <= 0} aria-label="上一组配色">{compact ? "‹" : "‹ 上一组"}</button>
         <span className="palette-carousel-dots">
           {snaps.map((_, i) => (
             <button
@@ -48,7 +48,7 @@ export function PaletteCarousel({ children, label }: { children: ReactNode[]; la
             />
           ))}
         </span>
-        <button type="button" className="btn btn-ghost" onClick={() => emblaApi?.scrollNext()} disabled={selected >= snaps.length - 1} aria-label="下一组配色">下一组 ›</button>
+        <button type="button" className="btn btn-ghost" onClick={() => emblaApi?.scrollNext()} disabled={selected >= snaps.length - 1} aria-label="下一组配色">{compact ? "›" : "下一组 ›"}</button>
       </div>
     </div>
   );

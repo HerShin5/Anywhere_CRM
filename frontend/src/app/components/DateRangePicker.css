@@ -35,3 +35,5 @@
 }
 .date-range-done { color: var(--brand-strong, var(--brand)); font-weight: 700; }
 .date-range-clear:hover, .date-range-done:hover { background: var(--surface-muted); }
+.date-range-foot { align-items: center; gap: 8px; }
+.date-range-hint { flex: 1; font-size: 13px; color: var(--muted); text-align: center; }
