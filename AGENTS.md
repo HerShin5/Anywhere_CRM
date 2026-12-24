@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | sonner悬停/聚焦暂停计时回归修复（自管计时） | frontend components/Toast、self-test、AGENTS.md | 清辉代理拍板修：sonner只在鼠标悬停(expanded)暂停、键盘聚焦关闭/动作按钮不暂停，旧口径悬停/聚焦都暂停。改计时自管（sonner传duration Infinity只渲染堆叠/滑动），悬停/聚焦/页面隐藏统一暂停、移开按剩余时间恢复不重置整段；同文案同id去重替换并重置完整时长，错误12/16秒等toastAutoDismissMs口径不变，手动关闭/点动作清计时。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 登录页B黑白极简：右白底苹果输入框+黑色登录按钮，左小人保留 | frontend login-ui button/checkbox、self-test、AGENTS.md | 大哥三版预览选B：登录按钮橙色改#1d1d1f黑、hover纯黑、圆角与输入框统一rounded-xl，记住我勾选同步黑色；左半动画小人固定背景、右半固定白底、苹果输入框聚焦蓝环不变。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 5729441 登录恢复最早固定浅色（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 1671065e本地/服务器一致，gateway正式重建5729441 --no-deps带--env-file（首次npm ci失败重跑成功），backend同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200、health ok，镜像5729441/447c253/0423af6三版，磁盘37%。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 登录页恢复git最早固定浅色：标题深字+自动填充不染灰 | frontend Login/login-tailwind.css、AGENTS.md | 大哥问最早什么样有没有git：查2e8f38d移植版右半bg-background白底深字、左灰渐变动画。现右白底但标题继承深色白字、自动填充灰底白字更奇怪。标题写死text-gray-900，login-fixed锁color-scheme:light、input深字与autofill浅灰底。未部署未验收 |
