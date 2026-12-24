@@ -155,7 +155,7 @@ function CustomerRemoteSelect({ value, selected, disabled, onPick }: {
       />
       {open && (
         <div id="deal-customer-listbox" role="listbox" aria-label="客户搜索结果"
-          style={{ position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 60, maxHeight: 280, overflowY: "auto", padding: 4, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "var(--shadow-modal)" }}>
+          style={{ position: "relative", marginTop: 4, zIndex: 60, maxHeight: 220, overflowY: "auto", padding: 4, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "var(--shadow-modal)" }}>
           {shownSelected && !query && (
             <div style={{ padding: "7px 12px", fontSize: 13, color: "var(--muted)" }}>当前客户：{customerOptionLabel(shownSelected)}</div>
           )}

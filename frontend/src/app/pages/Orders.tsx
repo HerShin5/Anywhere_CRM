@@ -339,11 +339,12 @@ export function Orders() {
   const [page, setPage] = useState(1);
   // 刚新建的订单高亮：保存后清筛选回第一页并选中该行，不让它沉到后面找不到。
   const [highlightId, setHighlightId] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   useEffect(() => { setPage(1); }, [status, debouncedKeyword]);
   // 治理第3批：此前固定 pageSize=100 无翻页，超 100 笔静默看不到；现服务端分页+搜索。
-  const q = useQuery(`orders-${status}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}`, () =>
+  const q = useQuery(`orders-${status}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}-${reloadNonce}`, () =>
     apiClient<{ orders: Order[]; total: number }>(
       `/api/orders?status=${encodeURIComponent(status)}&page=${page}&pageSize=20${sort.key?`&sort=${sort.key}&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
@@ -432,6 +433,7 @@ export function Orders() {
       setPage(1);
       setHighlightId(created.order?.id || "");
       invalidateRelated("orders");
+      setReloadNonce((n) => n + 1);
       setShowCreate(false);
       setCreateForm(EMPTY_CREATE);
       toast.success(`订单「${created.order?.companyOrderNo || created.order?.orderNo || ""}」已新建，在第一页顶部。`);
