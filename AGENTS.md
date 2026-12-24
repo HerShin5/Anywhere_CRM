@@ -4,6 +4,7 @@
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
+| 2026-12-24 | 听澜🌊 | 部署 b51bc54 编辑态两小瑕疵（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 27b27fbc本地/服务器一致，gateway正式重建b51bc54 --no-deps带--env-file（构建中SSH断线、nohup后台完成），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-BjArXpvu.js与本地一致、health ok、backend近5分钟error0，镜像当前b51bc54/上一版3fea430/回滚b1175de三版（8645bb1已删、构建缓存已清），磁盘36%。frontend build+test548过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 仪表盘编辑态两小瑕疵：副标题不截断+提示不遮待办 | frontend pages/Dashboard、app.css、self-test、AGENTS.md | 大哥问两小瑕疵弄了没：编辑控件悬浮盖住本月新线索副标题致截断，改编辑态card-head顶部留46px控件行、标题副标题在其下方整行显示可换行；底部fixed提示条浮在今日待办上方，改编辑时页头副标题换成布局保存提示、不再悬浮。卡片位置顺序不变。未部署未做大哥登录态真点验收 |
 ---
 | 2026-12-24 | 听澜🌊 | 部署 3fea430 仪表盘编辑态不重排（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 e4e14325本地/服务器一致，gateway正式重建3fea430 --no-deps带--env-file（SERVICE_CRM_RELEASE_ID=3fea430覆盖），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-DFGOnAth.js与本地一致、线上CSS含dash-editing悬浮规则、health ok、backend近5分钟error0，镜像当前3fea430/上一版b1175de/回滚8645bb1三版（d647465已删、构建缓存已清），磁盘37%。frontend build+test546过。未做大哥登录态真点验收。本行仅文档 |
