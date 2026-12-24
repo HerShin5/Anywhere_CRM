@@ -483,6 +483,8 @@ th.num-r { text-align: right; }
   display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 2px 9px;
   border-radius: 999px; font-size: var(--fs-caption); font-weight: 600; line-height: 1.25;
   white-space: nowrap; flex: 0 0 auto;
+  /* 网格/表格里不被拉满整列：徽章只占文字宽，右边不留空白（日志页信息 pill 等） */
+  width: fit-content; justify-self: start;
 }
 /* 第 3 批：徽章里的圆点（方向 3 的 .badge + .dot），颜色跟徽章文字走 currentColor，各 tone 通用 */
 .badge .dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
