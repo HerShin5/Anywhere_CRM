@@ -58,8 +58,10 @@ RUN python3 -m venv /opt/scrapling-venv \
     && printf '#!/bin/sh\nexec /opt/scrapling-venv/bin/python "$@"\n' > /usr/local/bin/python3 \
     && chmod 0755 /usr/local/bin/python3 \
     && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m patchright install chromium \
-    && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright \
-    && python3 -c "import scrapling; from scrapling.fetchers import Fetcher, StealthyFetcher; print('scrapling ok')"
+    && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright
+# 自检必须单独一个 RUN：同一 shell 里 python3 路径已被 hash 缓存成
+# /usr/bin/python3，包装脚本装好也查不到 venv（2026-12-24 构建实测）。
+RUN python3 -c "import scrapling; from scrapling.fetchers import Fetcher, StealthyFetcher; print('scrapling ok')"
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
 #   1. 只装 backend 工作区的生产依赖（--workspace backend），前端 vite/react/tailwind、
