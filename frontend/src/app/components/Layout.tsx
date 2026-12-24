@@ -19,7 +19,7 @@ import { GlobalSearch } from "./GlobalSearch";
 import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, loadModuleConfig, saveModuleConfig } from "../modules/themes";
 import { TopbarActions } from "./TopbarActions";
-import type { ColorMode } from "../modules/themes";
+import type { ColorMode, PaletteId } from "../modules/themes";
 
 /**
  * 导航预取：鼠标悬停/键盘聚焦到菜单项时提前下载该页 chunk，
@@ -126,6 +126,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const moduleConfig = useModuleConfig();
   function changeColorMode(colorMode: ColorMode) {
     const next = { ...loadModuleConfig(), colorMode };
+    applyModuleConfig(next);
+    saveModuleConfig(next);
+  }
+  function changePalette(palette: PaletteId) {
+    const next = { ...loadModuleConfig(), palette };
     applyModuleConfig(next);
     saveModuleConfig(next);
   }
@@ -456,6 +461,8 @@ export function Layout({ children }: { children: ReactNode }) {
               colorMode={moduleConfig.colorMode}
               onColorMode={changeColorMode}
               weatherBg={moduleConfig.weatherBg !== false}
+              palette={moduleConfig.palette}
+              onPalette={changePalette}
               onWeatherBg={changeWeatherBg}
               onLogout={() => void logout()}
             />

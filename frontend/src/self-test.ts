@@ -52,6 +52,18 @@ function check(condition: unknown, message: string) {
   check(nginxSrc.includes("connect-src 'self' https://api.open-meteo.com https://wttr.in;"), "CSP应只放行两个天气接口");
   check(classifyWwoCode(113).kind === "sunny" && classifyWwoCode(149).kind === "fog" && classifyWwoCode(296).kind === "rain" && classifyWwoCode(338).kind === "snow", "wttr兜底代码分类应正确");
   check(!nginxSrc.includes("connect-src 'self';"), "CSP不应残留未放行天气接口的connect-src");
+  // 电影配色 3 套：顶栏可换可切回默认、语义色不动、深色变体+流动光影。
+  const cssSrc = read("./app/app.css");
+  const topbarSrc = read("./app/components/TopbarActions.tsx");
+  for (const [id, label, hex] of [["tokyo-midnight","东京午夜","#F4E6D2"],["hongkong-1962","香港1962","#B23532"],["nordic-winter","北欧冬日","#9CB8C6"]] as const) {
+    check(themesSrc.includes(id) && themesSrc.includes(label) && themesSrc.includes(hex), `电影配色应含${label}`);
+    check(cssSrc.includes(`[data-palette="${id}"]`) && cssSrc.includes(`[data-color-scheme="dark"][data-palette="${id}"]`), `${label}应有浅色+深色变体`);
+  }
+  check(topbarSrc.includes("电影配色") && topbarSrc.includes("切回原来的样子") && topbarSrc.includes("FILM_PALETTES"), "顶栏外观菜单应有电影配色与切回默认");
+  check(cssSrc.includes("@keyframes film-flow") && cssSrc.includes("color-mix(in srgb, var(--sun-bg-top"), "电影配色应有流动光影并与日出日落叠加");
+  const filmBlock = cssSrc.slice(cssSrc.indexOf("电影配色 3 套"));
+  check(!/--(green|rose|danger|info|amber):/.test(filmBlock), "电影配色不得改语义色");
+
 }
 
 // 入口：单入口 index.html 即 React 新版，标题与挂载点正确。

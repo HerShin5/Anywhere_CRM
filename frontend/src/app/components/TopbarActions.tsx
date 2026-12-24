@@ -16,9 +16,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../api";
 import { navigate } from "../router";
 import { invalidateQueries, subscribeCacheInvalidated } from "../store";
-import { COLOR_MODES } from "../modules/themes";
+import { COLOR_MODES, FILM_PALETTES } from "../modules/themes";
 import { currentWeatherLabel } from "../modules/weather-bg";
-import type { ColorMode } from "../modules/themes";
+import type { ColorMode, PaletteId } from "../modules/themes";
 import { ICONS } from "./icons";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import {
@@ -30,7 +30,7 @@ import {
 
 const THEME_ICON: Record<ColorMode, string> = { auto: "sunrise", light: "sun", dark: "moon", system: "monitor" };
 
-function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg }: { colorMode: ColorMode; onChange: (m: ColorMode) => void; weatherBg: boolean; onWeatherBg: (v: boolean) => void }) {
+function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg, palette, onPalette }: { colorMode: ColorMode; onChange: (m: ColorMode) => void; weatherBg: boolean; onWeatherBg: (v: boolean) => void; palette: PaletteId; onPalette: (p: PaletteId) => void }) {
   const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[0];
   const Icon = ICONS[THEME_ICON[colorMode]] ?? ICONS.monitor;
   return (
@@ -66,6 +66,23 @@ function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg }: { colorMode:
                 </DropdownMenuPrimitive.RadioItem>
               );
             })}
+          </DropdownMenuPrimitive.RadioGroup>
+
+          <DropdownMenuPrimitive.Separator className="topbar-menu-separator" />
+          <div className="topbar-menu-group-label">电影配色</div>
+          <DropdownMenuPrimitive.RadioGroup value={palette} onValueChange={(v) => onPalette(v as PaletteId)}>
+            <DropdownMenuPrimitive.RadioItem value="graphite-amber" className={`topbar-menu-item${palette === "graphite-amber" ? " is-active" : ""}`}>
+              <span className="film-swatches" aria-hidden="true"><i style={{ background: "#F5F5F4" }} /><i style={{ background: "#0071E3" }} /><i style={{ background: "#262626" }} /></span>
+              <span className="topbar-menu-item-main"><span>默认</span><span className="topbar-menu-item-hint">切回原来的样子</span></span>
+              {palette === "graphite-amber" && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
+            </DropdownMenuPrimitive.RadioItem>
+            {FILM_PALETTES.map((film) => (
+              <DropdownMenuPrimitive.RadioItem key={film.id} value={film.id} className={`topbar-menu-item${palette === film.id ? " is-active" : ""}`}>
+                <span className="film-swatches" aria-hidden="true">{film.swatches.map((c) => <i key={c} style={{ background: c }} />)}</span>
+                <span className="topbar-menu-item-main"><span>{film.label}</span><span className="topbar-menu-item-hint">{film.hint}</span></span>
+                {palette === film.id && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
+              </DropdownMenuPrimitive.RadioItem>
+            ))}
           </DropdownMenuPrimitive.RadioGroup>
           <DropdownMenuPrimitive.Separator className="topbar-menu-separator" />
           <DropdownMenuPrimitive.CheckboxItem
@@ -304,18 +321,20 @@ function AvatarMenu({ name, role, onLogout }: { name: string; role: string; onLo
 }
 
 export function TopbarActions({
-  user, colorMode, onColorMode, weatherBg, onWeatherBg, onLogout,
+  user, colorMode, onColorMode, weatherBg, onWeatherBg, palette, onPalette, onLogout,
 }: {
   user: { name: string; role: string } | null;
   colorMode: ColorMode;
   onColorMode: (m: ColorMode) => void;
   weatherBg: boolean;
   onWeatherBg: (v: boolean) => void;
+  palette: PaletteId;
+  onPalette: (p: PaletteId) => void;
   onLogout: () => void;
 }) {
   return (
     <div className="topbar-actions">
-      <ThemeMenu colorMode={colorMode} onChange={onColorMode} weatherBg={weatherBg} onWeatherBg={onWeatherBg} />
+      <ThemeMenu colorMode={colorMode} onChange={onColorMode} weatherBg={weatherBg} onWeatherBg={onWeatherBg} palette={palette} onPalette={onPalette} />
       {user && <NotificationBell />}
       {user && <AvatarMenu name={user.name} role={user.role} onLogout={onLogout} />}
     </div>
