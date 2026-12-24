@@ -28,7 +28,7 @@ const emptyForm = { title: "", customer: "", country: "", product: "", industry:
 
 export function Cases() {
   const { user } = useAuth();
-  const canWrite = user?.role === "super_admin";
+  const [serverCanWrite, setServerCanWrite] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<CaseStudy | null>(null);
@@ -37,7 +37,13 @@ export function Cases() {
   const [busyId, setBusyId] = useState("");
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
-  const q = useQuery("cases", () => apiClient<{ caseStudies: CaseStudy[] }>("/api/case-studies"));
+  const q = useQuery("cases", async () => {
+    const data = await apiClient<{ caseStudies: CaseStudy[]; canWrite?: boolean }>("/api/case-studies");
+    setServerCanWrite(data.canWrite === true);
+    return data;
+  });
+  // 本地角色与服务端 canWrite 双守：任一不是超管，新建入口/弹窗都不露。
+  const canWrite = user?.role === "super_admin" && serverCanWrite;
   const rows = useMemo(() => {
     // 非超管只看已发布：后端已过滤，前端再守一道防缓存/旧数据露草稿。
     const list = (q.data?.caseStudies ?? []).filter((c) => canWrite || c.status === "published");

@@ -117,7 +117,11 @@ export function Members() {
   const canManageMembers = user && ["super_admin", "admin", "manager"].includes(user.role);
   // 与后端 canManageAccount/canManageRole 管理线同口径。
   const canManageTarget = (m: Member) => Boolean(user && (m.id === user.id || (manageableRoles[user.role] || []).includes(m.role)));
-  const assignableRoles = MEMBER_ROLES.filter((r) => (manageableRoles[user?.role || ""] || []).includes(r.value));
+  // 本地管理线与服务端下发取交集：主管只剩业务员，主管/财务不进下拉。
+  const serverAssignable = q.data?.assignableRoles;
+  const assignableRoles = MEMBER_ROLES.filter((r) =>
+    (manageableRoles[user?.role || ""] || []).includes(r.value)
+    && (!serverAssignable || serverAssignable.includes(r.value)));
 
   // 防锁死（与后端 isLastActiveAdmin 同口径）：不能停用/删除自己，
   // 也不能停用/删除/降级最后一个在用的管理员（admin/super_admin）。
@@ -462,9 +466,11 @@ export function Members() {
                 const label = pw.length < 8 ? "太短，至少 8 位" : score <= 2 ? "强度：弱，建议加数字/大小写/符号" : score <= 3 ? "强度：中" : "强度：强";
                 return <span style={{ fontSize: 13, color: pw.length < 8 ? "var(--rose)" : "var(--muted)" }}>{label}（要求：至少 8 位）</span>; })()}
             </label>
+            {/* 角色改不了（编辑自己/超管/最后管理员）时整块隐藏，不露当前主管/财务补位选项 */}
+            {(showCreate || (editing && editing.id !== user?.id && editing.role !== "super_admin" && !isLastAdmin(editing))) && (
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.id === user?.id || editing?.role === "super_admin" || (editing ? isLastAdmin(editing) : false)}>
+              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                 {/* 当前角色不在选项里（超级管理员/已停用自定义/总览未加载）时补 option 显示，不空白 */}
                 {!assignableRoles.some((r) => r.value === form.role) && !customRoles.some((r) => `custom:${r.id}` === form.role) && (
                   <option value={form.role}>
@@ -487,6 +493,7 @@ export function Members() {
                 <span style={{ fontSize: 13, color: "var(--muted)" }}>自定义角色只有管理员能指派（去「成员授权」页），这里只能选基础角色。</span>
               )}
             </label>
+            )}
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               团队（部门）
               <Select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
