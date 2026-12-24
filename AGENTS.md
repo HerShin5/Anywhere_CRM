@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 全查整批：无权限按钮隐藏/供应商产品权限一致/提醒本人/团队文案/翻译历史隔离/技能企微骨架 | frontend Suppliers/Products/Reports/Files/SalesSkillCenter/Wecom、backend translation/workspace、AGENTS.md | 供应商财务只读隐藏新建编辑删除、产品主管以上才写业务员财务只读隐藏按钮、报表导出业务员隐藏；报表/文件团队文案业务员改本人范围；提醒列表业务员只看本人；翻译历史/删除除超管只看本人；销售技能/企微加载Spinner换骨架。列表自动刷新已随上批客户订单reloadNonce。frontend build+test、backend build过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 业务员虚拟数据三问题：新建客户/订单列表强制刷新+订单客户名同步+商机选客户下拉不遮标题 | frontend Customers/Orders/Deals/query-cache、AGENTS.md | 新建清筛选回第一页时查询键不变/竞态致列表不自动刷新：客户/订单加reloadNonce进查询键新建递增强制重取；客户改名只失效customers不失效orders致订单客户名滞后：RELATED customers加orders且客户新建/编辑走invalidateRelated；商机选客户下拉absolute浮层遮下方标题字段：改relative在流内推开下方内容、maxHeight220。frontend build+test559过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 业务员权限整批：企微/资料维护/计划任务对业务员隐藏+KPI本人范围文案 | frontend router/Dashboard、backend role-gate、AGENTS.md | 业务员验收发现集成设置企微与资料维护、系统管理计划任务不应业务员可见：router三路由去sales、后端role-gate对应前缀改MANAGER_UP防直达，竞争/供应商/公池保留；仪表盘KPI业务员改我的客户/我的线索/我的活跃商机/我的在途金额+本人范围，主管以上仍团队范围。frontend build+test559、backend build过。未部署未做登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 47de098 登录聚焦圆角（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 e74c198b本地/服务器一致，gateway正式重建47de098 --no-deps带--env-file（首次npm ci失败重跑成功），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-AoxUDWFy.js与本地一致、Login chunk 200、health ok、backend近5分钟error0，镜像47de098/016ee04/1b51057三版，磁盘37%。frontend build+test559过。未做大哥登录态真点验收。本行仅文档 |

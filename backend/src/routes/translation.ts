@@ -149,7 +149,7 @@ offset: z.coerce.number().int().min(0).default(0)
 const query = schema.parse(req.query);
 const store = ensureTranslationCollections(getStore());
 
-let items = store.translationHistory.filter((item) => item.teamId === req.user!.teamId);
+let items = store.translationHistory.filter((item) => item.teamId === req.user!.teamId && (req.user!.role === "super_admin" || item.ownerId === req.user!.id));
 if (query.channel) items = items.filter((item) => item.channel === query.channel);
 if (query.customerId) items = items.filter((item) => item.customerId === query.customerId);
 if (query.leadId) items = items.filter((item) => item.leadId === query.leadId);
@@ -168,7 +168,7 @@ res.json({ items: page, total, limit: query.limit, offset: query.offset});
 /** 删除一条翻译历史（本团队内，2026-12-23 审查残留清理入口）。 */
 app.delete("/api/translation/history/:id", requireAuth, asyncRoute(async (req, res) => {
 const store = ensureTranslationCollections(getStore());
-const idx = store.translationHistory.findIndex((item) => item.id === req.params.id && item.teamId === req.user!.teamId);
+const idx = store.translationHistory.findIndex((item) => item.id === req.params.id && item.teamId === req.user!.teamId && (req.user!.role === "super_admin" || item.ownerId === req.user!.id));
 if (idx < 0) { res.status(404).json({ message: "翻译记录不存在" }); return; }
 store.translationHistory.splice(idx, 1);
 await store.persist();

@@ -218,7 +218,7 @@ export function Wecom() {
 
       <Card title="会话摘要">
         {messagesQ.loading ? (
-          <Spinner />
+          <div className="skeleton-wrap" role="status" aria-label="加载中"><div className="skeleton skeleton-row" style={{width:"70%"}} /><div className="skeleton skeleton-row" style={{width:"90%"}} /><div className="skeleton skeleton-row" style={{width:"55%"}} /></div>
         ) : messagesQ.error ? (
           <ErrorState error={messagesQ.error} onRetry={() => messagesQ.refetch()} />
         ) : messages.length === 0 ? (
@@ -256,7 +256,7 @@ export function Wecom() {
 
       <Card title="指令回调端点">
         {endpointsQ.loading ? (
-          <Spinner />
+          <div className="skeleton-wrap" role="status" aria-label="加载中"><div className="skeleton skeleton-row" style={{width:"70%"}} /><div className="skeleton skeleton-row" style={{width:"90%"}} /><div className="skeleton skeleton-row" style={{width:"55%"}} /></div>
         ) : endpointsQ.error ? (
           <ErrorState error={endpointsQ.error} onRetry={() => endpointsQ.refetch()} />
         ) : endpoints.length === 0 ? (
