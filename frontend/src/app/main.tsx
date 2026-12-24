@@ -44,6 +44,7 @@ const LeadFinder = lazy(() => import("./pages/LeadFinder").then((m) => ({ defaul
 const ProspectList = lazy(() => import("./pages/ProspectList").then((m) => ({ default: m.ProspectList })));
 const AutoFlow = lazy(() => import("./pages/AutoFlow").then((m) => ({ default: m.AutoFlow })));
 const LeadAds = lazy(() => import("./pages/LeadAds").then((m) => ({ default: m.LeadAds })));
+const IndependentSites = lazy(() => import("./pages/IndependentSites").then((m) => ({ default: m.IndependentSites })));
 const WhatsAppPlugin = lazy(() => import("./pages/WhatsAppPlugin").then((m) => ({ default: m.WhatsAppPlugin })));
 const Exchange = lazy(() => import("./pages/Exchange").then((m) => ({ default: m.Exchange })));
 const IntegrationCenter = lazy(() => import("./pages/IntegrationCenter").then((m) => ({ default: m.IntegrationCenter })));
@@ -256,6 +257,7 @@ function AppInner() {
       {route.name === "prospect-list" && <ProspectList />}
       {route.name === "auto-flow" && <AutoFlow />}
       {route.name === "lead-ads" && <LeadAds />}
+      {route.name === "independent-sites" && <IndependentSites />}
       {route.name === "whatsapp-plugin" && <WhatsAppPlugin />}
       {route.name === "exchange" && <Exchange />}
       {route.name === "integration-center" && <IntegrationCenter />}

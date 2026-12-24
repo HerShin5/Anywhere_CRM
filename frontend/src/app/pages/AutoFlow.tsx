@@ -43,6 +43,10 @@ interface AutoSearchStats {
   totalRuns?: number;
   totalCandidates?: number;
   totalSynced?: number;
+  totalFound?: number;
+  totalAdded?: number;
+  totalDuplicates?: number;
+  activeConfigs?: number;
   [key: string]: unknown;
 }
 
@@ -274,6 +278,27 @@ export function AutoFlow() {
           <Button magnetic onClick={openCreate}>新建规则</Button>
         </div>
       </div>
+
+      <Card title="获客流水线" sub="搜索 → 候选 → 进线索，每步真实计数">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
+          {[
+            ["自动搜客规则", `${configs.length} 条`, "定好行业地区关键词"],
+            ["累计运行", `${stats?.totalRuns ?? 0} 次`, "手动触发搜索"],
+            ["找到候选", `${stats?.totalFound ?? stats?.totalCandidates ?? 0} 条`, "搜到的公司"],
+            ["已进线索", `${stats?.totalAdded ?? stats?.totalSynced ?? 0} 条`, "同步进 CRM 跟进"],
+            ["去重跳过", `${stats?.totalDuplicates ?? 0} 条`, "重复的不重复建"],
+          ].map(([label, value, hint], i, arr) => (
+            <div key={label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: "12px 16px", minWidth: 120 }}>
+                <div style={{ fontSize: 13, color: "var(--muted)" }}>{label}</div>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>{value}</div>
+                <div style={{ fontSize: 13, color: "var(--muted)" }}>{hint}</div>
+              </div>
+              {i < arr.length - 1 && <span aria-hidden style={{ color: "var(--muted)", fontSize: 18 }}>→</span>}
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <NotEnabledNotice title="定时自动获客未开通（建设中）。" badge="建设中">
         规则可以先建好、手动点「立即运行」搜客；「每 N 小时自动跑」的定时调度后端还没接通，
