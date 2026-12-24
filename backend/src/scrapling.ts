@@ -286,7 +286,9 @@ export async function scrapeUrl(teamId: string, input: ScrapeInput): Promise<Scr
   if (!config.enabled) throw new Error("Scrapling 未启用：请先在设置里启用");
   const url = input.url.trim();
   // SSRF：只允许公网地址，内网/localhost/云元数据一律拒绝。
-  await assertPublicHttpUrl(url);
+  // 抓公开网页允许 example.com 等保留域名（有真实页面，常拿来验证爬虫通不通；
+  // 2026-12-24 实测：自动流规则抓 example.com 被占位拦截、候选 0 且失败不露面）。
+  await assertPublicHttpUrl(url, { allowPlaceholder: true });
   const selectors = validateSelectors(input.selectors ?? []);
   const limit = Math.min(config.maxItems, Math.max(1, input.limit ?? config.maxItems));
   const useStealth = input.useStealth ?? config.useStealth;

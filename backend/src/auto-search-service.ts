@@ -327,6 +327,9 @@ export interface AutoSearchConfigListItem extends AutoSearchConfig {
   lastRunAt?: string;
   lastRunStatus?: string;
   lastFound?: number;
+  /** 最近一次运行新增候选数 / 失败原因（列表直接露面，别让失败只躺在运行记录里） */
+  lastRunNewAdded?: number;
+  lastRunError?: string;
   /** 最近一次运行的分源账（原始/入池/各类剔除+原因） */
   lastRunSourceStats?: AutoSearchRun["sourceStats"];
   totalFound: number;
@@ -347,6 +350,8 @@ export function listAutoSearchConfigs(teamId: string): AutoSearchConfigListItem[
         lastRunAt: last?.finishedAt || last?.startedAt,
         lastRunStatus: last?.status,
         lastFound: last?.totalFound,
+        lastRunNewAdded: last?.newAdded,
+        lastRunError: last?.errorMessage,
         lastRunSourceStats: last?.sourceStats,
         totalFound: runs.reduce((sum, r) => sum + (r.totalFound || 0), 0),
         candidateCount: [...autoSearchCandidates.values()]

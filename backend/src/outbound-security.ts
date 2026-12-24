@@ -23,9 +23,12 @@ export function isPlaceholderHostname(hostname: string): boolean {
     || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".localhost");
 }
 
-export async function assertPublicHost(rawHost: string) {
+export async function assertPublicHost(rawHost: string, options: { allowPlaceholder?: boolean } = {}) {
   const hostname = String(rawHost || "").trim().toLowerCase().replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
-  if (isPlaceholderHostname(hostname)) {
+  // allowPlaceholder 只给公开网页抓取用：example.com 等保留域名有真实公网页面，
+  // 抓它验证爬虫通不通是正当用途（仍走下面的公网解析校验，私网照样拒绝）。
+  // SMTP/模型等服务地址配置不传此项，占位地址照样拦截，防把假地址存进配置。
+  if (!options.allowPlaceholder && isPlaceholderHostname(hostname)) {
     throw new Error(`这是占位示例地址（${hostname}），不是真实服务地址，请填真实地址后再保存`);
   }
   if (!hostname || /[\s\/?#@\\]/.test(hostname)
@@ -43,7 +46,7 @@ export async function assertPublicHost(rawHost: string) {
   return hostname;
 }
 
-export async function assertPublicHttpUrl(rawUrl: string) {
+export async function assertPublicHttpUrl(rawUrl: string, options: { allowPlaceholder?: boolean } = {}) {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -53,7 +56,7 @@ export async function assertPublicHttpUrl(rawUrl: string) {
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new Error("只允许不含账号密码的 HTTP/HTTPS 公网地址");
   }
-  await assertPublicHost(url.hostname);
+  await assertPublicHost(url.hostname, options);
   return url;
 }
 
