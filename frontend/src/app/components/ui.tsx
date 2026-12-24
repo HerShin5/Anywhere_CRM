@@ -379,13 +379,23 @@ const SELECT_EMPTY = "__anywhere_empty__";
  * body 的 pointer-events:none / 滚动锁留在页面上，表现为一层看不见的
  * 遮罩挡住点击。浮层全关后清掉这些残留；还有弹窗/下拉开着时不动。 */
 export function clearRadixOverlayResidue() {
-  window.setTimeout(() => {
-    if (document.querySelector('[role="dialog"], .select-content, [data-radix-popper-content-wrapper]')) return;
-    if (document.body.style.pointerEvents === "none") document.body.style.pointerEvents = "";
-    document.body.removeAttribute("data-scroll-locked");
-    if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
-  }, 0);
+  // 两个下拉/弹窗同时开时，先关的那个清理会被仍开着的层否决；
+  // 只试一次就会把 body 锁残留到最后。分段重试到浮层全关为止，
+  // 还有层开着时绝不清（那是模态正常锁），全关后才清残留。
+  for (const delay of [0, 80, 250, 600, 1200]) {
+    window.setTimeout(() => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], .select-content, .topbar-dropdown, .dp-panel, .gs-backdrop, .modal-backdrop')) return;
+      if (document.body.style.pointerEvents === "none") document.body.style.pointerEvents = "";
+      document.body.removeAttribute("data-scroll-locked");
+      if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+    }, delay);
+  }
 }
+/** 下拉单开注册表：普通下拉 Portal 挂 body、长搜索下拉挂弹窗内，
+ * 两层不在同一 DismissableLayer，弹窗内先开普通再开长下拉会两个同时打开
+ * （本地 harness 实测 selects=2、scroll-locked=3），Esc 还关不干净。
+ * 开一个先关掉其他所有下拉，只留一个。 */
+const openSelectClosers = new Set<() => void>();
 /** Radix Select 默认模态：Content 对 Tab 直接 preventDefault（源码如此设计），
  * 焦点困在下拉里，与原生 select 的 Tab 关闭并移到下一控件不一致。
  * 全站统一口径：Tab/Shift+Tab 关闭下拉、不改值（不触发 onValueChange），
@@ -443,6 +453,12 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const emptyLabel = options.find((o) => o.value === "")?.label;
   const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
   const searchable = options.length > 12;
+  const closeSelf = useCallback(() => { setOpen(false); setQuery(""); clearRadixOverlayResidue(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    openSelectClosers.add(closeSelf);
+    return () => { openSelectClosers.delete(closeSelf); };
+  }, [open, closeSelf]);
   useEffect(() => () => clearRadixOverlayResidue(), []);
   useEffect(() => {
     if (!open || !searchable) return;
@@ -469,7 +485,10 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
         // 挂进弹窗容器内才与弹窗同层，搜索框可聚焦输入（弹窗外仍挂 body）。
         // 只有带搜索框的长下拉才挂进弹窗（焦点陷阱会抢搜索框焦点）；
         // 普通下拉挂 body，弹窗关闭卸载时不把下拉浮层/遮罩残留在弹窗里。
-        if (next) setPortalContainer(searchable ? triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null : null);
+        if (next) {
+          for (const closeOther of Array.from(openSelectClosers)) if (closeOther !== closeSelf) closeOther();
+          setPortalContainer(searchable ? triggerRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null : null);
+        }
         setOpen(next); if (!next) { setQuery(""); clearRadixOverlayResidue(); }
       }}
       value={current}
@@ -501,7 +520,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
           onKeyDown={(e) => {
             if (e.key === "Tab") {
               e.preventDefault();
-              setOpen(false);
+              closeSelf();
               focusAdjacentToSelect(triggerRef.current, e.shiftKey);
               return;
             }
@@ -518,12 +537,12 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   e.stopPropagation();
-                  if (e.key === "Escape") { e.preventDefault(); setOpen(false); setQuery(""); triggerRef.current?.focus(); }
-                  if (e.key === "Tab") { e.preventDefault(); setOpen(false); setQuery(""); focusAdjacentToSelect(triggerRef.current, e.shiftKey); }
+                  if (e.key === "Escape") { e.preventDefault(); closeSelf(); triggerRef.current?.focus(); }
+                  if (e.key === "Tab") { e.preventDefault(); closeSelf(); focusAdjacentToSelect(triggerRef.current, e.shiftKey); }
                   if (e.key === "Enter") {
                     e.preventDefault();
                     const first = visibleOptions.find((o) => !o.disabled);
-                    if (first) { const real = first.value; setInnerValue(real); onChange?.({ target: { value: real }, currentTarget: { value: real } } as never); setOpen(false); setQuery(""); }
+                    if (first) { const real = first.value; setInnerValue(real); onChange?.({ target: { value: real }, currentTarget: { value: real } } as never); closeSelf(); }
                   }
                   if (e.key === "ArrowDown") { e.preventDefault(); e.currentTarget.closest('[role="listbox"]')?.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')?.focus(); }
                 }} />

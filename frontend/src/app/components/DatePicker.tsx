@@ -11,7 +11,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./DatePicker.css";
-import { floatingPanelPosition, isPlainEnter } from "./ui";
+import { clearRadixOverlayResidue, floatingPanelPosition, isPlainEnter } from "./ui";
 
 interface DatePickerProps {
   value: string;
@@ -168,6 +168,7 @@ function useCloseAndRefocus(setOpen: (open: boolean) => void, inputRef: React.Re
   const suppressFocusOpen = useRef(false);
   const closeAndRefocus = () => {
     setOpen(false);
+    clearRadixOverlayResidue();
     suppressFocusOpen.current = true;
     inputRef.current?.focus();
     window.setTimeout(() => { suppressFocusOpen.current = false; }, 0);
@@ -199,7 +200,7 @@ export function DatePicker({ value, onChange, placeholder = "年/月/日", disab
   const [focusDate, setFocusDate] = useState(value || today);
   const { wrapRef, inputRef, pos } = usePanel(open, 332);
   const { closeAndRefocus, onInputFocus } = useCloseAndRefocus(setOpen, inputRef);
-  useCloseOnOutside(open, wrapRef, () => setOpen(false), closeAndRefocus);
+  useCloseOnOutside(open, wrapRef, () => { setOpen(false); clearRadixOverlayResidue(); }, closeAndRefocus);
   const openPicker = () => {
     if (disabled) return;
     const base = parsed || parseDate(today)!;
@@ -243,7 +244,7 @@ export function DateTimePicker({ value, onChange, placeholder = "年/月/日 时
   const [focusDate, setFocusDate] = useState(datePart || today);
   const { wrapRef, inputRef, pos } = usePanel(open, 384);
   const { closeAndRefocus, onInputFocus } = useCloseAndRefocus(setOpen, inputRef);
-  useCloseOnOutside(open, wrapRef, () => setOpen(false), closeAndRefocus);
+  useCloseOnOutside(open, wrapRef, () => { setOpen(false); clearRadixOverlayResidue(); }, closeAndRefocus);
   const openPicker = () => {
     if (disabled) return;
     const b = parseDate(datePart) || parseDate(today)!;

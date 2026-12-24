@@ -17,7 +17,7 @@ import { DEAL_STAGES, api, apiClient } from "../api";
 import type { Customer, Deal, DealStage } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
-import { Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, formSnapshot, isFormDirty } from "../components/ui";
+import { Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, clearRadixOverlayResidue, formSnapshot, isFormDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { DatePicker } from "../components/DatePicker";
 import { confirmDialog } from "../components/Confirm";
@@ -237,7 +237,7 @@ function DealActionsMenu({ deal, canDelete, busy, onEdit, onArchive, onRemove, o
     <div className="deal-actions">
       <button type="button" className="deal-edit-btn" disabled={busy} aria-label={`编辑商机：${deal.title}`}
         onClick={() => onEdit(deal)} onDragStart={(e) => e.preventDefault()}>{busy ? "处理中…" : "编辑"}</button>
-    <DropdownMenuPrimitive.Root modal={false}>
+    <DropdownMenuPrimitive.Root modal={false} onOpenChange={(open) => { if (!open) clearRadixOverlayResidue(); }}>
       <DropdownMenuPrimitive.Trigger asChild>
         <button className="deal-more-btn" disabled={busy} aria-label={`更多操作：${deal.title}`} title={busy ? "阶段变更处理中，请稍等" : "改阶段 / 丢单复盘 / 重新打开 / 归档 / 删除"}
           onDragStart={(e) => e.preventDefault()}>更多</button>

@@ -7,6 +7,7 @@ import { DayPicker, type DateRange } from "react-day-picker";
 import { zhCN } from "date-fns/locale/zh-CN";
 import "react-day-picker/style.css";
 import "./DateRangePicker.css";
+import { clearRadixOverlayResidue } from "./ui";
 
 function parse(v: string): Date | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
@@ -28,12 +29,13 @@ export default function DateRangePicker({ from, to, onChange }: {
   // 不信 day-picker range 的 onSelect（首点会给 from=to 同一天导致误关），自己记草稿。
   const [draftFrom, setDraftFrom] = useState<Date | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const close = () => { setOpen(false); clearRadixOverlayResidue(); };
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!wrapRef.current?.contains(e.target as Node)) close();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
@@ -61,16 +63,16 @@ export default function DateRangePicker({ from, to, onChange }: {
               const [a, b] = draftFrom <= day ? [draftFrom, day] : [day, draftFrom];
               onChange(fmt(a), fmt(b));
               setDraftFrom(undefined);
-              setOpen(false);
+              close();
             }}
           />
           <div className="date-range-foot">
             <button type="button" className="date-range-clear"
-              onClick={() => { onChange("", ""); setDraftFrom(undefined); setOpen(false); }}>清除日期</button>
+              onClick={() => { onChange("", ""); setDraftFrom(undefined); close(); }}>清除日期</button>
             <span className="date-range-hint">{draftFrom ? `已选开始 ${fmt(draftFrom)}，再点结束日期` : "点开始日期，再点结束日期"}</span>
             <button type="button" className="date-range-done" onClick={() => {
               if (draftFrom) { onChange(fmt(draftFrom), fmt(draftFrom)); setDraftFrom(undefined); }
-              setOpen(false);
+              close();
             }}>完成</button>
           </div>
         </div>

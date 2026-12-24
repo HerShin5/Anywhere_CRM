@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { apiClient } from "../api";
 import type { GlobalSearchItem, GlobalSearchResult } from "../api";
 import { navigate } from "../router";
-import { useDebouncedValue } from "./ui";
+import { clearRadixOverlayResidue, useDebouncedValue } from "./ui";
 import { ICONS } from "./icons";
 
 const CmdkSearchPanel = lazy(() => import("./CmdkSearchPanel").then((m) => ({ default: m.CmdkSearchPanel })));
@@ -28,6 +28,7 @@ export function GlobalSearch() {
   // 输入框卸载后浏览器可能异步把焦点还给入口，故立即 + 下一帧各 blur 一次。
   const closeSearch = () => {
     setOpen(false);
+    clearRadixOverlayResidue();
     entryRef.current?.blur();
     requestAnimationFrame(() => entryRef.current?.blur());
   };

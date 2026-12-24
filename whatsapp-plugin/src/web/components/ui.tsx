@@ -1,4 +1,4 @@
-import { Children, isValidElement, type PropsWithChildren, type ReactNode, type SelectHTMLAttributes, useId, useMemo, useRef, useState } from "react";
+import { Children, isValidElement, type PropsWithChildren, type ReactNode, type SelectHTMLAttributes, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
 import * as SelectPrimitive from "@radix-ui/react-select";
@@ -26,6 +26,20 @@ export function accountStatusLabel(status: string): string {
  * <option> 子节点、value/defaultValue/name/required 与 onChange(e.target.value)，
  * 表单 FormData 仍能取到值（Radix 隐藏域）。空值选项用哨兵映射。 */
 const SELECT_EMPTY = "__anywhere_empty__";
+/** 下拉遮罩残留兜底（与主站同口径）：两个下拉/弹窗同时开时先关的清理
+ * 会被仍开着的层否决，分段重试到浮层全关才清 body 锁残留。 */
+export function clearRadixOverlayResidue() {
+  for (const delay of [0, 80, 250, 600, 1200]) {
+    window.setTimeout(() => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], .select-content, .modal-backdrop')) return;
+      if (document.body.style.pointerEvents === "none") document.body.style.pointerEvents = "";
+      document.body.removeAttribute("data-scroll-locked");
+      if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+    }, delay);
+  }
+}
+/** 下拉单开注册表：开一个关其他，防两个下拉同时打开。 */
+const openSelectClosers = new Set<() => void>();
 /** Radix Select 默认模态：Content 对 Tab 直接 preventDefault（源码如此设计），
  * 焦点困在下拉里，与原生 select 的 Tab 关闭并移到下一控件不一致。
  * 全站统一口径：Tab/Shift+Tab 关闭下拉、不改值（不触发 onValueChange），
@@ -79,10 +93,21 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   const matched = options.some((o) => toRadix(o.value) === current);
   const emptyLabel = options.find((o) => o.value === "")?.label;
   const placeholder = matched ? emptyLabel : value ? String(value) : emptyLabel ?? "请选择";
+  const closeSelf = useCallback(() => { setOpen(false); clearRadixOverlayResidue(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    openSelectClosers.add(closeSelf);
+    return () => { openSelectClosers.delete(closeSelf); };
+  }, [open, closeSelf]);
+  useEffect(() => () => clearRadixOverlayResidue(), []);
   return (
     <SelectPrimitive.Root
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) for (const closeOther of Array.from(openSelectClosers)) if (closeOther !== closeSelf) closeOther();
+        setOpen(next);
+        if (!next) clearRadixOverlayResidue();
+      }}
       value={current}
       defaultValue={value === undefined && defaultValue !== undefined ? toRadix(defaultValue) : undefined}
       disabled={disabled}
@@ -103,7 +128,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
           onKeyDown={(e) => {
             if (e.key === "Tab") {
               e.preventDefault();
-              setOpen(false);
+              closeSelf();
               focusAdjacentToSelect(triggerRef.current, e.shiftKey);
               return;
             }
@@ -141,6 +166,7 @@ export function Modal({
   onClose,
   width = "520px"
 }: PropsWithChildren<{ title: string; onClose(): void; width?: string }>) {
+  useEffect(() => () => clearRadixOverlayResidue(), []);
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
