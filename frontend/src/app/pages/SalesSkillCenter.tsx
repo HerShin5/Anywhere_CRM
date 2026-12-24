@@ -260,7 +260,7 @@ export function SalesSkillCenter() {
       )}
 
       <PageRelationNotice links={[{ label: "智能体技能", path: "/agent-skills" }, { label: "销售训练", path: "/sales-distillation" }]}>
-        本页给销售看内置技能、自建 Skill（已发布的）和训练批次；自建 Skill 上架维护（管理员）去「智能体技能」，发布后会出现在这里，蒸馏打法去「销售训练」。
+        本页看内置技能、已发布 Skill 和训练批次；蒸馏打法去「销售训练」。
       </PageRelationNotice>
       <div className="toolbar" style={{ display: "flex", gap: 8 }}>
         <Button variant={tab === "skills" ? "primary" : "subtle"} onClick={() => setTab("skills")}>

@@ -61,12 +61,12 @@ export function useIntegrationPreference() {
   return useQuery({ queryKey: queryKeys.integrationPreference, queryFn: api.integrationPreference });
 }
 
-export function useMetaApps() {
-  return useQuery({ queryKey: queryKeys.metaApps, queryFn: api.metaApps });
+export function useMetaApps(enabled = true) {
+  return useQuery({ queryKey: queryKeys.metaApps, queryFn: api.metaApps, enabled });
 }
 
-export function useMetaConfigurations() {
-  return useQuery({ queryKey: queryKeys.metaConfigurations, queryFn: api.metaConfigurations });
+export function useMetaConfigurations(enabled = true) {
+  return useQuery({ queryKey: queryKeys.metaConfigurations, queryFn: api.metaConfigurations, enabled });
 }
 
 export function useRealtimeInvalidation(onEvent?: (event: RealtimeEvent) => void): void {

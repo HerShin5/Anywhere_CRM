@@ -38,6 +38,12 @@ function clearTimer(id: string) {
   const timer = timers.get(id);
   if (timer?.timeout) clearTimeout(timer.timeout);
   timers.delete(id);
+  // toast 在光标/焦点下消失时 mouseleave/blur 可能不触发，暂停态会卡死后续提示；
+  // 没有存活提示时复位悬停/聚焦暂停，页面隐藏仍按真实可见性走。
+  if (timers.size === 0) {
+    pauseSources.hover = false;
+    pauseSources.focus = false;
+  }
 }
 
 function armTimer(id: string, timer: ToastTimer) {

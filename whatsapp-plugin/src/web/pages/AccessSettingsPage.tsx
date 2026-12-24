@@ -31,7 +31,8 @@ import {
   useAccounts,
   useIntegrationPreference,
   useMetaApps,
-  useMetaConfigurations
+  useMetaConfigurations,
+  useMe
 } from "../data";
 import { Select, EmptyState, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
@@ -114,8 +115,12 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const preferenceQuery = useIntegrationPreference();
-  const metaAppsQuery = useMetaApps();
-  const metaConfigurationsQuery = useMetaConfigurations();
+  // 接入凭据（Meta App Secret / Verify Token / Access Token / Webhook）只给超管看和改；
+  // 其他角色不请求、不显示凭据区，只保留接入策略与通道说明。
+  const meQuery = useMe();
+  const canSeeCredentials = meQuery.data?.role === "super_admin";
+  const metaAppsQuery = useMetaApps(canSeeCredentials);
+  const metaConfigurationsQuery = useMetaConfigurations(canSeeCredentials);
   const appFormRef = useRef<HTMLFormElement>(null);
   const [selectedMetaAccountId, setSelectedMetaAccountId] = useState<string>();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -356,7 +361,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
           </section>
         </div>
 
-        <div className="settings-column access-config-column">
+        {canSeeCredentials && <div className="settings-column access-config-column">
           <section className="settings-section">
             <header><AppWindow size={18} /><div><h2>Meta App</h2><p>服务端加密保存凭据，浏览器只接收掩码和 Webhook 路径</p></div></header>
             <form ref={appFormRef} className="settings-fields" onSubmit={submitMetaApp}>
@@ -424,7 +429,7 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
               <div><Webhook size={15} /><span>生产环境需使用 HTTPS 回调、Webhook 验签、最小权限和 Token 轮换。</span></div>
             </div>
           </section>
-        </div>
+        </div>}
       </div>
     </div>
   );

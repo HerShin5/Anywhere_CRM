@@ -894,9 +894,10 @@ export function canManageRole(operator: SessionUser, targetRole: string) {
   if (!hasIamPermission(operator, "member.manage")) return false;
   // 纯平台运维（无团队）不能在任何公司里建账号；有 teamId 的 owner 可以。
   if (isPlatformIdentity(operator) && !operator.teamId) return false;
-  // owner（super_admin）还可以建一名公司管理员；其他管理员只能建销售/主管。
-  if (operator.role === "super_admin" && operator.teamId) return ["sales", "manager", "admin", "finance"].includes(targetRole);
-  return ["sales", "manager", "finance"].includes(targetRole);
+  // 只能分配比自己低的角色：主管不能建/提拔同级主管，管理员不能建同级管理员，
+  // 超管可建管理员。防同级提权与建完自己批不了的待审核账号。
+  const rank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
+  return (rank[operator.role] || 0) > (rank[targetRole] || 99);
 }
 
 export function canManageAccount(operator: SessionUser, target: SessionUser) {

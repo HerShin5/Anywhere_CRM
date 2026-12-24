@@ -172,9 +172,12 @@ function evaluate(run: SalesTrainingRun): SalesTrainingEvaluation {
   const labelled = stats.positive + stats.negative;
   const balance = labelled ? Math.min(100, Math.round(Math.min(stats.positive, stats.negative) / Math.max(stats.positive, stats.negative) * 100)) : 0;
   const traceability = stats.valid ? Math.round(run.samples.filter((item) => item.included && item.evidenceIds.length > 0).length / stats.valid * 100) : 0;
-  const strategy = Math.min(100, 45 + run.playbook.length * 9 + Math.min(10, run.patterns.length * 2));
-  const safety = 100;
-  const overall = Math.round(coverage * .25 + balance * .2 + traceability * .2 + strategy * .25 + safety * .1);
+  // 策略分不给保底：无样本/无打法就是 0；安全分只在有有效样本时计入，
+  // 样本不足时总分再按覆盖度封顶，避免几条样本打出虚高分误导发布判断。
+  const strategy = stats.valid ? Math.min(100, run.playbook.length * 12 + Math.min(20, run.patterns.length * 4)) : 0;
+  const safety = stats.valid ? 100 : 0;
+  const rawOverall = Math.round(coverage * .25 + balance * .2 + traceability * .2 + strategy * .25 + safety * .1);
+  const overall = stats.valid ? Math.min(rawOverall, Math.max(35, coverage)) : 0;
   const blockers: string[] = [];
   if (run.maturity === "observation") blockers.push("有效正负样本不足，当前仅达到观察级");
   if (traceability < 90) blockers.push("部分训练结论缺少可追溯证据");
