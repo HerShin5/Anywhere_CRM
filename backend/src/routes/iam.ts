@@ -756,6 +756,7 @@ export function registerIamRoutes(app: Express) {
     };
     store.users.unshift(user);
     await store.persist();
+    await store.syncIamMembership?.(user);
     await auditMemberChange(req, "member_create", `${req.user!.name} 新增了成员 ${user.name}（${user.role}，待审核）`);
     res.json({ account: accountUser(user) });
   }));
@@ -870,6 +871,7 @@ export function registerIamRoutes(app: Express) {
       user.authVersion = (user.authVersion || 1) + 1;
     }
     await store.persist();
+    if (user.role !== beforeRole || user.status !== beforeStatus) await store.syncIamMembership?.(user);
     if (user.role !== beforeRole || user.status !== beforeStatus) {
       await auditMemberChange(req, "member_permission_change",
         `${req.user!.name} 修改了成员 ${user.name}：角色 ${beforeRole}→${user.role}，状态 ${beforeStatus}→${user.status}`);
@@ -902,6 +904,7 @@ export function registerIamRoutes(app: Express) {
     user.status = "active";
     user.authVersion = (user.authVersion || 1) + 1;
     await store.persist();
+    await store.syncIamMembership?.(user);
     await auditMemberChange(req, "member_approve", `${req.user!.name} 批准了成员 ${user.name}（${user.role}）`);
     res.json({ account: accountUser(user) });
   }));

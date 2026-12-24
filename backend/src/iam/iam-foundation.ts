@@ -724,6 +724,69 @@ async function seedLegacyCompatibility(pool: mysql.Pool) {
   }
 }
 
+/**
+ * 单个成员的 IAM 投影同步（2026-12-24 登录卡住修复）：
+ * seedLegacyCompatibility 只在后端启动时跑，新建成员批准后 users.status 变 active，
+ * 但 tenant_memberships 仍是 suspended/不存在，validateIamSession 把 /api/auth/me
+ * 挡成 403，表现为登录接口 200、页面却停在登录表单。成员建/批/改角色状态时
+ * 立即同步这一人的租户、组织、成员关系与 legacy 角色指派，不等重启。
+ */
+export async function syncLegacyUserMembership(
+  pool: mysql.Pool,
+  user: { id: string; teamId: string; role: string; status: string }
+): Promise<void> {
+  if (!user.teamId) return;
+  await pool.query(`INSERT INTO tenants
+    (id, code, name, status, plan_code, seat_limit, timezone, locale, authz_revision, created_at, updated_at)
+    VALUES (?, ?, ?, 'active', 'beta', 50, 'Asia/Shanghai', 'zh-CN', 1, NOW(3), NOW(3))
+    ON DUPLICATE KEY UPDATE updated_at=NOW(3)`, [user.teamId, user.teamId, user.teamId]);
+  await pool.query(`INSERT INTO organization_units
+    (id, tenant_id, parent_id, name, code, unit_type, path, depth, sort_order,
+     status, version_no, created_at, updated_at)
+    SELECT CONCAT('org_', LEFT(SHA2(t.id, 256), 32)), t.id, NULL, t.name,
+      'company-root', 'company',
+      CONCAT('/', CONCAT('org_', LEFT(SHA2(t.id, 256), 32)), '/'),
+      0, 0, 'active', 1, NOW(3), NOW(3)
+    FROM tenants t WHERE t.id = ?
+    ON DUPLICATE KEY UPDATE updated_at=NOW(3)`, [user.teamId]);
+  await pool.query(`INSERT INTO tenant_memberships
+    (id, tenant_id, user_id, title, status, primary_org_unit_id,
+     membership_auth_version, joined_at, created_at, updated_at)
+    VALUES (CONCAT('mem_', LEFT(SHA2(CONCAT(?, ':', ?), 256), 40)), ?, ?, '', ?,
+      CONCAT('org_', LEFT(SHA2(?, 256), 32)), 1, NOW(3), NOW(3), NOW(3))
+    ON DUPLICATE KEY UPDATE status=VALUES(status),
+      primary_org_unit_id=VALUES(primary_org_unit_id), updated_at=NOW(3)`,
+    [user.teamId, user.id, user.teamId, user.id, user.status === "active" ? "active" : "suspended", user.teamId]);
+  await pool.query(`INSERT INTO organization_memberships
+    (id, tenant_id, membership_id, org_unit_id, relation_type, is_leader,
+     valid_from, created_at)
+    SELECT CONCAT('om_', LEFT(SHA2(CONCAT(tm.tenant_id, ':', tm.id, ':primary'), 256), 40)),
+      tm.tenant_id, tm.id, tm.primary_org_unit_id, 'primary', FALSE, tm.joined_at, NOW(3)
+    FROM tenant_memberships tm
+    WHERE tm.tenant_id = ? AND tm.user_id = ? AND tm.primary_org_unit_id IS NOT NULL
+    ON DUPLICATE KEY UPDATE org_unit_id=VALUES(org_unit_id)`, [user.teamId, user.id]);
+  if (["sales", "manager", "admin", "finance"].includes(user.role)) {
+    // 角色变了先停掉旧 legacy 指派，再指派当前角色（自定义角色指派不动）。
+    await pool.query(`UPDATE member_role_assignments mra
+      JOIN tenant_memberships tm ON tm.tenant_id = mra.tenant_id AND tm.id = mra.membership_id
+      JOIN roles r ON r.tenant_id = mra.tenant_id AND r.id = mra.role_id
+      SET mra.status = 'suspended'
+      WHERE tm.tenant_id = ? AND tm.user_id = ?
+        AND r.code IN ('legacy_sales','legacy_manager','legacy_admin','legacy_finance')
+        AND r.code <> CONCAT('legacy_', ?)`, [user.teamId, user.id, user.role]);
+    await pool.query(`INSERT INTO member_role_assignments
+      (id, tenant_id, membership_id, role_id, scope_anchor_org_unit_id,
+       status, reason, created_at)
+      SELECT CONCAT('mra_', LEFT(SHA2(CONCAT(tm.tenant_id, ':', tm.id, ':', r.id), 256), 40)),
+        tm.tenant_id, tm.id, r.id, tm.primary_org_unit_id, 'active', 'member sync', NOW(3)
+      FROM tenant_memberships tm
+      JOIN roles r ON r.tenant_id = tm.tenant_id AND r.code = CONCAT('legacy_', ?)
+      WHERE tm.tenant_id = ? AND tm.user_id = ?
+      ON DUPLICATE KEY UPDATE status='active', scope_anchor_org_unit_id=VALUES(scope_anchor_org_unit_id)`,
+      [user.role, user.teamId, user.id]);
+  }
+}
+
 export async function ensureIamFoundationSchema(pool: mysql.Pool) {
   await createTables(pool);
   await ensurePlatformMfaTables(pool);

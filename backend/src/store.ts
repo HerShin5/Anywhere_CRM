@@ -465,6 +465,8 @@ export interface CrmStore {
   platformMfa?: PlatformMfaService;
   approvalOperations?: ApprovalService;
   reloadIamUsers?(): Promise<void>;
+  /** 成员建/批/改角色状态后立即同步 IAM 成员关系，不等后端重启种子对账。 */
+  syncIamMembership?(user: { id: string; teamId: string; role: string; status: string }): Promise<void>;
   close?(): Promise<void>;
 }
 
