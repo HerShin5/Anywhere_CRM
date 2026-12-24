@@ -244,6 +244,8 @@ const agentSkillsPage = read("./app/pages/AgentSkills.tsx");
 check(agentSkillsPage.includes("60_000") && agentSkillsPage.includes("visibilitychange"), "智能体技能页应轮询+可见自动刷新");
 check(read("./app/pages/Documents.tsx").includes('invalidateQueries("approvals")'), "单据页失效应覆盖审批中心缓存");
 check(read("./app/store.tsx").includes("joined = entry.promise"), "useQuery 加入在途请求须跟到派生重取，不能停在旧列表");
+check(read("./app/store.tsx").includes("seqByKeyRef") && !read("./app/store.tsx").includes("seqRef.current"), "useQuery seq 须按 key 分开，旧 key 重取不能反杀新 key 写入（新建客户/订单列表不刷新）");
+check(read("./app/store.tsx").includes("key === currentKeyRef.current") && read("./app/store.tsx").includes("key !== currentKeyRef.current"), "useQuery 失效/加入补取须守当前 key，旧 key 不得复活重取");
 check(read("./app/pages/deep/DocumentDeep.tsx").includes("须先提交审批并集齐财务、销售主管、老板三票"), "单据未审批发送应说明原因");
 check(read("./app/pages/Customers.tsx").includes("本范围共"), "客户计数应区分筛选与范围总数");
 check(read("./app/pages/Exams.tsx").includes("开始答题"), "考试应有答题入口");

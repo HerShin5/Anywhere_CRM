@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 新建客户/订单列表仍不自动刷新根因修复：useQuery seq按key分开 | frontend store/self-test、AGENTS.md | reloadNonce后仍复现，本地harness真复现：invalidate触发旧key重取、nonce换新key重取共用seq，旧请求被判过期丢弃后joinInFlight补取旧key反杀新key写入，新条目永不写、停keepPrev旧列表。seq改seqByKeyRef按key记，失效监听与join补取守currentKeyRef旧key不复活。harness修复前EMPTY/4次请求、修复后NEW/3次；frontend build+test561过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 adcbdbc（业务员权限/虚拟数据/全查/无权限隐藏四批） | 服务器 backend+gateway 正式重建、AGENTS.md | archive sha256 7693ef13 本地服务器一致；gateway npm ci 首次 ECONNRESET 重跑成功；四容器 healthy、首页200、health ok；镜像当前 adcbdbc/上一版96f08df/回滚47de098，构建缓存已清磁盘47%。未登录态业务员真点自验收，待浏览器验收 |
 | 2026-12-24 | 听澜🌊 | 无权限直接隐藏：考试题库/关系图网站验证/企微回调提示 | frontend Exams/MiscDeep/Wecom、AGENTS.md | 大哥定无权限不提醒全隐藏：业务员考试页隐藏新建考试按钮与整个题库区块（只留参加考试）；小工具关系图/网站验证仅超管可见（后端SUPER），非超管入口与标题全藏；企微回调空状态删403无权提示。frontend build+test过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 全查整批：无权限按钮隐藏/供应商产品权限一致/提醒本人/团队文案/翻译历史隔离/技能企微骨架 | frontend Suppliers/Products/Reports/Files/SalesSkillCenter/Wecom、backend translation/workspace、AGENTS.md | 供应商财务只读隐藏新建编辑删除、产品主管以上才写业务员财务只读隐藏按钮、报表导出业务员隐藏；报表/文件团队文案业务员改本人范围；提醒列表业务员只看本人；翻译历史/删除除超管只看本人；销售技能/企微加载Spinner换骨架。列表自动刷新已随上批客户订单reloadNonce。frontend build+test、backend build过。未部署未登录态真点验收 |
