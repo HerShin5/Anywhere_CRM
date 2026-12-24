@@ -6,6 +6,7 @@
 
 ---
 
+| 2026-12-24 | 听澜🌊 | Maps运行时跳过浏览器重复安装+无活动退出3分钟 | backend google-maps-provider、AGENTS.md | 线上实测gosom每次运行先install chromium卡下载：浏览器构建期已预装，运行时SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL=1跳过；无活动退出2m改3m（上游最小口径）。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps浏览器目录改node属主 | deploy Dockerfile.backend、AGENTS.md | 线上实测gosom运行时还要往/opt/browsers补下载、只读权限卡住：改chown node。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps driver改构建期预装（服务器连不上Docker Hub） | deploy Dockerfile.backend、backend google-maps-provider、AGENTS.md | 从gosom镜像拷driver方案构建失败（服务器拉docker.io超时）：改构建期PLAYWRIGHT_INSTALL_ONLY=1预装driver到/opt/gmaps-home、浏览器/opt/browsers，provider HOME指过去。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps gosom补Playwright driver/browsers进镜像 | deploy Dockerfile.backend、backend google-maps-provider、AGENTS.md | 线上实测gosom首次运行要往只读根HOME下driver报no space：从gosom官方镜像拷/opt/browsers+/opt/ms-playwright-go进backend镜像，provider直跑时指PLAYWRIGHT_DRIVER_PATH/BROWSERS_PATH、HOME=/tmp。未部署未验收 |

@@ -192,14 +192,14 @@ export async function searchGoogleMaps(
       "-json",
       "-depth", "1",
       "-lang", lang,
-      "-exit-on-inactivity", "2m",
+      "-exit-on-inactivity", "3m",
       ...(extractEmail ? ["-email"] : []),
     ];
     const bin = process.env.GMAPS_SCRAPER_BIN || "google-maps-scraper";
     try {
       await execFileAsync(bin, scraperArgs, {
         timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024,
-        env: { ...process.env, DISABLE_TELEMETRY: "1", HOME: "/opt/gmaps-home", PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers" },
+        env: { ...process.env, DISABLE_TELEMETRY: "1", HOME: "/opt/gmaps-home", PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers", SCRAPEMATE_SKIP_PLAYWRIGHT_BROWSER_INSTALL: "1" },
       });
     } catch (binErr) {
       if (!(binErr instanceof Error) || !binErr.message.includes("ENOENT")) throw binErr;
