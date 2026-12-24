@@ -387,6 +387,7 @@ export function Customers() {
               ))}
             </div>
           </div>
+        {debouncedKeyword && <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--muted)" }}>签页数字是搜索「{debouncedKeyword}」筛选后的数量，不是全部客户数。</p>}
         {q.loading ? (
           <TableSkeleton rows={12} fill />
         ) : q.error ? (
@@ -449,7 +450,7 @@ export function Customers() {
               },
               // 客户金额无币种字段，全站 USD 口径：显示 $ 不是 ¥（同排行/订单/商机，走统一币种工具）。
               { key: "amount", label: "金额", width: "8%", sortable: true, numeric: true, render: (r) => <span className="num">{formatMoney("USD", r.amount)}</span> },
-              { key: "source", label: "来源", width: "7%" },
+              { key: "source", label: "来源", width: "10%", render: (r) => <span style={{ whiteSpace: "nowrap" }} title={r.source || ""}>{r.source || "—"}</span> },
               {
                 key: "actions",
                 label: "操作", width: "13%",

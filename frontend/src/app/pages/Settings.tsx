@@ -101,8 +101,8 @@ export function Settings() {
       <AccordionGroup label="设置分区">
       <AccordionSection title="我的账号" summary={user ? `${user.name} · ${{ super_admin: "超级管理员", admin: "管理员", manager: "销售主管", sales: "销售", finance: "财务" }[user.role] || user.role} · ${user.email}` : "加载中…"} defaultOpen>
         {user && !editing && (
-          <div className="modal-actions">
-            <Button variant="ghost" onClick={openEdit}>编辑</Button>
+          <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 8 }}>
+            <Button variant="subtle" onClick={openEdit}>编辑账号</Button>
           </div>
         )}
         {loading ? (
