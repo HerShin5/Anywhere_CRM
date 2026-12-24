@@ -466,8 +466,10 @@ export function Members() {
                 const label = pw.length < 8 ? "太短，至少 8 位" : score <= 2 ? "强度：弱，建议加数字/大小写/符号" : score <= 3 ? "强度：中" : "强度：强";
                 return <span style={{ fontSize: 13, color: pw.length < 8 ? "var(--rose)" : "var(--muted)" }}>{label}（要求：至少 8 位）</span>; })()}
             </label>
-            {/* 角色改不了（编辑自己/超管/最后管理员）时整块隐藏，不露当前主管/财务补位选项 */}
-            {(showCreate || (editing && editing.id !== user?.id && editing.role !== "super_admin" && !isLastAdmin(editing))) && (
+            {/* 角色改不了时整块隐藏：编辑自己/超管/最后管理员，或当前角色不在
+                可指派清单（主管编辑主管/财务等）——不露「主管/财务（当前）」补位选项 */}
+            {(showCreate || (editing && editing.id !== user?.id && editing.role !== "super_admin" && !isLastAdmin(editing)
+              && (assignableRoles.some((r) => r.value === form.role) || customRoles.some((r) => `custom:${r.id}` === form.role)))) && (
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
               <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
