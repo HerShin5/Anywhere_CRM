@@ -25,9 +25,10 @@ const execFileAsync = promisify(execFile);
 // 按 CSS 选择器抽字段，输出 JSON。
 //
 // 未安装时：各接口明确报 501「Scrapling 未安装」，附 pip 安装命令，
-// 不假装抓到数据。服务器上装：pip install scrapling curl_cffi patchright browserforge
-// （实测 0.5.2 光装 scrapling 不够，curl_cffi / patchright / browserforge 需另装；
-// 隐身模式另需 playwright install chromium）。
+// 不假装抓到数据。生产 backend 镜像已装（2026-12-24，Dockerfile.backend：
+// venv 里 scrapling[fetchers]==0.5.2 + patchright Chromium，
+// /usr/local/bin/python3 指向 venv）；本机开发需自装：
+// pip install "scrapling[fetchers]==0.5.2" 后再 patchright install chromium。
 // ---------------------------------------------------------------------------
 
 export interface ScraplingConfig {
@@ -158,10 +159,9 @@ limit = int(cfg.get("limit", 20))
 try:
     if use_stealth:
         from scrapling.fetchers import StealthyFetcher
-        # StealthyFetcher 0.5.x 没有类方法 .get()，要先实例化再 .fetch()
-        # （旧写法 StealthyFetcher.get(...) 直接报 AttributeError，隐身模式全挂）
-        stealth_fetcher = StealthyFetcher(headless=True)
-        page = stealth_fetcher.fetch(url, timeout=60000)
+        # 0.5.2 口径：StealthyFetcher.fetch 是类方法，headless/timeout 直接传
+        # （后端镜像钉 scrapling[fetchers]==0.5.2，见 Dockerfile.backend）
+        page = StealthyFetcher.fetch(url, headless=True, timeout=60000)
     else:
         from scrapling.fetchers import Fetcher
         page = Fetcher.get(url, timeout=30000)
