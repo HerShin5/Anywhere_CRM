@@ -129,6 +129,11 @@ export function Layout({ children }: { children: ReactNode }) {
     applyModuleConfig(next);
     saveModuleConfig(next);
   }
+  function changeWeatherBg(weatherBg: boolean) {
+    const next = { ...loadModuleConfig(), weatherBg };
+    applyModuleConfig(next);
+    saveModuleConfig(next);
+  }
   const { user, loading } = useAuth();
   // 平台运营入口仅平台账号可见：探活权限能力，source=platform 才显示，
   // 普通账号（含公司管理员）侧边栏不暴露该入口。探活失败一律隐藏。
@@ -450,6 +455,8 @@ export function Layout({ children }: { children: ReactNode }) {
               user={user ? { name: user.name, role: user.role } : null}
               colorMode={moduleConfig.colorMode}
               onColorMode={changeColorMode}
+              weatherBg={moduleConfig.weatherBg !== false}
+              onWeatherBg={changeWeatherBg}
               onLogout={() => void logout()}
             />
           )}

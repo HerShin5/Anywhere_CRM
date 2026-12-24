@@ -2960,3 +2960,32 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
   margin-bottom: -20px;
   background: var(--surface);
 }
+
+/* ============ 天气背景（2026-12-24）============
+   成都实时天气层叠在日出日落渐变之上、内容之下：fixed 不挡操作，
+   粒子轻量（雨60/雪50/云≤7），减动效时静止只留色调。 */
+.weather-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; transition: opacity 1.2s ease; }
+#root { position: relative; z-index: 1; }
+:root[data-weather="cloudy"] .weather-bg { background: linear-gradient(180deg, rgb(120 135 155 / 0.20), rgb(160 170 185 / 0.12)); }
+:root[data-weather="rain"] .weather-bg { background: linear-gradient(180deg, rgb(70 90 120 / 0.28), rgb(90 110 140 / 0.16)); }
+:root[data-weather="snow"] .weather-bg { background: linear-gradient(180deg, rgb(200 215 235 / 0.22), rgb(230 240 250 / 0.14)); }
+:root[data-weather="fog"] .weather-bg { background: linear-gradient(180deg, rgb(190 198 208 / 0.34), rgb(215 220 228 / 0.24)); }
+:root[data-color-scheme="dark"][data-weather="fog"] .weather-bg { background: linear-gradient(180deg, rgb(90 100 125 / 0.30), rgb(70 80 105 / 0.20)); }
+:root[data-color-scheme="dark"][data-weather="snow"] .weather-bg { background: linear-gradient(180deg, rgb(120 140 180 / 0.16), rgb(90 110 150 / 0.10)); }
+.weather-glow { position: absolute; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; background: radial-gradient(circle, rgb(255 226 150 / 0.85), rgb(255 200 110 / 0.35) 45%, transparent 70%); filter: blur(6px); transition: left 1.2s ease, top 1.2s ease, opacity 1.2s ease; }
+.weather-glow[data-night="1"] { background: radial-gradient(circle, rgb(235 240 255 / 0.75), rgb(180 195 240 / 0.28) 45%, transparent 70%); }
+.weather-cloud { position: absolute; left: 0; background: rgb(255 255 255 / 0.75); border-radius: 999px; filter: blur(20px); animation: weather-drift linear infinite; will-change: transform; }
+:root[data-color-scheme="dark"] .weather-cloud { background: rgb(150 160 200 / 0.35); }
+@keyframes weather-drift { from { transform: translateX(-22vw); } to { transform: translateX(112vw); } }
+.weather-drop { position: absolute; top: -24px; width: 2px; height: 18px; border-radius: 2px; background: linear-gradient(transparent, rgb(170 205 255 / 0.9)); animation: weather-fall linear infinite; will-change: transform; }
+@keyframes weather-fall { to { transform: translateY(112vh) translateX(-7vh); } }
+.weather-flake { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation: weather-snow linear infinite; will-change: transform; }
+@keyframes weather-snow { to { transform: translateY(112vh) translateX(5vh); } }
+.weather-fogband { position: absolute; left: -20%; width: 140%; height: 170px; border-radius: 50%; background: rgb(235 238 242 / 0.5); filter: blur(42px); animation: weather-fog 16s ease-in-out infinite alternate; }
+:root[data-color-scheme="dark"] .weather-fogband { background: rgb(120 132 165 / 0.35); }
+@keyframes weather-fog { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+.topbar-menu-separator { height: 1px; margin: 6px 8px; background: var(--line-soft, rgb(0 0 0 / 0.08)); }
+@media (prefers-reduced-motion: reduce) {
+  .weather-cloud, .weather-drop, .weather-flake, .weather-fogband { animation: none !important; }
+  .weather-glow { transition: none; }
+}

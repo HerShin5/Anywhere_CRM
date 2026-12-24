@@ -14,6 +14,7 @@
 import { DEFAULT_CLOCK_CONFIG, normalizeClockConfig } from "./clock-capacity";
 import type { ClockConfig } from "./clock-capacity";
 import { formatSunMinutes, resolveSunTheme } from "./sun-theme";
+import { applyWeatherBackground } from "./weather-bg";
 
 /* ============ id 类型 ============ */
 export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue";
@@ -27,6 +28,8 @@ export type ColorMode = "auto" | "light" | "dark" | "system";
 export interface ModuleConfig {
   /** 全局明暗：自动日出日落（默认）/ 始终浅 / 始终深 / 跟随系统。 */
   colorMode: ColorMode;
+  /** 天气背景：成都实时天气叠加日出日落（默认开，顶栏外观菜单可关）。 */
+  weatherBg: boolean;
   palette: PaletteId;
   cardStyle: CardStyleId;
   preset: PresetId | "custom";
@@ -39,6 +42,7 @@ export interface ModuleConfig {
 
 export const DEFAULT_CONFIG: ModuleConfig = {
   colorMode: "auto",
+  weatherBg: true,
   palette: "graphite-amber",
   cardStyle: "hairline",
   preset: "command",
@@ -178,6 +182,7 @@ export function loadModuleConfig(): ModuleConfig {
     } catch { /* 存储不可用时跳过迁移 */ }
     return {
       colorMode,
+      weatherBg: typeof p.weatherBg === "boolean" ? p.weatherBg : DEFAULT_CONFIG.weatherBg,
       palette: isOneOf(p.palette, PALETTE_IDS) ? p.palette : DEFAULT_CONFIG.palette,
       cardStyle: isOneOf(p.cardStyle, CARD_STYLE_IDS) ? p.cardStyle : DEFAULT_CONFIG.cardStyle,
       preset:
@@ -272,6 +277,7 @@ export function applyModuleConfig(config: ModuleConfig): void {
     }
   }
   bindSunThemeTimer();
+  applyWeatherBackground(config.weatherBg !== false);
   window.dispatchEvent(new CustomEvent("anywhere-module-config-changed", { detail: config }));
 }
 
@@ -301,7 +307,7 @@ export function matchPreset(config: ModuleConfig): PresetId | "custom" {
  * 否则点一下“纸面工作台”就会丢掉用户自己选的地区。 */
 export function applyPreset(id: PresetId): ModuleConfig {
   const current = loadModuleConfig();
-  const config: ModuleConfig = { ...PRESETS[id], colorMode: current.colorMode, clock: current.clock };
+  const config: ModuleConfig = { ...PRESETS[id], colorMode: current.colorMode, weatherBg: current.weatherBg, clock: current.clock };
   applyModuleConfig(config);
   saveModuleConfig(config);
   return config;
