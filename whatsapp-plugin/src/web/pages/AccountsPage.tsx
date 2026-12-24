@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { ChannelAccount, ProviderKind } from "@shared/types";
 import { api } from "../api";
-import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference } from "../data";
+import { queryKeys, useAccounts, useCapabilities, useIntegrationPreference, useMe } from "../data";
 import { Select, ConfirmModal, EmptyState, Modal, SkeletonRows, Spinner, StatusBadge, accountStatusLabel } from "../components/ui";
 
 interface Props {
@@ -33,9 +33,10 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const capabilitiesQuery = useCapabilities();
-  // 2026-12-24 大哥定：业务员两通道都可用，免费 Baileys 与官方 Meta 都不藏
-  // （财务在后端全局拦，进不到这里；Meta 配置按本人账号隔离）。
-  const canConfigureMeta = true;
+  // 接入凭据只许超管录入后，非超管建 Meta 账号会卡在未配置死胡同：
+  // 非超管不露 Meta 创建/配置入口，只用免费通道；超管两通道都可用。
+  const meQuery = useMe();
+  const canConfigureMeta = meQuery.data?.role === "super_admin";
   const integrationPreferenceQuery = useIntegrationPreference();
   const mediaRetentionQuery = useQuery({ queryKey: queryKeys.mediaRetention, queryFn: api.mediaRetention });
   const [showCreate, setShowCreate] = useState(false);

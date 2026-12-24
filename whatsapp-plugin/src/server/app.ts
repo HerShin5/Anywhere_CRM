@@ -1170,6 +1170,15 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       if (input.provider === "demo" && !demoProviderEnabled) {
         throw new DomainError("DEMO_PROVIDER_DISABLED", 403, "Demo Provider is disabled in this environment");
       }
+      if (input.provider === "meta" && database.kind === "mysql") {
+        // 凭据只许超管录入，非超管建 Meta 只会卡未配置：接口层同样拦。
+        let stored: string | null = null;
+        try { stored = await repository.getCrmUserRole(request.crmIdentity!.userId); } catch { stored = null; }
+        if (stored !== "super_admin") {
+          response.status(403).json({ error: "当前角色无权执行此操作", code: "FORBIDDEN_ROLE" });
+          return;
+        }
+      }
       if (input.provider === "baileys" && officialOnly) {
         throw new DomainError(
           "UNOFFICIAL_PROVIDER_DISABLED",

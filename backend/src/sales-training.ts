@@ -224,14 +224,28 @@ export async function createSalesTrainingRun(store: CrmStore, actor: TrainingAct
   return run;
 }
 
-export function listSalesTrainingRuns(store: CrmStore, actor: TrainingActor) {
-  return store.salesTrainingRuns.filter((item) => canSeeRun(actor, item)).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).slice(0, 40);
+// 存量任务的 evaluation 是旧口径落库值：读取时按当前口径重算再返回（不写库），
+// 否则评分修复只对新任务生效，主管复验看到的仍是旧虚高分；发布门槛也走重算分。
+function withFreshEvaluation(run: SalesTrainingRun): SalesTrainingRun {
+  if (!run.samples.length) return run;
+  const fresh = { ...run, sampleStats: sampleStats(run.samples) };
+  fresh.maturity = maturityFor(fresh.sampleStats);
+  fresh.evaluation = evaluate(fresh);
+  return fresh;
 }
 
-export function getSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
+export function listSalesTrainingRuns(store: CrmStore, actor: TrainingActor) {
+  return store.salesTrainingRuns.filter((item) => canSeeRun(actor, item)).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).slice(0, 40).map(withFreshEvaluation);
+}
+
+function rawSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
   const run = store.salesTrainingRuns.find((item) => item.id === id && canSeeRun(actor, item));
   if (!run) throw new Error("销售训练任务不存在或无权访问");
   return run;
+}
+
+export function getSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
+  return withFreshEvaluation(rawSalesTrainingRun(store, actor, id));
 }
 
 export async function advanceSalesTrainingRun(store: CrmStore, id: string) {
@@ -264,7 +278,7 @@ export async function advanceSalesTrainingRun(store: CrmStore, id: string) {
 }
 
 export async function controlSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string, action: "pause" | "resume" | "cancel") {
-  const run = getSalesTrainingRun(store, actor, id);
+  const run = rawSalesTrainingRun(store, actor, id);
   if (action === "pause") {
     if (ACTIVE_STATUSES.includes(run.status)) { run.resumeStatus = run.status; run.status = "paused"; run.currentAction = "训练已暂停"; event(run, "paused", "用户已暂停训练任务"); }
   } else if (action === "resume") {
@@ -277,7 +291,7 @@ export async function controlSalesTrainingRun(store: CrmStore, actor: TrainingAc
 }
 
 export async function updateSalesTrainingSample(store: CrmStore, actor: TrainingActor, runId: string, sampleId: string, input: { label?: SalesTrainingSampleLabel; included?: boolean; managerNote?: string }) {
-  const run = getSalesTrainingRun(store, actor, runId);
+  const run = rawSalesTrainingRun(store, actor, runId);
   if (!canManageTeam(actor) && run.sourceUserId !== actor.id) throw new Error("无权修改该训练样本");
   if (!['awaiting_review', 'paused', 'failed'].includes(run.status)) throw new Error("训练运行中不能修改样本，请先暂停任务");
   const sample = run.samples.find((item) => item.id === sampleId);
@@ -289,13 +303,15 @@ export async function updateSalesTrainingSample(store: CrmStore, actor: Training
 }
 
 export async function retrainSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
-  const prior = getSalesTrainingRun(store, actor, id);
+  const prior = rawSalesTrainingRun(store, actor, id);
   if (!['awaiting_review', 'published', 'failed', 'cancelled'].includes(prior.status)) throw new Error("当前训练尚未结束，不能创建新版本");
   return await createSalesTrainingRun(store, actor, prior.sourceUserId, prior.periodDays, prior.id);
 }
 
 export async function publishSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
-  const run = getSalesTrainingRun(store, actor, id);
+  const run = rawSalesTrainingRun(store, actor, id);
+  // 发布门槛按当前口径重算，存量旧分不能蒙混过关；重算结果写回再发布。
+  if (run.samples.length) { run.sampleStats = sampleStats(run.samples); run.maturity = maturityFor(run.sampleStats); run.evaluation = evaluate(run); }
   if (!canManageTeam(actor)) throw new Error("发布团队能力需要主管或管理员确认");
   if (run.status !== "awaiting_review") throw new Error("只有完成评测的训练版本可以发布");
   if (!run.evaluation.passed) throw new Error(run.evaluation.blockers[0] || "训练评测未达到发布门槛");

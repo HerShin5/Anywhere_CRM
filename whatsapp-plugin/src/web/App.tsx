@@ -55,12 +55,12 @@ const views: Array<{ id: View; label: string; icon: typeof Smartphone }> = [
  *   （2026-12-24 大哥定：其他角色直接隐藏，不提醒；翻译本身仍可用超管配置）。
  * role 拿不到或不在四种角色里时按 sales 处理（fail safe，只给最少权限）。
  */
-const SALES_VIEWS: View[] = ["workspace", "contacts", "accounts", "access"];
+const SALES_VIEWS: View[] = ["workspace", "contacts", "accounts"];
 const MANAGER_VIEWS: View[] = [...SALES_VIEWS, "routing", "training", "automation"];
 
 function viewsForRole(role: string | undefined): View[] {
   if (role === "super_admin") return views.map((item) => item.id);
-  if (role === "admin") return views.map((item) => item.id).filter((id) => id !== "ai");
+  if (role === "admin") return views.map((item) => item.id).filter((id) => id !== "ai" && id !== "access");
   if (role === "manager") return MANAGER_VIEWS;
   return SALES_VIEWS;
 }
