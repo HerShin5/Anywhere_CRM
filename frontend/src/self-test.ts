@@ -448,6 +448,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(toast.includes('from "sonner"') && toast.includes("visibleToasts={3}"), "toast 渲染应走 sonner 且最多露 3 条");
   check(toast.includes("export function useToast"), "useToast 接口保留，全站调用零改动");
   check(toast.includes("toastAutoDismissMs"), "toast 时长仍走自家口径");
+  check(toast.includes("duration: Infinity") && toast.includes("onMouseEnter") && toast.includes("onMouseLeave") && toast.includes("onFocus") && toast.includes("onBlur"), "toast 悬停/聚焦须暂停计时、移开恢复（自管计时，sonner 聚焦不暂停）");
+  check(toast.includes("timer.remaining - (Date.now() - timer.startedAt)"), "toast 暂停后恢复应按剩余时间走，不重置整段时长");
+  check(toast.includes("clearTimer(id)") && toast.includes("const id = `${kind}:${message}`"), "toast 同文案去重同 id 替换且计时重置");
   check(read("./app/components/Toast.css").includes("[data-close-button]:focus-visible"), "toast 关闭按钮键盘聚焦应有可见焦点环");
   // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
   const loginInput = read("./app/components/login-ui/input.tsx");
