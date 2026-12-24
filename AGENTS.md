@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 登录页恢复git最早固定浅色：标题深字+自动填充不染灰 | frontend Login/login-tailwind.css、AGENTS.md | 大哥问最早什么样有没有git：查2e8f38d移植版右半bg-background白底深字、左灰渐变动画。现右白底但标题继承深色白字、自动填充灰底白字更奇怪。标题写死text-gray-900，login-fixed锁color-scheme:light、input深字与autofill浅灰底。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | 部署 447c253 登录右半固定浅色（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 a39dba47本地/服务器一致，gateway正式重建447c253 --no-deps带--env-file（nohup后台构建），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-BdIbIo11.js与本地一致、Login chunk含bg-white、health ok、backend近5分钟error0，镜像当前447c253/上一版0423af6/回滚a35eb2c三版，磁盘37%。frontend build+test554过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 登录页右半固定浅色原始背景不随深色变黑 | frontend Login/login-ui input/self-test、AGENTS.md | 大哥截图指右边还是黑色：根因右半bg-background随深色变黑、输入框dark:变深。右半改bg-white+text-gray-900、辅助字固定gray-500，输入框删dark:变体保留苹果风浅色填充。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 0423af6 登录固定原始背景+保留苹果输入框（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 a59372d6本地/服务器一致，gateway正式重建0423af6 --no-deps带--env-file（nohup后台构建），backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-BOI1jw_r.js与本地一致、Login chunk含bg-gradient-to-br与rounded-xl且无login-page、health ok、backend近5分钟error0，镜像当前0423af6/上一版a35eb2c/回滚162d614三版（b51bc54已删），磁盘39%。frontend build+test过（self-test 554项）。未做大哥登录态真点验收。本行仅文档 |
