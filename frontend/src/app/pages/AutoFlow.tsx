@@ -35,9 +35,33 @@ interface AutoSearchConfig {
   lastRunAt?: string;
   lastRunStatus?: string;
   lastFound?: number;
+  lastRunNewAdded?: number;
+  lastRunError?: string;
   lastRunSourceStats?: Record<string, SourceFilterStat & { found?: number; added?: number }>;
   totalFound?: number;
   candidateCount?: number;
+}
+
+interface AutoSearchRun {
+  id: string;
+  status: string;
+  totalFound: number;
+  newAdded: number;
+  duplicatesSkipped: number;
+  errorMessage?: string;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+interface AutoSearchCandidate {
+  id: string;
+  companyName: string;
+  country?: string;
+  contactEmail?: string;
+  source: string;
+  dedupeStatus: string;
+  syncedToCrm: boolean;
+  discoveredAt: string;
 }
 
 interface AutoSearchStats {
@@ -105,6 +129,11 @@ export function AutoFlow() {
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  // 查看候选/运行记录展开面板（自动流候选不在搜客清单里，别把人指错地方）
+  const [detailId, setDetailId] = useState("");
+  const [detailRuns, setDetailRuns] = useState<AutoSearchRun[]>([]);
+  const [detailCandidates, setDetailCandidates] = useState<AutoSearchCandidate[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const q = useQuery("auto-search-configs", () =>
     apiClient<{ ok: boolean; configs: AutoSearchConfig[] }>("/api/auto-search/configs"),
@@ -125,7 +154,33 @@ export function AutoFlow() {
   }, [stats]);
 
   async function refresh() {
+    // 先失效再重取：只 refetch 时若在途请求/浏览器缓存回了旧列表，
+    // 新建规则会出现「已创建但列表没刷新」（2026-12-24 实测）。
+    invalidateQueries("auto-search");
     await Promise.all([q.refetch(), statsQ.refetch()]);
+  }
+
+  async function toggleDetail(c: AutoSearchConfig, force = false) {
+    if (detailId === c.id && !force) {
+      setDetailId("");
+      return;
+    }
+    setDetailId(c.id);
+    setDetailLoading(true);
+    setDetailRuns([]);
+    setDetailCandidates([]);
+    try {
+      const [runsRes, candRes] = await Promise.all([
+        apiClient<{ ok: boolean; runs: AutoSearchRun[] }>(`/api/auto-search/configs/${encodeURIComponent(c.id)}/runs?limit=10`),
+        apiClient<{ ok: boolean; candidates: AutoSearchCandidate[] }>(`/api/auto-search/configs/${encodeURIComponent(c.id)}/candidates?limit=50`),
+      ]);
+      setDetailRuns(runsRes.runs || []);
+      setDetailCandidates(candRes.candidates || []);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "候选加载失败");
+    } finally {
+      setDetailLoading(false);
+    }
   }
 
   function closeModal() {
@@ -277,12 +332,35 @@ export function AutoFlow() {
     setNotice("");
     setFormError("");
     try {
-      const res = await apiClient<{ ok: boolean; message?: string }>(`/api/auto-search/configs/${encodeURIComponent(id)}/run`, {
+      const res = await apiClient<{ ok: boolean; message?: string; run?: AutoSearchRun }>(`/api/auto-search/configs/${encodeURIComponent(id)}/run`, {
         method: "POST",
         body: JSON.stringify({}),
       });
-      setNotice(res.message || "搜索任务已启动，后台执行中，可在候选里查看结果。");
+      setNotice("已启动，正在抓取…跑完这里会报结果。");
+      // 轮询本次运行直到跑完，把结果/失败原因直接报出来。
+      // 旧版只报「已启动」就刷新，失败（如网址被拦）候选 0 也看不出为什么。
+      let finished: AutoSearchRun | undefined;
+      for (let i = 0; i < 45; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const runsRes = await apiClient<{ ok: boolean; runs: AutoSearchRun[] }>(
+          `/api/auto-search/configs/${encodeURIComponent(id)}/runs?limit=5`,
+        ).catch(() => null);
+        const mine = runsRes?.runs?.find((r) => r.id === res.run?.id) || runsRes?.runs?.[0];
+        if (mine && mine.status !== "running") {
+          finished = mine;
+          break;
+        }
+      }
+      if (finished?.status === "failed") {
+        setNotice("");
+        setFormError(`运行失败：${finished.errorMessage || "没抓到结果，检查目标网址和选择器"}`);
+      } else if (finished) {
+        setNotice(`运行完成：找到 ${finished.totalFound} 条，新增候选 ${finished.newAdded} 条，去重跳过 ${finished.duplicatesSkipped} 条。点「查看候选」看明细。`);
+      } else {
+        setNotice(res.message || "还在后台跑，稍后点刷新看上次运行结果。");
+      }
       await refresh();
+      if (detailId === id) await toggleDetail(c, true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "启动失败");
     } finally {
@@ -431,7 +509,13 @@ export function AutoFlow() {
                   ? (
                     <span>
                       {fmt(c.lastRunAt)}
-                      <span style={{ display: "block", color: "var(--muted)" }}>找到 {c.lastFound ?? 0} 条 · 累计 {c.totalFound ?? 0} 条</span>
+                      <span style={{ display: "block", color: "var(--muted)" }}>
+                        {c.lastRunStatus === "running" ? "运行中…" : c.lastRunStatus === "failed" ? "运行失败" : "运行完成"}
+                        {" · "}找到 {c.lastFound ?? 0} 条 · 新增 {c.lastRunNewAdded ?? 0} 条 · 累计 {c.totalFound ?? 0} 条
+                      </span>
+                      {c.lastRunStatus === "failed" && c.lastRunError ? (
+                        <span style={{ display: "block", color: "var(--rose)" }}>{c.lastRunError}</span>
+                      ) : null}
                       {c.scheduleEnabled && c.nextRunAt ? (
                         <span style={{ display: "block", color: "var(--muted)" }}>下次定时 {fmt(c.nextRunAt)}</span>
                       ) : null}
@@ -463,9 +547,9 @@ export function AutoFlow() {
                 key: "results",
                 label: "结果",
                 render: (c) => (
-                  <a href="#/prospect-list" style={{ color: "var(--brand-strong)", fontWeight: 600 }}>
-                    查看候选{c.candidateCount ? `（${c.candidateCount}）` : ""}
-                  </a>
+                  <Button variant="subtle" onClick={() => toggleDetail(c)}>
+                    {detailId === c.id ? "收起" : `查看候选${c.candidateCount ? `（${c.candidateCount}）` : ""}`}
+                  </Button>
                 ),
               },
               { key: "createdAt", label: "创建时间", render: (c) => fmt(c.createdAt) },
@@ -480,7 +564,7 @@ export function AutoFlow() {
                       title={c.status === "paused" ? "规则已停用，先点「启用」再运行" : undefined}
                       onClick={() => runNow(c)}
                     >
-                      立即运行
+                      {busyId === c.id ? "抓取中…" : "立即运行"}
                     </Button>
                     <Button variant="subtle" disabled={busyId === c.id} onClick={() => openEdit(c)}>
                       编辑
@@ -499,6 +583,41 @@ export function AutoFlow() {
           />
         )}
       </Card>
+
+      {detailId && (
+        <Card title={`候选与运行记录：${configs.find((c) => c.id === detailId)?.name || ""}`} sub="自动流跑出的候选在这里看，不在搜客清单">
+          {detailLoading ? (
+            <Spinner />
+          ) : (
+            <div style={{ display: "grid", gap: 16 }}>
+              <div>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>运行记录（最近 {detailRuns.length} 次）</div>
+                {detailRuns.length === 0 ? (
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>还没跑过，点规则的「立即运行」。</p>
+                ) : detailRuns.map((r) => (
+                  <div key={r.id} style={{ fontSize: 13, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+                    {fmt(r.finishedAt || r.startedAt)} · {r.status === "running" ? "运行中" : r.status === "failed" ? "失败" : "完成"}
+                    {" · "}找到 {r.totalFound} · 新增 {r.newAdded} · 去重 {r.duplicatesSkipped}
+                    {r.errorMessage ? <span style={{ display: "block", color: "var(--rose)" }}>{r.errorMessage}</span> : null}
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>候选（{detailCandidates.length} 条）</div>
+                {detailCandidates.length === 0 ? (
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>暂无候选。跑完没候选时看上面运行记录的失败原因，或检查目标网址与 CSS 选择器。</p>
+                ) : detailCandidates.map((x) => (
+                  <div key={x.id} style={{ fontSize: 13, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+                    {x.companyName}{x.country ? ` · ${x.country}` : ""}{x.contactEmail ? ` · ${x.contactEmail}` : ""}
+                    {" · "}{SOURCE_LABEL[x.source] || x.source}
+                    {" · "}{x.syncedToCrm ? "已进线索" : x.dedupeStatus === "duplicate" ? "重复跳过" : "候选"}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
 
       {(showCreate || editing) && (
         <Modal title={showCreate ? "新建自动搜客规则" : `编辑规则：${editing?.name}`} onClose={closeModal}>

@@ -209,6 +209,10 @@ for (const page of ["GlobalMap", "Cases", "Mail", "AiConfig", "Wecom", "LeadFind
   check(autoFlow.includes("web_scraper") && autoFlow.includes("目标网址") && autoFlow.includes("CSS 选择器") && autoFlow.includes("隐身模式"), "自动流应有爬虫源网址/选择器/隐身字段");
   check(autoFlow.includes("scheduleEnabled") && autoFlow.includes("按间隔定时自动运行"), "自动流应有定时勾选");
   check(autoFlow.includes("stats?.totalSynced"), "流水线已进线索应用真同步数 totalSynced");
+  // 2026-12-24 实测修复：创建后失效重取、手动运行轮询报结果/失败原因、候选与运行记录本页展开
+  check(autoFlow.includes('invalidateQueries("auto-search")'), "自动流增删改后应失效缓存再重取，列表不能停在旧数");
+  check(autoFlow.includes("/runs?limit=5") && autoFlow.includes("运行失败"), "手动运行应轮询本次运行并报失败原因");
+  check(autoFlow.includes("候选与运行记录") && !autoFlow.includes('href="#/prospect-list"'), "查看候选应在本页展开，不能指去搜客清单");
 }
 const permAudit = read("./app/pages/PermissionAudit.tsx");
 check(permAudit.includes("已授权 / 全部") && !permAudit.includes("permissionCount ?? 0"), "权限审计已授权与覆盖必须同源");
