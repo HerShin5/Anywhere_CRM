@@ -227,10 +227,17 @@ export async function createSalesTrainingRun(store: CrmStore, actor: TrainingAct
 // 存量任务的 evaluation 是旧口径落库值：读取时按当前口径重算再返回（不写库），
 // 否则评分修复只对新任务生效，主管复验看到的仍是旧虚高分；发布门槛也走重算分。
 function withFreshEvaluation(run: SalesTrainingRun): SalesTrainingRun {
-  if (!run.samples.length) return run;
   const fresh = { ...run, sampleStats: sampleStats(run.samples) };
   fresh.maturity = maturityFor(fresh.sampleStats);
   fresh.evaluation = evaluate(fresh);
+  // 存量动态/轮次摘要里还写着旧口径分数（如无样本综合得分 34）：
+  // 读取时按重算分改写，无有效样本直接写不评分，不让旧分继续露。
+  const scoreText = fresh.sampleStats.valid ? `${fresh.evaluation.overall}` : "无样本，不评分";
+  const scrub = (text: string) => text
+    .replace(/综合得分\s*\d+/gu, fresh.sampleStats.valid ? `综合得分 ${scoreText}` : "综合得分：无样本，不评分")
+    .replace(/综合评测\s*\d+\s*分/gu, fresh.sampleStats.valid ? `综合评测 ${scoreText} 分` : "综合评测：无样本，不评分");
+  fresh.events = run.events.map((item) => ({ ...item, message: scrub(item.message) }));
+  fresh.rounds = run.rounds.map((item) => ({ ...item, summary: scrub(item.summary || "") }));
   return fresh;
 }
 
@@ -311,7 +318,7 @@ export async function retrainSalesTrainingRun(store: CrmStore, actor: TrainingAc
 export async function publishSalesTrainingRun(store: CrmStore, actor: TrainingActor, id: string) {
   const run = rawSalesTrainingRun(store, actor, id);
   // 发布门槛按当前口径重算，存量旧分不能蒙混过关；重算结果写回再发布。
-  if (run.samples.length) { run.sampleStats = sampleStats(run.samples); run.maturity = maturityFor(run.sampleStats); run.evaluation = evaluate(run); }
+  run.sampleStats = sampleStats(run.samples); run.maturity = maturityFor(run.sampleStats); run.evaluation = evaluate(run);
   if (!canManageTeam(actor)) throw new Error("发布团队能力需要主管或管理员确认");
   if (run.status !== "awaiting_review") throw new Error("只有完成评测的训练版本可以发布");
   if (!run.evaluation.passed) throw new Error(run.evaluation.blockers[0] || "训练评测未达到发布门槛");

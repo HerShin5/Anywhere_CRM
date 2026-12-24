@@ -64,7 +64,9 @@ export function OrgStructure() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [formBaseline, setFormBaseline] = useState<string | null>(null);
   const q = useQuery("org-accounts", () => api.members.list());
-  const members = q.data?.accounts ?? [];
+  const members = (q.data?.accounts ?? []).filter(
+    (m) => !user || user.role === "super_admin" || m.id === user.id || ["manager", "sales", "finance"].includes(m.role),
+  );
   // 自定义角色动态并入下拉（本页只有管理员/超级管理员能进，总览可拉；拉不到就只显示基础角色+当前值补位）。
   const rolesQ = useQuery("org-role-overview", () =>
     user && ["admin", "super_admin"].includes(user.role) ? fetchRoleOverview().catch(() => null) : Promise.resolve(null),
@@ -403,7 +405,7 @@ export function OrgStructure() {
                       : `${ROLE_LABEL[form.role] || form.role}（当前）`}
                   </option>
                 )}
-                {MEMBER_ROLES.map((r) => (
+                {MEMBER_ROLES.filter((r) => user?.role === "super_admin" || r.value !== "admin").map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
                 {customRoles.map((r) => (

@@ -39,13 +39,14 @@ export function Cases() {
   const [saving, setSaving] = useState(false);
   const q = useQuery("cases", () => apiClient<{ caseStudies: CaseStudy[] }>("/api/case-studies"));
   const rows = useMemo(() => {
-    const list = q.data?.caseStudies ?? [];
+    // 非超管只看已发布：后端已过滤，前端再守一道防缓存/旧数据露草稿。
+    const list = (q.data?.caseStudies ?? []).filter((c) => canWrite || c.status === "published");
     const kw = keyword.trim().toLowerCase();
     if (!kw) return list;
     return list.filter((c) =>
       [c.title, c.customer, c.country, c.product, c.industry, c.result].some((v) => (v || "").toLowerCase().includes(kw)),
     );
-  }, [q.data, keyword]);
+  }, [q.data, keyword, canWrite]);
 
   async function refresh() {
     invalidateQueries("cases");
@@ -157,7 +158,7 @@ export function Cases() {
               { key: "country", label: "国家", render: (c) => c.country || "—" },
               { key: "product", label: "产品", render: (c) => c.product || "—" },
               { key: "result", label: "成果", render: (c) => (c.result || "").slice(0, 40) || "—" },
-              { key: "status", label: "状态", render: (c) => (c.status === "published" ? <Badge tone="green" dot>已发布</Badge> : <Badge tone="muted" dot>草稿</Badge>) },
+              ...(canWrite ? [{ key: "status", label: "状态", render: (c: CaseStudy) => (c.status === "published" ? <Badge tone="green" dot>已发布</Badge> : <Badge tone="muted" dot>草稿</Badge>) }] : []),
               ...(canWrite ? [{
                 key: "action",
                 label: "操作",
@@ -179,7 +180,7 @@ export function Cases() {
       {formError && <ErrorState error={new Error(formError)} />}
 
 
-      {showCreate && (
+      {canWrite && showCreate && (
         <Modal title={editing ? `编辑成功案例：${editing.title}` : "新建成功案例"} onClose={closeModal}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

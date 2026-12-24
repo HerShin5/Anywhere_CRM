@@ -12,7 +12,7 @@
 import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
@@ -25,6 +25,7 @@ interface KbTrainingRun {
   engine?: string;
   model?: string;
   kbId?: string;
+  ownerId?: string;
   stats?: { segments?: number; candidates?: number; duplicates?: number; skipped?: number } | null;
   progress?: { totalSegments?: number; processedSegments?: number; stage?: string } | null;
   pendingCount?: number;
@@ -72,6 +73,7 @@ function fmt(iso?: string): string {
 }
 
 export function KbTraining() {
+  const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [kbName, setKbName] = useState("");
   const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
@@ -362,7 +364,7 @@ export function KbTraining() {
                 key: "action",
                 label: "操作",
                 render: (r) =>
-                  r.status === "running" ? (
+                  r.status === "running" && (user?.role === "admin" || user?.role === "super_admin" || r.ownerId === user?.id) ? (
                     <Button variant="danger" disabled={busyId === r.id} onClick={() => cancelRun(r.id)}>
                       取消
                     </Button>

@@ -894,10 +894,15 @@ export function canManageRole(operator: SessionUser, targetRole: string) {
   if (!hasIamPermission(operator, "member.manage")) return false;
   // 纯平台运维（无团队）不能在任何公司里建账号；有 teamId 的 owner 可以。
   if (isPlatformIdentity(operator) && !operator.teamId) return false;
-  // 只能分配比自己低的角色：主管不能建/提拔同级主管，管理员不能建同级管理员，
-  // 超管可建管理员。防同级提权与建完自己批不了的待审核账号。
-  const rank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
-  return (rank[operator.role] || 0) > (rank[targetRole] || 99);
+  // 按管理线分配，不只看高低：销售主管只管业务员（财务不在销售线，
+  // 主管不能建/提拔财务或同级主管）；公司管理员管主管/业务员/财务，
+  // 不能建同级管理员；超管管管理员及以下。
+  const manageable: Record<string, string[]> = {
+    manager: ["sales"],
+    admin: ["manager", "sales", "finance"],
+    super_admin: ["admin", "manager", "sales", "finance"],
+  };
+  return (manageable[operator.role] || []).includes(targetRole);
 }
 
 export function canManageAccount(operator: SessionUser, target: SessionUser) {
@@ -905,9 +910,12 @@ export function canManageAccount(operator: SessionUser, target: SessionUser) {
   if (isPlatformIdentity(operator) && !operator.teamId) return false;
   if (target.teamId !== operator.teamId) return false;
   if (operator.id === target.id) return true;
-  // 层级闸：只能管比自己低一级的账号。主管此前能重置管理员密码/停用管理员
-  // 直接接管公司，管理员也能动同级；现在主管只管销售/财务，管理员管主管及以下，
-  // 超管管管理员及以下，超管账号本身谁都不能经此通道动。
-  const rank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
-  return (rank[operator.role] || 0) > (rank[target.role] || 99);
+  // 管理线闸：主管只管业务员（财务账号不归销售主管管），管理员管
+  // 主管/业务员/财务，超管管管理员及以下；同级/上级谁都不能经此通道动。
+  const manageable: Record<string, string[]> = {
+    manager: ["sales"],
+    admin: ["manager", "sales", "finance"],
+    super_admin: ["admin", "manager", "sales", "finance"],
+  };
+  return (manageable[operator.role] || []).includes(target.role);
 }
