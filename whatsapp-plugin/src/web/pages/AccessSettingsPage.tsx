@@ -115,10 +115,10 @@ export function AccessSettingsPage({ selectedAccountId, onManageAccounts }: Prop
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const preferenceQuery = useIntegrationPreference();
-  // 接入凭据（Meta App Secret / Verify Token / Access Token / Webhook）只给超管看和改；
-  // 其他角色不请求、不显示凭据区，只保留接入策略与通道说明。
+  // 2026-12-25 大哥定：业务员/主管/管理员/超管都可配自己的官方通道凭据，
+  // 按 owner 隔离只能看改自己的；财务后端全局拦、进不到这里。
   const meQuery = useMe();
-  const canSeeCredentials = meQuery.data?.role === "super_admin";
+  const canSeeCredentials = ["sales", "manager", "admin", "super_admin"].includes(meQuery.data?.role ?? "");
   const metaAppsQuery = useMetaApps(canSeeCredentials);
   const metaConfigurationsQuery = useMetaConfigurations(canSeeCredentials);
   const appFormRef = useRef<HTMLFormElement>(null);

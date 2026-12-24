@@ -1120,15 +1120,13 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   app.get(
     "/api/v1/meta/apps",
-    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       response.json(await repository.listMetaApps(request.crmIdentity!.userId));
     })
   );
   app.post(
     "/api/v1/meta/apps",
-    requireSuperAdmin,
-    // 接入凭据只许超管录入；其他角色隐藏凭据区且接口 403。
+    // 本人 Meta App：owner 隔离，业务员/主管/管理员/超管可配自己的官方通道（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const input = metaAppSchema.parse(request.body);
       if (await repository.getMetaAppByAppId(input.appId, request.crmIdentity!.userId)) {
@@ -1150,7 +1148,6 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.get(
     "/api/v1/meta/configurations",
-    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       response.json(await repository.listMetaConfigurations(request.crmIdentity!.userId));
     })
@@ -1169,15 +1166,6 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       const input = accountSchema.parse(request.body);
       if (input.provider === "demo" && !demoProviderEnabled) {
         throw new DomainError("DEMO_PROVIDER_DISABLED", 403, "Demo Provider is disabled in this environment");
-      }
-      if (input.provider === "meta" && database.kind === "mysql") {
-        // 凭据只许超管录入，非超管建 Meta 只会卡未配置：接口层同样拦。
-        let stored: string | null = null;
-        try { stored = await repository.getCrmUserRole(request.crmIdentity!.userId); } catch { stored = null; }
-        if (stored !== "super_admin") {
-          response.status(403).json({ error: "当前角色无权执行此操作", code: "FORBIDDEN_ROLE" });
-          return;
-        }
       }
       if (input.provider === "baileys" && officialOnly) {
         throw new DomainError(
@@ -1198,7 +1186,6 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.get(
     "/api/v1/accounts/:id/meta",
-    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       await ownedAccount(request, routeParam(request.params.id));
       const configuration = await repository.getMetaConfiguration(routeParam(request.params.id), request.crmIdentity!.userId);
@@ -1211,8 +1198,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.put(
     "/api/v1/accounts/:id/meta",
-    requireSuperAdmin,
-    // 接入凭据只许超管配置；ownedAccount + 本人 App 双重隔离仍保留。
+    // 本人 Meta 号码配置：ownedAccount + 本人 App 双重隔离（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const accountId = routeParam(request.params.id);
       const account = await ownedAccount(request, accountId);
