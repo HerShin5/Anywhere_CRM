@@ -1,0 +1,37 @@
+.date-range { position: relative; }
+.date-range-trigger {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px;
+  padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer;
+}
+.date-range-trigger:hover { background: var(--surface-hover, var(--surface-muted)); }
+.date-range-trigger:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+.date-range-placeholder { color: var(--muted); }
+.date-range-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; color: var(--ink);
+  --rdp-accent-color: var(--brand);
+  --rdp-accent-background-color: var(--brand-tint, var(--surface-muted));
+  --rdp-day-height: 36px; --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px; --rdp-day_button-width: 34px;
+  --rdp-selected-font: 600 13px inherit;
+  font-size: 13px;
+}
+.date-range-panel .rdp-month_caption { font-size: 14px; font-weight: 600; }
+.date-range-panel .rdp-weekday { color: var(--muted); font-size: 12px; }
+.date-range-panel .rdp-day_button { border-radius: 8px; font-size: 13px; }
+.date-range-panel .rdp-day_button:hover { background: var(--surface-muted); }
+.date-range-panel .rdp-selected .rdp-day_button { background: var(--brand); color: #fff; border-color: var(--brand); }
+.date-range-panel .rdp-range_middle .rdp-day_button {
+  background: var(--brand-tint, var(--surface-muted)); color: var(--ink); border-radius: 0;
+}
+.date-range-panel .rdp-today:not(.rdp-selected) .rdp-day_button { color: var(--brand-strong, var(--brand)); font-weight: 700; }
+.date-range-panel .rdp-chevron { fill: var(--muted); }
+.date-range-foot { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line); }
+.date-range-clear, .date-range-done {
+  border: 0; background: transparent; cursor: pointer; font-size: 13px;
+  min-height: 36px; padding: 6px 10px; border-radius: 8px; color: var(--muted);
+}
+.date-range-done { color: var(--brand-strong, var(--brand)); font-weight: 700; }
+.date-range-clear:hover, .date-range-done:hover { background: var(--surface-muted); }

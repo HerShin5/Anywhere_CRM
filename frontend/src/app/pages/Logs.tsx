@@ -2,11 +2,11 @@
  * 系统日志：业务分类/敏感警告/行详情展开（变更前后、对象链接、原因、建议），
  * 日期筛选、重置、刷新时间、搜索高亮与清除。数据 GET /api/tools/logs。
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, RefreshButton, isPlainEnter } from "../components/ui";
-import { DatePicker } from "../components/DatePicker";
+const DateRangePicker = lazy(() => import("../components/DateRangePicker"));
 import { formatShanghaiDateTime } from "../local-date";
 
 type LogLevel = "info" | "success" | "warning" | "error";
@@ -93,10 +93,9 @@ export function Logs() {
         <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
           <input type="checkbox" checked={sensitiveOnly} onChange={(e) => { setSensitiveOnly(e.target.checked); setLimit(200); }} /> 只看敏感动作
         </label>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>从</span>
-        <div style={{ width: 150 }}><DatePicker value={from} onChange={(v) => { setFrom(v); setLimit(200); }} placeholder="开始日期" /></div>
-        <span style={{ fontSize: 13, color: "var(--muted)" }}>到</span>
-        <div style={{ width: 150 }}><DatePicker value={to} onChange={(v) => { setTo(v); setLimit(200); }} placeholder="结束日期" /></div>
+        <Suspense fallback={<span style={{ fontSize: 13, color: "var(--muted)" }}>日期范围…</span>}>
+          <DateRangePicker from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); setLimit(200); }} />
+        </Suspense>
         <div style={{ position: "relative" }}>
           <Input placeholder="搜索内容、操作人、动作…" value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
