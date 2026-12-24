@@ -8,7 +8,7 @@
  * 说明：后端没有重命名文件的接口，本页不提供改名；8MB 以内直接上传，
  * 更大的文件自动走分片上传（下方深水区也有手动分片入口）。
  */
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
 import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
@@ -18,6 +18,9 @@ import { useRoute } from "../router";
 import { FilesDeep } from "./deep/FilesDeep";
 import { AccordionSection } from "../components/Accordion";
 import { chunkedUpload, confirmSameNameFileUpload } from "./deep/DeepShared";
+
+// 拖放上传区（react-dropzone）：懒加载，进文件页才拉 chunk；上传走下方现有 upload 管线。
+const FileDropzone = lazy(() => import("../components/FileDropzone").then((m) => ({ default: m.FileDropzone })));
 
 interface FileItem {
   id: string;
@@ -120,17 +123,17 @@ export function Files() {
     });
   }
 
-  async function upload(file: File) {
+  async function upload(file: File): Promise<boolean> {
     if (file.size === 0) {
       setActionError(`「${file.name}」是空文件，无法上传。`);
-      return;
+      return false;
     }
     // 同名先提示再传：已有同名时弹窗确认，取消就不传（不算上传失败）。
     setActionError("");
     setNotice(`正在检查是否有同名文件「${file.name}」…`);
     if (!await confirmSameNameFileUpload(file.name)) {
       setNotice(`已取消上传「${file.name}」，没有新增文件。`);
-      return;
+      return false;
     }
     setUploading(true);
     setUploadProgress(0);
@@ -146,11 +149,24 @@ export function Files() {
       setUploadProgress(100);
       await refreshList();
       setNotice(`上传完成：「${file.name}」已进入文件列表，分类统计已刷新。`);
+      return true;
     } catch (err) {
       setNotice("");
       setActionError(err instanceof Error ? err.message : "上传失败");
+      return false;
     } finally {
       setUploading(false);
+    }
+  }
+
+  // 拖放多文件：顺序逐个走同一 upload 管线（同名确认/直传/分片/进度不另开通道），最后汇总。
+  async function uploadMany(files: File[]) {
+    let ok = 0;
+    for (const file of files) {
+      if (await upload(file)) ok += 1;
+    }
+    if (files.length > 1) {
+      setNotice(`拖放上传完成：成功 ${ok} 个${ok < files.length ? `，未上传 ${files.length - ok} 个（空文件/同名取消/失败原因见上方）` : ""}。`);
     }
   }
 
@@ -235,6 +251,10 @@ export function Files() {
 
       {notice && <p role="status" className="inline-notice">{notice}</p>}
       {actionError && <ErrorState error={new Error(actionError)} />}
+
+      <Suspense fallback={<div style={{ minHeight: 92 }} aria-hidden="true" />}>
+        <FileDropzone disabled={uploading} onFiles={(files) => void uploadMany(files)} />
+      </Suspense>
 
       {q.loading ? (
         <Spinner />

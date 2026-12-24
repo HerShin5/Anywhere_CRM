@@ -5,6 +5,7 @@
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
 ---
+| 2026-12-24 | 听澜🌊 | input-otp MFA验证码+react-dropzone文件拖放（锁版本懒加载） | frontend package.json/package-lock、components/MfaCodeInput+FileDropzone(新建)、pages/Login+Files+deep/MfaDeep、self-test、AGENTS.md | input-otp锁1.5.0、react-dropzone锁20.2.3（均兼容React19）：新建MfaCodeInput 6格分段输入（粘贴整串/自动跳格/one-time-code，登录验证与解绑可切恢复码普通输入、绑定确认只6位码），Login与设置MfaDeep均React.lazy引入、Suspense fallback为原普通输入框，chunk独立（MfaCodeInput约12KB）不进主包/Login包；新建FileDropzone拖放/点选多文件，Files页懒加载（chunk约19KB），拖放多文件顺序逐个走现有upload管线（同名确认/8MB直传/大文件分片/真实进度不变）最后汇总成功数。frontend build过、test过（self-test 514项含锁版本/懒加载/恢复码/多文件管线断言）。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 94ac83a 电影配色3套（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 17ab4dcd本地/服务器一致，正式重建gateway 94ac83a --no-deps部署（带--env-file），backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-DwPbf0dH.js含东京午夜/香港1962/北欧冬日/电影配色、线上CSS含tokyo-midnight与film-flow、health ok、backend近5分钟error0，镜像当前94ac83a/上一版b3a456c/回滚ff7c8ea三版（b8c019a已删、构建缓存已清），磁盘36%。纯前端未备份。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 电影配色3套：东京午夜/香港1962/北欧冬日顶栏可换 | frontend themes/TopbarActions/Layout/app.css/self-test、AGENTS.md | 大哥定3套预览色值（东京#F4E6D2/#E59654/#1F6E6A/#0A1114、香港#F7DFC2/#B23532/#265952/#120A0A、北欧#EFF4F6/#9CB8C6/#335B5E/#0D171C）：新增3个palette id，顶栏外观菜单电影配色区带色点预览、人人可换可切回默认（存localStorage，配置页配色列表同步出现）；只换底面字线主色侧栏图表，语义色绿/警告琥珀/红/危险/信息蓝不动（self-test断言）；每套浅色+深色变体，自动档太阳渐变与电影底color-mix叠加、天气层照常、body::after双光晕26s流动光影（减动效静止）；主按钮/商机新建/趋势柱原写死统一蓝在电影配色下跟主色。frontend build+test过。未部署未做大哥登录态真点验收 |
 
