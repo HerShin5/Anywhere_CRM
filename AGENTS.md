@@ -5,6 +5,7 @@
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
 ---
+| 2026-12-24 | 听澜🌊 | 顶栏外观菜单电影配色上embla轮播+日期范围一次连选两端 | frontend components/TopbarActions+PaletteCarousel+DateRangePicker(+css)、app.css、self-test、AGENTS.md | 配色轮播此前只在配置页：顶栏外观菜单普通列表换同一PaletteCarousel紧凑版（默认+东京午夜/香港1962/北欧冬日卡片、左右按钮圆点、打开定位当前配色、选中描边打勾、点选不关菜单可预览、懒加载独立chunk不进主包，配色逻辑不变）；日志日期范围首点开始就关：改自记草稿，第一下只记开始不关不生效、底部提示再点结束，第二下定范围关闭，点完成按单日、清除照旧。frontend build过、test过（self-test新增2项）。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 d647465 日志行紧凑（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c207b4d9本地/服务器一致，gateway正式重建d647465 --no-deps带--env-file，backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-Bw5YV7JH.js与本地一致、health ok、backend近5分钟error0，镜像当前d647465/上一版a572a2c/回滚e3b4ce4三版（b3fd96e已删、构建缓存已清），磁盘38%。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 系统日志行列宽紧凑+徽章不拉满整列 | frontend pages/Logs、app.css、self-test、AGENTS.md | 大哥截图指信息pill右边一大片空白：根因徽章在网格里被拉满86px列。日志行改62/92/158/minmax(0,1fr)/84/146/20紧凑列宽、分类动作操作人时间不换行省略、详情缩进对齐；全局.badge加width:fit-content+justify-self:start，其他页徽章同样不拉伸。frontend build过、test过（self-test新增2项断言）。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 a572a2c sonner+day-picker（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 f35f0bef本地/服务器一致，正式重建gateway a572a2c --no-deps部署（带--env-file，构建中SSH断线、服务器构建完成），backend/communication同digest重打标签未重建、mysql未动，纯前端未备份；四容器healthy、首页200新包index-QKSKH2w6.js与本地构建一致、线上DateRangePicker chunk 200、health ok、backend近5分钟error0，镜像当前a572a2c/上一版e3b4ce4/回滚b3fd96e三版（94ac83a已删、构建缓存已清），磁盘36%。frontend build+test535项过。未做大哥登录态真点验收。本行仅文档 |

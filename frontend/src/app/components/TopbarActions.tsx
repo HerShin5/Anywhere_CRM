@@ -12,7 +12,8 @@
  * 徽标高 16px 字号 10-11px、下拉 320-360px 圆角 12px 扁平（细边框、无立体阴影）。
  * 发站内信不在顶栏：仅超级管理员在系统管理→维护中心发（见 SystemDeep send 段）。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+const PaletteCarousel = lazy(() => import("./PaletteCarousel").then((m) => ({ default: m.PaletteCarousel })));
 import { apiClient } from "../api";
 import { navigate } from "../router";
 import { invalidateQueries, subscribeCacheInvalidated } from "../store";
@@ -46,7 +47,7 @@ function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg, palette, onPal
         </button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
-        <DropdownMenuPrimitive.Content className="topbar-dropdown topbar-dropdown-sm" sideOffset={8} align="end" aria-label="外观">
+        <DropdownMenuPrimitive.Content className="topbar-dropdown topbar-dropdown-sm topbar-dropdown-theme" sideOffset={8} align="end" aria-label="外观">
           <DropdownMenuPrimitive.RadioGroup value={colorMode} onValueChange={(v) => onChange(v as ColorMode)}>
             {COLOR_MODES.map((mode) => {
               const ModeIcon = ICONS[THEME_ICON[mode.id]];
@@ -70,20 +71,22 @@ function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg, palette, onPal
 
           <DropdownMenuPrimitive.Separator className="topbar-menu-separator" />
           <div className="topbar-menu-group-label">电影配色</div>
-          <DropdownMenuPrimitive.RadioGroup value={palette} onValueChange={(v) => onPalette(v as PaletteId)}>
-            <DropdownMenuPrimitive.RadioItem value="graphite-amber" className={`topbar-menu-item${palette === "graphite-amber" ? " is-active" : ""}`}>
-              <span className="film-swatches" aria-hidden="true"><i style={{ background: "#F5F5F4" }} /><i style={{ background: "#0071E3" }} /><i style={{ background: "#262626" }} /></span>
-              <span className="topbar-menu-item-main"><span>默认</span><span className="topbar-menu-item-hint">切回原来的样子</span></span>
-              {palette === "graphite-amber" && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
-            </DropdownMenuPrimitive.RadioItem>
-            {FILM_PALETTES.map((film) => (
-              <DropdownMenuPrimitive.RadioItem key={film.id} value={film.id} className={`topbar-menu-item${palette === film.id ? " is-active" : ""}`}>
-                <span className="film-swatches" aria-hidden="true">{film.swatches.map((c) => <i key={c} style={{ background: c }} />)}</span>
-                <span className="topbar-menu-item-main"><span>{film.label}</span><span className="topbar-menu-item-hint">{film.hint}</span></span>
-                {palette === film.id && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
-              </DropdownMenuPrimitive.RadioItem>
-            ))}
-          </DropdownMenuPrimitive.RadioGroup>
+          <div className="topbar-palette-carousel" onPointerDown={(e) => e.stopPropagation()}>
+            <Suspense fallback={<p style={{ fontSize: 13, color: "var(--muted)", margin: "4px 10px" }}>配色加载中…</p>}>
+              <PaletteCarousel compact label="电影配色轮播" initialIndex={Math.max(0, [{ id: "graphite-amber" }, ...FILM_PALETTES].findIndex((f) => f.id === palette))}>
+                {[{ id: "graphite-amber" as PaletteId, label: "默认", hint: "切回原来的样子", swatches: ["#F5F5F4", "#0071E3", "#262626"] },
+                  ...FILM_PALETTES].map((film) => (
+                  <button key={film.id} type="button" aria-pressed={palette === film.id}
+                    className={`film-card${palette === film.id ? " is-active" : ""}`}
+                    onClick={() => onPalette(film.id as PaletteId)}>
+                    <span className="film-card-swatches" aria-hidden="true">{film.swatches.map((c) => <i key={c} style={{ background: c }} />)}</span>
+                    <span className="film-card-main"><span>{film.label}</span><span className="topbar-menu-item-hint">{film.hint}</span></span>
+                    {palette === film.id && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
+                  </button>
+                ))}
+              </PaletteCarousel>
+            </Suspense>
+          </div>
           <DropdownMenuPrimitive.Separator className="topbar-menu-separator" />
           <DropdownMenuPrimitive.CheckboxItem
             checked={weatherBg}

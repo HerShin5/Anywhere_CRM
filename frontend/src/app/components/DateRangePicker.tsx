@@ -24,6 +24,9 @@ export default function DateRangePicker({ from, to, onChange }: {
   onChange: (from: string, to: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // 一次打开连选两端：第一下只记开始（不关、不生效），第二下才定范围并关闭。
+  // 不信 day-picker range 的 onSelect（首点会给 from=to 同一天导致误关），自己记草稿。
+  const [draftFrom, setDraftFrom] = useState<Date | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -35,12 +38,13 @@ export default function DateRangePicker({ from, to, onChange }: {
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
   }, [open ]);
-  const selected: DateRange | undefined = from || to ? { from: parse(from), to: parse(to) } : undefined;
+  const selected: DateRange | undefined = draftFrom ? { from: draftFrom, to: undefined }
+    : from || to ? { from: parse(from), to: parse(to) } : undefined;
   const label = from && to ? `${from} 至 ${to}` : from ? `${from} 起` : to ? `至 ${to}` : "选择日期范围";
   return (
     <div className="date-range" ref={wrapRef}>
       <button type="button" className="date-range-trigger" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}>
+        onClick={() => { setDraftFrom(undefined); setOpen((v) => !v); }}>
         <span className={from || to ? "" : "date-range-placeholder"}>{label}</span>
         <span aria-hidden>▾</span>
       </button>
@@ -51,15 +55,23 @@ export default function DateRangePicker({ from, to, onChange }: {
             locale={zhCN}
             selected={selected}
             defaultMonth={parse(from) ?? parse(to)}
-            onSelect={(range) => {
-              onChange(fmt(range?.from), fmt(range?.to));
-              if (range?.from && range?.to) setOpen(false);
+            onSelect={() => undefined}
+            onDayClick={(day) => {
+              if (!draftFrom) { setDraftFrom(day); return; }
+              const [a, b] = draftFrom <= day ? [draftFrom, day] : [day, draftFrom];
+              onChange(fmt(a), fmt(b));
+              setDraftFrom(undefined);
+              setOpen(false);
             }}
           />
           <div className="date-range-foot">
             <button type="button" className="date-range-clear"
-              onClick={() => { onChange("", ""); setOpen(false); }}>清除日期</button>
-            <button type="button" className="date-range-done" onClick={() => setOpen(false)}>完成</button>
+              onClick={() => { onChange("", ""); setDraftFrom(undefined); setOpen(false); }}>清除日期</button>
+            <span className="date-range-hint">{draftFrom ? `已选开始 ${fmt(draftFrom)}，再点结束日期` : "点开始日期，再点结束日期"}</span>
+            <button type="button" className="date-range-done" onClick={() => {
+              if (draftFrom) { onChange(fmt(draftFrom), fmt(draftFrom)); setDraftFrom(undefined); }
+              setOpen(false);
+            }}>完成</button>
           </div>
         </div>
       )}
