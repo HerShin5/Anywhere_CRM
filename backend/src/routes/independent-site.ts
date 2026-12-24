@@ -635,6 +635,29 @@ export function registerIndependentSiteRoutes(app: Express) {
       updatedAt: now,
     };
     store.siteInquiries.unshift(inquiry);
+    // 询盘自动进 CRM：建线索（去重）+ 站内通知站点负责人，不再等人工点转化。
+    const owner = store.users.find((u) => u.id === site.ownerId && u.teamId === site.teamId);
+    if (owner) {
+      try {
+        const { lead } = createLeadFromSource(
+          { id: owner.id, teamId: owner.teamId, role: owner.role, name: owner.name, email: owner.email } as never,
+          leadWritableSchema.parse({
+            company: inquiry.company || inquiry.name, contact: inquiry.name, country: inquiry.country,
+            email: inquiry.email, phone: inquiry.phone, source: "独立站询盘", intent: "中", stage: "新线索",
+            inquiryContent: inquiry.message, sourceType: "inbound", sourceChannel: "independent-site",
+            sourceCampaign: site.slug, externalId: inquiry.id, sourceUrl: sitePublicUrl(site),
+          }),
+        );
+        inquiry.convertedLeadId = lead.id; inquiry.status = "converted";
+        store.internalMessages.unshift({
+          id: `msg_${randomUUID()}`, threadId: `thread_${randomUUID()}`, senderId: owner.id,
+          recipientId: owner.id, teamId: site.teamId, type: "system",
+          subject: `独立站新询盘：${inquiry.company || inquiry.name}`,
+          content: `${inquiry.name}（${inquiry.email}）从「${site.name}」提交询盘，已自动建线索。内容：${inquiry.message.slice(0, 500)}`,
+          relatedType: "lead", relatedId: lead.id, readAt: "", createdAt: now, updatedAt: now,
+        });
+      } catch { /* 建线索失败不挡询盘落库，仍可在询盘列表手动转化 */ }
+    }
     if (site.analyticsEnabled) {
       store.siteVisits.unshift({
         id: `svis_${randomUUID()}`,

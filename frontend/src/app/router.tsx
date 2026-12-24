@@ -35,6 +35,7 @@ export type RouteName =
   | "prospect-list"
   | "auto-flow"
   | "lead-ads"
+  | "independent-sites"
   | "whatsapp-plugin"
   | "exchange"
   | "integration-center"
@@ -100,6 +101,7 @@ export const ROUTES: { name: RouteName; path: string; label: string; icon: strin
   { name: "prospect-list", path: "/prospect-list", label: "搜客清单", icon: "leads", allowedRoles: ["super_admin"] },
   { name: "auto-flow", path: "/auto-flow", label: "自动流获客", icon: "ai", allowedRoles: ["super_admin"] },
   { name: "lead-ads", path: "/lead-ads", label: "表单线索", icon: "mail", allowedRoles: ["super_admin"] },
+  { name: "independent-sites", path: "/independent-sites", label: "独立站询盘", icon: "leads", allowedRoles: ["super_admin"] },
   { name: "whatsapp-plugin", path: "/whatsapp-plugin-embedded", label: "WhatsApp", icon: "mail", allowedRoles: ["super_admin", "admin", "manager", "sales"] },
   { name: "exchange", path: "/exchange", label: "对接中心", icon: "settings", allowedRoles: ["super_admin"] },
   { name: "integration-center", path: "/integration-center", label: "集成中心", icon: "settings", allowedRoles: ["super_admin"] },

@@ -643,6 +643,28 @@ export function registerMailRoutes(app: Express) {
     res.json({ config: emailTrackingConfigView() });
   }));
 
+  // 开发信打开预警：打开未回复（趁热跟进）、多次打开、退信率、久未打开、追踪未启用。
+  app.get("/api/outbound-emails/alerts", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const now = Date.now();
+    const logs = store.outboundEmailLogs.filter((l) => l.ownerId === req.user!.id && (l.dispatchStatus || "sent") === "sent");
+    const brief = (l: typeof logs[number]) => ({ id: l.id, to: l.to, subject: l.subject, sentAt: l.sentAt, openCount: l.openCount || 0, clickCount: l.clickCount || 0, lastOpenedAt: l.lastOpenedAt || "", entityType: l.entityType, entityId: l.entityId });
+    const hot = logs.filter((l) => (l.openCount || 0) > 0 && !l.repliedAt && !l.bouncedAt)
+      .sort((a, b) => (b.openCount || 0) - (a.openCount || 0)).slice(0, 20).map(brief);
+    const stale = logs.filter((l) => !(l.openCount || 0) && !l.repliedAt && !l.bouncedAt && now - new Date(l.sentAt).getTime() > 3 * 86400000)
+      .sort((a, b) => a.sentAt.localeCompare(b.sentAt)).slice(0, 20).map(brief);
+    const recent = logs.filter((l) => now - new Date(l.sentAt).getTime() < 7 * 86400000);
+    const bounced = recent.filter((l) => l.bouncedAt).length;
+    const bounceRate = recent.length ? Math.round(bounced * 1000 / recent.length) / 10 : 0;
+    const tracking = emailTrackingStatus() as { enabled?: boolean };
+    const alerts: { level: string; title: string; detail: string }[] = [];
+    if (tracking.enabled === false) alerts.push({ level: "warn", title: "打开追踪未启用", detail: "配好追踪域名后，客户打开开发信才会被记录。" });
+    if (hot.length) alerts.push({ level: "hot", title: `${hot.length} 封已打开未回复`, detail: "客户看过还没回，趁热跟进最容易接上话。" });
+    if (bounceRate >= 10 && recent.length >= 20) alerts.push({ level: "danger", title: `近7天退信率 ${bounceRate}%`, detail: "退信太高会伤发件域名，先停一停查名单质量。" });
+    if (stale.length) alerts.push({ level: "info", title: `${stale.length} 封发出超3天没打开`, detail: "考虑换主题或换渠道触达，别原样重发。" });
+    res.json({ alerts, hot, stale, bounceRate, recentSent: recent.length, trackingEnabled: tracking.enabled !== false });
+  }));
+
   app.get("/api/outbound-emails/:messageId", requireAuth, asyncRoute(async (req, res) => {
     const store = getStore();
     const ownerId = req.user!.id;

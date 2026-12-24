@@ -820,6 +820,7 @@ function TrackingTab() {
     [entityType],
   );
   const replyQ = useLoader(() => apiClient<AnyObj>("/api/development-email/reply-stats?days=90"), []);
+  const alertsQ = useLoader(() => apiClient<AnyObj>("/api/outbound-emails/alerts"), []);
   const configQ = useLoader(() => apiClient<AnyObj>("/api/email-tracking/config"), []);
   const [baseUrl, setBaseUrl] = useState("");
   const [detail, setDetail] = useState<AnyObj | null>(null);
@@ -862,6 +863,16 @@ function TrackingTab() {
   const reply = asObj(replyQ.data);
   return (
     <div className="deep-grid">
+      <AccordionSection title="打开预警" summary="打开未回复/退信/久未打开" defaultOpen hideCardHead><Card title="打开预警" sub="客户打开没回趁热跟，退信高先停查名单">
+        {alertsQ.loading && !alertsQ.data ? <Spinner /> : asArr(alertsQ.data?.alerts).length === 0
+          ? <EmptyState compact title="暂时没预警" hint="发过带追踪的开发信后，打开未回复、退信率、久未打开会出现在这里。" />
+          : <div className="deep-list">{asArr(alertsQ.data?.alerts).map((a, i) => (
+              <div key={i} className="deep-item"><strong>{s(a.title)}</strong><div className="deep-muted">{s(a.detail)}</div></div>))}
+              {asArr(alertsQ.data?.hot).slice(0, 5).map((h) => (
+                <div key={s(h.id)} className="deep-item">已打开 {s(h.openCount)} 次 · {s(h.to)}<div className="deep-muted">{s(h.subject)}</div></div>))}
+            </div>}
+      </Card></AccordionSection>
+
       <AccordionSection title="回流总览" summary="打开/点击/回复/退信追踪" defaultOpen hideCardHead><Card title="回流总览" sub="打开/点击靠追踪像素与链接，回复/退信靠收信监听">
         <div className="deep-grid">
           <Kv rows={[
