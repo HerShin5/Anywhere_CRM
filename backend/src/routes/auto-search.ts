@@ -24,6 +24,7 @@ import type { Express } from "express";
 import { requireAuth } from "../auth.js";
 import { asyncRoute } from "../server-core.js";
 import {
+  autoSearchConfigProblem,
   autoSearchConfigSchema,
   autoSearchConfigUpdateSchema,
   createAutoSearchConfig,
@@ -45,7 +46,7 @@ export function registerAutoSearchRoutes(app: Express): void {
   app.post("/api/auto-search/configs", requireAuth, asyncRoute(async (req, res) => {
     const parsed = autoSearchConfigSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ ok: false, message: "搜索配置无效", errors: parsed.error.issues });
+      res.status(400).json({ ok: false, message: parsed.error.issues[0]?.message || "搜索配置无效", errors: parsed.error.issues });
       return;
     }
     const config = createAutoSearchConfig(parsed.data, req.user!);
@@ -73,8 +74,25 @@ export function registerAutoSearchRoutes(app: Express): void {
   app.patch("/api/auto-search/configs/:id", requireAuth, asyncRoute(async (req, res) => {
     const parsed = autoSearchConfigUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ ok: false, message: "搜索配置无效", errors: parsed.error.issues });
+      res.status(400).json({ ok: false, message: parsed.error.issues[0]?.message || "搜索配置无效", errors: parsed.error.issues });
       return;
+    }
+    // 编辑是 partial：合并旧规则后按创建同一口径校验（防只改 sources 选爬虫却没网址）。
+    const existing = getAutoSearchConfig(req.params.id, req.user!.teamId);
+    if (existing) {
+      const problem = autoSearchConfigProblem({
+        industry: parsed.data.industry ?? existing.industry,
+        regions: parsed.data.regions ?? existing.regions,
+        keywords: parsed.data.keywords ?? existing.keywords,
+        sources: parsed.data.sources ?? existing.sources,
+        scraper: parsed.data.scraper === undefined
+          ? existing.scraper
+          : (parsed.data.scraper ?? undefined)
+      });
+      if (problem) {
+        res.status(400).json({ ok: false, message: problem });
+        return;
+      }
     }
     const config = updateAutoSearchConfig(req.params.id, parsed.data, req.user!.teamId);
     if (!config) {
@@ -102,7 +120,7 @@ export function registerAutoSearchRoutes(app: Express): void {
   // and never executed anything (finishAutoSearchRun was never called, so
   // runs stayed "running" forever). Now it fires the real executor in the
   // background (Google Maps provider) and always finishes the run.
-  // intervalHours 定时调度尚未实现，当前为手动触发执行。
+  // 定时调度由 startAutoSearchScheduler 按 scheduleEnabled+intervalHours 触发（见 executor）。
   app.post("/api/auto-search/configs/:id/run", requireAuth, asyncRoute(async (req, res) => {
     const config = getAutoSearchConfig(req.params.id, req.user!.teamId);
     if (!config) {

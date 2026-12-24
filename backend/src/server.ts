@@ -56,6 +56,7 @@ import { registerAgentReachRoutes } from "./routes/agent-reach.js";
 import { registerDuplicateRoutes } from "./routes/duplicates.js";
 import { registerCustomerDetailRoutes } from "./routes/customer-detail.js";
 import { roleGateMiddleware } from "./role-gate.js";
+import { startAutoSearchScheduler } from "./auto-search-executor.js";
 
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection] 后台异步任务失败（已记录，进程继续运行）:", reason);
@@ -178,6 +179,9 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 if (process.env.NODE_ENV !== "test") {
+  // 自动流定时调度（2026-12-24）：只跑勾选 scheduleEnabled 的规则，
+  // 首轮延迟 20 秒等 MySQL 模块状态（规则）灌回。
+  startAutoSearchScheduler();
   void startServer().catch((error) => {
     console.error("Service CRM CRM server startup failed:", error);
     process.exit(1);

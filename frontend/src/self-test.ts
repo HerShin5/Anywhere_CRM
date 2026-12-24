@@ -199,8 +199,16 @@ check(statusLabel("completed") === "已完成", "completed 应显示已完成");
 check(statusLabel("mysql_polling") === "数据库轮询", "mysql_polling 应显示人话");
 check(statusLabel("some_unknown_code") === "其他状态", "未知英文状态不得原样上屏");
 check(!maskTokenTail("••••1234").includes("1234"), "令牌尾号不得显示");
-for (const page of ["AutoFlow", "GlobalMap", "Cases", "Mail", "AiConfig", "Wecom", "LeadFinder", "LeadAds"]) {
+for (const page of ["GlobalMap", "Cases", "Mail", "AiConfig", "Wecom", "LeadFinder", "LeadAds"]) {
   check(read(`./app/pages/${page}.tsx`).includes("NotEnabledNotice"), `${page} 应有未开通标记`);
+}
+// 自动流×爬虫（2026-12-24）：定时已接通不再挂未开通标记；爬虫源字段齐全；五步条已进线索用真同步数。
+{
+  const autoFlow = read("./app/pages/AutoFlow.tsx");
+  check(!autoFlow.includes("NotEnabledNotice") && !autoFlow.includes("定时未开通"), "自动流定时已接通，不应再标未开通");
+  check(autoFlow.includes("web_scraper") && autoFlow.includes("目标网址") && autoFlow.includes("CSS 选择器") && autoFlow.includes("隐身模式"), "自动流应有爬虫源网址/选择器/隐身字段");
+  check(autoFlow.includes("scheduleEnabled") && autoFlow.includes("按间隔定时自动运行"), "自动流应有定时勾选");
+  check(autoFlow.includes("stats?.totalSynced"), "流水线已进线索应用真同步数 totalSynced");
 }
 const permAudit = read("./app/pages/PermissionAudit.tsx");
 check(permAudit.includes("已授权 / 全部") && !permAudit.includes("permissionCount ?? 0"), "权限审计已授权与覆盖必须同源");

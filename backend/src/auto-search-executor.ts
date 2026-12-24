@@ -17,7 +17,13 @@
  *
  * 未接源（linkedin / industry_sites / ai_web_search）目前无执行器，
  * 本次运行计 0 并在 errorMessage 中注明，不伪造成绩。
- * intervalHours 定时调度尚未实现，当前为手动触发执行。
+ *
+ * 2026-12-24（大哥批准）：网页抓取爬虫关联自动流——规则可选 web_scraper 源
+ * （目标网址/国家地区/CSS 选择器/隐身模式），执行时复用 scrapling 抓取 +
+ * candidatesFromScrape 抽公司，候选入池、公司+国家去重，autoSyncToCrm
+ * 开启时同步为线索（sourceChannel=scrapling、externalId 与搜客页手动抓取
+ * 同口径，跨入口防重复）。同时接通定时调度：scheduleEnabled 的规则按
+ * intervalHours 自动跑（startAutoSearchScheduler），旧规则未勾选不定时。
  */
 
 import { createHash } from "node:crypto";
@@ -26,15 +32,20 @@ import { getStore } from "./store.js";
 import { createLeadFromSource, findDuplicateLead, leadWritableSchema } from "./server-core.js";
 import { searchGoogleMaps, toAutoSearchCandidate } from "./google-maps-provider.js";
 import { filterCountryMismatched, judgeRelevance } from "./prospect-search-accuracy.js";
+import { candidatesFromScrape, scrapeUrl, scraplingExternalId } from "./scrapling.js";
 import {
   addAutoSearchCandidate,
-  emptyAutoSearchSourceStats,
+  createAutoSearchRun,
+  emptyAutoSearchRunSourceStats,
   finishAutoSearchRun,
+  listAllAutoSearchConfigs,
   listAutoSearchRuns,
   markCandidateDuplicate,
   markCandidateSynced,
+  setAutoSearchNextRunAt,
   type AutoSearchConfig,
   type AutoSearchRun,
+  type AutoSearchSourceStats,
 } from "./auto-search-service.js";
 
 /** 单次运行最多执行的搜索组合数，防止 keyword×region 爆炸。 */
@@ -54,27 +65,24 @@ export async function executeAutoSearchRun(
   config: AutoSearchConfig,
   run: AutoSearchRun,
   user: SessionUser,
+  // 测试注入假抓取（不真抓外网）；生产走 scrapling scrapeUrl。
+  deps: { scrape?: typeof scrapeUrl } = {},
 ): Promise<AutoSearchRun | undefined> {
   const store = getStore();
   const seenInRun = new Set<string>();
   let totalFound = 0;
   let newAdded = 0;
   let duplicatesSkipped = 0;
-  const sourceStats: AutoSearchRun["sourceStats"] = {
-    google_maps: emptyAutoSearchSourceStats(),
-    linkedin: emptyAutoSearchSourceStats(),
-    industry_sites: emptyAutoSearchSourceStats(),
-    ai_web_search: emptyAutoSearchSourceStats(),
-  };
+  const sourceStats: AutoSearchRun["sourceStats"] = emptyAutoSearchRunSourceStats();
   const gmapsStats = sourceStats.google_maps;
-  const recordSkip = (category: string, company: string, reason: string) => {
-    if (category === "country") gmapsStats.countryFilteredCount = (gmapsStats.countryFilteredCount || 0) + 1;
-    else if (category === "relevance") gmapsStats.relevanceFilteredCount = (gmapsStats.relevanceFilteredCount || 0) + 1;
-    else if (category === "invalid") gmapsStats.invalidCount = (gmapsStats.invalidCount || 0) + 1;
-    else gmapsStats.deduplicatedCount = (gmapsStats.deduplicatedCount || 0) + 1;
-    gmapsStats.skippedReasons ||= [];
-    if (gmapsStats.skippedReasons.length < 8) {
-      gmapsStats.skippedReasons.push({ company: company || "未命名候选", reason, category });
+  const recordSkip = (stats: AutoSearchSourceStats, category: string, company: string, reason: string) => {
+    if (category === "country") stats.countryFilteredCount = (stats.countryFilteredCount || 0) + 1;
+    else if (category === "relevance") stats.relevanceFilteredCount = (stats.relevanceFilteredCount || 0) + 1;
+    else if (category === "invalid") stats.invalidCount = (stats.invalidCount || 0) + 1;
+    else stats.deduplicatedCount = (stats.deduplicatedCount || 0) + 1;
+    stats.skippedReasons ||= [];
+    if (stats.skippedReasons.length < 8) {
+      stats.skippedReasons.push({ company: company || "未命名候选", reason, category });
     }
   };
   const errors: string[] = [];
@@ -108,7 +116,7 @@ export async function executeAutoSearchRun(
             // 无公司名/国家不符/不相关都计入 skipped，不再凭空消失。
             if (!mapped.companyName) {
               duplicatesSkipped += 1;
-              recordSkip("invalid", "", "Google Maps 返回的商家没有名称，无效不入池");
+              recordSkip(gmapsStats, "invalid", "", "Google Maps 返回的商家没有名称，无效不入池");
               continue;
             }
             const countrySkipped = filterCountryMismatched(
@@ -117,7 +125,7 @@ export async function executeAutoSearchRun(
             ).skipped;
             if (countrySkipped.length) {
               duplicatesSkipped += 1;
-              recordSkip("country", mapped.companyName, countrySkipped[0].reason);
+              recordSkip(gmapsStats, "country", mapped.companyName, countrySkipped[0].reason);
               continue;
             }
             // 相关性按配置全部关键词判断，不只当前组合的单个 keyword
@@ -135,7 +143,7 @@ export async function executeAutoSearchRun(
             });
             if (!relevanceVerdict.relevant) {
               duplicatesSkipped += 1;
-              recordSkip("relevance", mapped.companyName, relevanceVerdict.reason);
+              recordSkip(gmapsStats, "relevance", mapped.companyName, relevanceVerdict.reason);
               continue;
             }
             const runKey = `${normalizeKey(mapped.companyName)}|${normalizeKey(mapped.website || mapped.sourceUrl)}`;
@@ -158,7 +166,7 @@ export async function executeAutoSearchRun(
             if (seenInRun.has(runKey)) {
               markCandidateDuplicate(candidate.id);
               duplicatesSkipped += 1;
-              recordSkip("deduplicated", mapped.companyName, "本次运行内已出现同一家商家，去重");
+              recordSkip(gmapsStats, "deduplicated", mapped.companyName, "本次运行内已出现同一家商家，去重");
               continue;
             }
             seenInRun.add(runKey);
@@ -168,7 +176,7 @@ export async function executeAutoSearchRun(
             if (dup) {
               markCandidateDuplicate(candidate.id);
               duplicatesSkipped += 1;
-              recordSkip("deduplicated", mapped.companyName, "CRM 里已有同公司同国家线索，去重");
+              recordSkip(gmapsStats, "deduplicated", mapped.companyName, "CRM 里已有同公司同国家线索，去重");
               continue;
             }
 
@@ -194,7 +202,7 @@ export async function executeAutoSearchRun(
                 // 线索已存在：候选标重复、不计新增，避免 found/added 对不上。
                 markCandidateDuplicate(candidate.id);
                 duplicatesSkipped += 1;
-                recordSkip("deduplicated", mapped.companyName, "线索已存在，去重");
+                recordSkip(gmapsStats, "deduplicated", mapped.companyName, "线索已存在，去重");
                 continue;
               }
               markCandidateSynced(candidate.id, lead.id);
@@ -209,7 +217,92 @@ export async function executeAutoSearchRun(
       }
     }
 
-    const unwired = config.sources.filter((s) => s !== "google_maps");
+    if (config.sources.includes("web_scraper")) {
+      const scraperStats = sourceStats.web_scraper;
+      const scraper = config.scraper;
+      if (!scraper?.url?.trim()) {
+        errors.push("网页抓取爬虫：规则里没填目标网址，本次没抓");
+      } else {
+        try {
+          const country = scraper.country?.trim() || "";
+          const result = await (deps.scrape ?? scrapeUrl)(config.teamId, {
+            url: scraper.url.trim(),
+            selectors: scraper.selectors ?? [],
+            useStealth: scraper.useStealth,
+            limit: config.limitPerRun,
+          });
+          const scraped = candidatesFromScrape(result, country).slice(0, config.limitPerRun);
+          scraperStats.found += scraped.length;
+          totalFound += scraped.length;
+          for (const item of scraped) {
+            const candidate = addAutoSearchCandidate({
+              runId: run.id,
+              configId: config.id,
+              teamId: config.teamId,
+              companyName: item.company,
+              website: item.website,
+              country,
+              region: country,
+              industry: config.industry || undefined,
+              contactEmail: item.email || undefined,
+              contactPhone: item.phone || undefined,
+              source: "web_scraper",
+              sourceUrl: scraper.url.trim(),
+            });
+            // 去重 1：本次运行内同公司+同国家（与其它源共用 seenInRun，跨源也去重）。
+            const runKey = `scraper|${normalizeKey(item.company)}|${normalizeKey(country)}`;
+            if (seenInRun.has(runKey)) {
+              markCandidateDuplicate(candidate.id);
+              duplicatesSkipped += 1;
+              recordSkip(scraperStats, "deduplicated", item.company, "本次运行内已出现同一家公司，去重");
+              continue;
+            }
+            seenInRun.add(runKey);
+            // 去重 2：CRM 内已有同公司+同国家线索。
+            if (findDuplicateLead(store, config.teamId, item.company, country)) {
+              markCandidateDuplicate(candidate.id);
+              duplicatesSkipped += 1;
+              recordSkip(scraperStats, "deduplicated", item.company, "CRM 里已有同公司同国家线索，去重");
+              continue;
+            }
+            if (config.autoSyncToCrm) {
+              const { lead, duplicate } = createLeadFromSource(user, leadWritableSchema.parse({
+                company: item.company,
+                contact: item.contact || "",
+                country,
+                email: item.email || "",
+                phone: item.phone || "",
+                source: "网页抓取爬虫",
+                intent: "中",
+                stage: "新线索",
+                sourceType: "outbound",
+                // 与搜客页手动抓取同一 channel/externalId 口径，同一页面两边抓不重复建。
+                sourceChannel: "scrapling",
+                sourceCampaign: config.name,
+                externalId: scraplingExternalId(scraper.url.trim(), item.company),
+                sourceUrl: scraper.url.trim().slice(0, 500),
+              }));
+              if (duplicate) {
+                markCandidateDuplicate(candidate.id);
+                duplicatesSkipped += 1;
+                recordSkip(scraperStats, "deduplicated", item.company, "线索已存在，去重");
+                continue;
+              }
+              markCandidateSynced(candidate.id, lead.id);
+            }
+            newAdded += 1;
+            scraperStats.added += 1;
+          }
+          if (scraped.length === 0) {
+            errors.push("网页抓取爬虫：页面抓到了，但没抽出公司（检查 CSS 选择器）");
+          }
+        } catch (err) {
+          errors.push(`网页抓取爬虫：${err instanceof Error ? err.message : "抓取失败"}`);
+        }
+      }
+    }
+
+    const unwired = config.sources.filter((s) => s !== "google_maps" && s !== "web_scraper");
     if (unwired.length > 0) {
       errors.push(`未接执行器的搜索源（本次计 0）：${unwired.join(", ")}`);
     }
@@ -240,4 +333,78 @@ export function hasRunningSearch(configId: string, teamId: string, excludeRunId 
   return listAutoSearchRuns(configId, teamId, 5).some(
     (r) => r.status === "running" && r.id !== excludeRunId,
   );
+}
+
+/**
+ * 定时调度判定（纯函数，可测）：只有明确勾选 scheduleEnabled 的启用规则
+ * 才定时跑；nextRunAt 缺失（旧数据/异常）时不立刻跑，由 tick 先补一个
+ * 间隔后的时间，避免上线调度瞬间把存量规则全跑一遍。
+ */
+export function isAutoSearchConfigDue(config: AutoSearchConfig, nowMs: number): boolean {
+  if (config.status !== "active" || !config.scheduleEnabled) return false;
+  if (!config.nextRunAt) return false;
+  const dueMs = Date.parse(config.nextRunAt);
+  return Number.isFinite(dueMs) && dueMs <= nowMs;
+}
+
+/** 规则主人账号 → 执行用的 SessionUser（只取必要字段，不带密码等敏感字段）。 */
+function ownerSessionUser(config: AutoSearchConfig): SessionUser | null {
+  const owner = getStore().users.find(
+    (u) => u.id === config.ownerId && u.teamId === config.teamId && u.status === "active"
+  );
+  if (!owner) return null;
+  return {
+    id: owner.id,
+    name: owner.name,
+    email: owner.email,
+    role: owner.role,
+    teamId: owner.teamId,
+    avatar: owner.avatar,
+    authVersion: owner.authVersion ?? 1,
+  };
+}
+
+/** 跑一轮调度：到期规则逐个触发（同规则已有运行中任务则跳过本轮）。返回本轮触发数。 */
+export async function tickAutoSearchScheduler(nowMs = Date.now()): Promise<number> {
+  let triggered = 0;
+  for (const config of listAllAutoSearchConfigs()) {
+    if (config.status !== "active" || !config.scheduleEnabled) continue;
+    if (!config.nextRunAt) {
+      // 勾了定时但没有下次时间：从现在起算一个间隔，不立刻跑。
+      setAutoSearchNextRunAt(config.id, new Date(nowMs + config.intervalHours * 3_600_000).toISOString());
+      continue;
+    }
+    if (!isAutoSearchConfigDue(config, nowMs)) continue;
+    if (hasRunningSearch(config.id, config.teamId)) continue;
+    const user = ownerSessionUser(config);
+    if (!user) {
+      // 主人账号已停用/删除：不跑，顺延一个间隔，避免每分钟刷日志。
+      console.warn(`[auto-search] 规则「${config.name}」主人账号不可用，本次定时跳过`);
+      setAutoSearchNextRunAt(config.id, new Date(nowMs + config.intervalHours * 3_600_000).toISOString());
+      continue;
+    }
+    const run = createAutoSearchRun(config.id, config.teamId);
+    triggered += 1;
+    void executeAutoSearchRun(config, run, user).catch((error) => {
+      console.error(`[auto-search] 定时运行「${config.name}」失败:`, error);
+    });
+  }
+  return triggered;
+}
+
+let schedulerTimer: ReturnType<typeof setInterval> | null = null;
+
+/** 启动定时调度（幂等）。server.ts 在非 test 环境调用；首轮延迟 20 秒等模块状态灌回。 */
+export function startAutoSearchScheduler(): void {
+  if (schedulerTimer) return;
+  if (process.env.AUTO_SEARCH_SCHEDULER_ENABLED === "false") return;
+  const pollMs = Math.max(10_000, Number(process.env.AUTO_SEARCH_SCHEDULER_POLL_MS || 60_000));
+  const first = setTimeout(() => {
+    void tickAutoSearchScheduler().catch((error) => console.error("[auto-search] 调度 tick 失败:", error));
+  }, 20_000);
+  first.unref?.();
+  schedulerTimer = setInterval(() => {
+    void tickAutoSearchScheduler().catch((error) => console.error("[auto-search] 调度 tick 失败:", error));
+  }, pollMs);
+  schedulerTimer.unref?.();
 }
