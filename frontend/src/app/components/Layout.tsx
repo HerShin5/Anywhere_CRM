@@ -7,7 +7,7 @@
  * 路由切换时内容区自动回顶（之前点底部菜单进页面后停在页面底部，
  * 得手动滑上去，就是内容区 scrollTop 没复位）。
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { ROUTES, navigate, useRoute } from "../router";
 import type { RouteName } from "../router";
@@ -20,6 +20,18 @@ import { useModuleConfig } from "../modules/useModuleConfig";
 import { applyModuleConfig, loadModuleConfig, saveModuleConfig } from "../modules/themes";
 import { TopbarActions } from "./TopbarActions";
 import type { ColorMode, PaletteId } from "../modules/themes";
+
+const FloatingTooltip = lazy(() => import("./FloatingTooltip").then((m) => ({ default: m.FloatingTooltip })));
+
+/** 侧栏收起态悬浮提示（floating-ui，贴边自动翻面；展开态不挂、也不下载 chunk）。 */
+function SidebarTip({ label, enabled, children }: { label: string; enabled: boolean; children: ReactNode }) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <Suspense fallback={<>{children}</>}>
+      <FloatingTooltip label={label}>{children as never}</FloatingTooltip>
+    </Suspense>
+  );
+}
 
 /**
  * 导航预取：鼠标悬停/键盘聚焦到菜单项时提前下载该页 chunk，
@@ -336,12 +348,12 @@ export function Layout({ children }: { children: ReactNode }) {
             const groupBadge = g.routes.reduce((sum, r) => sum + (navBadges[r.name] ?? 0), 0);
             return (
               <div className="nav-group" key={g.key}>
+                <SidebarTip label={g.label} enabled={collapsed}>
                 <button
                   type="button"
                   className={`nav-group-header ${active ? "active-group" : ""}`}
                   aria-expanded={collapsed ? false : open}
                   aria-label={g.label}
-                  data-tooltip={collapsed ? g.label : undefined}
                   onClick={() => handleGroupClick(g.key)}
                 >
                   <span className="nav-icon">{Icon ? <Icon /> : null}</span>
@@ -353,6 +365,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                   <span className={`nav-chevron ${open ? "open" : ""}`} aria-hidden="true" />
                 </button>
+                </SidebarTip>
                 <div className={`nav-sub-wrap${open ? " is-open" : ""}`} aria-hidden={!open}>
                   <div className="nav-sub">
                     {g.routes.map((r, i) => {
@@ -421,12 +434,12 @@ export function Layout({ children }: { children: ReactNode }) {
           {/* 旧版已全部移植到新版，入口已去掉（2026-12-07，大哥确认只用新版） */}
           {/* 费纸张第 9 集：侧边栏收起开关在底部，收起态下只剩图标；
               图标收起时双箭头向左，展开时水平翻转（CSS scaleX），手机上隐藏。 */}
+          <SidebarTip label="展开侧边栏" enabled={collapsed}>
           <button
             type="button"
             className="sidebar-collapse-btn"
             aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
             aria-expanded={!collapsed}
-            data-tooltip={collapsed ? "展开侧边栏" : undefined}
             onClick={toggleCollapsed}
           >
             <span className="nav-icon" style={collapsed ? { transform: "scaleX(-1)" } : undefined}>
@@ -434,6 +447,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </span>
             <span className="collapse-label">{collapsed ? "展开侧边栏" : "收起侧边栏"}</span>
           </button>
+          </SidebarTip>
         </div>
       </aside>
       <div className="main">

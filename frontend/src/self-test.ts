@@ -305,7 +305,6 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!isPlainEnter({ key: "a" }), "非回车不得提交");
   check(isImeComposing({ nativeEvent: { keyCode: 229 } }), "nativeEvent 229 应认作组词中");
   for (const rel of [
-    "./app/components/GlobalSearch.tsx",
     "./app/components/SavedViews.tsx",
     "./app/components/DatePicker.tsx",
     "./app/pages/WhatsApp.tsx",
@@ -318,7 +317,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
     check(src.includes("isPlainEnter"), `${rel} 回车处理必须走 isPlainEnter（IME 守卫）`);
     check(!src.includes('e.key === "Enter"') && !src.includes('e.key !== "Enter"'), `${rel} 不得裸判 Enter 绕过 IME 守卫`);
   }
-  check(read("./app/components/GlobalSearch.tsx").includes("isImeComposing(e)"), "全局搜索组词中上下/Esc 不得操作结果");
+  check(read("./app/components/CmdkSearchPanel.tsx").includes("isComposing"), "全局搜索组词中回车/Esc 不得操作结果（cmdk 面板守卫）");
   check(read("./app/components/GlobalSearch.tsx").includes("entryRef.current?.blur()"), "全局搜索关闭后入口须失焦，防焦点框与回车复开");
   check(read("./app/app.css").includes(".global-search-entry:focus-visible"), "全局搜索入口键盘焦点须有可见样式");
   check(read("./app/components/GlobalSearch.tsx").includes("createPortal("), "全局搜索遮罩须 Portal 到 body，防顶栏 backdrop-filter 把 fixed 困在顶栏一块");
@@ -455,7 +454,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
   check(loginInput.includes("shadow-none"), "登录输入框应扁平无阴影");
   // 不盲目全装：Radix 扩用只加 dialog/dropdown-menu，其余仍不装。
-  for (const dep of ["sonner", "motion", "framer-motion", "@floating-ui/react", "stringers"]) {
+  for (const dep of ["sonner", "motion", "framer-motion", "stringers"]) {
     check(!(dep in allDeps), `参考仓小步落地不应新增依赖：${dep}`);
   }
 }
@@ -531,9 +530,10 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 // 2026-12-22 千条全量无分页整批：8 页列表走 Table 客户端分页（搜索/筛选过滤后计数），
  // 复选框区（考试选题/知识库语料/外联候选）搜索+只看已选+限量渲染，已选不丢。
 {
-  for (const page of ["ProspectList", "Competitors", "Cases", "Problems", "Knowledge", "PlanTasks"]) {
+  for (const page of ["ProspectList", "Cases", "Problems", "Knowledge", "PlanTasks"]) {
     check(read(`./app/pages/${page}.tsx`).includes("pageSize={20}"), `${page} 列表应分页渲染（每页20条），不千条全量`);
   }
+  check(read("./app/components/CompetitorTable.tsx").includes("pageSize: 20"), "Competitors 列表应分页渲染（每页20条，TanStack 试点），不千条全量");
   const examsPage = read("./app/pages/Exams.tsx");
   check((examsPage.match(/pageSize=\{20\}/g) || []).length >= 3, "考试/题库/成绩三表都应分页渲染");
   check(examsPage.includes("pickerQuestions.slice(0, pickerVisible)") && examsPage.includes("只看已选") && !examsPage.includes("{questions.map((t) => ("), "新建考试选题弹窗应搜索+限量渲染复选框，不全量1000道");
@@ -706,6 +706,37 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const files = read("./app/pages/Files.tsx");
   check(files.includes('lazy(() => import("../components/FileDropzone")') && !files.includes('from "react-dropzone"'), "文件页 dropzone 须懒加载不进主包");
   check(files.includes("uploadMany") && files.includes("await upload(file)"), "拖放多文件须顺序走现有 upload 管线");
+}
+
+// 五组件（2026-12-24，锁版本懒加载）：dnd-kit待办拖拽/cmdk全局搜索/embla配色轮播/TanStack竞争对手试点/floating-ui Tooltip
+{
+  const pkg = JSON.parse(read("../package.json")) as { dependencies: Record<string, string> };
+  const locked: Record<string, string> = {
+    "@dnd-kit/core": "6.3.1", "@dnd-kit/sortable": "10.0.0", "@dnd-kit/utilities": "3.2.2",
+    "cmdk": "1.1.1", "embla-carousel-react": "8.6.0", "@tanstack/react-table": "8.21.3", "@floating-ui/react": "0.27.20",
+  };
+  for (const [name, ver] of Object.entries(locked)) check(pkg.dependencies[name] === ver, `${name} 须锁版本 ${ver}`);
+  const sortable = read("./app/components/TodoSortableList.tsx");
+  check(sortable.includes('from "@dnd-kit/sortable"') && sortable.includes("KeyboardSensor") && sortable.includes("arrayMove"), "待办拖拽须 dnd-kit sortable+键盘排序");
+  const todo = read("./app/pages/Todo.tsx");
+  check(todo.includes('lazy(() => import("../components/TodoSortableList")') && !todo.includes('from "@dnd-kit'), "待办页 dnd-kit 须懒加载不进页包");
+  check(todo.includes("/api/todos/reorder") && todo.includes("手动排序（拖拽）"), "待办拖拽须落库 reorder 接口");
+  const cmdk = read("./app/components/CmdkSearchPanel.tsx");
+  check(cmdk.includes('from "cmdk"') && cmdk.includes("shouldFilter={false}") && cmdk.includes("Command.Group"), "全局搜索须 cmdk 分组且后端过滤不二次筛");
+  const gs = read("./app/components/GlobalSearch.tsx");
+  check(gs.includes('lazy(() => import("./CmdkSearchPanel")') && !gs.includes('from "cmdk"'), "全局搜索 cmdk 须打开才懒加载");
+  const embla = read("./app/components/PaletteCarousel.tsx");
+  check(embla.includes('from "embla-carousel-react"') && embla.includes("scrollPrev") && embla.includes("scrollSnapList"), "配色轮播须 embla 上下组+圆点");
+  const mc = read("./app/pages/ModuleConfig.tsx");
+  check(mc.includes('lazy(() => import("../components/PaletteCarousel")') && mc.includes("<PaletteCarousel"), "配色区 embla 须懒加载");
+  const tan = read("./app/components/CompetitorTable.tsx");
+  check(tan.includes('from "@tanstack/react-table"') && tan.includes("getSortedRowModel") && tan.includes("getPaginationRowModel"), "竞争对手试点须 TanStack 排序+分页");
+  const comp = read("./app/pages/Competitors.tsx");
+  check(comp.includes('lazy(() => import("../components/CompetitorTable")') && !comp.includes('from "@tanstack'), "竞争对手页 TanStack 须懒加载");
+  const ft = read("./app/components/FloatingTooltip.tsx");
+  check(ft.includes('from "@floating-ui/react"') && ft.includes("flip(") && ft.includes("shift("), "Tooltip 须 floating-ui 翻面平移防溢出");
+  const layout = read("./app/components/Layout.tsx");
+  check(layout.includes('lazy(() => import("./FloatingTooltip")') && layout.includes("SidebarTip") && !layout.includes('from "@floating-ui'), "侧栏收起 Tooltip 须 floating-ui 懒加载");
 }
 
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

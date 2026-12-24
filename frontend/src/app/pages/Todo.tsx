@@ -4,13 +4,20 @@
  * 完成 POST /api/todos/:id/complete（后端 routes/workspace.ts）。
  * 提醒规则生成的待办完成时后端要求填写跟进结果，勾选失败会在列表上方提示原因。
  */
-import { useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiDateKey, shanghaiToday } from "../local-date";
+
+const TodoSortableList = lazy(() => import("../components/TodoSortableList").then((m) => ({ default: m.TodoSortableList }))) as unknown as ComponentType<{
+  items: Todo[];
+  onReorder: (ids: string[]) => void;
+  renderItem: (item: Todo, p: { handleProps: Record<string, unknown>; dragging: boolean }) => ReactNode;
+}>;
 
 export interface Todo {
   id: string;
@@ -23,6 +30,7 @@ export interface Todo {
   related: string;
   done: boolean;
   reminderRuleId?: string;
+  sortOrder?: number;
   createdAt?: string;
 }
 
@@ -112,10 +120,20 @@ export function Todo() {
   // 刚新建的待办高亮 + 表格重挂载计数（重挂载让 Table 内部分页回到第一页）。
   const [highlightId, setHighlightId] = useState("");
   const [listReset, setListReset] = useState(0);
+  const [manualSort, setManualSort] = useState(false);
+  const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const q = useQuery("todos", () => apiClient<{ todos: Todo[] }>("/api/todos"));
   const now = useMemo(() => new Date(), []);
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
+    if (manualSort) {
+      const order = new Map((manualOrder ?? []).map((id, i) => [id, i]));
+      return [...list]
+        .filter((t) => !t.done)
+        .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+          || (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+          || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    }
     const kw = keyword.trim().toLowerCase();
     // 今日（上海）新建绝对置顶（刚建的必须在第一页第一眼看到，不能被上千条逾期压下去），
     // 组内创建时间倒序；其余逾期组置顶且组内按截止时间升序；非逾期保持新建倒序、id 兜底。
@@ -136,7 +154,7 @@ export function Todo() {
         (followUpFilter === "all" || t.followUpType === followUpFilter) &&
         (!kw || [t.title, t.related].some((v) => (v || "").toLowerCase().includes(kw))),
     );
-  }, [q.data, keyword, showDone, followUpFilter]);
+  }, [q.data, keyword, showDone, followUpFilter, manualSort, manualOrder]);
   const pendingCount = (q.data?.todos ?? []).filter((t) => !t.done).length;
   const overdueCount = (q.data?.todos ?? []).filter((t) => isOverdue(t, now)).length;
 
@@ -244,6 +262,19 @@ export function Todo() {
     }
   }
 
+  async function reorder(ids: string[]) {
+    setManualOrder(ids);
+    setActionError("");
+    try {
+      await apiClient("/api/todos/reorder", { method: "POST", body: JSON.stringify({ ids, mode: "manual" }) });
+      invalidateQueries("todos");
+      await q.refetch();
+    } catch (err) {
+      setManualOrder(null);
+      setActionError(err instanceof Error ? err.message : "排序保存失败");
+    }
+  }
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -271,6 +302,10 @@ export function Todo() {
         <Button variant={showDone ? "primary" : "subtle"} onClick={() => setShowDone((v) => !v)}>
           {showDone ? "隐藏已完成" : "显示已完成"}
         </Button>
+        <Button variant={manualSort ? "primary" : "subtle"} onClick={() => { setManualSort((v) => !v); setManualOrder(null); }}>
+          {manualSort ? "退出手动排序" : "手动排序（拖拽）"}
+        </Button>
+        {manualSort && <span style={{ fontSize: 13, color: "var(--muted)" }}>拖把手调整未完成待办顺序，松手自动保存；键盘聚焦把手后空格抓起、方向键移动</span>}
       </div>
 
       {actionError && <ErrorState error={new Error(actionError)} />}
@@ -282,6 +317,25 @@ export function Todo() {
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
           <ListEmptyState noun="待办" keyword={keyword} onClear={() => setKeyword("")} title={showDone ? "还没有待办" : "没有待处理的待办"} hint="新建一条待办，给自己定个截止时间；或等提醒规则自动生成跟进任务。" action={<Button variant="subtle" onClick={openCreate}>新建待办</Button>} />
+        ) : manualSort ? (
+          <Suspense fallback={<Spinner fill />}>
+            <TodoSortableList
+              items={rows}
+              onReorder={(ids) => void reorder(ids)}
+              renderItem={(t, { handleProps }) => (
+                <>
+                  <button type="button" className="todo-drag-handle" aria-label={`拖拽排序：${t.title}`} {...handleProps}>⠿</button>
+                  <input type="checkbox" checked={t.done} disabled={busyId === t.id} onChange={() => setDone(t, !t.done)} aria-label={t.done ? "撤回未完成" : "标记完成"} />
+                  <span className="cell-primary" style={{ flex: 1, minWidth: 0 }}>{t.title}{t.reminderRuleId ? "（提醒生成）" : ""}</span>
+                  {t.followUpType ? <Badge tone="muted">{FOLLOW_UP_TYPE_LABELS[t.followUpType]}</Badge> : null}
+                  <span style={{ color: isOverdue(t, now) ? "var(--rose)" : "var(--muted)", fontSize: 13 }}>{formatTodoDueAt(t.dueAt)}</span>
+                  <Badge tone={PRIORITY_TONES[t.priority]} dot>{PRIORITY_LABELS[t.priority]}</Badge>
+                  <button className="btn btn-ghost" disabled={busyId === t.id} onClick={() => openEdit(t)}>编辑</button>
+                  <button className="btn btn-ghost" disabled={busyId === t.id} onClick={() => remove(t)}>删除</button>
+                </>
+              )}
+            />
+          </Suspense>
         ) : (
           <Table<Todo>
             columns={[

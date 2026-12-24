@@ -25,7 +25,7 @@
  * 按各模块 rect 画出矩形位置与尺寸，已隐藏的单独一组置灰。
  */
 import "./ModuleConfig.css";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../store";
 import { useToast } from "../components/Toast";
 import { Select, Button, EmptyState } from "../components/ui";
@@ -88,6 +88,8 @@ const PRESET_META: { id: PresetId; label: string; hint: string }[] = [
   { id: "paper-desk", label: "纸面工作台", hint: "纸面暖调 + 扁平无边框 + 直角扁平" },
   { id: "route-map", label: "航线图", hint: "航线蓝 + 发丝线白卡 + 渐变填充" },
 ];
+
+const PaletteCarousel = lazy(() => import("../components/PaletteCarousel").then((m) => ({ default: m.PaletteCarousel })));
 
 export function ModuleConfig() {
   const toast = useToast();
@@ -497,7 +499,9 @@ export function ModuleConfig() {
       </ConfigSection>
 
       {/* ---- 2. 网页配色 ---- */}
-      <ConfigSection title="网页配色" hint="品牌色、侧边栏和页面底色，点一下全站一起换">
+      <ConfigSection title="网页配色" hint="品牌色、侧边栏和页面底色，左右滑动轮播挑选，点一下全站一起换">
+        <Suspense fallback={<p style={{ fontSize: 13, color: "var(--muted)" }}>配色轮播加载中…</p>}>
+        <PaletteCarousel label="网页配色轮播">
         {(Object.entries(PALETTES) as [PaletteId, (typeof PALETTES)[PaletteId]][]).map(([id, meta]) => (
           <ConfigOptionCard
             key={id}
@@ -532,6 +536,8 @@ export function ModuleConfig() {
             </div>
           </ConfigOptionCard>
         ))}
+        </PaletteCarousel>
+        </Suspense>
       </ConfigSection>
 
       {/* ---- 4. 曲线图 ---- */}
