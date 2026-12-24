@@ -4,14 +4,16 @@
  * （backend/src/routes/workspace.ts）。后端没有竞品全量编辑/删除接口，
  * 档案详情只能新建时填全，威胁等级可随时调整。
  */
-import { useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, isPlainEnter } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, RefreshButton, formSnapshot, isFormDirty, isPlainEnter } from "../components/ui";
 import { PageRelationNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
 import { safeUrl } from "../../utils/safe-url";
 import { AccordionSection } from "../components/Accordion";
+
+const CompetitorTable = lazy(() => import("../components/CompetitorTable").then((m) => ({ default: m.CompetitorTable })));
 
 interface Competitor {
   id: string;
@@ -267,21 +269,13 @@ export function Competitors() {
         ) : rows.length === 0 ? (
           <ListEmptyState noun="竞争公司" keyword={keyword} onClear={() => setKeyword("")} title="还没有竞争公司" hint="记录主要竞争对手，报价时心里有数。" action={<Button variant="subtle" onClick={openCreate}>新建竞争公司</Button>} />
         ) : (
-          <Table<Competitor>
-            key={keyword}
-            pageSize={20}
-            columns={[
-              { key: "company", label: "公司", render: (c) => <span className="cell-primary">{c.company}</span> },
-              { key: "country", label: "国家", render: (c) => c.country || "—" },
-              { key: "segment", label: "细分市场", render: (c) => c.segment || "—" },
-              { key: "threatLevel", label: "威胁等级", render: (c) => threatBadge(c.threatLevel) },
-              { key: "competingProducts", label: "竞争产品", render: (c) => c.competingProducts || "—" },
-              { key: "ourStrategy", label: "我方策略", render: (c) => (c.ourStrategy || "").slice(0, 40) || "—" },
-              {
-                key: "action",
-                label: "操作",
-                render: (c) => (
-                  <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+          <Suspense fallback={<Spinner />}>
+            <CompetitorTable
+              key={keyword}
+              rows={rows}
+              renderThreat={(c) => threatBadge(c.threatLevel)}
+              renderActions={(c) => (
+                <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                   <Select
                     value={c.threatLevel}
                     disabled={!canWrite || busyId === c.id}
@@ -293,14 +287,12 @@ export function Competitors() {
                       <option key={v} value={v}>{THREAT_LABEL[v]}</option>
                     ))}
                   </Select>
-                  {canWrite && <button className="btn btn-ghost" onClick={() => openEdit(c)}>编辑</button>}
-                  {canWrite && <button className="btn btn-ghost" disabled={busyId === c.id} onClick={() => removeCompetitor(c)}>删除</button>}
-                  </span>
-                ),
-              },
-            ]}
-            rows={rows}
-          />
+                  {canWrite && <button className="btn btn-ghost" onClick={() => openEdit(c as Competitor)}>编辑</button>}
+                  {canWrite && <button className="btn btn-ghost" disabled={busyId === c.id} onClick={() => removeCompetitor(c as Competitor)}>删除</button>}
+                </span>
+              )}
+            />
+          </Suspense>
         )}
       </Card>
       {formError && <ErrorState error={new Error(formError)} />}

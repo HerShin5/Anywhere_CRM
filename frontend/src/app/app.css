@@ -3105,3 +3105,31 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .badge-brand,
 html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-menu-check, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .topbar-menu-check, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .topbar-menu-check,
 html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .select-check, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .select-check, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .select-check { color:var(--film-link); }
 html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif-item.is-unread, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .topbar-notif-item.is-unread, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .topbar-notif-item.is-unread { background:var(--brand-tint); }
+
+/* ============ 五组件（2026-12-24）：dnd-kit/cmdk/embla/TanStack/floating-ui ============ */
+/* cmdk 面板：Command 根撑满面板，结果区滚动；选中项走 data-selected */
+.gs-command { display: flex; flex-direction: column; min-height: 0; }
+.gs-command [cmdk-group-heading] { padding: 6px 12px 4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.gs-item[data-selected="true"] { background: var(--surface-hover); }
+/* 待办手动排序行 */
+.todo-sort-list { display: grid; }
+.todo-sort-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); background: var(--surface); }
+.todo-sort-row:last-child { border-bottom: 0; }
+.todo-sort-row.is-dragging { position: relative; z-index: 2; background: var(--surface-2); border-radius: 8px; box-shadow: var(--shadow-modal); }
+.todo-drag-handle { flex: none; width: 32px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; border-radius: 6px; font-size: 15px; }
+.todo-drag-handle:hover, .todo-drag-handle:focus-visible { background: var(--surface-hover); color: var(--ink); outline: none; }
+.todo-drag-handle:active { cursor: grabbing; }
+/* 配色轮播 */
+.palette-carousel { grid-column: 1 / -1; min-width: 0; }
+.palette-carousel-viewport { overflow: hidden; }
+.palette-carousel-track { display: flex; gap: 14px; }
+.palette-carousel-slide { flex: 0 0 min(340px, 86%); min-width: 0; }
+.palette-carousel-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; }
+.palette-carousel-dots { display: inline-flex; gap: 6px; }
+.palette-carousel-dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--line-strong); cursor: pointer; }
+.palette-carousel-dot.on { background: var(--brand); width: 20px; }
+/* TanStack 表格列头排序 */
+.th-sort-btn { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.th-sort-btn:hover { color: var(--ink); }
+/* floating-ui Tooltip */
+.floating-tooltip { z-index: 120; max-width: 240px; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 13px; line-height: 1.4; pointer-events: none; }
