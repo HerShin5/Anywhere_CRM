@@ -27,7 +27,7 @@ export function IndependentSites() {
     await apiClient(`/api/independent-sites/${r.site.id}/publish`, { method: "POST", body: "{}" });
     setName(""); setNotice(`「${r.site.name}」已建好并发布，把下面表单代码贴到你网站，询盘会自动进线索。`);
   });
-  const snippet = (s: Site) => `<form method="post" action="${location.origin}/api/public/sites/${s.slug}/inquiry">\n<input type="hidden" name="siteKey" value="${s.publicKey}">\n<input name="name" placeholder="Your name" required>\n<input name="company" placeholder="Company">\n<input name="email" type="email" placeholder="Email" required>\n<input name="country" placeholder="Country">\n<textarea name="message" placeholder="What do you need?" required></textarea>\n<button type="submit">Send inquiry</button>\n</form>`;
+  const snippet = (s: Site) => `<form method="post" action="${location.origin}/api/public/sites/${s.slug}/inquiry">\n<input type="hidden" name="siteKey" value="${s.publicKey}">\n<input name="name" placeholder="Your name" required>\n<input name="company" placeholder="Company">\n<input name="email" type="email" placeholder="Email" required>\n<input name="country" placeholder="Country">\n<textarea name="message" placeholder="What do you need?" required></textarea>\n<input name="website" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true">\n<button type="submit">Send inquiry</button>\n</form>`;
 
   return (
     <div className="page-grid">

@@ -78,13 +78,19 @@ function findSiteBySlug(store: ReturnType<typeof getStore>, slug: string) {
 
 /** 公开端简易限流：同一站点 1 小时内最多 30 条询盘（防垃圾询盘灌库）。 */
 const inquiryRateMap = new Map<string, number[]>();
-function checkSiteInquiryRate(siteId: string): boolean {
+function checkInquiryRate(key: string, limit: number): boolean {
   const now = Date.now();
   const windowStart = now - 60 * 60 * 1000;
-  const stamps = (inquiryRateMap.get(siteId) ?? []).filter((t) => t > windowStart);
-  if (stamps.length >= 30) return false;
+  const stamps = (inquiryRateMap.get(key) ?? []).filter((t) => t > windowStart);
+  if (stamps.length >= limit) return false;
   stamps.push(now);
-  inquiryRateMap.set(siteId, stamps);
+  inquiryRateMap.set(key, stamps);
+  // 顺手清过期键，防长期运行内存只涨不落。
+  if (inquiryRateMap.size > 5000) {
+    for (const [k, v] of inquiryRateMap) {
+      if (!v.some((t) => t > windowStart)) inquiryRateMap.delete(k);
+    }
+  }
   return true;
 }
 
@@ -602,12 +608,28 @@ export function registerIndependentSiteRoutes(app: Express) {
       res.status(404).json({ message: "站点不存在或询盘未开启" });
       return;
     }
-    if (body.siteKey !== site.publicKey) {
+    const keyBuf = Buffer.from(body.siteKey);
+    const expectedBuf = Buffer.from(site.publicKey);
+    if (keyBuf.length !== expectedBuf.length || !timingSafeEqual(keyBuf, expectedBuf)) {
       res.status(403).json({ message: "站点密钥不正确" });
       return;
     }
-    if (!checkSiteInquiryRate(site.id)) {
+    // 防滥用：单站点 30 条/小时之外，同一 IP 对同一站点最多 10 条/小时，
+    // 免得一个刷子把站点配额占满、真访客反而被限。IP 只存哈希进内存键。
+    if (!checkInquiryRate(`site:${site.id}`, 30)
+      || !checkInquiryRate(`ip:${site.id}:${hashVisitorId(req.ip ?? "")}`, 10)) {
       res.status(429).json({ message: "该站点询盘过于频繁，请稍后再试" });
+      return;
+    }
+    // 重复抑制：同一邮箱+同一内容 1 小时内重复提交（连点/脚本重放）只算一条，
+    // 直接回成功不重复建线索、不重复通知。
+    const dupSince = Date.now() - 60 * 60 * 1000;
+    const duplicate = store.siteInquiries.find((i) => i.siteId === site.id
+      && i.email.toLowerCase() === body.email.toLowerCase()
+      && i.message === body.message
+      && Date.parse(i.createdAt) > dupSince);
+    if (duplicate) {
+      res.status(201).json({ success: true, inquiryId: duplicate.id, duplicate: true });
       return;
     }
     // 咨询的产品必须属于本站点，防止用他人产品 ID 探测。
