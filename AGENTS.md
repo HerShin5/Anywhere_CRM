@@ -6,6 +6,7 @@
 
 ---
 
+| 2026-12-24 | 听澜🌊 | Maps driver改构建期预装（服务器连不上Docker Hub） | deploy Dockerfile.backend、backend google-maps-provider、AGENTS.md | 从gosom镜像拷driver方案构建失败（服务器拉docker.io超时）：改构建期PLAYWRIGHT_INSTALL_ONLY=1预装driver到/opt/gmaps-home、浏览器/opt/browsers，provider HOME指过去。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | Maps gosom补Playwright driver/browsers进镜像 | deploy Dockerfile.backend、backend google-maps-provider、AGENTS.md | 线上实测gosom首次运行要往只读根HOME下driver报no space：从gosom官方镜像拷/opt/browsers+/opt/ms-playwright-go进backend镜像，provider直跑时指PLAYWRIGHT_DRIVER_PATH/BROWSERS_PATH、HOME=/tmp。未部署未验收 |
 | 2026-12-24 | 听澜🌊 | 自动流五件工具对接：Maps gosom二进制直跑/邮箱验证reacher/Crawl4AI引擎/Exa源/销售skill进管家 | backend lead-tools(新建)/auto-search-service/executor/google-maps-provider/ai-steward-service/autoflow-scraper-test、frontend AutoFlow、deploy Dockerfile.backend、agent-skills/sales-outreach、AGENTS.md | 大哥批准五件全做：①Maps原靠docker run、backend容器无docker生产跑不了，改gosom 1.32.0二进制装进镜像直跑（DISABLE_TELEMETRY=1，docker仅本机回退）；②reacher CLI装进镜像，规则可勾进线索前验证邮箱，invalid挡同步、状态标候选，unknown不误杀；③爬虫可选Crawl4AI 0.9.6引擎（JS渲染转markdown抽公司/邮箱/电话）；④新增Exa找客户源，需EXA_API_KEY未配明说未开通；⑤sales-skills打法改写进AI管家默认提示词（自定义不动）+agent-skills/sales-outreach。backend tsc+autoflow专项35+agent-skills+ai-steward过、frontend build+test过。未部署未做大哥登录态真点验收 |
 ## 协作 Agent 清单
