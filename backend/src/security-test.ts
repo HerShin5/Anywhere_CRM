@@ -996,6 +996,27 @@ try {
   });
   await expectStatus("malformed chrome-extension origin", corsExtensionMalformed.response.status, 403);
   results.corsBlocked = corsBlocked.response.status;
+  // 独立站询盘表单贴外部网站：外部 Origin 提交公开询盘接口应放行到路由
+  // （站点不存在回 404，而不是被来源拦截 403），预检回 204 且不带凭证头；
+  // 同一外部 Origin 访问其它接口仍 403（见上 corsBlocked）。
+  const inquiryCrossOrigin = await request("/api/public/sites/no-such-site/inquiry", {
+    method: "POST",
+    headers: { origin: "https://customer-site.example" },
+    body: JSON.stringify({ siteKey: "x", name: "Buyer", email: "buyer@example.com", message: "Need a quote" })
+  });
+  await expectStatus("cross-origin public inquiry reaches route", inquiryCrossOrigin.response.status, 404);
+  if (inquiryCrossOrigin.response.headers.get("access-control-allow-origin") !== "https://customer-site.example") {
+    throw new Error("cross-origin public inquiry missing allow-origin");
+  }
+  if (inquiryCrossOrigin.response.headers.get("access-control-allow-credentials")) {
+    throw new Error("cross-origin public inquiry must not allow credentials");
+  }
+  const inquiryPreflight = await fetch(`${baseUrl}/api/public/sites/no-such-site/inquiry`, {
+    method: "OPTIONS",
+    headers: { origin: "https://customer-site.example", "access-control-request-method": "POST" }
+  });
+  await expectStatus("cross-origin public inquiry preflight", inquiryPreflight.status, 204);
+  results.inquiryCrossOrigin = true;
 
   console.log(JSON.stringify({ ok: true, ...results }, null, 2));
 } finally {

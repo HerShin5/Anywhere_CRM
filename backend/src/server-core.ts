@@ -350,18 +350,52 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false
 }));
+// 独立站询盘表单就是贴到外部网站提交的：浏览器 POST 必带外部 Origin，
+// 全局来源拦截会把它 403 掉，表单永远进不来。只对这一个公开接口放行跨站
+// （POST 提交 + OPTIONS 预检），其余接口来源口径不变。防滥用不靠 Origin：
+// 路由内有站点 publicKey、蜜罐、IP 限流、单站点/单 IP 频次上限与重复抑制，
+// 且不带凭证（无 Access-Control-Allow-Credentials），跨站读不到 CRM 会话数据。
+const PUBLIC_INQUIRY_PATH = /^\/api\/public\/sites\/[^/]+\/inquiry\/?$/;
+function isPublicInquiryRequest(req: Request) {
+  const method = req.method.toUpperCase();
+  if (method !== "POST" && method !== "OPTIONS") return false;
+  return PUBLIC_INQUIRY_PATH.test(String(req.url || "").split("?")[0]);
+}
 app.use((req, res, next) => {
+  if (isPublicInquiryRequest(req)) {
+    const origin = req.headers.origin;
+    if (origin && /^https?:\/\/[^/]+$/.test(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Max-Age", "600");
+    }
+    if (req.method.toUpperCase() === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+    return;
+  }
   if (!originAllowed(req.headers.origin)) {
     res.status(403).json({ message: "不允许的请求来源" });
     return;
   }
   next();
 });
-app.use(cors({
-  credentials: true,
-  origin(origin, callback) {
-    callback(null, originAllowed(origin));
+app.use(cors((req, callback) => {
+  // 公开询盘已在上一层写好无凭证跨站头，这里不再叠加带凭证的 CORS。
+  if (isPublicInquiryRequest(req)) {
+    callback(null, { origin: false });
+    return;
   }
+  callback(null, {
+    credentials: true,
+    origin(origin, cb) {
+      cb(null, originAllowed(origin));
+    }
+  });
 }));
 // P3-10b FIX (2026-12-06): CRM -> plugin proxy requires a logged-in user.
 // Previously anyone could reach the plugin through the CRM origin without any
