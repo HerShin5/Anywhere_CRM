@@ -18,6 +18,8 @@ COPY integration-sdk/src integration-sdk/src
 RUN npm run build --workspace @service-crm/integration-connector-sdk \
     && npm run build --workspace backend
 
+FROM gosom/google-maps-scraper:v1.32.0 AS gmaps
+
 FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
@@ -76,6 +78,8 @@ RUN curl -fsSL "https://github.com/gosom/google-maps-scraper/releases/download/v
     && /opt/scrapling-venv/bin/pip install --no-cache-dir "crawl4ai==0.9.6" \
     && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m playwright install chromium \
     && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright
+COPY --from=gmaps --chmod=0755 /opt/browsers /opt/browsers
+COPY --from=gmaps --chmod=0755 /opt/ms-playwright-go /opt/ms-playwright-go
 RUN google-maps-scraper -h >/dev/null 2>&1; check_if_email_exists --help >/dev/null 2>&1; python3 -c "import crawl4ai; print('crawl4ai ok')"
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
