@@ -17,7 +17,14 @@ import { formatSunMinutes, resolveSunTheme } from "./sun-theme";
 import { applyWeatherBackground } from "./weather-bg";
 
 /* ============ id 类型 ============ */
-export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue";
+export type PaletteId = "graphite-amber" | "deep-sea" | "warm-paper" | "route-blue" | "tokyo-midnight" | "hongkong-1962" | "nordic-winter";
+/** 电影配色（2026-12-24）：顶栏外观菜单人人可换、可切回默认；语义色不动。 */
+export type FilmPaletteId = "tokyo-midnight" | "hongkong-1962" | "nordic-winter";
+export const FILM_PALETTES: { id: FilmPaletteId; label: string; hint: string; swatches: string[] }[] = [
+  { id: "tokyo-midnight", label: "东京午夜", hint: "暖纸 · 琥珀光 · 青绿", swatches: ["#F4E6D2", "#E59654", "#1F6E6A", "#0A1114"] },
+  { id: "hongkong-1962", label: "香港1962", hint: "旧纸 · 朱红 · 墨绿", swatches: ["#F7DFC2", "#B23532", "#265952", "#120A0A"] },
+  { id: "nordic-winter", label: "北欧冬日", hint: "雪原 · 雾蓝 · 深海松", swatches: ["#EFF4F6", "#9CB8C6", "#335B5E", "#0D171C"] },
+];
 export type CardStyleId = "hairline" | "flat" | "strong" | "large-radius";
 export type PresetId = "command" | "paper-desk" | "route-map";
 export type LineStyleId = "smooth-area" | "line-dots" | "step" | "thin";
@@ -103,6 +110,21 @@ export const PALETTES: Record<PaletteId, PaletteMeta> = {
     hint: "近白侧边栏 + 青绿品牌，纸面质感",
     swatches: ["#0F766E", "#FDFCFA", "#F7F5F2"],
   },
+  "tokyo-midnight": {
+    label: "东京午夜",
+    hint: "电影配色：暖纸底 + 琥珀光 + 青绿主色",
+    swatches: ["#1F6E6A", "#0A1114", "#F4E6D2"],
+  },
+  "hongkong-1962": {
+    label: "香港1962",
+    hint: "电影配色：旧纸底 + 朱红主色 + 墨绿侧栏",
+    swatches: ["#B23532", "#265952", "#F7DFC2"],
+  },
+  "nordic-winter": {
+    label: "北欧冬日",
+    hint: "电影配色：雪原底 + 雾蓝 + 深海松主色",
+    swatches: ["#335B5E", "#0D171C", "#EFF4F6"],
+  },
   "route-blue": {
     label: "航线蓝",
     hint: "宝蓝侧边栏 + 航线蓝品牌",
@@ -153,7 +175,7 @@ function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value
 }
 
 const COLOR_MODE_IDS: readonly ColorMode[] = ["auto", "light", "dark", "system"];
-const PALETTE_IDS: readonly PaletteId[] = ["graphite-amber", "deep-sea", "warm-paper", "route-blue"];
+const PALETTE_IDS: readonly PaletteId[] = ["graphite-amber", "deep-sea", "warm-paper", "route-blue", "tokyo-midnight", "hongkong-1962", "nordic-winter"];
 const CARD_STYLE_IDS: readonly CardStyleId[] = ["hairline", "flat", "strong", "large-radius"];
 const PRESET_IDS: readonly PresetId[] = ["command", "paper-desk", "route-map"];
 const TREND_KINDS: readonly TrendKind[] = ["bar", "line"];

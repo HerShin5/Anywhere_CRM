@@ -2989,3 +2989,119 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
   .weather-cloud, .weather-drop, .weather-flake, .weather-fogband { animation: none !important; }
   .weather-glow { transition: none; }
 }
+
+/* ============ 电影配色 3 套（2026-12-24）============
+   东京午夜 / 香港1962 / 北欧冬日。顶栏外观菜单人人可换、可切回默认，
+   存 localStorage（themes.ts palette）。只换底/面/字/线/主色/侧栏/图表，
+   语义色（绿/琥珀警告/红/危险/信息蓝）一律不动。
+   本节在文件尾，特异性带 html:root 压过主色统一蓝块；深色变体同理。
+   日出日落：自动档把太阳渐变与电影底色 color-mix 叠加；
+   天气层（.weather-bg）仍在内容之下照常叠；流动光影走 body::after。 */
+.topbar-menu-group-label { padding: 6px 10px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.film-swatches { display: inline-flex; flex: none; width: 34px; }
+.film-swatches i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.18); margin-left: -5px; }
+.film-swatches i:first-child { margin-left: 0; }
+
+/* ---- 东京午夜：#F4E6D2 暖纸 / #E59654 琥珀光 / #1F6E6A 青绿 / #0A1114 墨 ---- */
+html:root[data-palette="tokyo-midnight"], [data-palette="tokyo-midnight"] {
+  --bg:#F4E6D2; --surface:#FCF4E6; --surface-2:#F8EDDA; --surface-muted:#EFE0C8; --surface-hover:#F1E2CB;
+  --card-bg:#FCF4E6; --ink:#0A1114; --text:#2E3A3C; --muted:#5D6A63; --faint:#8A7F6E;
+  --line:#E2CDB0; --line-soft:#EBDCC2; --line-strong:#CDB28C;
+  --brand:#1F6E6A; --brand-strong:#175653; --brand-active:#124541; --brand-tint:#DDE9E2; --brand-ring:rgba(31,110,106,.28);
+  --side:#0A1114; --side-2:#132026; --side-text:#C9BBA6; --side-hover:#F4E6D2; --side-dim:#A99B86; --side-label:#A99B86; --side-count:#A99B86;
+  --side-active:#1F6E6A; --side-count-active:#2A7F7A; --side-line:#22333A; --side-strong:#F4E6D2;
+  --chart-bar:#C97436; --chart-bar-dim:#E59654; --chart-line:#1F6E6A; --chart-area:rgba(229,150,84,.18);
+  --film-bg-top:#F7EBD6; --film-bg-bottom:#EFDCBE; --film-glow-a:rgba(229,150,84,.34); --film-glow-b:rgba(31,110,106,.22); --film-link:#175653;
+}
+/* ---- 香港1962：#F7DFC2 旧纸 / #B23532 朱红 / #265952 墨绿 / #120A0A 墨 ---- */
+html:root[data-palette="hongkong-1962"], [data-palette="hongkong-1962"] {
+  --bg:#F7DFC2; --surface:#FCF0DC; --surface-2:#F9E8CC; --surface-muted:#F0D9B4; --surface-hover:#F3DFBE;
+  --card-bg:#FCF0DC; --ink:#120A0A; --text:#3D2A24; --muted:#6E5548; --faint:#9A7F6E;
+  --line:#E8C9A3; --line-soft:#F0D8B6; --line-strong:#D2AC7C;
+  --brand:#B23532; --brand-strong:#962A27; --brand-active:#7E211E; --brand-tint:#F6DCC8; --brand-ring:rgba(178,53,50,.28);
+  --side:#265952; --side-2:#1E4A44; --side-text:#D8C9A8; --side-hover:#F7DFC2; --side-dim:#B7A98C; --side-label:#B7A98C; --side-count:#B7A98C;
+  --side-active:#B23532; --side-count-active:#C74A44; --side-line:#35665E; --side-strong:#F7DFC2;
+  --chart-bar:#B23532; --chart-bar-dim:#265952; --chart-line:#B23532; --chart-area:rgba(178,53,50,.16);
+  --film-bg-top:#FAE7C9; --film-bg-bottom:#F2D5AC; --film-glow-a:rgba(178,53,50,.26); --film-glow-b:rgba(38,89,82,.24); --film-link:#962A27;
+}
+/* ---- 北欧冬日：#EFF4F6 雪原 / #9CB8C6 雾蓝 / #335B5E 海松 / #0D171C 墨 ---- */
+html:root[data-palette="nordic-winter"], [data-palette="nordic-winter"] {
+  --bg:#EFF4F6; --surface:#F8FBFC; --surface-2:#F1F6F8; --surface-muted:#E1EBEF; --surface-hover:#E7F0F3;
+  --card-bg:#F8FBFC; --ink:#0D171C; --text:#2C3E44; --muted:#52666E; --faint:#82969E;
+  --line:#D3DFE5; --line-soft:#E0EAF0; --line-strong:#B4C8D1;
+  --brand:#335B5E; --brand-strong:#27484B; --brand-active:#1E383B; --brand-tint:#DCE8EC; --brand-ring:rgba(51,91,94,.28);
+  --side:#0D171C; --side-2:#16242B; --side-text:#B9CBD3; --side-hover:#EFF4F6; --side-dim:#8FA6B0; --side-label:#8FA6B0; --side-count:#8FA6B0;
+  --side-active:#335B5E; --side-count-active:#466E72; --side-line:#22333A; --side-strong:#EFF4F6;
+  --chart-bar:#335B5E; --chart-bar-dim:#9CB8C6; --chart-line:#335B5E; --chart-area:rgba(156,184,198,.30);
+  --film-bg-top:#F3F8FA; --film-bg-bottom:#E2EDF1; --film-glow-a:rgba(156,184,198,.40); --film-glow-b:rgba(51,91,94,.20); --film-link:#27484B;
+}
+/* 主按钮/商机新建/趋势柱原写死统一蓝，电影配色下跟主色走 */
+html:root[data-palette="tokyo-midnight"] .btn-primary, html:root[data-palette="hongkong-1962"] .btn-primary, html:root[data-palette="nordic-winter"] .btn-primary,
+html:root[data-palette="tokyo-midnight"] .deals-new-btn, html:root[data-palette="hongkong-1962"] .deals-new-btn, html:root[data-palette="nordic-winter"] .deals-new-btn { background:var(--brand); color:#fff; }
+html:root[data-palette="tokyo-midnight"] .btn-primary:hover:not(:disabled), html:root[data-palette="hongkong-1962"] .btn-primary:hover:not(:disabled), html:root[data-palette="nordic-winter"] .btn-primary:hover:not(:disabled),
+html:root[data-palette="tokyo-midnight"] .deals-new-btn:hover:not(:disabled), html:root[data-palette="hongkong-1962"] .deals-new-btn:hover:not(:disabled), html:root[data-palette="nordic-winter"] .deals-new-btn:hover:not(:disabled) { background:var(--brand-strong); }
+html:root[data-palette="tokyo-midnight"] .trend-bar, html:root[data-palette="hongkong-1962"] .trend-bar, html:root[data-palette="nordic-winter"] .trend-bar,
+html:root[data-palette="tokyo-midnight"] .trend-hbar-fill, html:root[data-palette="hongkong-1962"] .trend-hbar-fill, html:root[data-palette="nordic-winter"] .trend-hbar-fill { background:var(--chart-bar-dim) !important; }
+html:root[data-palette="tokyo-midnight"] .trend-bar.is-max, html:root[data-palette="hongkong-1962"] .trend-bar.is-max, html:root[data-palette="nordic-winter"] .trend-bar.is-max,
+html:root[data-palette="tokyo-midnight"] .trend-hbar-fill.is-max, html:root[data-palette="hongkong-1962"] .trend-hbar-fill.is-max, html:root[data-palette="nordic-winter"] .trend-hbar-fill.is-max { background:var(--chart-bar) !important; }
+html:root[data-palette="tokyo-midnight"] .trend-bar--gradient, html:root[data-palette="hongkong-1962"] .trend-bar--gradient, html:root[data-palette="nordic-winter"] .trend-bar--gradient { background:linear-gradient(180deg,var(--chart-bar),var(--chart-bar-dim)) !important; }
+
+/* 流动光影：两团电影色光晕在内容之下缓慢漂移，天气粒子层照常叠加 */
+html:root[data-palette="tokyo-midnight"] body::after, html:root[data-palette="hongkong-1962"] body::after, html:root[data-palette="nordic-winter"] body::after {
+  content:""; position:fixed; inset:-12%; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(42% 34% at 18% 12%, var(--film-glow-a), transparent 70%),
+    radial-gradient(46% 38% at 86% 88%, var(--film-glow-b), transparent 70%);
+  background-size:140% 140%; animation:film-flow 26s ease-in-out infinite alternate;
+}
+@keyframes film-flow { from { background-position:0% 0%, 100% 100%; } to { background-position:55% 40%, 35% 55%; } }
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-palette="tokyo-midnight"] body::after, html:root[data-palette="hongkong-1962"] body::after, html:root[data-palette="nordic-winter"] body::after { animation:none; }
+}
+/* 日出日落叠加：自动档太阳渐变与电影底色各半混，黎明黄昏仍看得见 */
+html:root[data-color-mode="auto"][data-palette="tokyo-midnight"] body,
+html:root[data-color-mode="auto"][data-palette="hongkong-1962"] body,
+html:root[data-color-mode="auto"][data-palette="nordic-winter"] body {
+  background:linear-gradient(180deg,
+    color-mix(in srgb, var(--sun-bg-top, var(--film-bg-top)) 52%, var(--film-bg-top)),
+    color-mix(in srgb, var(--sun-bg-bottom, var(--film-bg-bottom)) 52%, var(--film-bg-bottom)));
+  background-attachment:fixed;
+}
+
+/* ---- 深色变体（黑天/自动入夜/跟随系统深色） ---- */
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] {
+  --bg:#0A1114; --surface:#101B1F; --surface-2:#16262B; --surface-muted:#1B2E33; --surface-hover:#223A40; --card-bg:#101B1F;
+  --ink:#F4E6D2; --text:#E8DCC8; --muted:#B8A98F; --faint:#8A7F6E;
+  --line:#2A3F45; --line-soft:#1E3138; --line-strong:#3A545C;
+  --brand:#1F6E6A; --brand-strong:#2A857F; --brand-active:#175653; --brand-tint:rgba(229,150,84,.18); --brand-ring:rgba(229,150,84,.32);
+  --side:#070D10; --side-2:#101B1F; --side-active:#1F6E6A; --side-count-active:#2A7F7A; --side-line:#1E3138;
+  --chart-bar:#E59654; --chart-bar-dim:rgba(31,110,106,.65); --chart-line:#E59654; --chart-area:rgba(229,150,84,.20);
+  --film-bg-top:#0D171B; --film-bg-bottom:#0A1114; --film-glow-a:rgba(229,150,84,.24); --film-glow-b:rgba(31,110,106,.30); --film-link:#E59654;
+  --clock-bg:#16262B; --clock-dim:#B8A98F;
+}
+html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] {
+  --bg:#120A0A; --surface:#1D1210; --surface-2:#2A1A16; --surface-muted:#33201B; --surface-hover:#402821; --card-bg:#1D1210;
+  --ink:#F7DFC2; --text:#EDD9BE; --muted:#C2A888; --faint:#947C62;
+  --line:#4A2E26; --line-soft:#35201B; --line-strong:#654034;
+  --brand:#B23532; --brand-strong:#CE554E; --brand-active:#962A27; --brand-tint:rgba(178,53,50,.24); --brand-ring:rgba(206,85,78,.34);
+  --side:#173B36; --side-2:#1E4A44; --side-active:#B23532; --side-count-active:#C74A44; --side-line:#265952;
+  --chart-bar:#E07A6B; --chart-bar-dim:rgba(38,89,82,.75); --chart-line:#E07A6B; --chart-area:rgba(178,53,50,.24);
+  --film-bg-top:#1A0F0D; --film-bg-bottom:#120A0A; --film-glow-a:rgba(178,53,50,.28); --film-glow-b:rgba(38,89,82,.32); --film-link:#F0B8A8;
+  --clock-bg:#2A1A16; --clock-dim:#C2A888;
+}
+html:root[data-color-scheme="dark"][data-palette="nordic-winter"] {
+  --bg:#0D171C; --surface:#142228; --surface-2:#1B2E36; --surface-muted:#213842; --surface-hover:#2A4550; --card-bg:#142228;
+  --ink:#EFF4F6; --text:#D7E3E8; --muted:#A9BEC7; --faint:#7E96A1;
+  --line:#2C444E; --line-soft:#1E333C; --line-strong:#3E5C68;
+  --brand:#335B5E; --brand-strong:#466E72; --brand-active:#27484B; --brand-tint:rgba(156,184,198,.22); --brand-ring:rgba(156,184,198,.34);
+  --side:#081116; --side-2:#101E24; --side-active:#335B5E; --side-count-active:#466E72; --side-line:#1E333C;
+  --chart-bar:#9CB8C6; --chart-bar-dim:rgba(51,91,94,.75); --chart-line:#9CB8C6; --chart-area:rgba(156,184,198,.22);
+  --film-bg-top:#101E24; --film-bg-bottom:#0D171C; --film-glow-a:rgba(156,184,198,.24); --film-glow-b:rgba(51,91,94,.34); --film-link:#9CB8C6;
+  --clock-bg:#1B2E36; --clock-dim:#A9BEC7;
+}
+/* 深色下品牌色作文字太暗：电影配色用各自光色（语义色仍走深色档原值） */
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] a, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] a, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] a,
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .badge-brand, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .badge-brand, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .badge-brand,
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-menu-check, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .topbar-menu-check, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .topbar-menu-check,
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .select-check, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .select-check, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .select-check { color:var(--film-link); }
+html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif-item.is-unread, html:root[data-color-scheme="dark"][data-palette="hongkong-1962"] .topbar-notif-item.is-unread, html:root[data-color-scheme="dark"][data-palette="nordic-winter"] .topbar-notif-item.is-unread { background:var(--brand-tint); }
