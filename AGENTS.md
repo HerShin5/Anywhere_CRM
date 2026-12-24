@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 部署 2a1011e 业务员WhatsApp两通道（communication+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | 大哥确认继续后部署：archive sha256 dec4b919本地/服务器一致，communication-migrate+gateway正式重建2a1011e --no-deps带--env-file，backend同digest重打标签、mysql未动；四容器healthy、首页200、health ok、线上插件包index-CJ3coR4K.js含Meta通道、communication error0，镜像2a1011e/3000967/4ac0070三版，磁盘41%。未做业务员登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 业务员WhatsApp两通道都可用：免费Baileys+官方Meta全放开 | whatsapp-plugin App/AccountsPage/server app、AGENTS.md | 大哥定业务员两个通道都可以用：sales标签加接入设置，添加账号弹窗Meta选项与Meta账号配置按钮不再限管理员；后端本人接入偏好/Meta App创建/Meta号码配置三路由去requireAdmin，靠owner+ownedAccount隔离只能动自己的（财务仍全局拦、商业上线仍管理员）。plugin build过。未部署未登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 3000967 业务员WhatsApp加自己账号（communication+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 f2d39d42本地/服务器一致，communication-migrate+gateway正式重建3000967 --no-deps带--env-file（SSH断线改nohup后台完成），backend同digest重打标签、mysql未动；四容器healthy、首页200、health ok、线上插件包index-CpwBoU49.js含还没有账号、communication error0，镜像3000967/4ac0070/adcbdbc三版，磁盘38%。plugin build过。未做业务员登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 业务员WhatsApp加载不收尾+加号无反应：业务员可加自己账号 | whatsapp-plugin App/WorkspacePage/AccountsPage/server app、AGENTS.md | 真因业务员无自己账号时会话查询disabled、data永undefined致加载中不收尾；加号跳accounts又被角色标签拦截弹回会话，后端建/连/退/删账号限主管以上。修：sales标签加账号与扫码，后端四路由去requireManager靠owner隔离（财务仍全局拦、Meta配置仍管理员且业务员隐藏Meta入口），无账号时会话头显还没有账号+空状态添加账号按钮。plugin build过。未部署未登录态真点验收 |
