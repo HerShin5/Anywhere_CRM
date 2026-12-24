@@ -262,7 +262,7 @@ export function Wecom() {
         ) : endpoints.length === 0 ? (
           <EmptyState
             title="没有指令回调端点"
-            hint="点右上角“新建回调端点”配置第一个回调；没有权限时会返回 403。"
+            hint="点右上角“新建回调端点”配置第一个回调。"
           />
         ) : (
           <Table<WecomEndpoint>

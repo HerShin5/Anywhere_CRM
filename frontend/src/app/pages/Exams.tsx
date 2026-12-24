@@ -468,9 +468,7 @@ export function Exams() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refresh(); }} />
-          <Button magnetic onClick={openCreate} disabled={!canManage}>
-            新建考试
-          </Button>
+          {canManage && <Button magnetic onClick={openCreate}>新建考试</Button>}
         </div>
       </div>
 
@@ -551,7 +549,7 @@ export function Exams() {
         )}
       </Card>
 
-      <Card
+      {canManage && <Card
         title={`题库（${questions.length} 道${questionKeyword.trim() ? `，匹配 ${filteredQuestions.length} 道` : ""}）`}
         extra={
           canManage ? (
@@ -615,7 +613,7 @@ export function Exams() {
             )}
           </div>
         )}
-      </Card>
+      </Card>}
 
       {detailId && detailQ.data?.exam && (
         <Card title={`考试详情：${detailQ.data.exam.title}`}>
