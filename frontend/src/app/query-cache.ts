@@ -38,7 +38,7 @@ const RELATED: Record<string, string[]> = {
   products: ["products", "dashboard-", "deals"],
   shipments: ["shipments", "orders", "dashboard-", "reports"],
   pool: ["pool", "customers-", "dashboard-"],
-  customers: ["customers-", "customer-detail-", "dashboard-", "deals", "reports", "pool", "shipments-customers"],
+  customers: ["customers-", "customer-detail-", "dashboard-", "deals", "reports", "pool", "shipments-customers", "orders"],
 };
 export function invalidateRelated(entity: string) {
   for (const prefix of RELATED[entity] || [entity]) invalidateQueries(prefix);

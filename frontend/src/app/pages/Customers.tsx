@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, apiClient, CONTACT_METHODS, CUSTOMER_SOURCES } from "../api";
 import type { Customer, CustomerContactMethod } from "../api";
-import { invalidateQueries, useAuth, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue } from "../components/ui";
@@ -137,13 +137,14 @@ export function Customers() {
   // 刚新建/刚编辑的客户高亮：保存后清筛选回第一页并选中该行（同订单/待办口径），
   // 不让它沉在金额排序或后面几页找不到。
   const [highlightId, setHighlightId] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [sort, setSort] = useState<{key:string|null;dir:1|-1}>({key:null,dir:-1});
   const debouncedKeyword = useDebouncedValue(keyword.trim());
   // 治理第3批：服务端分页+搜索+签页过滤（后端先权限范围、再过滤、后分页，
   // 「先跟谁」排序也在后端分页前做）；换范围/签页/关键词回到第 1 页。
   useEffect(() => { setPage(1); }, [scope, tab, debouncedKeyword]);
   const q = useQuery(
-    `customers-${scope}-${tab}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}`,
+    `customers-${scope}-${tab}-${debouncedKeyword}-${page}-${sort.key}-${sort.dir}-${reloadNonce}`,
     () => apiClient<{ customers: Customer[]; total: number; scopeCounts?: Record<string, number>; tabCounts?: Record<string, Record<string, number>> }>(
       `/api/customers?scope=${scope}&tab=${tab}&page=${page}&pageSize=20${sort.key?`&sort=${sort.key}&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
@@ -281,9 +282,7 @@ export function Customers() {
       if (editing) {
         await api.customers.update(editing.id, payload);
         setHighlightId(editing.id);
-        invalidateQueries("customers-");
-        invalidateQueries("customer-detail-");
-        invalidateQueries("dashboard-");
+        invalidateRelated("customers");
         await q.refetch();
       } else {
         const created = await api.customers.create(payload);
@@ -296,9 +295,8 @@ export function Customers() {
         setSort({ key: null, dir: -1 });
         setPage(1);
         setHighlightId(created.customer?.id || "");
-        invalidateQueries("customers-");
-        invalidateQueries("customer-detail-");
-        invalidateQueries("dashboard-");
+        invalidateRelated("customers");
+        setReloadNonce((n) => n + 1);
         toast.success(`客户「${created.customer?.company || payload.company}」已新建，在第一页顶部。`);
       }
       setShowCreate(false);
