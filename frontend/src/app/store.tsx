@@ -78,12 +78,18 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
 
   const getEntry = (): CacheEntry<T> => getCacheEntry<T>(key);
 
-  const seqRef = useRef(0);
+  // seq 必须按 key 分开记：新建客户/订单时先 invalidate 触发旧 key 重取，
+  // 紧接着 reloadNonce 换新 key 又重取；共用一个 seq 会让旧请求先被判过期丢弃，
+  // joinInFlight 见旧条目仍过期再补取旧 key，反过来把新 key 的结果也判过期，
+  // 新条目永远写不进、界面停在 keepPrev 旧列表（手动刷新才出现）。
+  const seqByKeyRef = useRef(new Map<string, number>());
+  const currentKeyRef = useRef(key); currentKeyRef.current = key;
   const fetcherRef = useRef(fetcher); fetcherRef.current = fetcher;
   const refetch = useCallback(async (): Promise<boolean> => {
     const entry = getEntry();
     // 烁说AI细节2：连续点击以最后一次为准，过期请求结果丢弃。
-    const seq = ++seqRef.current;
+    const seq = (seqByKeyRef.current.get(key) || 0) + 1;
+    seqByKeyRef.current.set(key, seq);
     if (entry.promise && seq === 1) {
       // 首访加入同 key 在途请求，避免重复打接口；但必须跟到底：
       // 在途请求若是失效前发起的，它回来时会因 generation 变化
@@ -110,7 +116,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
       entry.promise = promise;
       try {
         const data = await promise;
-        if (seq !== seqRef.current) return true; // 过期请求丢弃，不覆盖新结果
+        if (seq !== seqByKeyRef.current.get(key)) return true; // 过期请求丢弃，不覆盖新结果
         if ((entry.generation || 0) !== generation) {
           // 请求在途时数据又变了：这份结果可能已旧，留作占位并立刻重取。
           entry.data = data;
@@ -131,7 +137,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
           if (entry.promise === promise) entry.promise = null;
           continue;
         }
-        if (seq !== seqRef.current) return true;
+        if (seq !== seqByKeyRef.current.get(key)) return true;
         // 失败保留原数据（entry.data 不清），只记错误供重试提示
         entry.error = err instanceof Error ? err : new Error(String(err));
         if (mounted.current) bump((n) => n + 1);
@@ -157,7 +163,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
         // 继续加入新请求，否则加入方停在占位旧数上。
         if (entry.promise && entry.promise !== promise) {
           join(entry.promise);
-        } else if (entry.updatedAt === 0) {
+        } else if (entry.updatedAt === 0 && key === currentKeyRef.current) {
           // 加入的请求是失效前发起的且没派生重取（如它失败了）：
           // 缓存仍标过期，自己补取一轮，别停在旧列表等手动刷新。
           void refetch();
@@ -190,6 +196,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   // 这里收到通知就重新取数，列表不会一直转圈。
   useEffect(() => {
     const onInvalidated = () => {
+      if (key !== currentKeyRef.current) return;
       const entry = getEntry();
       if (joinInFlight()) return;
       if (!entry.data || entry.updatedAt === 0) void refetch();
