@@ -246,12 +246,12 @@ describe("role gates, provider IDOR, health, verify-token length", () => {
     await request(runtime.app).get("/api/v1/training/library/export.md").set(manager).expect(200);
     await request(runtime.app).post("/api/v1/automation/run").set(sales).send({}).expect(403);
 
-    // 接入凭据只许超管：manager 建 Meta App 403。
+    // Meta configuration is owner-scoped (both channels for sales/manager/admin/super_admin since 2026-12-25).
     await request(runtime.app)
       .post("/api/v1/meta/apps")
       .set(manager)
       .send({ name: "Meta", appId: "1234567891", appSecret: "app-secret-value", verifyToken: "verify-token-16chars" })
-      .expect(403);
+      .expect(201);
     await request(runtime.app).get("/api/v1/commercial-readiness").set(manager).expect(403);
   });
 

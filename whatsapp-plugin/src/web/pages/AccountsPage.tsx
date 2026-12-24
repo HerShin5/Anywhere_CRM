@@ -33,10 +33,10 @@ export function AccountsPage({ selectedAccountId, onSelectAccount, onOpenWorkspa
   const queryClient = useQueryClient();
   const accountsQuery = useAccounts();
   const capabilitiesQuery = useCapabilities();
-  // 接入凭据只许超管录入后，非超管建 Meta 账号会卡在未配置死胡同：
-  // 非超管不露 Meta 创建/配置入口，只用免费通道；超管两通道都可用。
+  // 2026-12-25 大哥定：业务员/主管/管理员/超管都可自由选免费或官方通道，
+  // 本人凭据本人配（财务后端全局拦）；角色未加载完先不露 Meta，避免闪现。
   const meQuery = useMe();
-  const canConfigureMeta = meQuery.data?.role === "super_admin";
+  const canConfigureMeta = ["sales", "manager", "admin", "super_admin"].includes(meQuery.data?.role ?? "");
   const integrationPreferenceQuery = useIntegrationPreference();
   const mediaRetentionQuery = useQuery({ queryKey: queryKeys.mediaRetention, queryFn: api.mediaRetention });
   const [showCreate, setShowCreate] = useState(false);
