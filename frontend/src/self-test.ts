@@ -10,6 +10,7 @@ import { calcLeadScore } from "./app/modules/lead-score.js";
 import { safeRandomUUID } from "./app/modules/shared.js";
 import { WHATSAPP_THEME_MESSAGE } from "./app/modules/whatsapp-theme.js";
 import { resolveSunThemeAt, sunTimesShanghai } from "./app/modules/sun-theme.js";
+import { classifyWeatherCode, classifyWwoCode } from "./app/modules/weather-bg.js";
 import { shanghaiDateKey, shanghaiToday } from "./app/local-date.js";
 import { escapeCsvCell, rowsToCsv } from "./utils/csv-escape.js";
 import { groupTimelineItems } from "./app/components/timeline-group.js";
@@ -40,6 +41,17 @@ function check(condition: unknown, message: string) {
   check(resolveSunThemeAt(winter.sunsetMin + 10, winter.sunriseMin, winter.sunsetMin).phase === "dusk", "日落后应黄昏阶段");
   const themesSrc = read("./app/modules/themes.ts");
   check(themesSrc.includes('"auto"') && themesSrc.includes("日出至日落"), "主题应有自动模式并注明日出至日落");
+  // 天气背景：WMO 代码分类 + 开关默认开 + CSP 只放行 Open-Meteo。
+  check(classifyWeatherCode(0).kind === "sunny", "天气代码0应晴");
+  check(classifyWeatherCode(3).kind === "cloudy", "天气代码3应阴");
+  check(classifyWeatherCode(61).kind === "rain" && classifyWeatherCode(95).kind === "rain", "雨/雷阵雨应雨背景");
+  check(classifyWeatherCode(71).kind === "snow", "天气代码71应雪");
+  check(classifyWeatherCode(45).kind === "fog", "天气代码45应雾");
+  check(themesSrc.includes("weatherBg: true"), "天气背景应默认开");
+  const nginxSrc = read("../../deploy/docker-compose/nginx.conf");
+  check(nginxSrc.includes("connect-src 'self' https://api.open-meteo.com https://wttr.in;"), "CSP应只放行两个天气接口");
+  check(classifyWwoCode(113).kind === "sunny" && classifyWwoCode(149).kind === "fog" && classifyWwoCode(296).kind === "rain" && classifyWwoCode(338).kind === "snow", "wttr兜底代码分类应正确");
+  check(!nginxSrc.includes("connect-src 'self';"), "CSP不应残留未放行天气接口的connect-src");
 }
 
 // 入口：单入口 index.html 即 React 新版，标题与挂载点正确。

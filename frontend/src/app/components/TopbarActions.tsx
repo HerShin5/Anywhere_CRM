@@ -17,6 +17,7 @@ import { apiClient } from "../api";
 import { navigate } from "../router";
 import { invalidateQueries, subscribeCacheInvalidated } from "../store";
 import { COLOR_MODES } from "../modules/themes";
+import { currentWeatherLabel } from "../modules/weather-bg";
 import type { ColorMode } from "../modules/themes";
 import { ICONS } from "./icons";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
@@ -29,7 +30,7 @@ import {
 
 const THEME_ICON: Record<ColorMode, string> = { auto: "sunrise", light: "sun", dark: "moon", system: "monitor" };
 
-function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m: ColorMode) => void }) {
+function ThemeMenu({ colorMode, onChange, weatherBg, onWeatherBg }: { colorMode: ColorMode; onChange: (m: ColorMode) => void; weatherBg: boolean; onWeatherBg: (v: boolean) => void }) {
   const current = COLOR_MODES.find((m) => m.id === colorMode) ?? COLOR_MODES[0];
   const Icon = ICONS[THEME_ICON[colorMode]] ?? ICONS.monitor;
   return (
@@ -66,6 +67,20 @@ function ThemeMenu({ colorMode, onChange }: { colorMode: ColorMode; onChange: (m
               );
             })}
           </DropdownMenuPrimitive.RadioGroup>
+          <DropdownMenuPrimitive.Separator className="topbar-menu-separator" />
+          <DropdownMenuPrimitive.CheckboxItem
+            checked={weatherBg}
+            onCheckedChange={(v) => onWeatherBg(v === true)}
+            onSelect={(e) => e.preventDefault()}
+            className={`topbar-menu-item${weatherBg ? " is-active" : ""}`}
+          >
+            <span className="topbar-menu-item-icon">{ICONS.sunrise ? (() => { const I = ICONS.sunrise; return <I size={17} />; })() : null}</span>
+            <span className="topbar-menu-item-main">
+              <span>天气背景</span>
+              <span className="topbar-menu-item-hint">{weatherBg ? (currentWeatherLabel() || "成都实时天气") : "已关"}</span>
+            </span>
+            {weatherBg && <span className="topbar-menu-check">{ICONS.check ? (() => { const I = ICONS.check; return <I size={16} />; })() : null}</span>}
+          </DropdownMenuPrimitive.CheckboxItem>
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -289,16 +304,18 @@ function AvatarMenu({ name, role, onLogout }: { name: string; role: string; onLo
 }
 
 export function TopbarActions({
-  user, colorMode, onColorMode, onLogout,
+  user, colorMode, onColorMode, weatherBg, onWeatherBg, onLogout,
 }: {
   user: { name: string; role: string } | null;
   colorMode: ColorMode;
   onColorMode: (m: ColorMode) => void;
+  weatherBg: boolean;
+  onWeatherBg: (v: boolean) => void;
   onLogout: () => void;
 }) {
   return (
     <div className="topbar-actions">
-      <ThemeMenu colorMode={colorMode} onChange={onColorMode} />
+      <ThemeMenu colorMode={colorMode} onChange={onColorMode} weatherBg={weatherBg} onWeatherBg={onWeatherBg} />
       {user && <NotificationBell />}
       {user && <AvatarMenu name={user.name} role={user.role} onLogout={onLogout} />}
     </div>
