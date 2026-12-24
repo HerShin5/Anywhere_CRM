@@ -689,4 +689,23 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(route.includes('req.user?.role === "super_admin"') && route.includes("无权查看或修改 AI 管家提示词"), "后端提示词接口须只认 super_admin");
 }
 
+// input-otp MFA 验证码 + react-dropzone 文件拖放（2026-12-24，锁版本懒加载）
+{
+  const pkg = JSON.parse(read("../package.json")) as { dependencies: Record<string, string> };
+  check(pkg.dependencies["input-otp"] === "1.5.0", "input-otp 须锁版本 1.5.0");
+  check(pkg.dependencies["react-dropzone"] === "20.2.3", "react-dropzone 须锁版本 20.2.3");
+  const otp = read("./app/components/MfaCodeInput.tsx");
+  check(otp.includes('from "input-otp"') && otp.includes("maxLength={6}") && otp.includes("REGEXP_ONLY_DIGITS"), "MFA 验证码须 6 格数字 input-otp");
+  check(otp.includes("改用恢复码") && otp.includes("allowRecovery"), "恢复码须保留普通输入切换");
+  const login = read("./app/pages/Login.tsx");
+  check(login.includes('lazy(() => import("../components/MfaCodeInput")') && !login.includes('from "input-otp"'), "登录页 input-otp 须懒加载不进主包");
+  const mfa = read("./app/pages/deep/MfaDeep.tsx");
+  check(mfa.includes('lazy(() => import("../../components/MfaCodeInput")') && mfa.includes("allowRecovery"), "设置页 MFA 须懒加载验证码组件、解绑可恢复码");
+  const dz = read("./app/components/FileDropzone.tsx");
+  check(dz.includes('from "react-dropzone"') && dz.includes("useDropzone") && dz.includes("multiple: true"), "文件拖放须 react-dropzone 多选");
+  const files = read("./app/pages/Files.tsx");
+  check(files.includes('lazy(() => import("../components/FileDropzone")') && !files.includes('from "react-dropzone"'), "文件页 dropzone 须懒加载不进主包");
+  check(files.includes("uploadMany") && files.includes("await upload(file)"), "拖放多文件须顺序走现有 upload 管线");
+}
+
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

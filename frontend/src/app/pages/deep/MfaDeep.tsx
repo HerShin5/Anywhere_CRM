@@ -4,11 +4,14 @@
  * 恢复码只在绑定时显示一次给本人保存，不落本地存储、不进日志。
  * 账号没有 MFA 通道（非平台运维账号）时明确说明原因，不假装能绑。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
 import { Badge, Button, Card, Input } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import { Field, Kv, Notice, RowActions, SmallButton, Unavailable, errMsg } from "./DeepShared";
+
+// MFA 验证码 6 格输入（input-otp）：懒加载，进设置页打开绑定/解绑时才拉 chunk。
+const MfaCodeInput = lazy(() => import("../../components/MfaCodeInput").then((m) => ({ default: m.MfaCodeInput })));
 
 interface MfaStatus {
   available: boolean;
@@ -167,8 +170,9 @@ export function MfaDeep() {
                   </div>
                 </div>
                 <Field label="验证器里的 6 位验证码">
-                  <Input inputMode="numeric" autoComplete="one-time-code" value={code}
-                    onChange={(e) => setCode(e.target.value)} placeholder="例如：123456" />
+                  <Suspense fallback={<Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="例如：123456" />}>
+                    <MfaCodeInput value={code} onChange={setCode} />
+                  </Suspense>
                 </Field>
                 <RowActions>
                   <Button className="deep-btn" disabled={busy === "confirm" || code.trim().length < 6 || !savedRecovery}
@@ -191,8 +195,9 @@ export function MfaDeep() {
                       onChange={(e) => setDisablePassword(e.target.value)} placeholder="请输入当前密码" />
                   </Field>
                   <Field label="6 位验证码或恢复码">
-                    <Input autoComplete="one-time-code" value={disableCode}
-                      onChange={(e) => setDisableCode(e.target.value)} placeholder="验证码 / 恢复码" />
+                    <Suspense fallback={<Input autoComplete="one-time-code" value={disableCode} onChange={(e) => setDisableCode(e.target.value)} placeholder="验证码 / 恢复码" />}>
+                      <MfaCodeInput value={disableCode} onChange={setDisableCode} allowRecovery />
+                    </Suspense>
                   </Field>
                 </div>
                 <RowActions>

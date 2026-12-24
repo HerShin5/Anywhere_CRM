@@ -12,7 +12,7 @@ import "../login-tailwind.css";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Eye, EyeOff, Lock, User } from "lucide-react";
 
 import { Input } from "../components/login-ui/input";
@@ -24,6 +24,9 @@ import { apiClient } from "../api";
 import { useAuth } from "../store";
 import { navigate } from "../router";
 import { isImeComposing } from "../components/ui";
+
+// MFA 验证码 6 格输入（input-otp）：懒加载，出现 MFA 步骤时才拉 chunk，不进登录主包。
+const MfaCodeInput = lazy(() => import("../components/MfaCodeInput").then((m) => ({ default: m.MfaCodeInput })));
 
 const loginSchema = z.object({
   // 二开改动 2026-12-06/07：登录标识可以是用户名或邮箱，不再强制邮箱格式。
@@ -340,17 +343,9 @@ export function Login() {
                     <Label htmlFor="mfa-code" className="text-sm font-medium">
                       验证码
                     </Label>
-                    <Input
-                      id="mfa-code"
-                      name="mfaCode"
-                      value={mfaCode}
-                      onChange={(e) => setMfaCode(e.target.value)}
-                      placeholder="6 位验证码 / 恢复码"
-                      autoComplete="one-time-code"
-                      aria-describedby="mfa-code-hint"
-                      autoFocus
-                      className="h-12"
-                    />
+                    <Suspense fallback={<Input id="mfa-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder="6 位验证码 / 恢复码" autoComplete="one-time-code" aria-describedby="mfa-code-hint" className="h-12" />}>
+                      <MfaCodeInput id="mfa-code" value={mfaCode} onChange={setMfaCode} autoFocus allowRecovery={Boolean(mfaChallenge)} describedBy="mfa-code-hint" />
+                    </Suspense>
                     <p id="mfa-code-hint" className="m-0 text-xs text-muted-foreground">
                       输入验证器里的 6 位验证码，或一组恢复码；按回车就是验证。
                     </p>
