@@ -2387,6 +2387,27 @@ export class Repository {
     return row ? { ...mapAiProfile(row), apiKeyCipher: row.api_key_cipher } : null;
   }
 
+  /**
+   * 翻译时可用的 Provider：本人配置，或超级管理员配置的全局默认。
+   * 配置列表/增删改只给超管（路由层拦），其他角色只能“用”、看不到配置。
+   */
+  async getAiProfileForUse(id: string, ownerUserId?: string): Promise<(AiProviderProfile & { apiKeyCipher: string | null }) | null> {
+    const own = await this.getAiProfile(id, ownerUserId);
+    if (own || !ownerUserId) return own;
+    const any = await this.getAiProfile(id);
+    if (!any) return null;
+    const row = await this.database.query<{ owner_user_id: string | null }>(
+      "SELECT owner_user_id FROM ai_provider_profiles WHERE id=$1 LIMIT 1", [id]
+    );
+    const profileOwner = row.rows[0]?.owner_user_id;
+    if (!profileOwner) return any;
+    try {
+      return (await this.getCrmUserRole(profileOwner)) === "super_admin" ? any : null;
+    } catch {
+      return null;
+    }
+  }
+
   async createAiProfile(input: {
     name: string;
     kind: "mock" | "openai";
@@ -2470,6 +2491,37 @@ export class Repository {
       providerId: row.provider_id,
       crmAutoCreate: toBoolean(row.crm_auto_create)
     };
+  }
+
+  /**
+   * 生效的翻译偏好：自动翻译/目标语言/默认 Provider 以超级管理员配置为准
+   * （AI 翻译配置只给超管看，其他角色用超管配好的翻译），
+   * 联系人自动建档仍是本人开关。独立部署没有 users 表时回落本人偏好。
+   */
+  async getEffectiveTranslationPreference(ownerUserId?: string): Promise<TranslationPreference> {
+    const own = await this.getTranslationPreference(ownerUserId);
+    if (!ownerUserId) return own;
+    try {
+      if ((await this.getCrmUserRole(ownerUserId)) === "super_admin") return own;
+      const result = await this.database.query<{ id: string }>(
+        `SELECT u.id FROM users u
+         LEFT JOIN translation_preferences p ON p.id=u.id
+         WHERE u.role='super_admin'
+         ORDER BY (p.provider_id IS NOT NULL) DESC
+         LIMIT 1`
+      );
+      const superAdminId = result.rows[0]?.id;
+      if (!superAdminId) return own;
+      const global = await this.getTranslationPreference(superAdminId);
+      return {
+        autoTranslate: global.autoTranslate,
+        targetLanguage: global.targetLanguage,
+        providerId: global.providerId,
+        crmAutoCreate: own.crmAutoCreate
+      };
+    } catch {
+      return own;
+    }
   }
 
   async updateTranslationPreference(input: Partial<TranslationPreference>, ownerUserId?: string): Promise<TranslationPreference> {

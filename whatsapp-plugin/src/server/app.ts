@@ -941,9 +941,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   /**
    * 后端角色门（与前端 App.tsx 的标签表对齐）：
-   * sales=会话/联系人/AI/账号/接入设置（2026-12-24 大哥定：免费与官方 Meta
+   * sales=会话/联系人/账号/接入设置（2026-12-24 大哥定：免费与官方 Meta
    * 两通道业务员都可用，Meta 配置按本人隔离）；manager 再加路由/训练/自动化；
-   * admin/super_admin 再加商业上线。
+   * admin/super_admin 再加商业上线；AI 翻译配置只给 super_admin
+   * （其他角色隐藏入口、接口 403，翻译本身用超管默认配置）。
    * 角色从共享 MySQL users 表查。查到已知角色但不在允许集 → 403。
    * 查不到/查失败时：MySQL（生产共享库，users 表必在）→ 403 fail closed；
    * PGlite/Postgres 独立部署没有 users 表、是单人本机形态 → 放行，
@@ -972,6 +973,17 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     });
   const requireManager = requireRole("manager", "admin", "super_admin");
   const requireAdmin = requireRole("admin", "super_admin");
+  const requireSuperAdmin = requireRole("super_admin");
+  // 翻译偏好里只有联系人自动建档是本人开关；自动翻译/目标语言/默认 Provider
+  // 是 AI 翻译配置，只许超管改。请求带了这三项才走超管门。
+  const requireSuperAdminForTranslationFields = asyncRoute(async (request, response, next) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (!("autoTranslate" in body) && !("targetLanguage" in body) && !("providerId" in body)) {
+      next();
+      return;
+    }
+    await requireSuperAdmin(request, response, next);
+  });
 
   // Unauthenticated probes get status only — DB kind, connection counts and
   // demo flags are deployment details, not health.
@@ -1033,11 +1045,10 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   app.get("/api/v1/commercial-readiness", requireAdmin, asyncRoute(async (request, response) => {
     const ownerUserId = request.crmIdentity!.userId;
-    const [accounts, apps, configurations, providersList, preference, automationSettings, crm, retention] = await Promise.all([
+    const [accounts, apps, configurations, preference, automationSettings, crm, retention] = await Promise.all([
       repository.listAccounts(ownerUserId),
       repository.listMetaApps(ownerUserId),
       repository.listMetaConfigurations(ownerUserId),
-      repository.listAiProfiles(ownerUserId),
       repository.getIntegrationPreference(ownerUserId),
       repository.getAutomationSettings(ownerUserId),
       automation.checkCrm(ownerUserId),
@@ -1048,7 +1059,11 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
     const connectedMeta = metaAccounts.filter((account) => account.status === "connected" && configuredMetaAccountIds.has(account.id));
     const verifiedMetaConfigurations = configurations.filter((configuration) => Boolean(configuration.lastVerifiedAt));
     const webhookReceived = configurations.some((configuration) => Boolean(configuration.lastWebhookAt));
-    const testedProvider = providersList.find((provider) => provider.lastTestStatus === "success");
+    const effectiveTranslation = await repository.getEffectiveTranslationPreference(ownerUserId);
+    const effectiveProvider = effectiveTranslation.providerId
+      ? await repository.getAiProfileForUse(effectiveTranslation.providerId, ownerUserId)
+      : null;
+    const testedProvider = effectiveProvider?.lastTestStatus === "success" ? effectiveProvider : null;
     const publicOrigin = (() => {
       try {
         const url = new URL(config.webOrigin);
@@ -1064,7 +1079,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       { key: "meta_connection", label: "Graph API 连接", detail: connectedMeta.length && verifiedMetaConfigurations.length ? `${connectedMeta.length} 个 Meta 账号已配置且最近验证通过。` : "尚无同时完成号码配置与 Graph API 验证的 Meta 官方账号。", status: connectedMeta.length && verifiedMetaConfigurations.length ? "pass" : "blocking", actionView: "accounts" },
       { key: "public_https", label: "公网 HTTPS 回调", detail: publicOrigin ? `${config.webOrigin} 可作为生产 HTTPS Origin。` : "当前 Origin 不是公网 HTTPS 地址，注册 Meta Webhook 前需配置正式域名或安全隧道。", status: publicOrigin ? "pass" : "blocking", actionView: "access" },
       { key: "webhook", label: "真实 Webhook 入站", detail: webhookReceived ? "已收到并验证过 Meta Webhook。" : "尚未收到真实 Meta Webhook，接入后需完成一条测试消息。", status: webhookReceived ? "pass" : "blocking", actionView: "access" },
-      { key: "ai_intelligence", label: "客户 AI 深度分析", detail: automationSettings.intelligenceMode === "ai" && testedProvider ? `已使用通过测试的 ${testedProvider.name}。` : testedProvider ? "Provider 已通过测试，可在自动化节奏中启用 AI 深度分析。" : "当前使用规则分析；商业使用前建议配置并测试 AI Provider。", status: automationSettings.intelligenceMode === "ai" && testedProvider ? "pass" : "warning", actionView: automationSettings.intelligenceMode === "ai" ? "ai" : "automation" },
+      { key: "ai_intelligence", label: "客户 AI 深度分析", detail: automationSettings.intelligenceMode === "ai" && testedProvider ? "已使用通过测试的 AI Provider。" : testedProvider ? "AI Provider 已通过测试，可在自动化节奏中启用 AI 深度分析。" : "当前使用规则分析；商业使用前建议由超级管理员配置并测试 AI Provider。", status: automationSettings.intelligenceMode === "ai" && testedProvider ? "pass" : "warning", actionView: "automation" },
       { key: "automation", label: "周期分析与每日通知", detail: automationSettings.enabled ? `自动运行已启用，最近状态：${automationSettings.lastRunStatus}。` : "自动化已暂停，不会周期分析或生成每日待办。", status: automationSettings.enabled && automationSettings.lastRunStatus !== "failed" ? "pass" : "blocking", actionView: "automation" },
       { key: "production_database", label: "即刻沟通生产数据库", detail: database.kind === "mysql" ? "即刻沟通已运行在目标 MySQL 数据库。" : `当前使用 ${database.kind}，仅适合本地验证，商业运行必须切换至 MySQL。`, status: database.kind === "mysql" ? "pass" : "blocking", actionView: "diagnostics" },
       { key: "retention", label: "附件数据保留", detail: retention.mode === "immediate" ? "附件发送后立即清理本地副本。" : `附件本地副本保留 ${retention.days} 天。`, status: "pass", actionView: "accounts" }
@@ -1441,13 +1456,16 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
       timezone: z.string().trim().min(1).max(64),
       enabled: z.boolean()
     }).parse(request.body);
+    let intelligenceProviderId = input.intelligenceProviderId;
     if (input.intelligenceMode === "ai") {
-      if (!input.intelligenceProviderId) throw new DomainError("INTELLIGENCE_PROVIDER_REQUIRED", 409, "AI 深度分析需要选择 Provider");
-      if (!(await repository.getAiProfile(input.intelligenceProviderId, request.crmIdentity!.userId))) {
+      // 非超管看不到 Provider 配置：没选就自动用超管默认模型。
+      intelligenceProviderId ??= (await repository.getEffectiveTranslationPreference(request.crmIdentity!.userId)).providerId;
+      if (!intelligenceProviderId) throw new DomainError("INTELLIGENCE_PROVIDER_REQUIRED", 409, "AI 深度分析需要超级管理员先配置 AI Provider");
+      if (!(await repository.getAiProfileForUse(intelligenceProviderId, request.crmIdentity!.userId))) {
         throw new DomainError("AI_PROVIDER_NOT_FOUND", 404, "找不到这个翻译模型配置，可能已被删除。");
       }
     }
-    response.json(await automation.update(request.crmIdentity!.userId, input));
+    response.json(await automation.update(request.crmIdentity!.userId, { ...input, intelligenceProviderId }));
   }));
   app.post("/api/v1/automation/run", requireManager, asyncRoute(async (request, response) => {
     response.json(await automation.runNow(request.crmIdentity!.userId));
@@ -2002,11 +2020,13 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   app.get(
     "/api/v1/translation/preferences",
     asyncRoute(async (request, response) => {
-      response.json(await repository.getTranslationPreference(request.crmIdentity!.userId));
+      // 生效偏好：翻译三项以超管配置为准（只回状态，不回配置详情），自动建档是本人开关。
+      response.json(await repository.getEffectiveTranslationPreference(request.crmIdentity!.userId));
     })
   );
   app.put(
     "/api/v1/translation/preferences",
+    requireSuperAdminForTranslationFields,
     asyncRoute(async (request, response) => {
       const input = z
         .object({
@@ -2060,12 +2080,14 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   app.get(
     "/api/v1/ai/providers",
+    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       response.json(await repository.listAiProfiles(request.crmIdentity!.userId));
     })
   );
   app.post(
     "/api/v1/ai/providers",
+    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       const input = z
         .object({
@@ -2096,6 +2118,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.put(
     "/api/v1/ai/providers/:id",
+    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       const input = z
         .object({
@@ -2121,6 +2144,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/ai/providers/:id/test",
+    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       const result = await translation.testProvider(routeParam(request.params.id), request.crmIdentity!.userId);
       response.status(result.ok ? 200 : 422).json(result);
@@ -2128,6 +2152,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.delete(
     "/api/v1/ai/providers/:id",
+    requireSuperAdmin,
     asyncRoute(async (request, response) => {
       const id = routeParam(request.params.id);
       const profile = await repository.getAiProfile(id, request.crmIdentity!.userId);

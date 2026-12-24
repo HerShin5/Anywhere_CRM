@@ -48,17 +48,19 @@ const views: Array<{ id: View; label: string; icon: typeof Smartphone }> = [
 
 /**
  * 按 CRM 角色可见的标签（大哥 2026-12-07 定，2026-12-07 晚补充）：
- * - sales 看会话/联系人/AI 翻译/账号与扫码/接入设置（2026-12-24 大哥定：业务员能加自己的账号，免费 Baileys 与官方 Meta 两通道都可用）；
+ * - sales 看会话/联系人/账号与扫码/接入设置（2026-12-24 大哥定：业务员能加自己的账号，免费 Baileys 与官方 Meta 两通道都可用）；
  * - manager 再加线索路由/训练与自动回复/自动化节奏/账号与扫码
  *   （主管要能给自己接 WhatsApp 账号，不能只看不能加）；
- * - admin、super_admin 看全部。
+ * - admin 看除 AI 翻译外的全部；AI 翻译配置只给 super_admin 看
+ *   （2026-12-24 大哥定：其他角色直接隐藏，不提醒；翻译本身仍可用超管配置）。
  * role 拿不到或不在四种角色里时按 sales 处理（fail safe，只给最少权限）。
  */
-const SALES_VIEWS: View[] = ["workspace", "contacts", "ai", "accounts", "access"];
+const SALES_VIEWS: View[] = ["workspace", "contacts", "accounts", "access"];
 const MANAGER_VIEWS: View[] = [...SALES_VIEWS, "routing", "training", "automation"];
 
 function viewsForRole(role: string | undefined): View[] {
-  if (role === "admin" || role === "super_admin") return views.map((item) => item.id);
+  if (role === "super_admin") return views.map((item) => item.id);
+  if (role === "admin") return views.map((item) => item.id).filter((id) => id !== "ai");
   if (role === "manager") return MANAGER_VIEWS;
   return SALES_VIEWS;
 }
