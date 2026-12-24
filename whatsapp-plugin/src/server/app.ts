@@ -941,8 +941,9 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
 
   /**
    * 后端角色门（与前端 App.tsx 的标签表对齐）：
-   * sales=会话/联系人/AI；manager 再加账号/路由/训练/自动化；
-   * admin/super_admin 再加接入设置（Meta 配置）与商业上线。
+   * sales=会话/联系人/AI/账号/接入设置（2026-12-24 大哥定：免费与官方 Meta
+   * 两通道业务员都可用，Meta 配置按本人隔离）；manager 再加路由/训练/自动化；
+   * admin/super_admin 再加商业上线。
    * 角色从共享 MySQL users 表查。查到已知角色但不在允许集 → 403。
    * 查不到/查失败时：MySQL（生产共享库，users 表必在）→ 403 fail closed；
    * PGlite/Postgres 独立部署没有 users 表、是单人本机形态 → 放行，
@@ -1085,7 +1086,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.put(
     "/api/v1/integration/preference",
-    requireAdmin,
+    // 本人接入偏好：owner 隔离，业务员可设自己默认通道（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const input = integrationPreferenceSchema.parse(request.body);
       if (officialOnly && (input.strategy === "free_first" || input.defaultProvider === "baileys")) {
@@ -1110,7 +1111,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.post(
     "/api/v1/meta/apps",
-    requireAdmin,
+    // 本人 Meta App：owner 隔离，业务员可配自己的官方通道（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const input = metaAppSchema.parse(request.body);
       if (await repository.getMetaAppByAppId(input.appId, request.crmIdentity!.userId)) {
@@ -1182,7 +1183,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
   );
   app.put(
     "/api/v1/accounts/:id/meta",
-    requireAdmin,
+    // 本人 Meta 号码配置：ownedAccount + 本人 App 双重隔离（财务已全局拦）。
     asyncRoute(async (request, response) => {
       const accountId = routeParam(request.params.id);
       const account = await ownedAccount(request, accountId);
