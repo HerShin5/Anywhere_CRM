@@ -77,7 +77,7 @@ RUN curl -fsSL "https://github.com/gosom/google-maps-scraper/releases/download/v
     && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m playwright install chromium \
     && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright
 RUN mkdir -p /opt/gmaps-home && HOME=/opt/gmaps-home PLAYWRIGHT_BROWSERS_PATH=/opt/browsers DISABLE_TELEMETRY=1 PLAYWRIGHT_INSTALL_ONLY=1 google-maps-scraper \
-    && chmod -R a+rX /opt/gmaps-home /opt/browsers
+    && chown -R node:node /opt/gmaps-home /opt/browsers
 RUN google-maps-scraper -h >/dev/null 2>&1; check_if_email_exists --help >/dev/null 2>&1; python3 -c "import crawl4ai; print('crawl4ai ok')"
 
 # 瘦身要点（2026-12-11，2.64G 起步）：
