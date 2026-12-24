@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { statusLabel } from "../labels";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateRelated, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
@@ -193,8 +193,7 @@ export function Exams() {
   }
 
   async function refresh() {
-    invalidateQueries("exams");
-    invalidateQueries("exam-questions");
+    invalidateRelated("exams");
     await Promise.all([q.refetch(), questionsQ.refetch()]);
   }
 
@@ -370,7 +369,7 @@ export function Exams() {
         setFormMsg("题目已添加到题库");
       }
       closeQuestionForm();
-      invalidateQueries("exam-questions");
+      invalidateRelated("exams");
       await questionsQ.refetch();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");
@@ -387,7 +386,7 @@ export function Exams() {
     try {
       await apiClient(`/api/exam-questions/${encodeURIComponent(t.id)}`, { method: "DELETE" });
       setFormMsg("题目已删除");
-      invalidateQueries("exam-questions");
+      invalidateRelated("exams");
       await questionsQ.refetch();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "删除失败");

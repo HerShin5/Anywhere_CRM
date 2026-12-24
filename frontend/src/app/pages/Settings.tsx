@@ -231,9 +231,11 @@ export function Settings() {
       <AccordionSection title="站内通知" summary="公告、提醒和站内信收件箱" hideCardHead>
         <SystemDeep section="inbox" />
       </AccordionSection>
+      {user?.role === "super_admin" && (
       <AccordionSection title="系统设置" summary="单据审批开关 · OCR 服务 · 公司资料" hideCardHead>
         <SystemDeep section="settings" />
       </AccordionSection>
+      )}
 
       {/* API 接入（MCP / REST）：只给 super_admin 看。密钥等同于创建者本人，
           普通成员看到 curl 示例和密钥说明没有意义，还容易误用/泄露。 */}

@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateRelated, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 
@@ -55,7 +55,7 @@ export function Memos() {
   }, [q.data, keyword]);
 
   async function refresh() {
-    invalidateQueries("memos");
+    invalidateRelated("memos");
     await q.refetch();
   }
 

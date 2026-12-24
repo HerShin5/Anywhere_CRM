@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { safeRandomUUID } from "../../store";
+import { safeRandomUUID, useAuth } from "../../store";
 import { Badge, Button, Card, EmptyState, Input, Select, Spinner , RefreshButton , useEditDirty } from "../../components/ui";
 import { AccordionSection } from "../../components/Accordion";
 import { confirmDialog } from "../../components/Confirm";
@@ -555,6 +555,7 @@ function ComposeTab() {
 }
 
 function DevTab() {
+  const { user } = useAuth();
   const [entity, setEntity] = useState({ entityType: "lead", entityId: "" });
   const [draftOpts, setDraftOpts] = useState({ tone: "professional", scenario: "first_touch", goal: "", useAi: true, requireAi: false });
   const [form, setForm] = useState({ to: "", subject: "", body: "", nextFollowAt: "" });
@@ -675,7 +676,7 @@ function DevTab() {
           {journey ? <JourneyView data={journey} /> : null}
         </div>
       </Card></AccordionSection>
-      <OutreachPlansCard />
+      {user?.role === "super_admin" && <OutreachPlansCard />}
     </div>
   );
 }
@@ -814,6 +815,7 @@ function OutreachPlansCard() {
 }
 
 function TrackingTab() {
+  const { user } = useAuth();
   const [entityType, setEntityType] = useState("");
   const logsQ = useLoader(
     () => apiClient<AnyObj>(`/api/outbound-emails?limit=100${entityType ? `&entityType=${encodeURIComponent(entityType)}` : ""}`),
@@ -882,13 +884,15 @@ function TrackingTab() {
           ]} />
           {replyQ.error ? <Notice error={`回复统计加载失败：${replyQ.error}`} /> : null}
           {Object.keys(reply).length ? <JsonView title="回复统计原文" data={reply} /> : null}
+          {user?.role === "super_admin" && (<>
           <div className="deep-cols">
             <Field label="追踪域名（https，超级管理员）" hint="邮件里的打开像素/点击链接走这个域名">
               <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://crm.example.com" />
             </Field>
           </div>
+          </>)}
           <RowActions>
-            <SmallButton onClick={saveConfig} disabled={busy === "config" || baseUrl.trim() === s(config.baseUrl)}>保存追踪域名</SmallButton>
+            {user?.role === "super_admin" && <SmallButton onClick={saveConfig} disabled={busy === "config" || baseUrl.trim() === s(config.baseUrl)}>保存追踪域名</SmallButton>}
             <RefreshButton small label="刷新追踪数据" onRefresh={async () => { await Promise.all([logsQ.reload(), replyQ.reload(), configQ.reload()]); }} />
           </RowActions>
           <Notice text={notice} error={error || logsQ.error || configQ.error} />

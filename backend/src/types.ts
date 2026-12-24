@@ -270,7 +270,7 @@ export interface CustomerMaintenanceFinding {
   dealId: string;
   reasonCodes: string[];
   reason: string;
-  priority: "high" | "medium" | "normal";
+  priority: "high" | "medium" | "normal" | "low";
   triggerKey: string;
   playbookActivationId?: string;
   playbookName?: string;
@@ -1178,7 +1178,7 @@ export interface Todo {
    * 跟 Todo.type（待办类别：客户跟进/知识学习/考试/单据识别/其他）是两回事，
    * 这个字段只表示“这次跟进用什么方式联系客户”。 */
   followUpType?: FollowUpType;
-  priority: "high" | "medium" | "normal";
+  priority: "high" | "medium" | "normal" | "low";
   status?: "pending" | "in_progress";
   pinState?: "top" | "bottom" | "";
   sortOrder?: number;
@@ -1215,7 +1215,7 @@ export interface PlanTask {
   title: string;
   phase: string;
   category: string;
-  priority: "high" | "medium" | "normal";
+  priority: "high" | "medium" | "normal" | "low";
   status: "planned" | "active" | "done" | "cancelled";
   dueAt: string;
   target: string;
@@ -1246,7 +1246,7 @@ export interface PlanTemplate {
   badgeTone: string;
   phase: string;
   category: string;
-  priority: "high" | "medium" | "normal";
+  priority: "high" | "medium" | "normal" | "low";
   target: string;
   description: string;
   sortOrder: number;
@@ -4847,7 +4847,7 @@ export interface Reminder {
    * 新建规则由界面默认不勾选；历史规则迁移时按 true 保留原有行为。
    */
   generateTodo?: boolean;
-  priority?: "high" | "medium" | "normal";
+  priority?: "high" | "medium" | "normal" | "low";
   enabled?: boolean;
   generatedCount?: number;
   targetOwnerId?: string;

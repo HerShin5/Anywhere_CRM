@@ -7,7 +7,7 @@
 import { Suspense, lazy, useMemo, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateRelated, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { DatePicker } from "../components/DatePicker";
@@ -25,10 +25,12 @@ export interface Todo {
   type: "customer" | "knowledge" | "exam" | "ocr" | "other";
   /** 跟进方式：电话 / 会议 / 邮件 / 微信 / WhatsApp / 拜访 / 备注。 */
   followUpType?: "call" | "meeting" | "email" | "wechat" | "whatsapp" | "visit" | "note";
-  priority: "high" | "medium" | "normal";
+  priority: "high" | "medium" | "normal" | "low";
   dueAt: string;
   related: string;
   done: boolean;
+  status?: string;
+  historyAt?: string;
   reminderRuleId?: string;
   sortOrder?: number;
   createdAt?: string;
@@ -86,7 +88,7 @@ export function formatTodoDueAt(value: string): string {
   const parts = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", hour: /T|\d{2}:\d{2}/.test(raw) ? "2-digit" : undefined, minute: /T|\d{2}:\d{2}/.test(raw) ? "2-digit" : undefined, hour12: false }).format(d);
   return parts;
 }
-export const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted" } as const;
+export const PRIORITY_TONES = { high: "rose", medium: "amber", normal: "muted", low: "muted" } as const;
 const TYPE_LABELS: Record<Todo["type"], string> = {
   customer: "客户跟进",
   knowledge: "知识学习",
@@ -129,7 +131,7 @@ export function Todo() {
     if (manualSort) {
       const order = new Map((manualOrder ?? []).map((id, i) => [id, i]));
       return [...list]
-        .filter((t) => !t.done)
+        .filter((t) => !t.done && !t.historyAt)
         .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
           || (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
           || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -150,16 +152,16 @@ export function Todo() {
       return String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || String(b.id).localeCompare(String(a.id));
     }).filter(
       (t) =>
-        (showDone || !t.done) &&
+        (showDone || (!t.done && !t.historyAt)) &&
         (followUpFilter === "all" || t.followUpType === followUpFilter) &&
         (!kw || [t.title, t.related].some((v) => (v || "").toLowerCase().includes(kw))),
     );
   }, [q.data, keyword, showDone, followUpFilter, manualSort, manualOrder]);
-  const pendingCount = (q.data?.todos ?? []).filter((t) => !t.done).length;
-  const overdueCount = (q.data?.todos ?? []).filter((t) => isOverdue(t, now)).length;
+  const pendingCount = (q.data?.todos ?? []).filter((t) => !t.done && !t.historyAt).length;
+  const overdueCount = (q.data?.todos ?? []).filter((t) => !t.historyAt && isOverdue(t, now)).length;
 
   async function refresh() {
-    invalidateQueries("todos");
+    invalidateRelated("todos");
     await q.refetch();
   }
 
@@ -207,6 +209,7 @@ export function Todo() {
         priority: form.priority,
         dueAt: form.dueAt,
         related: form.related.trim(),
+        ...(showCreate ? { done: false, status: "pending" } : {}),
       };
       if (showCreate) {
         const created = await apiClient<{ todo?: { id: string } }>("/api/todos", { method: "POST", body: JSON.stringify(payload) });
@@ -267,7 +270,7 @@ export function Todo() {
     setActionError("");
     try {
       await apiClient("/api/todos/reorder", { method: "POST", body: JSON.stringify({ ids, mode: "manual" }) });
-      invalidateQueries("todos");
+      invalidateRelated("todos");
       await q.refetch();
     } catch (err) {
       setManualOrder(null);
@@ -439,7 +442,7 @@ export function Todo() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               优先级
               <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Todo["priority"] })}>
-                {(["high", "normal", "low"] as unknown as Todo["priority"][]).map((p) => (
+                {(["high", "normal", "low"] as Todo["priority"][]).map((p) => (
                   <option key={p} value={p}>
                     {PRIORITY_LABELS[p]}
                   </option>

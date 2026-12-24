@@ -116,11 +116,13 @@ export function Reports() {
     setNoteSaving(true);
     setNoteError("");
     try {
-      await apiClient("/api/reports/executive/note", {
+      const saved = await apiClient<{ note: string }>("/api/reports/executive/note", {
         method: "PATCH",
         body: JSON.stringify({ note: noteDraft }),
       });
       setShowNoteModal(false);
+      // 清空也立即回写缓存，避免旧备注在刷新回来前继续显示。
+      report.setData((prev) => prev ? { ...prev, reportNote: saved.note } : prev);
       invalidateQueries("reports-executive");
       await report.refetch();
     } catch (e) {

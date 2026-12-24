@@ -408,8 +408,8 @@ export function KbTraining() {
                       <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => toggleKbEnabled(b)}>
                         {on ? "停用" : "启用"}
                       </button>
-                      <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => openKbEdit(b)}>编辑</button>
-                      <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => removeKb(b)}>删除</button>
+                      {b.isOwner && <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => openKbEdit(b)}>编辑</button>}
+                      {b.isOwner && <button className="btn btn-ghost" disabled={busyId === b.id} onClick={() => removeKb(b)}>删除</button>}
                     </span>
                   );
                 },

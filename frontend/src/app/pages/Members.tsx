@@ -106,6 +106,10 @@ export function Members() {
   // 二开改动 2026-12-07：只有 super_admin / admin / 销售主管可以管理成员（内部添加账号），
   // 销售等其他角色看不到成员管理内容；外部人员无法注册，只能内部添加。
   const canManageMembers = user && ["super_admin", "admin", "manager"].includes(user.role);
+  // 与后端 canManageAccount 层级闸同口径：只能管比自己低的账号，自己只能改资料。
+  const roleRank: Record<string, number> = { sales: 1, finance: 1, manager: 2, admin: 3, super_admin: 4 };
+  const canManageTarget = (m: Member) => Boolean(user && (m.id === user.id || (roleRank[user.role] || 0) > (roleRank[m.role] || 99)));
+  const assignableRoles = MEMBER_ROLES.filter((r) => user?.role === "super_admin" || r.value !== "admin");
 
   // 防锁死（与后端 isLastActiveAdmin 同口径）：不能停用/删除自己，
   // 也不能停用/删除/降级最后一个在用的管理员（admin/super_admin）。
@@ -398,7 +402,7 @@ export function Members() {
               {
                 key: "actions",
                 label: "操作",
-                render: (m) => (
+                render: (m) => !canManageTarget(m) ? null : (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     {m.status === "pending" ? (
                       <>
@@ -452,7 +456,7 @@ export function Members() {
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               角色 *
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.role === "super_admin" || (editing ? isLastAdmin(editing) : false)}>
+              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} disabled={editing?.id === user?.id || editing?.role === "super_admin" || (editing ? isLastAdmin(editing) : false)}>
                 {/* 当前角色不在选项里（超级管理员/已停用自定义/总览未加载）时补 option 显示，不空白 */}
                 {!MEMBER_ROLES.some((r) => r.value === form.role) && !customRoles.some((r) => `custom:${r.id}` === form.role) && (
                   <option value={form.role}>
@@ -461,7 +465,7 @@ export function Members() {
                       : `${ROLE_LABEL[form.role] || form.role}（当前）`}
                   </option>
                 )}
-                {MEMBER_ROLES.map((r) => (
+                {assignableRoles.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
                 {customRoles.map((r) => (
@@ -513,7 +517,7 @@ export function Members() {
                   // 驳回走「驳回」（直接删除）；PATCH 也拒绝 pending → active，防绕过审批权。
                   <span style={{ fontSize: 13, color: "var(--amber, #b45309)" }}>待审核（需在列表里批准或驳回）</span>
                 ) : (
-                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })} disabled={editing ? Boolean(protectReason(editing)) && editing.status === "active" : false}>
+                  <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as FormState["status"] })} disabled={editing?.id === user?.id || (editing ? Boolean(protectReason(editing)) && editing.status === "active" : false)}>
                     <option value="active">在用</option>
                     <option value="disabled">已停用</option>
                   </Select>

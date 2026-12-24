@@ -119,7 +119,7 @@ export function scanCustomerMaintenance(store: CrmStore, watch: CustomerMaintena
     });
   }
   return findings.sort((left, right) => {
-    const priority = { high: 3, medium: 2, normal: 1 };
+    const priority = { high: 3, medium: 2, normal: 1, low: 0 };
     return priority[right.priority] - priority[left.priority] || left.customerName.localeCompare(right.customerName);
   });
 }

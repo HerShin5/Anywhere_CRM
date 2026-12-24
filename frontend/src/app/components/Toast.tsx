@@ -71,6 +71,12 @@ function push(kind: "success" | "error" | "info", message: string, action?: Toas
   const id = `${kind}:${message}`;
   // 同文案去重：同 id 替换旧 toast，计时重置为完整时长（暂停中则等恢复再走）。
   clearTimer(id);
+  // 最多保留 3 条：新提示进来先关最旧的，历史提示不长期堆叠遮挡页面。
+  while (timers.size >= 3) {
+    const oldest = timers.keys().next().value as string;
+    clearTimer(oldest);
+    sonnerToast.dismiss(oldest);
+  }
   const timer: ToastTimer = { remaining: toastAutoDismissMs(kind, Boolean(action)), startedAt: Date.now(), timeout: null };
   timers.set(id, timer);
   if (!isPaused()) armTimer(id, timer);

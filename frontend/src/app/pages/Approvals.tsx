@@ -149,7 +149,8 @@ export function Approvals() {
   useEffect(() => {
     let debounce: number | undefined;
     const unsubscribe = subscribeCacheInvalidated((prefix) => {
-      if (prefix && !/^(approvals|approval-tasks|trade-documents)/.test(prefix)) return;
+      const prefixes = prefix === undefined ? [] : Array.isArray(prefix) ? prefix : [prefix];
+      if (prefixes.length && !prefixes.some((item) => /^(approvals|approval-tasks|trade-documents)/.test(item))) return;
       window.clearTimeout(debounce);
       debounce = window.setTimeout(() => refetchAllRef.current(), 150);
     });

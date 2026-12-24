@@ -191,7 +191,7 @@ export function Competitors() {
         </div>
       </div>
 
-      <PageRelationNotice links={[{ label: "同行管理", path: "/peers" }]}>
+      <PageRelationNotice links={canWrite ? [{ label: "同行管理", path: "/peers" }] : []}>
         本页记「抢单的竞争对手」档案和威胁等级；友商/渠道商这类同行去「同行管理」（仅超级管理员）。
         侧边栏只留本页入口，同行管理从这里进。
       </PageRelationNotice>
@@ -267,7 +267,7 @@ export function Competitors() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState noun="竞争公司" keyword={keyword} onClear={() => setKeyword("")} title="还没有竞争公司" hint="记录主要竞争对手，报价时心里有数。" action={<Button variant="subtle" onClick={openCreate}>新建竞争公司</Button>} />
+          <ListEmptyState noun="竞争公司" keyword={keyword} onClear={() => setKeyword("")} title="还没有竞争公司" hint="记录主要竞争对手，报价时心里有数。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建竞争公司</Button> : undefined} />
         ) : (
           <Suspense fallback={<Spinner />}>
             <CompetitorTable

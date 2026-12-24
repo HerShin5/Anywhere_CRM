@@ -429,7 +429,7 @@ export const api = {
   },
   customers: {
     list: (scope: "mine" | "public" | "team" = "mine") =>
-      apiClient<{ customers: Customer[] }>(`/api/customers${qs({ scope })}`),
+      apiClient<{ customers: Customer[]; scopeCounts?: Record<string, number> }>(`/api/customers${qs({ scope })}`),
     /** 远程搜索分页（下拉选客户用）：后端 scope+q+page/pageSize，total 为筛选后总数，不全量拉。 */
     searchPage: (params: { scope?: "mine" | "public" | "team"; q?: string; page?: number; pageSize?: number }) =>
       apiClient<{ customers: Customer[]; total: number; page: number; pageSize: number; totalPages: number }>(
