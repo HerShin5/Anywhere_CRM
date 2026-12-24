@@ -2,7 +2,7 @@
  * 基础组件库（仿 Twenty 的 twenty-ui 定位：全应用共用的小组件）。
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
-import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref, SelectHTMLAttributes } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as SelectPrimitive from "@radix-ui/react-select";
@@ -205,9 +205,18 @@ export function Button({
   const busy = /保存中|提交中|处理中|上传中|发送中|生成中|加载中|删除中|确认中|识别中|分析中|导入中|读取中|同步中/.test(label);
   const danger = /^(删除|彻底删除|永久删除|清空|停用并删除)/.test(label);
   const resolvedVariant = variant ?? (label === "取消" ? "subtle" : danger ? "danger" : "primary");
+  // 保存中定宽不变形（2026-12-24 大哥截图新增成员保存按钮变宽）：文案变长+三点
+  // 会把按钮撑宽，记住空闲时宽度、忙碌时锁死同一宽度；忙碌内边距收紧见 app.css。
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const idleWidthRef = useRef(0);
+  useLayoutEffect(() => {
+    if (!busy && btnRef.current) idleWidthRef.current = btnRef.current.offsetWidth;
+  });
   return (
     <button
       {...props}
+      ref={btnRef}
+      style={busy && idleWidthRef.current ? { ...props.style, width: idleWidthRef.current, flex: "none" } : props.style}
       disabled={props.disabled || busy}
       aria-busy={busy || undefined}
       title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}

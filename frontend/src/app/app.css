@@ -2226,7 +2226,7 @@ select.input {
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn-spinner { --dot-lift: -3px; display: inline-flex; gap: 4px; align-items: flex-end; height: 9px; flex: none; }
 .btn-spinner i { width: 4.5px; height: 4.5px; background: currentColor; }
-.btn.is-busy { opacity: .75; cursor: wait; }
+.btn.is-busy { opacity: .75; cursor: wait; padding-inline: 12px; gap: 4px; }
 .btn:disabled { cursor: not-allowed; }
 .nav-item-label, .nav-group-label, .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item, .nav-group-header { min-width: 0; }
@@ -2940,6 +2940,7 @@ html:root[data-color-scheme="dark"] .notif-item.is-unread .notif-subject { color
 }
 .modal-actions > .btn { min-width: 88px; justify-content: center; flex: none; }
 .modal-actions > .btn:last-child { min-width: 112px; }
+.modal-actions > .btn:last-child.is-busy { width: 112px; }
 .modal-discard-actions > .btn { min-width: 88px; justify-content: center; }
 .form-grid-2 > p, .form-grid-2 > .field-error { grid-column: 1 / -1; }
 /* 弹窗内加载更多是次要动作，不用整宽实心蓝抢创建/保存主按钮 */
