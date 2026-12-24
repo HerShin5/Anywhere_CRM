@@ -457,6 +457,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
   check(loginInput.includes("shadow-none"), "登录输入框应扁平无阴影");
   check(loginInput.includes("rounded-xl") && loginInput.includes("bg-black/[0.045]") && loginInput.includes("ring-[#0071e3]/25"), "登录输入框须苹果风大圆角柔和填充聚焦蓝环");
+  check(read("./app/login-tailwind.css").includes(".login-fixed input:focus-visible{outline:none !important;border-radius:12px"), "登录输入框聚焦须保持12px圆角蓝环，不得被全局方形outline压成尖角");
   // 不盲目全装：Radix 扩用只加 dialog/dropdown-menu，其余仍不装。
   for (const dep of ["motion", "framer-motion", "stringers", "number-flow", "@number-flow/react"]) {
     check(!(dep in allDeps), `不应新增依赖：${dep}`);

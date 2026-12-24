@@ -85,3 +85,7 @@
 .login-fixed{color-scheme:light}
 .login-fixed input{color:#111827 !important;-webkit-text-fill-color:#111827}
 .login-fixed input:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #f3f4f6 inset;-webkit-text-fill-color:#111827;caret-color:#0071e3}
+/* 聚焦保持 12px 圆角蓝环：全局 :focus-visible 会把 border-radius 压成 4px 并描方形 outline，
+   登录框聚焦就变长方形尖角（2026-12-24 大哥截图）。这里压过全局，只留圆角光环。 */
+.login-fixed input:focus,.login-fixed input:focus-visible{outline:none !important;border-radius:12px;box-shadow:0 0 0 4px rgb(0 113 227 / 0.25)}
+.login-fixed button:focus-visible{outline:none;border-radius:12px;box-shadow:0 0 0 4px rgb(0 113 227 / 0.25)}
