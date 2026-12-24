@@ -73,8 +73,10 @@ export function MemberAuth() {
   );
   const members = q.data?.members ?? [];
   // 下拉动态含自定义角色；停用的角色不给新选（当前正用着的停用角色在行内补 option 显示，不空白）。
+  const manageableBase = user?.role === "super_admin" ? ["admin", "manager", "sales", "finance"] : ["manager", "sales", "finance"];
   const roleOptions = (q.data?.roles ?? []).filter(
-    (r) => r.id !== "legacy_super_admin" && baseRoleCode(r.code) !== "super_admin" && (!r.status || r.status === "active"),
+    (r) => r.id !== "legacy_super_admin" && baseRoleCode(r.code) !== "super_admin" && (!r.status || r.status === "active")
+      && (isCustomOverviewRole(r) ? user?.role === "super_admin" : manageableBase.includes(baseRoleCode(r.code))),
   );
   const rows = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -237,7 +239,7 @@ export function MemberAuth() {
                               {r.name}{isCustomOverviewRole(r) ? "（自定义）" : ""}
                             </option>
                           ))
-                        : MEMBER_ROLES.map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
+                        : MEMBER_ROLES.filter((r) => manageableBase.includes(r.value)).map((r) => (<option key={r.value} value={r.value}>{r.label}</option>))}
                     </Select>
                     {baseRole(m.roleCode) === "super_admin" && (
                       <span style={{ color: "var(--muted)", fontSize: 13 }}>超级管理员不在此降级</span>

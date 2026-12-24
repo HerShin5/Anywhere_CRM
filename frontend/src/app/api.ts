@@ -410,7 +410,7 @@ export const api = {
     me: () => apiClient<{ user: User }>("/api/auth/me"),
   },
   members: {
-    list: () => apiClient<{ accounts: Member[] }>("/api/accounts"),
+    list: () => apiClient<{ accounts: Member[]; assignableRoles?: string[] }>("/api/accounts"),
     create: (body: { name: string; username?: string; email?: string; password: string; role: string; managerId?: string; department?: string }) =>
       apiClient<{ account: Member }>("/api/accounts", { method: "POST", body: JSON.stringify(body) }),
     update: (id: string, body: Partial<{ name: string; username: string; email: string; role: string; managerId: string; department: string; status: "active" | "disabled" | "pending" }>) =>

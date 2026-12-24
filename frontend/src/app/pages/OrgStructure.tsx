@@ -405,7 +405,7 @@ export function OrgStructure() {
                       : `${ROLE_LABEL[form.role] || form.role}（当前）`}
                   </option>
                 )}
-                {MEMBER_ROLES.filter((r) => user?.role === "super_admin" || r.value !== "admin").map((r) => (
+                {MEMBER_ROLES.filter((r) => (user?.role === "super_admin" ? ["admin", "manager", "sales", "finance"] : ["manager", "sales", "finance"]).includes(r.value)).map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
                 {customRoles.map((r) => (

@@ -222,7 +222,10 @@ export function registerIamRoutes(app: Express) {
     // 前端成员页同口径过滤，这里后端再守一道防直达接口拿全量。
     const accounts = users.filter((user) => canSeeOwner(req.user!, user.id, user.teamId)
       && (req.user!.role === "super_admin" || user.id === req.user!.id || canManageAccount(req.user!, publicUser(user))));
-    res.json({ accounts: accounts.map(accountUser) });
+    // 可指派角色由服务端按管理线下发，前端下拉与本地口径取交集，
+    // 防前端会话角色过期/缓存旧包时下拉仍露主管/财务。
+    const assignableRoles = ["sales", "manager", "admin", "finance"].filter((role) => canManageRole(req.user!, role));
+    res.json({ accounts: accounts.map(accountUser), assignableRoles });
   });
 
   app.get("/api/access-control/overview", requireAuth, asyncRoute(async (req, res) => {

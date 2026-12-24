@@ -459,6 +459,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/components/StatusNotice.tsx").includes("visibleLinks"), "页首互链须按路由权限隐藏集成/AI入口");
   check(read("./app/pages/Members.tsx").includes('manager: ["sales"]'), "主管成员管理线只能管业务员，财务/同级不露");
   check(read("./app/pages/Cases.tsx").includes("canWrite && showCreate"), "成功案例新建弹窗非超管不得渲染");
+  check(read("./app/pages/Cases.tsx").includes("serverCanWrite"), "成功案例新建须服务端 canWrite 双守");
+  check(read("./app/pages/Members.tsx").includes("serverAssignable"), "成员角色下拉须与服务端可指派角色取交集");
+  check(read("./app/pages/Members.tsx").includes("角色改不了"), "编辑自己时角色字段须整块隐藏不露当前主管/财务");
   check(read("./app/pages/KbTraining.tsx").includes("r.ownerId === user?.id"), "知识库训练取消按钮只露本人/管理员");
   // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
   const loginInput = read("./app/components/login-ui/input.tsx");
