@@ -48,12 +48,15 @@ RUN apt-get update \
 
 # 网页抓取爬虫 Scrapling（2026-12-24 自动流关联爬虫时补装进镜像）：
 # venv 隔离装 scrapling[fetchers]（curl_cffi 普通抓取 + patchright 隐身浏览器），
-# /usr/local/bin/python3 指向 venv——后端 pythonPath 白名单只认 python3，
-# 默认配置不改就能用。隐身 Chromium 装到 /opt/ms-playwright（只读根容器
-# 也能执行，profile 走 tmpfs 的 HOME//tmp）。版本钉 0.5.2 与驱动脚本口径一致。
+# /usr/local/bin/python3 用包装脚本转 venv——后端 pythonPath 白名单只认 python3，
+# 默认配置不改就能用。不能用软链：CPython 解析软链后找不到 pyvenv.cfg，
+# venv 失效报 No module named scrapling（2026-12-24 构建实测）。
+# 隐身 Chromium 装到 /opt/ms-playwright（只读根容器也能执行，profile 走
+# tmpfs 的 HOME//tmp）。版本钉 0.5.2 与驱动脚本口径一致。
 RUN python3 -m venv /opt/scrapling-venv \
     && /opt/scrapling-venv/bin/pip install --no-cache-dir "scrapling[fetchers]==0.5.2" \
-    && ln -sf /opt/scrapling-venv/bin/python /usr/local/bin/python3 \
+    && printf '#!/bin/sh\nexec /opt/scrapling-venv/bin/python "$@"\n' > /usr/local/bin/python3 \
+    && chmod 0755 /usr/local/bin/python3 \
     && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright /opt/scrapling-venv/bin/python -m patchright install chromium \
     && chmod -R a+rX /opt/scrapling-venv /opt/ms-playwright \
     && python3 -c "import scrapling; from scrapling.fetchers import Fetcher, StealthyFetcher; print('scrapling ok')"
