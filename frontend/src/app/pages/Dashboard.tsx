@@ -753,7 +753,7 @@ export function Dashboard() {
       </div>
 
       {editing && (
-        <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+        <p className="dash-edit-hint">
           布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。
         </p>
       )}

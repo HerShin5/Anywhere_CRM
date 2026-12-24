@@ -139,7 +139,7 @@ function CustomerRemoteSelect({ value, selected, disabled, onPick }: {
         aria-expanded={open}
         aria-controls="deal-customer-listbox"
         aria-activedescendant={open && options[highlight] ? `deal-customer-opt-${options[highlight].id}` : undefined}
-        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onChange={(e) => {
           setQuery(e.target.value);
           setOpen(true);

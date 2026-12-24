@@ -2281,7 +2281,7 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 :root[data-color-scheme="dark"] .linked-state.neutral { border-color: rgba(147, 197, 253, 0.4); }
 /* 写死深灰字落在深底：确认影响/翻译块/能力对比/迁移方向/空状态与模板图标/字段错误 */
 :root[data-color-scheme="dark"] .confirm-impact li,
-:root[data-color-scheme="dark"] .translation-block,
+:root:root[data-color-scheme="dark"] .translation-block,
 :root[data-color-scheme="dark"] .capability-comparison td { color: var(--muted); }
 :root[data-color-scheme="dark"] .migration-direction span { color: var(--muted); }
 :root[data-color-scheme="dark"] .empty-icon,
@@ -2325,3 +2325,11 @@ html, body, #root { height: 100%; max-height: 100dvh; }
 .modal .form-grid.two { align-items: start; }
 .modal .form-grid.two > label { align-content: start; min-width: 0; }
 .modal .form-grid.two > label > :is(input, textarea) { min-height: 40px; width: 100%; box-sizing: border-box; }
+
+/* 2026-12-24 完整验收：右侧不裁切、聊天区深色对比 */
+.inspector-pane{min-width:0;overflow-x:hidden}
+.followup-item{grid-template-columns:3px minmax(0,1fr) auto auto}
+.followup-item .button{white-space:normal;text-align:center}
+.analysis-summary,.next-action{overflow-wrap:anywhere}
+:root[data-color-scheme="dark"] .chat-pane{background:#171a2e}
+:root[data-color-scheme="dark"] .translation-block{color:#dbe4f5}

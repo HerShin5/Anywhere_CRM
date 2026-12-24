@@ -20,6 +20,7 @@ import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
 import type { Reminder } from "../pages/Reminders";
+import { formatTodoDueAt } from "../pages/Todo";
 
 const MAX_ROWS = 5;
 
@@ -143,7 +144,7 @@ export function FollowupReminders({ dragHandle, editExtra }: { dragHandle?: Reac
                   {r.title}
                 </span>
                 <span style={{ fontSize: 13, color: overdue ? "var(--rose)" : "var(--muted)", flex: "0 0 auto" }}>
-                  {r.dueAt}
+                  {formatTodoDueAt(r.dueAt)}
                 </span>
                 {overdue && (
                   <Badge tone="rose" dot>

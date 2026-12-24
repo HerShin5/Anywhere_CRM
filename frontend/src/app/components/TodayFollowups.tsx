@@ -29,7 +29,7 @@ import { apiClient } from "../api";
 import { useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from "./ui";
 import { navigate } from "../router";
-import { isOverdue } from "../pages/Todo";
+import { formatTodoDueAt, isOverdue } from "../pages/Todo";
 import type { Todo } from "../pages/Todo";
 import type { Reminder } from "../pages/Reminders";
 
@@ -119,7 +119,7 @@ export function TodayFollowups({ dragHandle, editExtra }: { dragHandle?: ReactNo
       .map((r) => ({
         key: `r-${r.id}`,
         title: r.title,
-        dueLabel: r.dueAt,
+        dueLabel: formatTodoDueAt(r.dueAt),
         dueTs: reminderSortKey(r, now),
         overdue: isOverdueReminder(r, now),
         source: "提醒" as const,
@@ -135,7 +135,7 @@ export function TodayFollowups({ dragHandle, editExtra }: { dragHandle?: ReactNo
     const todoRows: FollowupRow[] = dueTodos.map((t) => ({
         key: `t-${t.id}`,
         title: t.title,
-        dueLabel: t.dueAt,
+        dueLabel: formatTodoDueAt(t.dueAt),
         dueTs: new Date(t.dueAt).getTime(),
         overdue: isOverdue(t, now),
         source: "待办" as const,

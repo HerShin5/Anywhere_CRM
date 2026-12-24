@@ -750,4 +750,19 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(layout.includes('lazy(() => import("./FloatingTooltip")') && layout.includes("SidebarTip") && !layout.includes('from "@floating-ui'), "侧栏收起 Tooltip 须 floating-ui 懒加载");
 }
 
+// 完整验收整批（2026-12-24）
+{
+  const deals=read("./app/pages/Deals.tsx");
+  check(deals.includes('onClick={() => setOpen(true)}') && !deals.includes('onFocus={() => setOpen(true)}'),"商机客户下拉不得弹窗聚焦自动展开");
+  const todo=read("./app/pages/Todo.tsx");
+  check(todo.includes('["high", "normal", "low"]'),"待办优先级选项须与默认值 normal 对齐不空白");
+  const tf=read("./app/components/TodayFollowups.tsx");
+  check(tf.includes("formatTodoDueAt(t.dueAt)") && tf.includes("formatTodoDueAt(r.dueAt)"),"今日待跟进时间须本地格式不露 ISO");
+  const cust=read("./app/pages/Customers.tsx");
+  check(cust.includes("筛选后的数量，不是全部客户数"),"客户搜索计数须标注筛选后");
+  const css=read("./app/app.css");
+  check(css.includes(".dash-edit-hint{position:absolute") && css.includes('data-color-mode="auto"][data-color-scheme="dark"]'),"仪表盘编辑提示不占位且深色背景压暗");
+  const ws=read("../../whatsapp-plugin/src/web/pages/WorkspacePage.tsx");
+  check(!ws.includes('followup-item${linkedTodo'),"WhatsApp 跟进卡不得套 crm-todo 两列裁切");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

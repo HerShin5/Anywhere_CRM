@@ -439,7 +439,7 @@ export function Todo() {
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               优先级
               <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Todo["priority"] })}>
-                {(["high", "medium", "low"] as unknown as Todo["priority"][]).map((p) => (
+                {(["high", "normal", "low"] as unknown as Todo["priority"][]).map((p) => (
                   <option key={p} value={p}>
                     {PRIORITY_LABELS[p]}
                   </option>
