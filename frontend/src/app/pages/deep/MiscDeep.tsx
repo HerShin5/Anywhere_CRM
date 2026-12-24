@@ -7,7 +7,7 @@
  */
 import { useRef, useState } from "react";
 import { apiClient } from "../../api";
-import { safeRandomUUID } from "../../store";
+import { safeRandomUUID, useAuth } from "../../store";
 import { Button, Card, EmptyState, Input, Select, Spinner , RefreshButton } from "../../components/ui";
 import { confirmDialog } from "../../components/Confirm";
 import {
@@ -18,15 +18,16 @@ import {
 type Tab = "card" | "website" | "relation" | "deal" | "intel" | "packing";
 
 export function MiscDeep() {
+  const { user } = useAuth();
+  const isSuper = user?.role === "super_admin";
   const [tab, setTab] = useState<Tab>("card");
   return (
-    <Card title="高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
+    <Card title={isSuper ? "高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" : "高级小工具：名片 · 归档 · 智能推荐 · 装箱"} sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
       <div className="deep-grid">
         <DeepTabs
           tabs={[
             { key: "card", label: "名片识别" },
-            { key: "website", label: "网站验证" },
-            { key: "relation", label: "关系图" },
+            ...(isSuper ? [{ key: "website" as Tab, label: "网站验证" }, { key: "relation" as Tab, label: "关系图" }] : []),
             { key: "deal", label: "商机归档" },
             { key: "intel", label: "客户智能推荐" },
             { key: "packing", label: "装箱计算" },
@@ -35,8 +36,8 @@ export function MiscDeep() {
           onChange={setTab}
         />
         {tab === "card" && <CardTab />}
-        {tab === "website" && <WebsiteTab />}
-        {tab === "relation" && <RelationTab />}
+        {isSuper && tab === "website" && <WebsiteTab />}
+        {isSuper && tab === "relation" && <RelationTab />}
         {tab === "deal" && <DealTab />}
         {tab === "intel" && <IntelTab />}
         {tab === "packing" && <PackingTab />}
