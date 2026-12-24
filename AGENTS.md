@@ -3,6 +3,7 @@
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
+| 2026-12-24 | 听澜🌊 | 部署 016ee04 sonner悬停聚焦暂停+登录B（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 acddd526本地/服务器一致，gateway正式重建016ee04 --no-deps带--env-file，backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-CeLnLyFM.js与本地一致含visibilitychange、health ok、backend近5分钟error0，镜像016ee04/1b51057/5729441三版（447c253已删、构建缓存已清），磁盘37%。frontend build+test558过；本地Playwright harness真测：成功toast悬停6秒仍在、移开按剩余消失，聚焦关闭按钮5.5秒仍在、失焦后消失，同文案去重1条，错误5秒仍在（12秒口径），动作按钮可点。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 登录输入框聚焦保持12px圆角蓝环不尖角 | frontend login-tailwind.css、self-test、AGENTS.md | 大哥截图指点输入框后变长方形尖角：真因全局:focus-visible把border-radius压成4px并描方形outline。login-fixed内input/button聚焦outline:none、border-radius:12px、蓝环box-shadow。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | sonner悬停/聚焦暂停计时回归修复（自管计时） | frontend components/Toast、self-test、AGENTS.md | 清辉代理拍板修：sonner只在鼠标悬停(expanded)暂停、键盘聚焦关闭/动作按钮不暂停，旧口径悬停/聚焦都暂停。改计时自管（sonner传duration Infinity只渲染堆叠/滑动），悬停/聚焦/页面隐藏统一暂停、移开按剩余时间恢复不重置整段；同文案同id去重替换并重置完整时长，错误12/16秒等toastAutoDismissMs口径不变，手动关闭/点动作清计时。未部署未做大哥登录态真点验收 |
 | 2026-12-24 | 听澜🌊 | 部署 1b51057 登录B黑白极简（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c12d48b7本地/服务器一致，gateway正式重建1b51057 --no-deps带--env-file，backend/communication同digest重打标签、mysql未动，纯前端未备份；四容器healthy、首页200新包index-DlP9SqNQ.js与本地一致、Login chunk含1d1d1f黑色按钮、health ok、backend近5分钟error0，镜像1b51057/5729441/447c253三版，磁盘37%。frontend build+test555过。未做大哥登录态真点验收。本行仅文档 |
