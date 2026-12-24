@@ -179,7 +179,8 @@ export function Layout({ children }: { children: ReactNode }) {
     // 角标立刻重取，不再等 60 秒轮询（1214 复查残留）。防抖合并连发失效。
     let debounce: number | undefined;
     const unsubscribe = subscribeCacheInvalidated((prefix) => {
-      if (prefix && !/^(todos|approvals|approval-tasks|notifications|internal-messages)/.test(prefix)) return;
+      const prefixes = prefix === undefined ? [] : Array.isArray(prefix) ? prefix : [prefix];
+      if (prefixes.length && !prefixes.some((item) => /^(todos|approvals|approval-tasks|notifications|internal-messages)/.test(item))) return;
       window.clearTimeout(debounce);
       debounce = window.setTimeout(load, 150);
     });

@@ -39,13 +39,19 @@ const RELATED: Record<string, string[]> = {
   shipments: ["shipments", "orders", "dashboard-", "reports"],
   pool: ["pool", "customers-", "dashboard-"],
   customers: ["customers-", "customer-detail-", "dashboard-", "deals", "reports", "pool", "shipments-customers", "orders"],
+  memos: ["memos", "dashboard-"],
+  exams: ["exams", "exam-questions", "exam-detail-", "exam-results-"],
+  todos: ["todos", "dashboard-"],
 };
 export function invalidateRelated(entity: string) {
-  for (const prefix of RELATED[entity] || [entity]) invalidateQueries(prefix);
+  // 一次批量失效、只通知一轮：逐个 prefix 通知会让同一列表反复重取，
+  // generation 连变还会把刚回来的新列表判旧，表现为保存后延迟刷新。
+  invalidateQueries(RELATED[entity] || [entity]);
 }
-export function invalidateQueries(prefix?: string) {
+export function invalidateQueries(prefix?: string | string[]) {
+  const prefixes = prefix === undefined ? undefined : Array.isArray(prefix) ? prefix : [prefix];
   for (const [key, entry] of cache.entries()) {
-    if (!prefix || key.startsWith(prefix)) {
+    if (!prefixes || prefixes.some((item) => key.startsWith(item))) {
       // 只标过期、不删数据：刷新期间旧数先留着，新数回来再换。
       // 以前直接删条目，报表客户总数等辅助数字会先变「—」，
       // 且在途请求写回已脱离 Map 的旧条目，新条目永远等不到数据。
@@ -70,8 +76,8 @@ export function clearQueryCache(notifyListeners = true) {
 }
 
 // 缓存失效订阅：正在显示的页面收到通知后，没有数据就重新取。
-const cacheListeners = new Set<(prefix?: string) => void>();
-function notifyCacheInvalidated(prefix?: string) {
+const cacheListeners = new Set<(prefix?: string | string[]) => void>();
+function notifyCacheInvalidated(prefix?: string | string[]) {
   cacheListeners.forEach((fn) => {
     try {
       fn(prefix);
@@ -81,7 +87,7 @@ function notifyCacheInvalidated(prefix?: string) {
   });
 }
 
-export function subscribeCacheInvalidated(fn: (prefix?: string) => void): () => void {
+export function subscribeCacheInvalidated(fn: (prefix?: string | string[]) => void): () => void {
   cacheListeners.add(fn);
   return () => {
     cacheListeners.delete(fn);

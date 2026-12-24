@@ -146,7 +146,7 @@ const planTaskSchema = z.object({
   title: z.string().trim().min(1).max(255),
   phase: z.string().min(1).default("计划任务"),
   category: z.string().min(1).default("客户开发"),
-  priority: z.enum(["high", "medium", "normal"]).default("normal"),
+  priority: z.enum(["high", "medium", "normal", "low"]).default("normal"),
   status: z.enum(["planned", "active"]).default("planned"),
   dueAt: planTaskDueAtSchema.default(""),
   target: z.string().default(""),
@@ -158,7 +158,7 @@ const planTaskSchema = z.object({
 
 function sortPlanTasks(tasks: PlanTask[]) {
   const statusWeight: Record<PlanTask["status"], number> = { active: 0, planned: 1, done: 2, cancelled: 3 };
-  const priorityWeight: Record<PlanTask["priority"], number> = { high: 0, medium: 1, normal: 2 };
+  const priorityWeight: Record<PlanTask["priority"], number> = { high: 0, medium: 1, normal: 2, low: 3 };
   return [...tasks].sort((left, right) => {
     return statusWeight[left.status] - statusWeight[right.status]
       || priorityWeight[left.priority] - priorityWeight[right.priority]
@@ -247,7 +247,7 @@ const planTemplateSchema = z.object({
   badgeTone: z.string().default(""),
   phase: z.string().min(1).default("计划任务"),
   category: z.string().min(1).default("客户开发"),
-  priority: z.enum(["high", "medium", "normal"]).default("normal"),
+  priority: z.enum(["high", "medium", "normal", "low"]).default("normal"),
   target: z.string().default(""),
   description: z.string().default(""),
   sortOrder: z.coerce.number().int().default(0)
@@ -643,10 +643,12 @@ export function registerWorkspaceRoutes(app: Express) {
       title: z.string().trim().min(1).max(255),
       type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).default("other"),
       followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
-      priority: z.enum(["high", "medium", "normal"]).default("normal"),
+      priority: z.enum(["high", "medium", "normal", "low"]).default("normal"),
       dueAt: z.string().default(""),
       related: z.string().default(""),
       customerId: z.string().optional(),
+      done: z.boolean().optional(),
+      status: z.enum(["pending", "in_progress"]).optional(),
       triggerKey: z.string().min(1).max(256).optional()
     });
     const body = schema.parse(req.body);
@@ -658,6 +660,7 @@ export function registerWorkspaceRoutes(app: Express) {
         return;
       }
     }
+    const { done: _ignoredDone, status: _ignoredStatus, ...todoBody } = body;
     const todo = {
       id: `t_${Date.now()}_${randomIdSuffix()}`,
       ownerId: req.user!.id,
@@ -668,7 +671,7 @@ export function registerWorkspaceRoutes(app: Express) {
       sortOrder: nextTodoSortOrder(store.todos, req.user!.id),
       createdAt: new Date().toISOString(),
       historyAt: "",
-      ...body,
+      ...todoBody,
       dueAt: normalizeTodoDueAt(body.dueAt)
     };
     if (shouldArchiveTodo(todo)) {
@@ -947,7 +950,7 @@ export function registerWorkspaceRoutes(app: Express) {
       title: z.string().min(1).optional(),
       type: z.enum(["customer", "knowledge", "exam", "ocr", "other"]).optional(),
       followUpType: z.enum(["call", "meeting", "email", "wechat", "whatsapp", "visit", "note"]).optional(),
-      priority: z.enum(["high", "medium", "normal"]).optional(),
+      priority: z.enum(["high", "medium", "normal", "low"]).optional(),
       dueAt: z.string().optional(),
       related: z.string().optional(),
       done: z.boolean().optional(),
@@ -1728,7 +1731,7 @@ export function registerWorkspaceRoutes(app: Express) {
       timeUnit: z.enum(["minute", "day", "hour", "week"]).optional(),
       targetCustomerIds: z.array(z.string().min(1)).max(500).optional(),
       generateTodo: z.boolean().optional(),
-      priority: z.enum(["high", "medium", "normal"]).optional(),
+      priority: z.enum(["high", "medium", "normal", "low"]).optional(),
       enabled: z.boolean().optional(),
       targetOwnerId: z.string().optional()
     });

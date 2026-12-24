@@ -28,6 +28,7 @@ const DOC_TYPES: Array<[string, string]> = [
 ];
 
 export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNumber?: string; /** 上方单据搜索词（已防抖）：底部选择单据/选择订单随它同步筛选 */ searchTerm?: string }) {
+  const { user } = useAuth();
   const [tab, setTab] = useState<Tab>("ops");
   return (
     <Card title="做单据" sub="PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走">
@@ -36,7 +37,7 @@ export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNum
           tabs={[
             { key: "ops", label: "做单据（审批导出）" },
             { key: "import", label: "导入识别" },
-            { key: "assets", label: "公司抬头" },
+            ...(user?.role === "super_admin" ? [{ key: "assets" as Tab, label: "公司抬头" }] : []),
             { key: "history", label: "历史记录" },
           ]}
           value={tab}
@@ -44,7 +45,7 @@ export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNum
         />
         {tab === "ops" && <OpsTab locateNumber={locateNumber} searchTerm={searchTerm} />}
         {tab === "import" && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
-        {tab === "assets" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
+        {tab === "assets" && user?.role === "super_admin" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
         {tab === "history" && <><p className="deep-notice">以前做过的单据和报过的价都在这里，只看不改，方便回查当时报了多少。</p><HistoryTab /></>}
       </div>
     </Card>

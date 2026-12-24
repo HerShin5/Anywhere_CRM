@@ -64,6 +64,7 @@ export interface QueryResult<T> {
   /** 有旧缓存但已被失效/超过 60 秒：首帧不能拿旧数冒充现数时用它挡一下。 */
   stale: boolean;
   refetch: () => Promise<boolean>;
+  setData: (updater: (prev: T | null) => T | null) => void;
 }
 
 export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult<T> {
@@ -195,8 +196,10 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   // 订阅缓存失效：同一页内增删改后 invalidateQueries 删了缓存，
   // 这里收到通知就重新取数，列表不会一直转圈。
   useEffect(() => {
-    const onInvalidated = () => {
+    const onInvalidated = (prefix?: string | string[]) => {
       if (key !== currentKeyRef.current) return;
+      const prefixes = prefix === undefined ? undefined : Array.isArray(prefix) ? prefix : [prefix];
+      if (prefixes && !prefixes.some((item) => key.startsWith(item))) return;
       const entry = getEntry();
       if (joinInFlight()) return;
       if (!entry.data || entry.updatedAt === 0) void refetch();
@@ -215,5 +218,6 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     loading: !entry.data && !keepPrev && !entry.error,
     stale: Boolean(keepPrev) || (Boolean(entry.data) && (entry.updatedAt === 0 || Date.now() - entry.updatedAt > 60_000)),
     refetch,
+    setData: (updater) => { entry.data = updater(entry.data); entry.updatedAt = Date.now(); if (mounted.current) bump((n) => n + 1); },
   };
 }

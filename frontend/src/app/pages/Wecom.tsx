@@ -8,7 +8,7 @@
  */
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Modal, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { confirmDialog } from "../components/Confirm";
@@ -30,6 +30,8 @@ interface WecomEndpoint {
 }
 
 export function Wecom() {
+  const { user } = useAuth();
+  const isSuper = user?.role === "super_admin";
   const [showCreate, setShowCreate] = useState(false);
   const [connectionId, setConnectionId] = useState("");
   const [corpId, setCorpId] = useState("");
@@ -43,7 +45,7 @@ export function Wecom() {
     apiClient<{ messages: WecomMessage[] }>("/api/wecom/messages"),
   );
   const endpointsQ = useQuery("wecom-endpoints", () =>
-    apiClient<{ endpoints: WecomEndpoint[] }>("/api/wecom-command/endpoints"),
+    isSuper ? apiClient<{ endpoints: WecomEndpoint[] }>("/api/wecom-command/endpoints") : Promise.resolve({ endpoints: [] as WecomEndpoint[] }),
   );
   const messages = messagesQ.data?.messages ?? [];
   const endpoints = endpointsQ.data?.endpoints ?? [];
@@ -178,11 +180,11 @@ export function Wecom() {
           <Button magnetic onClick={archiveAll} disabled={pending === 0 || busyId === "__all__"}>
             {busyId === "__all__" ? "归档中…" : "全部归档"}
           </Button>
-          <Button magnetic onClick={openCreate}>新建回调端点</Button>
+          {isSuper && <Button magnetic onClick={openCreate}>新建回调端点</Button>}
         </div>
       </div>
 
-      {endpointsQ.data && !endpoints.some((e) => !(e.disabled === true || e.enabled === false)) && (
+      {isSuper && endpointsQ.data && !endpoints.some((e) => !(e.disabled === true || e.enabled === false)) && (
         <NotEnabledNotice title="企业微信未开通（未配置回调）。" badge="未配置">
           {endpoints.length === 0 ? "还没有指令回调端点" : "指令回调端点已全部停用"}，企微消息不会同步进来、也不能在企微里发指令操作 CRM。
           需要企业微信后台的企业 ID、回调口令和 43 位密钥，点右上角「新建回调端点」配置后开通；
@@ -206,14 +208,14 @@ export function Wecom() {
           <p style={{ fontSize: 24, margin: "4px 0" }}>{archived}</p>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>已归档摘要</p>
         </Card>
-        <Card title="开通状态">
+        {isSuper && <Card title="开通状态">
           <p style={{ fontSize: 24, margin: "4px 0" }}>
             {endpointsQ.data ? (endpoints.some((e) => !(e.disabled === true || e.enabled === false)) ? "已开通" : "未开通") : "加载中"}
           </p>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
             按指令回调端点是否启用判断
           </p>
-        </Card>
+        </Card>}
       </div>
 
       <Card title="会话摘要">
@@ -222,7 +224,7 @@ export function Wecom() {
         ) : messagesQ.error ? (
           <ErrorState error={messagesQ.error} onRetry={() => messagesQ.refetch()} />
         ) : messages.length === 0 ? (
-          <EmptyState title="暂无可见企微会话摘要" hint={endpoints.some((e) => !(e.disabled === true || e.enabled === false)) ? "企业微信消息同步后会出现在这里。" : "企业微信未开通（未配置/已停用回调），消息不会同步进来；配置回调端点开通后再看这里。"} />
+          <EmptyState title="暂无可见企微会话摘要" hint="企业微信消息同步后会出现在这里。" />
         ) : (
           <Table<WecomMessage>
             columns={[
@@ -254,7 +256,7 @@ export function Wecom() {
         )}
       </Card>
 
-      <Card title="指令回调端点">
+      {isSuper && <Card title="指令回调端点">
         {endpointsQ.loading ? (
           <div className="skeleton-wrap" role="status" aria-label="加载中"><div className="skeleton skeleton-row" style={{width:"70%"}} /><div className="skeleton skeleton-row" style={{width:"90%"}} /><div className="skeleton skeleton-row" style={{width:"55%"}} /></div>
         ) : endpointsQ.error ? (
@@ -295,9 +297,9 @@ export function Wecom() {
             rows={endpoints}
           />
         )}
-      </Card>
+      </Card>}
 
-      {showCreate && (
+      {showCreate && isSuper && (
         <Modal title="新建指令回调端点" onClose={() => setShowCreate(false)}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

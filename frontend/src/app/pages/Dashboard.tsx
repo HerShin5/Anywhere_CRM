@@ -172,7 +172,7 @@ export function Dashboard() {
 
     const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
     return {
-      customers: cs.length,
+      customers: customers.data?.scopeCounts?.team ?? cs.length,
       leads: leadsTotal,
       leadsThisMonth: leadsThisMonth.length,
       leadsPct: pct(leadsThisMonth.length, leadsTotal),

@@ -165,8 +165,8 @@ export function SalesSkillCenter() {
   useEffect(() => {
     let debounce: number | undefined;
     const unsubscribe = subscribeCacheInvalidated((prefix) => {
-      if (prefix && prefix !== "agent-skill-resources" && prefix !== "agent-skills"
-        && !prefix.startsWith("agent-skill-resources") && !prefix.startsWith("agent-skills")) return;
+      const prefixes = prefix === undefined ? [] : Array.isArray(prefix) ? prefix : [prefix];
+      if (prefixes.length && !prefixes.some((item) => item.startsWith("agent-skill-resources") || item.startsWith("agent-skills"))) return;
       window.clearTimeout(debounce);
       debounce = window.setTimeout(() => refetchCatalogRef.current(), 150);
     });

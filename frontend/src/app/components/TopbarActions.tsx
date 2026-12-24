@@ -159,7 +159,8 @@ function NotificationBell() {
   useEffect(() => {
     let debounce: number | undefined;
     const unsubscribe = subscribeCacheInvalidated((prefix) => {
-      if (prefix && !/^(notifications|internal-messages)/.test(prefix)) return;
+      const prefixes = prefix === undefined ? [] : Array.isArray(prefix) ? prefix : [prefix];
+      if (prefixes.length && !prefixes.some((item) => /^(notifications|internal-messages)/.test(item))) return;
       window.clearTimeout(debounce);
       debounce = window.setTimeout(() => { void refreshUnread(); }, 150);
     });
