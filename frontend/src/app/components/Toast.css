@@ -1,0 +1,35 @@
+/* sonner 渲染套自家 token：扁平细边框、语义色只点图标，不花哨。 */
+[data-sonner-toaster] { z-index: 900 !important; }
+[data-sonner-toast].crm-toast {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  min-height: 44px;
+}
+[data-sonner-toast].crm-toast [data-title] { line-height: 1.4; }
+[data-sonner-toast].crm-toast [data-icon] {
+  width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-muted); color: var(--muted);
+}
+[data-sonner-toast][data-type="success"].crm-toast [data-icon] { background: var(--green-tint); color: var(--green); }
+[data-sonner-toast][data-type="error"].crm-toast [data-icon] { background: var(--rose-tint); color: var(--rose); }
+[data-sonner-toast].crm-toast [data-button] {
+  background: transparent !important; color: var(--brand-strong, var(--brand)) !important;
+  font-weight: 700; font-size: 13px; min-height: 36px;
+}
+[data-sonner-toast].crm-toast [data-close-button] {
+  background: var(--surface) !important; color: var(--muted) !important;
+  border: 1px solid var(--line) !important;
+  width: 28px; height: 28px;
+}
+[data-sonner-toast].crm-toast [data-close-button]:focus-visible,
+[data-sonner-toast].crm-toast [data-button]:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--brand-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toast].crm-toast { transition: none !important; animation: none !important; }
+}

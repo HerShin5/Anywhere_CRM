@@ -445,18 +445,23 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(toastAutoDismissMs("info", true) === 8000, "带动作 toast 应留 8 秒");
   check(toastAutoDismissMs("error", false) === 12000 && toastAutoDismissMs("error", true) === 16000, "错误 toast 应 12 秒自动消失不跨页遮挡");
   const toast = read("./app/components/Toast.tsx");
-  check(toast.includes("onMouseEnter") && toast.includes("pauseDismiss"), "toast 悬停应暂停自动消失");
-  check(toast.includes("onFocus") && toast.includes("onBlur"), "toast 键盘聚焦应暂停、移开再计时");
-  const appCss = read("./app/app.css");
-  check(appCss.includes(".toast-close:focus-visible"), "toast 关闭/动作按钮键盘聚焦应有可见焦点环");
+  check(toast.includes('from "sonner"') && toast.includes("visibleToasts={3}"), "toast 渲染应走 sonner 且最多露 3 条");
+  check(toast.includes("export function useToast"), "useToast 接口保留，全站调用零改动");
+  check(toast.includes("toastAutoDismissMs"), "toast 时长仍走自家口径");
+  check(read("./app/components/Toast.css").includes("[data-close-button]:focus-visible"), "toast 关闭按钮键盘聚焦应有可见焦点环");
   // Emil 动效口径：登录输入框不 transition-all、扁平无阴影（与 checkbox 同口径）。
   const loginInput = read("./app/components/login-ui/input.tsx");
   check(!loginInput.includes("transition-all"), "登录输入框不得 transition-all，只过渡真变化的属性");
   check(loginInput.includes("shadow-none"), "登录输入框应扁平无阴影");
   // 不盲目全装：Radix 扩用只加 dialog/dropdown-menu，其余仍不装。
-  for (const dep of ["sonner", "motion", "framer-motion", "stringers"]) {
-    check(!(dep in allDeps), `参考仓小步落地不应新增依赖：${dep}`);
+  for (const dep of ["motion", "framer-motion", "stringers", "number-flow", "@number-flow/react"]) {
+    check(!(dep in allDeps), `不应新增依赖：${dep}`);
   }
+  check(allDeps["sonner"] === "2.0.8", "sonner 应锁版本 2.0.8");
+  check(allDeps["react-day-picker"] === "10.0.3", "react-day-picker 应锁版本 10.0.3");
+  const logs = read("./app/pages/Logs.tsx");
+  check(logs.includes('lazy(() => import("../components/DateRangePicker"))'), "日志日期范围应懒加载 day-picker，不进主包");
+  check(read("./app/components/DateRangePicker.tsx").includes('mode="range"'), "日期范围试点应走 day-picker range 模式");
 }
 
 // 全站验证收尾（2026-12-17）：失败不许静默、指路不许指旧版、本地布局要说清。
