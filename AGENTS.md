@@ -5,6 +5,7 @@
 > **用途：** 外贸获客 CRM，AI 自动聊天 + 客户管理
 
 ---
+| 2026-12-24 | 听澜🌊 | 部署 94ac83a 电影配色3套（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 17ab4dcd本地/服务器一致，正式重建gateway 94ac83a --no-deps部署（带--env-file），backend/communication同digest重打标签未重建、mysql未动，四容器healthy、首页200新包index-DwPbf0dH.js含东京午夜/香港1962/北欧冬日/电影配色、线上CSS含tokyo-midnight与film-flow、health ok、backend近5分钟error0，镜像当前94ac83a/上一版b3a456c/回滚ff7c8ea三版（b8c019a已删、构建缓存已清），磁盘36%。纯前端未备份。frontend build+test过。未做大哥登录态真点验收。本行仅文档 |
 | 2026-12-24 | 听澜🌊 | 电影配色3套：东京午夜/香港1962/北欧冬日顶栏可换 | frontend themes/TopbarActions/Layout/app.css/self-test、AGENTS.md | 大哥定3套预览色值（东京#F4E6D2/#E59654/#1F6E6A/#0A1114、香港#F7DFC2/#B23532/#265952/#120A0A、北欧#EFF4F6/#9CB8C6/#335B5E/#0D171C）：新增3个palette id，顶栏外观菜单电影配色区带色点预览、人人可换可切回默认（存localStorage，配置页配色列表同步出现）；只换底面字线主色侧栏图表，语义色绿/警告琥珀/红/危险/信息蓝不动（self-test断言）；每套浅色+深色变体，自动档太阳渐变与电影底color-mix叠加、天气层照常、body::after双光晕26s流动光影（减动效静止）；主按钮/商机新建/趋势柱原写死统一蓝在电影配色下跟主色。frontend build+test过。未部署未做大哥登录态真点验收 |
 
 | 2026-12-24 | 听澜🌊 | 部署 b3a456c 自动流五件工具（backend+gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256本地/服务器一致，部署前明文备份/root/backups-pre-e1c906d-20261224/db.sql.gz（633K、600、gzip过、270表）；正式重建backend+gateway --no-deps带--env-file，communication同digest重打标签、mysql未动，四容器healthy、首页200、health ok、backend error0；容器内真跑：reacher验test@example.com回invalid、Crawl4AI抓example.com成功、gosom二进制+driver预装可启动但香港服务器直连google.com/maps超时（curl 000/20s，example 200）Maps抓不到商家、需配GMAPS_PROXY代理；Exa未配Key标未开通。镜像当前b3a456c/上一版ff7c8ea/回滚b8c019a三版，构建缓存已清磁盘36%。未做大哥登录态真点验收。本行仅文档 |
