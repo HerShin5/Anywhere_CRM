@@ -163,7 +163,7 @@ export function Login() {
   const mfaActive = Boolean(mfaChallenge || mfaSetupToken);
 
   return (
-    <div className="grid min-h-dvh lg:h-dvh lg:grid-cols-2 lg:overflow-hidden">
+    <div className="login-fixed grid min-h-dvh lg:h-dvh lg:grid-cols-2 lg:overflow-hidden">
       {/* Left Content Section with Animated Characters */}
       <div className="relative hidden lg:flex flex-col justify-center bg-gradient-to-br from-gray-400 via-gray-500 to-gray-600 dark:from-white/90 dark:via-white/80 dark:to-white/70 p-12 text-white dark:text-gray-900">
         <div className="relative z-20 flex items-end justify-center h-[500px]">
@@ -194,7 +194,7 @@ export function Login() {
           {/* Header：副标题已删（2026-12-11 大哥指出多余），标题与表单
               间距收紧到 32px，不留副标题删掉后的大空档 */}
           <div className="mb-6 text-center sm:mb-8">
-            <h1 className="text-3xl font-bold tracking-tight">
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900">
               欢迎回来！
             </h1>
           </div>
