@@ -10,7 +10,7 @@
  */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, apiClient, getCsrfToken } from "../api";
-import { invalidateQueries, useQuery, safeRandomUUID} from "../store";
+import { invalidateQueries, useAuth, useQuery, safeRandomUUID} from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, ProgressBar, Spinner, StatCard, Table, useDebouncedValue, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { useToast } from "../components/Toast";
@@ -55,6 +55,7 @@ function fmtTime(iso?: string): string {
 const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024;
 
 export function Files() {
+  const { user } = useAuth();
   const route = useRoute();
   const [status, setStatus] = useState<"active" | "recycled">("active");
   const [keyword, setKeyword] = useState("");
@@ -263,7 +264,7 @@ export function Files() {
       ) : (
         <>
           <div className="stats-row" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
-            <StatCard label="文件总数" value={String(totalFiles)} sub="全团队" />
+            <StatCard label="文件总数" value={String(totalFiles)} sub={user?.role === "sales" ? "本人范围" : "全团队"} />
             <StatCard label="占用空间" value={`${totalSizeMB} MB`} sub="全部文件合计" />
             <StatCard label="分类数" value={String(typeof stats.categoryCount === "number" ? stats.categoryCount : byCategory.length)} sub="含刚新增的空分类" />
           </div>

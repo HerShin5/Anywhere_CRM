@@ -278,7 +278,7 @@ export function SalesSkillCenter() {
           </div>
           <Card>
             {(skillsQ.loading || resourcesQ.loading) && skills.length === 0 ? (
-              <Spinner />
+              <div className="skeleton-wrap" role="status" aria-label="加载中"><div className="skeleton skeleton-row" style={{width:"70%"}} /><div className="skeleton skeleton-row" style={{width:"90%"}} /><div className="skeleton skeleton-row" style={{width:"55%"}} /></div>
             ) : skills.length === 0 && (skillsQ.error || resourcesQ.error) ? (
               <ErrorState
                 error={(resourcesQ.error || skillsQ.error) as Error}
@@ -344,7 +344,7 @@ export function SalesSkillCenter() {
       {tab === "training" && (
         <Card title="销售训练批次">
           {runsQ.loading ? (
-            <Spinner />
+            <div className="skeleton-wrap" role="status" aria-label="加载中"><div className="skeleton skeleton-row" style={{width:"70%"}} /><div className="skeleton skeleton-row" style={{width:"90%"}} /><div className="skeleton skeleton-row" style={{width:"55%"}} /></div>
           ) : runsQ.error ? (
             <ErrorState error={runsQ.error} onRetry={() => runsQ.refetch()} />
           ) : runs.length === 0 ? (

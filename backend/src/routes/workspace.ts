@@ -1662,7 +1662,7 @@ export function registerWorkspaceRoutes(app: Express) {
 
   app.get("/api/reminders", requireAuth, (req, res) => {
     const { reminders } = getStore();
-    const scoped = reminders.filter((reminder) => canSeeOwner(req.user!, reminder.ownerId, reminder.teamId));
+    const scoped = reminders.filter((reminder) => req.user!.role === "sales" ? reminder.ownerId === req.user!.id : canSeeOwner(req.user!, reminder.ownerId, reminder.teamId));
     res.json({ reminders: scoped });
   });
 

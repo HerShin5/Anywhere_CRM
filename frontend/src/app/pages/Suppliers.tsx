@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, Select, Spinner, Table, useDebouncedValue, RefreshButton , useEditDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -63,6 +63,8 @@ const EMPTY_FORM: FormState = {
 
 export function Suppliers() {
   const toast = useToast();
+  const { user } = useAuth();
+  const canWrite = user?.role !== "finance";
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -194,7 +196,7 @@ export function Suppliers() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
-          <Button magnetic onClick={openCreate}>新建供应商</Button>
+          {canWrite && <Button magnetic onClick={openCreate}>新建供应商</Button>}
         </div>
       </div>
 
@@ -208,7 +210,7 @@ export function Suppliers() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 && total === 0 ? (
-          <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint="先录入一家供应商试试。" action={<Button variant="subtle" onClick={openCreate}>新建供应商</Button>} />
+          <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint="先录入一家供应商试试。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建供应商</Button> : undefined} />
         ) : (
           <Table<Supplier>
             columns={[
@@ -228,8 +230,8 @@ export function Suppliers() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
-                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                    {canWrite ? <><button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button></> : <span style={{color:"var(--muted)",fontSize:13}}>只读</span>}
                   </span>
                 ),
               },

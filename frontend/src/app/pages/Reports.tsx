@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "../api";
 import type { Customer } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, Spinner, StatCard, Table, RefreshButton } from "../components/ui";
 import { formatMoney } from "../currency";
 
@@ -67,6 +67,7 @@ function moneyRows(rows: MoneyRow[]): string {
 }
 
 export function Reports() {
+  const { user } = useAuth();
   const [month, setMonth] = useState(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 7));
   const report = useQuery(`reports-executive-${month}`, () => apiClient<ExecutiveReport>(`/api/reports/executive?month=${month}`));
   const customers = useQuery("reports-customers", () => apiClient<{ customers: Customer[]; total: number }>("/api/customers?scope=team&page=1&pageSize=1"));
@@ -172,13 +173,13 @@ export function Reports() {
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label style={{ fontSize: 13 }}>月份 <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
-          <Button variant="subtle" onClick={() => { window.location.href = `/api/reports/executive/export?month=${month}`; }}>导出 Excel</Button>
+          {user?.role !== "sales" && <Button variant="subtle" onClick={() => { window.location.href = `/api/reports/executive/export?month=${month}`; }}>导出 Excel</Button>}
           <RefreshButton onRefresh={refresh} />
         </div>
       </div>
 
       <div className="stats-row">
-        <StatCard label="客户总数" value={customers.data ? String(customers.data.total ?? customers.data.customers.length) : customers.error ? "—" : "…"} sub={customers.error ? "客户数加载失败，点刷新重试" : customers.data ? "团队范围" : "加载中"} />
+        <StatCard label="客户总数" value={customers.data ? String(customers.data.total ?? customers.data.customers.length) : customers.error ? "—" : "…"} sub={customers.error ? "客户数加载失败，点刷新重试" : customers.data ? (user?.role === "sales" ? "本人范围" : "团队范围") : "加载中"} />
         <StatCard label="活跃商机" value={String(m?.activeDealCount ?? 0)} sub="未成交、未丢单" />
         <StatCard label="本月成交金额" value={moneyRows(m?.wonThisMonth ?? [])} sub={`${m?.closedCount ?? 0} 个本月已关闭商机`} />
         <StatCard label="本月赢单率" value={winRate} sub={`风险商机 ${m?.riskDealCount ?? 0} 个`} />
