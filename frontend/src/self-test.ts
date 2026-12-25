@@ -902,5 +902,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 {
   const orders=read("./app/pages/Orders.tsx");
   check(orders.includes('patchRow(o.id, { status: "cancelled" })') && orders.includes("dropRow(o.id)"),"订单作废/删除先并进列表，不等手动刷新");
+  const store=read("./app/store.tsx");
+  check(orders.includes("{ refetchOnMount: true }") && store.includes("options?.refetchOnMount"),"订单页进页自动刷新，不停缓存旧客户名");
 }
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

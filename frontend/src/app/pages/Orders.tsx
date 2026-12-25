@@ -351,10 +351,12 @@ export function Orders() {
     apiClient<{ orders: Order[]; total: number }>(
       `/api/orders?status=${encodeURIComponent(status)}&page=${page}&pageSize=20${sort.key?`&sort=${sort.key}&dir=${sort.dir===1?"asc":"desc"}`:""}${debouncedKeyword ? `&q=${encodeURIComponent(debouncedKeyword)}` : ""}`,
     ),
+    // 进页自动刷新：客户改名后切回来不能停在缓存旧客户名（60 秒内也不例外）。
+    { refetchOnMount: true },
   );
   const total = q.data?.total ?? 0;
   // 建单要选客户：团队客户列表。
-  const customersQ = useQuery("customers-team", () => api.customers.list("team"));
+  const customersQ = useQuery("customers-team", () => api.customers.list("team"), { refetchOnMount: true });
   const customers: Customer[] = customersQ.data?.customers ?? [];
   const rows = q.data?.orders ?? [];
 
