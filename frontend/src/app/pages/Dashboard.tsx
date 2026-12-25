@@ -118,6 +118,17 @@ export function Dashboard() {
     isFinance
       ? apiClient<{ documents: Array<{ status: string }>; total?: number }>("/api/trade-documents?status=pending_approval&page=1&pageSize=200")
       : Promise.resolve({ documents: [], total: 0 }));
+  // 本月回款瓦片直接出真数（与回款模块同接口同缓存 key），模块被隐藏时
+  // 不再写「见下方模块」把人支去看不存在的东西。
+  const financeMonth = (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; })();
+  const financeCollections = useQuery(`collections-${financeMonth}`, () =>
+    isFinance
+      ? apiClient<{ collectedByCurrency: Record<string, number>; outstandingByCurrency: Record<string, number> }>(`/api/collections/summary?month=${financeMonth}`)
+      : Promise.resolve({ collectedByCurrency: {}, outstandingByCurrency: {} }));
+  const moneyByCurrency = (values: Record<string, number>) => {
+    const entries = Object.entries(values || {}).filter(([, v]) => Number(v || 0) !== 0);
+    return entries.length ? entries.map(([c, v]) => `${c} ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" / ") : "—";
+  };
 
   const loading = customers.loading || leads.loading || deals.loading
     || (isFinance && (financeOrders.loading || financeDocs.loading));
@@ -460,7 +471,7 @@ export function Dashboard() {
               <>
                 <StatCard label="订单总数" value={String(financeOrders.data?.total ?? financeOrders.data?.orders.length ?? 0)} countTo={financeOrders.data?.total ?? 0} delta="全公司范围" progress={100} target="全公司订单" icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined} />
                 <StatCard label="待三方审批单据" value={String(financeDocs.data?.total ?? financeDocs.data?.documents.length ?? 0)} countTo={financeDocs.data?.total ?? 0} delta="等财务 / 主管 / 老板投票" progress={100} target="去审批中心投票" icon={ICONS.money ? <ICONS.money /> : undefined} />
-                <StatCard label="本月回款" value="见回款卡" delta="下方「本月回款 / 待收款」模块" progress={100} target="按币种分列" icon={ICONS.money ? <ICONS.money /> : undefined} />
+                <StatCard label="本月回款" value={moneyByCurrency(financeCollections.data?.collectedByCurrency ?? {})} delta={`待收款 ${moneyByCurrency(financeCollections.data?.outstandingByCurrency ?? {})}`} progress={100} target="按币种分列，不跨币种合计" icon={ICONS.money ? <ICONS.money /> : undefined} />
               </>
             ) : (
               <>

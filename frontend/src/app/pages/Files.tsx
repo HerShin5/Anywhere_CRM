@@ -56,6 +56,8 @@ const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024;
 
 export function Files() {
   const { user } = useAuth();
+  // 财务收紧（2026-12-25）：文件只读下载，上传/回收站/删除/高级功能隐藏。
+  const canWrite = ["sales", "manager", "admin", "super_admin"].includes(user?.role || "");
   const route = useRoute();
   const [status, setStatus] = useState<"active" | "recycled">("active");
   const [keyword, setKeyword] = useState("");
@@ -224,13 +226,15 @@ export function Files() {
       <div className="page-head">
         <div>
           <h1>文件中心</h1>
-          <p>合同、报价单、产品资料都沉淀在这里 · 可上传、下载、移入回收站与彻底删除</p>
+          <p>{canWrite ? "合同、报价单、产品资料都沉淀在这里 · 可上传、下载、移入回收站与彻底删除" : "合同、报价单、产品资料都沉淀在这里 · 财务只读，可下载查单"}</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { await refreshList(); }} />
-          <Button magnetic onClick={() => { setActionError(""); setNotice("请选择要上传的文件…（取消选择不会上传）"); fileInputRef.current?.click(); }} disabled={uploading}>
-            {uploading ? "上传中…" : "上传文件"}
-          </Button>
+          {canWrite && (
+            <Button magnetic onClick={() => { setActionError(""); setNotice("请选择要上传的文件…（取消选择不会上传）"); fileInputRef.current?.click(); }} disabled={uploading}>
+              {uploading ? "上传中…" : "上传文件"}
+            </Button>
+          )}
           {uploading && (
             <div style={{ minWidth: 200, alignSelf: "center" }}>
               <ProgressBar value={uploadProgress} label={`上传中 ${uploadProgress}%`} />
@@ -253,9 +257,11 @@ export function Files() {
       {notice && <p role="status" className="inline-notice">{notice}</p>}
       {actionError && <ErrorState error={new Error(actionError)} />}
 
-      <Suspense fallback={<div style={{ minHeight: 92 }} aria-hidden="true" />}>
-        <FileDropzone disabled={uploading} onFiles={(files) => void uploadMany(files)} />
-      </Suspense>
+      {canWrite && (
+        <Suspense fallback={<div style={{ minHeight: 92 }} aria-hidden="true" />}>
+          <FileDropzone disabled={uploading} onFiles={(files) => void uploadMany(files)} />
+        </Suspense>
+      )}
 
       {q.loading ? (
         <Spinner />
@@ -271,7 +277,7 @@ export function Files() {
 
           <AccordionSection title="按分类统计" summary={byCategory.length ? byCategory.map((c) => `${c.category} ${c.count}`).join(" · ") : "暂无文件"} hideCardHead><Card title="按分类统计">
             {byCategory.length === 0 ? (
-              <EmptyState title="暂无文件" hint="上传合同、报价单或产品资料后，这里会按分类统计。" />
+              <EmptyState title="暂无文件" hint={canWrite ? "上传合同、报价单或产品资料后，这里会按分类统计。" : "销售上传合同、报价单或产品资料后，这里会按分类统计。"} />
             ) : (
               <div style={{ display: "flex", flexDirection: "column" }}>
                 {byCategory.map((c) => (
@@ -295,9 +301,11 @@ export function Files() {
         <Button variant={status === "active" ? "primary" : "subtle"} onClick={() => setStatus("active")}>
           全部文件
         </Button>
-        <Button variant={status === "recycled" ? "primary" : "subtle"} onClick={() => setStatus("recycled")}>
-          回收站
-        </Button>
+        {canWrite && (
+          <Button variant={status === "recycled" ? "primary" : "subtle"} onClick={() => setStatus("recycled")}>
+            回收站
+          </Button>
+        )}
         <Input placeholder="搜索文件名…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
 
@@ -312,7 +320,7 @@ export function Files() {
         ) : listQ.error ? (
           <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
         ) : items.length === 0 ? (
-          <ListEmptyState noun="文件" keyword={keyword} onClear={() => setKeyword("")} title={status === "active" ? "暂无文件" : "回收站是空的"} hint={status === "active" ? "传一份合同或产品资料试试（大文件自动分片）。" : "移入回收站的文件会出现在这里，可恢复或彻底删除。"} action={status === "active" ? <Button variant="subtle" onClick={() => fileInputRef.current?.click()}>上传文件</Button> : undefined} />
+          <ListEmptyState noun="文件" keyword={keyword} onClear={() => setKeyword("")} title={status === "active" ? "暂无文件" : "回收站是空的"} hint={status === "active" ? (canWrite ? "传一份合同或产品资料试试（大文件自动分片）。" : "销售上传的文件会出现在这里，可下载查单。") : "移入回收站的文件会出现在这里，可恢复或彻底删除。"} action={canWrite && status === "active" ? <Button variant="subtle" onClick={() => fileInputRef.current?.click()}>上传文件</Button> : undefined} />
         ) : (
           <Table<FileItem>
             columns={[
@@ -358,12 +366,12 @@ export function Files() {
                         <button className="btn btn-ghost" type="button">下载</button>
                       </a>
                     )}
-                    {f.status === "active" && (
+                    {canWrite && f.status === "active" && (
                       <button className="btn btn-ghost" disabled={busyId === f.id} onClick={() => void recycle(f)}>
                         移入回收站
                       </button>
                     )}
-                    {f.status === "recycled" && (
+                    {canWrite && f.status === "recycled" && (
                       <>
                         <button className="btn btn-ghost" disabled={busyId === f.id} onClick={() => void restore(f)}>
                           恢复
@@ -383,10 +391,12 @@ export function Files() {
           />
         )}
       </Card>
-      <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-        删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件自动走分片上传。
-      </p>
-      <AccordionSection title="文件高级功能" summary="分片上传 · 版本 · 分享 · 打包 · 审计" hideCardHead><FilesDeep /></AccordionSection>
+      {canWrite && (<>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+          删除分两步：先移入回收站，再彻底删除；合规保留期的文件不能删除。后端没有重命名接口，本页不提供改名；大于 8MB 的文件自动走分片上传。
+        </p>
+        <AccordionSection title="文件高级功能" summary="分片上传 · 版本 · 分享 · 打包 · 审计" hideCardHead><FilesDeep /></AccordionSection>
+      </>)}
     </div>
   );
 }

@@ -650,7 +650,7 @@ export function Customers() {
           </div>
         </Modal>
       )}
-      {!selectedId && (<AccordionSection title="客户导入导出" summary="CSV 粘贴/选文件导入，一键导出客户清单" hideCardHead><SystemDeep section="customer-io" /></AccordionSection>)}
+      {!selectedId && canWriteCustomer && (<AccordionSection title="客户导入导出" summary="CSV 粘贴/选文件导入，一键导出客户清单" hideCardHead><SystemDeep section="customer-io" /></AccordionSection>)}
     </div>
   );
 }

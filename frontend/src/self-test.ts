@@ -854,4 +854,23 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const dash=read("./app/pages/Dashboard.tsx");
   check(dash.includes("emptyOn403"),"仪表盘线索/商机403按空处理，不整页加载失败");
 }
+// 财务收紧（2026-12-25 大哥定）：只看订单/单据/报表+记回款+投票，写入口隐藏
+{
+  const cust=read("./app/pages/Customers.tsx");
+  check(cust.includes("!selectedId && canWriteCustomer"),"财务客户页不露导入导出");
+  const orders=read("./app/pages/Orders.tsx");
+  check(orders.includes("canWriteOrder") && orders.includes("回款记录："),"财务订单只读+记回款/回款记录，新建确认编辑隐藏");
+  const reports=read("./app/pages/Reports.tsx");
+  check(reports.includes('["manager", "admin", "super_admin"].includes(user?.role') && reports.includes('user?.role !== "finance"'),"财务报表不露导出与写备注");
+  const docs=read("./app/pages/Documents.tsx");
+  check(docs.includes("canWriteDoc") && docs.includes("财务只读：单据由销售制作送审"),"财务单据只读，新建编辑隐藏");
+  const deep=read("./app/pages/deep/DocumentDeep.tsx");
+  check(deep.includes("单据审批") && deep.includes("!isFinance && doc") && deep.includes("[], !isFinance"),"财务单据深水只留投票与历史，不请求商机/模板");
+  const ship=read("./app/pages/Shipments.tsx");
+  check(ship.includes("canWrite && (<>") && ship.includes("发货只读"),"财务发货只读，新建同步隐藏");
+  const files=read("./app/pages/Files.tsx");
+  check(files.includes("财务只读，可下载查单") && files.includes("canWrite && ("),"财务文件只读下载，上传回收站高级功能隐藏");
+  const dash=read("./app/pages/Dashboard.tsx");
+  check(dash.includes("financeCollections") && !dash.includes("见回款卡"),"财务仪表盘本月回款出真数，不支去看不存在的模块");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

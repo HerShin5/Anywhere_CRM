@@ -251,6 +251,8 @@ export function Orders() {
   const { user } = useAuth();
   /** 只有财务能记回款、改、删（大哥已拍板；admin / super_admin 也不写）。 */
   const isFinance = user?.role === "finance";
+  // 财务收紧（2026-12-25 大哥定）：只看订单+记回款，新建/确认/编辑/里程碑隐藏。
+  const canWriteOrder = ["sales", "manager", "admin", "super_admin"].includes(user?.role || "");
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
@@ -535,7 +537,7 @@ export function Orders() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
-          <Button magnetic onClick={openCreate}>新建订单</Button>
+          {canWriteOrder && <Button magnetic onClick={openCreate}>新建订单</Button>}
         </div>
       </div>
 
@@ -556,7 +558,7 @@ export function Orders() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState noun="订单" keyword={keyword} onClear={() => setKeyword("")} title="还没有订单" hint="商机成交后建单，订单会出现在这里；也可以手工建单。" action={<Button variant="subtle" onClick={openCreate}>新建订单</Button>} />
+          <ListEmptyState noun="订单" keyword={keyword} onClear={() => setKeyword("")} title="还没有订单" hint={canWriteOrder ? "商机成交后建单，订单会出现在这里；也可以手工建单。" : "订单由销售建单后会出现在这里，财务在这里记回款。"} action={canWriteOrder ? <Button variant="subtle" onClick={openCreate}>新建订单</Button> : undefined} />
         ) : (
           <Table<Order>
             columns={[
@@ -594,23 +596,24 @@ export function Orders() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
-                    {r.status === "pending" && (
+                    {canWriteOrder && r.status === "pending" && (
                       <button className="btn btn-subtle" onClick={() => void confirmOrder(r)}>确认订单</button>
                     )}
-                    {(r.milestoneIndex || 0) < 7 && r.status !== "cancelled" && r.status !== "completed" && (
+                    {canWriteOrder && (r.milestoneIndex || 0) < 7 && r.status !== "cancelled" && r.status !== "completed" && (
                       <button className="btn btn-subtle" disabled={advancing} onClick={() => void advanceMilestone(r)} title={`点一下表示这步已完成，推进后可撤销`}>
                         ✓ {nextMilestoneName(Math.min(7, Math.max(0, r.milestoneIndex || 0)))} {(r.milestoneIndex || 0)}/7
                       </button>
                     )}
-                    {(r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" && (
+                    {canWriteOrder && (r.milestoneIndex || 0) >= 7 && r.status !== "completed" && r.status !== "cancelled" && (
                       <button className="btn btn-ghost" onClick={() => void completeOrder(r)}>一键标记完成</button>
                     )}
-                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                    {canWriteOrder && <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>}
+                    {isFinance && <button className="btn btn-ghost" onClick={() => openEdit(r)}>回款记录</button>}
                     {/* 4B-1 回款：只有财务能记回款；已取消的订单不能记。 */}
                     {isFinance && r.status !== "cancelled" && (
                       <button className="btn btn-ghost" onClick={() => openPay(r)}>记回款</button>
                     )}
-                    <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
+                    {canWriteOrder && <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>}
                   </span>
                 ),
               },
@@ -679,11 +682,12 @@ export function Orders() {
       )}
 
       {editing && (
-        <Modal title={`编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)} dirty={isFormDirty(editForm, editBaseline)} busy={saving}>
+        <Modal title={isFinance ? `回款记录：${editing.companyOrderNo || editing.orderNo}` : `编辑订单：${editing.companyOrderNo || editing.orderNo}`} onClose={() => setEditing(null)} dirty={!isFinance && isFormDirty(editForm, editBaseline)} busy={saving}>
           <div style={{ display: "grid", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-              状态：{STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。
+              {isFinance ? `状态：${STATUS_LABEL[editing.status] || editing.status}。订单本身只读，这里只看回款、记回款、删错账。` : `状态：${STATUS_LABEL[editing.status] || editing.status}。已发货及之后的订单只能改单号与备注，条款类字段后端会拒绝。`}
             </p>
+            {!isFinance && (<>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               公司订单号
               <Input value={editForm.companyOrderNo} onChange={(e) => setEditForm({ ...editForm, companyOrderNo: e.target.value })} />
@@ -774,6 +778,7 @@ export function Orders() {
                 })}
               </div>
             </div>
+            </>)}
             {/* 4B-1 回款：这单的回款记录（财务可见）；记回款走行内按钮或下面这个按钮。 */}
             {isFinance && (
               <div style={{ border: "1px solid var(--line)", borderRadius: "var(--r-card)", padding: 12 }}>
@@ -795,7 +800,7 @@ export function Orders() {
             {saveError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{saveError}</p>}
             <div className="modal-actions">
               <ModalCancelButton disabled={saving} />
-              <Button onClick={saveEdit} disabled={saving || !isFormDirty(editForm, editBaseline)}>{saving ? "保存中…" : "保存"}</Button>
+              {!isFinance && <Button onClick={saveEdit} disabled={saving || !isFormDirty(editForm, editBaseline)}>{saving ? "保存中…" : "保存"}</Button>}
             </div>
           </div>
         </Modal>
