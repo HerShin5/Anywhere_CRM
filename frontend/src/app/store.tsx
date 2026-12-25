@@ -75,7 +75,7 @@ export interface QueryResult<T> {
   setData: (updater: (prev: T | null) => T | null) => void;
 }
 
-export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult<T> {
+export function useQuery<T>(key: string, fetcher: () => Promise<T>, options?: { refetchOnMount?: boolean }): QueryResult<T> {
   const [, bump] = useState(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -189,9 +189,11 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
     const entry = getEntry();
     // 同 key 请求已在途（别的组件先发起）：加入等待并在回来时重渲染。
     if (joinInFlight()) return;
-    // 首访必取；已有数据时后台静默刷新（stale-while-revalidate）
+    // 首访必取；已有数据时后台静默刷新（stale-while-revalidate）。
+    // refetchOnMount 的页面（订单）进页必重取：客户改名后 60 秒内切回来，
+    // 缓存里的旧 customerName 不能冒充现名，旧数只作占位、新数回来即换。
     if (!entry.data) refetch();
-    else if (Date.now() - entry.updatedAt > 60_000) refetch();
+    else if (options?.refetchOnMount || Date.now() - entry.updatedAt > 60_000) refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
