@@ -14,7 +14,7 @@
  *   createdAt/updatedAt，所以不用“本月新建商机”以外的口径冒充当月数。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, apiClient } from "../api";
 import { useAuth, useQuery } from "../store";
 import { Button, Card, EmptyState, ErrorState, Modal, prefersReducedMotion, Skeleton, StatCard } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -93,19 +93,29 @@ function fmtFeedTime(iso: string | undefined): string {
 }
 
 export function Dashboard() {
-  // v2 key：旧缓存里的商机可能缺 currency，首帧会把跨币种误算成单币种合计；
-  // 换 key 直接丢旧形状，首帧走骨架，新数回来即按币种分列。
+  const { user } = useAuth();
+  // 财务无线索/商机权限（后端 role-gate 403）：不发这两个请求、不露相关瓦片，
+  // 此前无条件请求被 403 后整页只剩「加载失败」。缓存 key 带角色，防同浏览器
+  // 切账号串到上一角色的空/满数据。财务 KPI 改看订单/单据/待三方审批。
+  const isFinance = user?.role === "finance";
   const customers = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
-  // v3 key：线索总数改用接口 total（不再拿分页/缓存数组长度冒充总数），
-  // 换 key 丢掉没有 total 的旧缓存形状，首帧走骨架、新数回来即为真总数。
-  // 趋势/本月新增仍按返回数组算（接口只回一页时为该页口径，与此前一致）。
-  const leads = useQuery("dashboard-leads-v3", () => api.leads.list());
-  const deals = useQuery("dashboard-deals-v2", () => api.deals.list());
+  const leads = useQuery(`dashboard-leads-v3-${user?.role ?? "none"}`, () =>
+    isFinance ? Promise.resolve({ leads: [], total: 0 }) : api.leads.list());
+  const deals = useQuery(`dashboard-deals-v2-${user?.role ?? "none"}`, () =>
+    isFinance ? Promise.resolve({ deals: [], events: [] }) : api.deals.list());
+  const financeOrders = useQuery(`dashboard-finance-orders-${user?.role ?? "none"}`, () =>
+    isFinance
+      ? apiClient<{ orders: unknown[]; total?: number }>("/api/orders?page=1&pageSize=5")
+      : Promise.resolve({ orders: [], total: 0 }));
+  const financeDocs = useQuery(`dashboard-finance-docs-${user?.role ?? "none"}`, () =>
+    isFinance
+      ? apiClient<{ documents: Array<{ status: string }>; total?: number }>("/api/trade-documents?status=pending_approval&page=1&pageSize=200")
+      : Promise.resolve({ documents: [], total: 0 }));
 
-  // 有缓存先显示（stale-while-revalidate）：失效/过期只在后台刷新，
-  // 不拿 deals.stale 挡整页骨架；loading 本身已是「无数据且无错误」。
-  const loading = customers.loading || leads.loading || deals.loading;
-  const error = customers.error || leads.error || deals.error;
+  const loading = customers.loading || leads.loading || deals.loading
+    || (isFinance && (financeOrders.loading || financeDocs.loading));
+  const error = customers.error || leads.error || deals.error
+    || (isFinance ? financeOrders.error || financeDocs.error : null);
 
   const stats = useMemo(() => {
     const cs = customers.data?.customers ?? [];
@@ -197,7 +207,6 @@ export function Dashboard() {
   // H1 角色可见性（2026-12-08）：当前角色看不见的模块不渲染，但 rect 与
   // enabled 原样留在 layout.items 里（这里只过滤、不删除），角色变了能回来。
   // user 一定存在（main.tsx 未登录直接显示 Login），role 为空时按看不见处理。
-  const { user } = useAuth();
   // F1 网格：只读布局（useDashboardLayout 订阅事件 + 跨标签同步），
   // 不接 D1 拖动 / D2 改大小——静态网格先行，拖拽与编辑模式是 F2 的事。
   const layout = useDashboardLayout();
@@ -440,6 +449,14 @@ export function Dashboard() {
               target={user?.role === "sales" ? "本人范围全部客户" : "团队范围全部客户"}
               icon={ICONS.customers ? <ICONS.customers /> : undefined}
             />
+            {isFinance ? (
+              <>
+                <StatCard label="订单总数" value={String(financeOrders.data?.total ?? financeOrders.data?.orders.length ?? 0)} countTo={financeOrders.data?.total ?? 0} delta="全公司范围" progress={100} target="全公司订单" icon={ICONS.briefcase ? <ICONS.briefcase /> : undefined} />
+                <StatCard label="待三方审批单据" value={String(financeDocs.data?.total ?? financeDocs.data?.documents.length ?? 0)} countTo={financeDocs.data?.total ?? 0} delta="等财务 / 主管 / 老板投票" progress={100} target="去审批中心投票" icon={ICONS.money ? <ICONS.money /> : undefined} />
+                <StatCard label="本月回款" value="见回款卡" delta="下方「本月回款 / 待收款」模块" progress={100} target="按币种分列" icon={ICONS.money ? <ICONS.money /> : undefined} />
+              </>
+            ) : (
+              <>
             <StatCard
               label={user?.role === "sales" ? "我的线索" : "线索总数"}
               value={String(stats.leads)}
@@ -468,6 +485,8 @@ export function Dashboard() {
               target={`本月新增 ${stats.newPipelineText} · 占在途 ${stats.newPipelinePct}%`}
               icon={ICONS.money ? <ICONS.money /> : undefined}
             />
+              </>
+            )}
           </div>
         );
       case "trend": {
@@ -700,7 +719,7 @@ export function Dashboard() {
         <div className="page-head">
           <div>
             <h1>仪表盘</h1>
-            <p>今日业务一览 · 数据来自客户、线索与商机</p>
+            <p>{isFinance ? "今日财务一览 · 数据来自客户、订单与单据" : "今日业务一览 · 数据来自客户、线索与商机"}</p>
           </div>
         </div>
         <div className="dash-grid" role="status" aria-label="仪表盘加载中">
@@ -726,7 +745,7 @@ export function Dashboard() {
       <div className="page-head">
         <div>
           <h1>仪表盘</h1>
-          <p>{editing ? "布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。" : "今日业务一览 · 数据来自客户、线索与商机"}</p>
+          <p>{editing ? "布局只保存在这台电脑的这个浏览器里，换电脑或换浏览器不会同步、要重新排。" : isFinance ? "今日财务一览 · 数据来自客户、订单与单据" : "今日业务一览 · 数据来自客户、线索与商机"}</p>
         </div>
         {/* F2 编辑入口：只在桌面渲染（pointer:fine 且宽 > 1024px）。
             “添加模块”放在“编辑布局”旁边，只在编辑模式下出现。 */}

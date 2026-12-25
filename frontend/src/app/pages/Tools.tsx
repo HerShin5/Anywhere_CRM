@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, Spinner, Table, RefreshButton } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
 import { MiscDeep } from "./deep/MiscDeep";
@@ -50,6 +50,7 @@ function fmtTime(iso?: string): string {
 }
 
 export function Tools() {
+  const { user } = useAuth();
   const [text, setText] = useState("");
   const [targetLang, setTargetLang] = useState("en");
   const [result, setResult] = useState<TranslationRecord | null>(null);
@@ -114,9 +115,11 @@ export function Tools() {
         <RefreshButton onRefresh={async () => { return (await Promise.all([historyQ.refetch(), ratesQ.refetch()])).every((v) => v !== false); }} />
       </div>
 
-      <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }, { label: "对接中心", path: "/exchange" }]}>
-        小工具只放日常轻功能（翻译、汇率）。
-      </PageRelationNotice>
+      {user?.role === "super_admin" && (
+        <PageRelationNotice links={[{ label: "集成中心", path: "/integration-center" }, { label: "对接中心", path: "/exchange" }]}>
+          小工具只放日常轻功能（翻译、汇率）。
+        </PageRelationNotice>
+      )}
       <Card title="在线翻译">
         <div style={{ display: "grid", gap: 12 }}>
           <label>

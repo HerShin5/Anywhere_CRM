@@ -1355,8 +1355,12 @@ export function registerTradeDocumentsRoutes(app: Express) {
     // 第 101 张起前端永远看不到、搜也搜不到。不带 page/pageSize 的老调用方
     // （Documents 页/审批中心）拿全量不再截断；带分页参数只回一页 + total。
     const keyword = String(req.query.q || req.query.keyword || "").trim().toLowerCase();
+    // status 过滤（审批中心只取待三方审批）：此前无此过滤、且无分页参数也
+    // 只回默认 50 条，待审单据排到 50 名外时审批中心报 0。
+    const statusFilter = String(req.query.status || "").trim();
     const filtered = tradeDocuments
       .filter((document) => canSeeOwner(req.user!, document.ownerId, document.teamId))
+      .filter((document) => !statusFilter || document.status === statusFilter)
       .filter((document) => !orderId || document.orderId === orderId)
       .filter((document) => !keyword || [document.number, document.buyer, document.title, document.type, document.status]
         .some((value) => (value || "").toLowerCase().includes(keyword)))

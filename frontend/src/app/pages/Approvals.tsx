@@ -89,7 +89,7 @@ export function Approvals() {
   // 单据三方审批是独立于通用审批流的另一套（财务/主管/老板各一票），
   // 此前审批中心只读通用实例，单据提交后这里永远 0 条。现合并展示待审单据。
   const dq = useQuery("approvals-documents", () =>
-    apiClient<{ documents: Array<{ id: string; number: string; type: string; title?: string; status: string; submittedByName?: string; submittedAt?: string; approvalVotes?: TripleApprovalVote[] }> }>("/api/trade-documents"),
+    apiClient<{ documents: Array<{ id: string; number: string; type: string; title?: string; status: string; submittedByName?: string; submittedAt?: string; approvalVotes?: TripleApprovalVote[] }> }>("/api/trade-documents?status=pending_approval&page=1&pageSize=200"),
   );
   const pendingDocs = (dq.data?.documents ?? []).filter((d) => d.status === "pending_approval");
   // 单据三方审批与通用审批同步按关键词过滤，计数也用过滤后的。

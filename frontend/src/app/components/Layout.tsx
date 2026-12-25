@@ -163,12 +163,21 @@ export function Layout({ children }: { children: ReactNode }) {
       void Promise.allSettled([
         apiClient<{ unreadCount?: number }>("/api/internal-messages/unread-count"),
         apiClient<{ tasks?: unknown[] }>("/api/v1/approval-tasks?status=pending"),
+        // 单据三方审批不在通用审批任务里：角标须把待审单据也算上，
+        // 否则财务有单据待投票、侧栏审批角标仍是 0。
+        apiClient<{ documents?: Array<{ status: string; submittedBy?: string; ownerId?: string; approvalVotes?: Array<{ userId?: string; role?: string }> }>; total?: number }>("/api/trade-documents?status=pending_approval&page=1&pageSize=200"),
         apiClient<{ todos?: Array<{ done?: boolean }> }>("/api/todos"),
-      ]).then(([n, a, t]) => {
+      ]).then(([n, a, d, t]) => {
         if (cancelled) return;
         setNavBadges({
           notifications: n.status === "fulfilled" ? Math.max(0, Number(n.value.unreadCount) || 0) : 0,
-          approvals: a.status === "fulfilled" ? (a.value.tasks?.length ?? 0) : 0,
+          approvals: (a.status === "fulfilled" ? (a.value.tasks?.length ?? 0) : 0)
+            + (d.status === "fulfilled"
+              ? (d.value.documents ?? []).filter((doc) =>
+                  ["finance", "manager", "admin", "super_admin"].includes(user.role)
+                  && doc.submittedBy !== user.id && doc.ownerId !== user.id
+                  && !(doc.approvalVotes ?? []).some((v) => v.userId === user.id)).length
+              : 0),
           todo: t.status === "fulfilled" ? (t.value.todos ?? []).filter((x) => !x.done).length : 0,
         });
       });
