@@ -175,7 +175,7 @@ export function Reports() {
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label style={{ fontSize: 13 }}>月份 <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
-          {user?.role !== "sales" && <Button variant="subtle" onClick={() => { window.location.href = `/api/reports/executive/export?month=${month}`; }}>导出 Excel</Button>}
+          {["manager", "admin", "super_admin"].includes(user?.role || "") && <Button variant="subtle" onClick={() => { window.location.href = `/api/reports/executive/export?month=${month}`; }}>导出 Excel</Button>}
           <RefreshButton onRefresh={refresh} />
         </div>
       </div>
@@ -236,14 +236,16 @@ export function Reports() {
 
       <Card title="经营备注">
         <p style={{ fontSize: 13, color: "var(--muted)", margin: "0 0 12px" }}>
-          {report.data?.reportNote ? report.data.reportNote.replace(/^[\uFFFD\s]+/, "") : "还没有经营备注，点下面按钮写一条本月经营要点。"}
+          {report.data?.reportNote ? report.data.reportNote.replace(/^[\uFFFD\s]+/, "") : user?.role === "finance" ? "还没有经营备注。" : "还没有经营备注，点下面按钮写一条本月经营要点。"}
         </p>
-        <Button variant="subtle" onClick={openNoteModal}>
-          {report.data?.reportNote ? "编辑备注" : "写备注"}
-        </Button>
+        {user?.role !== "finance" && (
+          <Button variant="subtle" onClick={openNoteModal}>
+            {report.data?.reportNote ? "编辑备注" : "写备注"}
+          </Button>
+        )}
       </Card>
 
-      {showNoteModal && (
+      {showNoteModal && user?.role !== "finance" && (
         <Modal title="经营备注" onClose={() => setShowNoteModal(false)}>
           <div style={{ display: "grid", gap: 12 }}>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>

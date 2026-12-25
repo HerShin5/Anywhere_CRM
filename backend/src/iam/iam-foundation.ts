@@ -136,16 +136,17 @@ const managerExtraPermissions = new Set([
   "member.read"
 ]);
 
-// 财务角色（2026-12-07 大哥定）：只管钱，不管客户。
-// 能看全公司的财务数据（订单/单据/报表），Excel 导出走 report.export；
+// 财务角色（2026-12-07 大哥定，2026-12-25 收紧）：只管钱，不管客户。
+// 只看全公司订单/单据/报表、记回款、三方审批投票，客户只读查单；
+// 无订单/单据维护、无报表导出、无导入导出、无发货/文件写入。
 // 不碰线索/商机/公池/获客/竞争情报/AI/组织管理。财务看的是全公司范围（tenant），
-// 不是只看自己的单子。
+// 不是只看自己的单子。记回款走 payments 路由的财务专属校验（不靠 order.manage）。
 const financePermissions = new Set([
   "workspace.dashboard.read",
   "customer.read", "supplier.read", "product.read", "shipment.read",
-  "order.read", "order.manage",
-  "document.read", "document.manage", "document.approve",
-  "report.read", "report.export",
+  "order.read",
+  "document.read", "document.approve",
+  "report.read",
   // 财务参与三方审批（销售发起 / 主管审 / 财务审），并能站内沟通对账事项。
   "approval.read", "approval.task.act", "message.read", "message.send",
 ]);

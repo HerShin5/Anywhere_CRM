@@ -645,11 +645,13 @@ app.use(["/api/problems", "/api/competitors", "/api/case-studies", "/api/memos",
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "workspace.dashboard.read" : "workspace.dashboard.manage");
 }));
 app.use(["/api/trade-documents", "/api/trade-document-imports", "/api/trade-document-templates", "/api/trade-document-recognition-templates", "/api/document-assets", "/api/document-defaults", "/api/quote-history"], requireAuth, asyncRoute(async (req, res, next) => {
-  const previewOnly = req.method === "POST" && req.path.endsWith("/preview-xlsx");
+  // 三方审批投票走 document.approve（财务/主管有此码、无 document.manage 也能投）；
+  // 预览下载与正式导出同口径要 document.manage，财务只读不导出。
+  const voting = req.method === "POST" && (req.path.endsWith("/approve") || req.path.endsWith("/reject"));
   const managingAssets = req.originalUrl.startsWith("/api/document-assets") && req.method !== "GET";
   const managingDefaults = req.originalUrl.startsWith("/api/document-defaults") && req.method !== "GET";
   const uploadingProductImage = req.originalUrl.startsWith("/api/document-assets/upload") && req.body?.kind === "product";
-  await enforceIamTenantPermission(req, res, next, uploadingProductImage ? "product.manage" : managingAssets || managingDefaults ? "system.settings.manage" : req.method === "GET" || previewOnly ? "document.read" : "document.manage");
+  await enforceIamTenantPermission(req, res, next, voting ? "document.approve" : uploadingProductImage ? "product.manage" : managingAssets || managingDefaults ? "system.settings.manage" : req.method === "GET" ? "document.read" : "document.manage");
 }));
 app.use(["/api/tools/products", "/api/tools/product-categories"], requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "product.read" : "product.manage");
@@ -740,7 +742,10 @@ app.use("/api/shipments", requireAuth, asyncRoute(async (req, res, next) => {
   await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "shipment.read" : "shipment.manage");
 }));
 app.use("/api/orders", requireAuth, asyncRoute(async (req, res, next) => {
-  await enforceIamTenantPermission(req, res, next, req.method === "GET" ? "order.read" : "order.manage");
+  // 记回款 POST /api/orders/:id/payments 只财务能记（payments 路由内校验），
+  // 财务无 order.manage：这条按 order.read 放行到路由层再验财务身份。
+  const recordingPayment = req.method === "POST" && req.path.endsWith("/payments");
+  await enforceIamTenantPermission(req, res, next, req.method === "GET" || recordingPayment ? "order.read" : "order.manage");
 }));
 // 文件存储层：读用 document.read（销售/主管/财务/管理员都有），写用 document.manage。
 // 必须走 enforceIamTenantPermission —— 它会填充 iamDataScope，而 canSeeOwner 在 IAM 账号下

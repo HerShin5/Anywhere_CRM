@@ -573,6 +573,11 @@ export function registerReportsRoutes(app: Express) {
 
 
   app.patch("/api/reports/executive/note", requireAuth, asyncRoute(async (req, res) => {
+    // 财务收紧（2026-12-25）：报表只读，经营备注不写。
+    if (req.user?.role === "finance") {
+      res.status(403).json({ message: "财务账号报表只读，不能写经营备注" });
+      return;
+    }
     const body = z.object({
       note: z.string().max(1000).default("")
     }).parse(req.body);

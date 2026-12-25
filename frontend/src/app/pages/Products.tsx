@@ -201,7 +201,7 @@ export function Products() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState noun="产品" keyword={keyword} onClear={() => setKeyword("")} title="还没有产品" hint="录入第一个产品档案。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新增产品</Button> : undefined} />
+          <ListEmptyState noun="产品" keyword={keyword} onClear={() => setKeyword("")} title="还没有产品" hint={canWrite ? "录入第一个产品档案。" : "产品由主管录入后会出现在这里，财务只读。"} action={canWrite ? <Button variant="subtle" onClick={openCreate}>新增产品</Button> : undefined} />
         ) : (
           <Table<Product>
             columns={[

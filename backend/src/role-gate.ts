@@ -23,10 +23,13 @@ const SUPER: GateRole[] = ["super_admin"];
 const MANAGER_UP: GateRole[] = ["super_admin", "admin", "manager"];
 const SALES_TEAM: GateRole[] = ["super_admin", "admin", "manager", "sales"];
 const ALL_ROLES: GateRole[] = ["super_admin", "admin", "manager", "sales", "finance"];
+const TRIPLE_APPROVERS: GateRole[] = ["super_admin", "manager", "finance"];
 
 export interface RoleGateRule {
   /** 路径前缀（段边界匹配：/api/leads 命中 /api/leads 与 /api/leads/:id，不命中 /api/leads-x） */
   prefix: string;
+  /** 路径后缀（如 /payments、/approve）：与 prefix 同时命中才生效 */
+  suffix?: string;
   roles: GateRole[];
   /** 只对这些方法生效；缺省全部方法 */
   methods?: string[];
@@ -186,29 +189,47 @@ export const ROLE_GATE_RULES: RoleGateRule[] = [
   { prefix: "/api/tools/product-categories", roles: ALL_ROLES, methods: READ, note: "产品分类只读" },
   { prefix: "/api/shipments", roles: ALL_ROLES, methods: READ, note: "发货只读" },
   { prefix: "/api/tools/shipments", roles: ALL_ROLES, methods: READ, note: "发货只读" },
-  { prefix: "/api/orders", roles: ALL_ROLES, note: "订单（销售只看自己数据的既有逻辑不变）" },
+  // 财务收紧（2026-12-25 大哥定）：只看订单/单据/报表+记回款+审批投票，
+  // 客户只读查单；新建/编辑/导出/导入/发货/上传等写入口一律不进。
+  { prefix: "/api/orders/export", roles: SALES_TEAM, note: "订单导出（财务不导出）" },
+  { prefix: "/api/orders", suffix: "/payments", roles: ALL_ROLES, methods: ["POST"], note: "记回款（路由内只认财务）" },
+  { prefix: "/api/orders", roles: SALES_TEAM, exceptMethods: READ, note: "订单写入（财务只读+记回款）" },
+  { prefix: "/api/orders", roles: ALL_ROLES, methods: READ, note: "订单只读" },
   { prefix: "/api/payments", roles: ALL_ROLES, note: "回款" },
   { prefix: "/api/collections", roles: ALL_ROLES, note: "应收汇总" },
-  { prefix: "/api/reports", roles: ALL_ROLES, note: "报表（导出要 report.export）" },
-  { prefix: "/api/trade-documents", roles: ALL_ROLES, note: "单据" },
-  { prefix: "/api/trade-document-imports", roles: ALL_ROLES, note: "单据导入" },
-  { prefix: "/api/trade-document-templates", roles: ALL_ROLES, note: "单据模板" },
-  { prefix: "/api/trade-document-recognition-templates", roles: ALL_ROLES, note: "单据识别模板" },
-  { prefix: "/api/document-assets", roles: ALL_ROLES, note: "单据素材（写入另有系统权限闸）" },
-  { prefix: "/api/document-defaults", roles: ALL_ROLES, note: "单据默认值（写入另有系统权限闸）" },
-  { prefix: "/api/quote-history", roles: ALL_ROLES, note: "报价历史" },
-  { prefix: "/api/tools/ocr", roles: ALL_ROLES, note: "单据 OCR" },
-  { prefix: "/api/files", roles: ALL_ROLES, note: "文件中心" },
-  { prefix: "/api/file-center", roles: ALL_ROLES, note: "文件中心" },
+  { prefix: "/api/reports/executive/export", roles: MANAGER_UP, note: "报表导出（财务/销售不导出）" },
+  { prefix: "/api/reports", roles: ALL_ROLES, note: "报表（财务只读，备注路由内拦财务）" },
+  { prefix: "/api/trade-documents", suffix: "/approve", roles: TRIPLE_APPROVERS, methods: ["POST"], note: "单据三方审批投票" },
+  { prefix: "/api/trade-documents", suffix: "/reject", roles: TRIPLE_APPROVERS, methods: ["POST"], note: "单据三方审批驳回" },
+  { prefix: "/api/trade-documents", roles: SALES_TEAM, exceptMethods: READ, note: "单据写入（财务只读+投票）" },
+  { prefix: "/api/trade-documents", roles: ALL_ROLES, methods: READ, note: "单据只读" },
+  { prefix: "/api/trade-document-imports", roles: SALES_TEAM, note: "单据导入识别（财务不进）" },
+  { prefix: "/api/trade-document-templates", roles: SALES_TEAM, exceptMethods: READ, note: "单据模板写入" },
+  { prefix: "/api/trade-document-templates", roles: ALL_ROLES, methods: READ, note: "单据模板只读" },
+  { prefix: "/api/trade-document-recognition-templates", roles: SALES_TEAM, exceptMethods: READ, note: "单据识别模板写入" },
+  { prefix: "/api/trade-document-recognition-templates", roles: ALL_ROLES, methods: READ, note: "单据识别模板只读" },
+  { prefix: "/api/document-assets", roles: SALES_TEAM, exceptMethods: READ, note: "单据素材写入（另有系统权限闸）" },
+  { prefix: "/api/document-assets", roles: ALL_ROLES, methods: READ, note: "单据素材只读" },
+  { prefix: "/api/document-defaults", roles: SALES_TEAM, exceptMethods: READ, note: "单据默认值写入（另有系统权限闸）" },
+  { prefix: "/api/document-defaults", roles: ALL_ROLES, methods: READ, note: "单据默认值只读" },
+  { prefix: "/api/quote-history", roles: ALL_ROLES, methods: READ, note: "报价历史只读" },
+  { prefix: "/api/quote-history", roles: SALES_TEAM, exceptMethods: READ, note: "报价历史写入" },
+  { prefix: "/api/tools/ocr", roles: SALES_TEAM, note: "单据 OCR（财务不进）" },
+  { prefix: "/api/files", roles: SALES_TEAM, exceptMethods: READ, note: "文件写入（财务只读下载）" },
+  { prefix: "/api/files", roles: ALL_ROLES, methods: READ, note: "文件只读" },
+  { prefix: "/api/file-center", roles: SALES_TEAM, exceptMethods: READ, note: "文件中心写入（财务只读）" },
+  { prefix: "/api/file-center", roles: ALL_ROLES, methods: READ, note: "文件中心只读" },
   { prefix: "/api/storage", roles: ALL_ROLES, methods: READ, note: "存储概览只读" },
-  { prefix: "/api/shares", roles: ALL_ROLES, note: "我的分享" },
-  { prefix: "/api/share-links", roles: ALL_ROLES, note: "分享链接管理" },
+  { prefix: "/api/shares", roles: SALES_TEAM, exceptMethods: READ, note: "分享写入（财务不分享）" },
+  { prefix: "/api/shares", roles: ALL_ROLES, methods: READ, note: "我的分享只读" },
+  { prefix: "/api/share-links", roles: SALES_TEAM, exceptMethods: READ, note: "分享链接写入（财务不分享）" },
+  { prefix: "/api/share-links", roles: ALL_ROLES, methods: READ, note: "分享链接只读" },
   { prefix: "/api/todos", roles: ALL_ROLES, note: "待办" },
   { prefix: "/api/internal-messages", roles: ALL_ROLES, note: "站内消息" },
   { prefix: "/api/v1/approval-workflows", roles: ALL_ROLES, methods: READ, note: "审批流程只读" },
   { prefix: "/api/v1/approval-instances", roles: ALL_ROLES, note: "审批实例" },
   { prefix: "/api/v1/approval-tasks", roles: ALL_ROLES, note: "审批任务（处理要 approval.task.act）" },
-  { prefix: "/api/import-export", roles: ALL_ROLES, note: "导入导出（权限码闸细分）" },
+  { prefix: "/api/import-export", roles: SALES_TEAM, note: "导入导出（财务不进，权限码闸细分）" },
   { prefix: "/api/translation", roles: ALL_ROLES, note: "翻译小工具" },
   { prefix: "/api/exchange-rates", roles: ALL_ROLES, note: "汇率" },
   { prefix: "/api/system-settings", roles: ALL_ROLES, methods: READ, note: "系统设置只读" },
@@ -277,6 +298,7 @@ export function evaluateRoleGate(method: string, rawPath: string, role: string |
     : upperMethod;
   const rule = ROLE_GATE_RULES.find((candidate) =>
     prefixMatches(pathName, candidate.prefix)
+    && (!candidate.suffix || pathName.endsWith(candidate.suffix))
     && (!candidate.methods || candidate.methods.includes(effectiveMethod))
     && (!candidate.exceptMethods || !candidate.exceptMethods.includes(effectiveMethod)));
   if (!rule) return { allowed: true, publicPath: false };

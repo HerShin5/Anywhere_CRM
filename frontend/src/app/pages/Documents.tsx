@@ -12,7 +12,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, useQuery } from "../store";
+import { invalidateQueries, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, CurrencyInput, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty, useDebouncedValue } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
@@ -116,6 +116,9 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Documents() {
+  const { user } = useAuth();
+  // 财务收紧（2026-12-25 大哥定）：只看单据+投票，新建/编辑/导入/导出隐藏。
+  const canWriteDoc = ["sales", "manager", "admin", "super_admin"].includes(user?.role || "");
   const toast = useToast();
   const route = useRoute();
   const routeQ = route.query.get("q") || "";
@@ -284,11 +287,11 @@ export function Documents() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { return await q.refetch(); }} />
-          <Button magnetic onClick={openCreate}>新建单据</Button>
+          {canWriteDoc && <Button magnetic onClick={openCreate}>新建单据</Button>}
         </div>
       </div>
 
-      <p className="deep-notice" title="PI=形式发票，客户确认报价用；CI=商业发票，出货收款用">流程：1 在下面选一张单据（没有就新建，或从商机直接生成）→ 2 送三方审批 → 3 下载发给客户并登记。</p>
+      {canWriteDoc ? <p className="deep-notice" title="PI=形式发票，客户确认报价用；CI=商业发票，出货收款用">流程：1 在下面选一张单据（没有就新建，或从商机直接生成）→ 2 送三方审批 → 3 下载发给客户并登记。</p> : <p className="deep-notice">财务只读：单据由销售制作送审，你在下方「单据审批」投财务票，或去审批中心处理。</p>}
       <div className="toolbar">
         <Input placeholder="搜索单据号、客户…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 280 }} />
       </div>
@@ -299,7 +302,7 @@ export function Documents() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 ? (
-          <ListEmptyState compact noun="单据" keyword={keyword} onClear={() => setKeyword("")} title="暂无单据" hint="从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以手工填。" action={<Button variant="subtle" onClick={openCreate}>新建单据</Button>} />
+          <ListEmptyState compact noun="单据" keyword={keyword} onClear={() => setKeyword("")} title="暂无单据" hint={canWriteDoc ? "从商机或订单直接生成形式发票 PI / 商业发票 CI 后会出现在这里；也可以手工填。" : "销售制作的单据会出现在这里。"} action={canWriteDoc ? <Button variant="subtle" onClick={openCreate}>新建单据</Button> : undefined} />
         ) : (
           <Table<TradeDocument>
             columns={[
@@ -337,8 +340,10 @@ export function Documents() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
-                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
+                    {canWriteDoc ? (<>
+                      <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                      <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
+                    </>) : <span style={{ color: "var(--muted)", fontSize: 13 }}>只读</span>}
                   </span>
                 ),
               },

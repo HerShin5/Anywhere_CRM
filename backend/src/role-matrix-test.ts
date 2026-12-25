@@ -54,11 +54,11 @@ for (const code of ["member.manage", "member.read", "document.approve", "approva
   assert.ok(!codes.sales.has(code), `sales 不应有 ${code}`);
   assert.ok(codes.manager.has(code), `manager 应有 ${code}`);
 }
-// finance 只管钱 + 三方审批
-for (const code of ["order.manage", "document.approve", "report.export", "approval.read", "approval.task.act", "message.read", "message.send", "customer.read"]) {
+// finance 只管钱 + 三方审批（2026-12-25 收紧：只看订单/单据/报表+记回款+投票）
+for (const code of ["order.read", "document.read", "document.approve", "report.read", "approval.read", "approval.task.act", "message.read", "message.send", "customer.read"]) {
   assert.ok(codes.finance.has(code), `finance 应有 ${code}`);
 }
-for (const code of ["lead.read", "deal.read", "customer.create", "customer.update", "communication.send", "daily_report.create", "training.read", "agent.use", "member.read"]) {
+for (const code of ["lead.read", "deal.read", "customer.create", "customer.update", "customer.export", "order.manage", "document.manage", "report.export", "shipment.manage", "communication.send", "daily_report.create", "training.read", "agent.use", "member.read"]) {
   assert.ok(!codes.finance.has(code), `finance 不应有 ${code}`);
 }
 // 范围：sales 本人、manager 团队、finance/admin 全公司
@@ -151,7 +151,30 @@ assert.equal(gate("GET", "/api/customers", "finance"), true);
 assert.equal(gate("POST", "/api/customers", "finance"), false);
 assert.equal(gate("PATCH", "/api/customers/123", "finance"), false);
 assert.equal(gate("GET", "/api/orders", "finance"), true);
-assert.equal(gate("POST", "/api/orders", "finance"), true);
+assert.equal(gate("POST", "/api/orders", "finance"), false, "财务不能新建订单");
+assert.equal(gate("PATCH", "/api/orders/123", "finance"), false, "财务不能编辑订单");
+assert.equal(gate("POST", "/api/orders/123/status", "finance"), false, "财务不能确认订单");
+assert.equal(gate("POST", "/api/orders/123/payments", "finance"), true, "财务能记回款");
+assert.equal(gate("GET", "/api/orders/export", "finance"), false, "财务不能导出订单");
+assert.equal(gate("POST", "/api/import-export/customers/export", "finance"), false, "财务不能导出客户");
+assert.equal(gate("POST", "/api/import-export/customers/import", "finance"), false, "财务不能导入客户");
+assert.equal(gate("GET", "/api/import-export/jobs", "finance"), false, "财务不进导入导出");
+assert.equal(gate("GET", "/api/reports/executive/export", "finance"), false, "财务不能导出报表");
+assert.equal(gate("GET", "/api/reports/executive/export", "manager"), true, "主管能导出报表");
+assert.equal(gate("POST", "/api/trade-documents", "finance"), false, "财务不能新建单据");
+assert.equal(gate("PATCH", "/api/trade-documents/123", "finance"), false, "财务不能编辑单据");
+assert.equal(gate("POST", "/api/trade-documents/123/submit-approval", "finance"), false, "财务不能送审");
+assert.equal(gate("POST", "/api/trade-documents/123/approve", "finance"), true, "财务能投审批票");
+assert.equal(gate("POST", "/api/trade-documents/123/reject", "finance"), true, "财务能驳回");
+assert.equal(gate("POST", "/api/trade-documents/123/approve", "sales"), false, "销售不能投三方票");
+assert.equal(gate("POST", "/api/trade-documents/123/export-xlsx", "finance"), false, "财务不能导出单据");
+assert.equal(gate("POST", "/api/trade-document-imports/analyze", "finance"), false, "财务不能导入识别单据");
+assert.equal(gate("POST", "/api/tools/shipments", "finance"), false, "财务不能建发货单");
+assert.equal(gate("POST", "/api/tools/shipments/sync-all", "finance"), false, "财务不能同步物流");
+assert.equal(gate("GET", "/api/tools/shipments", "finance"), true, "财务发货只读");
+assert.equal(gate("POST", "/api/files", "finance"), false, "财务不能上传文件");
+assert.equal(gate("DELETE", "/api/files/123", "finance"), false, "财务不能删文件");
+assert.equal(gate("GET", "/api/files", "finance"), true, "财务文件只读下载");
 assert.equal(evaluateRoleGate("GET", "/api/commission/calculations", "finance").rule, undefined, "提成接口已删除，不应再有角色闸规则");
 assert.equal(gate("GET", "/api/trade-documents", "finance"), true);
 assert.equal(gate("GET", "/api/reports/executive", "finance"), true);

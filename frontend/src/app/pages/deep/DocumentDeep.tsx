@@ -29,14 +29,16 @@ const DOC_TYPES: Array<[string, string]> = [
 
 export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNumber?: string; /** 上方单据搜索词（已防抖）：底部选择单据/选择订单随它同步筛选 */ searchTerm?: string }) {
   const { user } = useAuth();
+  // 财务收紧（2026-12-25 大哥定）：只看单据+投财务票，导入识别/制作/导出不露。
+  const isFinance = user?.role === "finance";
   const [tab, setTab] = useState<Tab>("ops");
   return (
-    <Card title="做单据" sub="PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走">
+    <Card title={isFinance ? "单据审批" : "做单据"} sub={isFinance ? "选一张待审单据，核对金额条款后投财务票；制作与导出由销售完成" : "PI 是形式发票（报价确认单），CI 是商业发票（出货收款单）。按 1 选单据 → 2 送审批 → 3 导出发送的顺序走"}>
       <div className="deep-grid">
         <DeepTabs
           tabs={[
-            { key: "ops", label: "做单据（审批导出）" },
-            { key: "import", label: "导入识别" },
+            { key: "ops", label: isFinance ? "单据审批" : "做单据（审批导出）" },
+            ...(isFinance ? [] : [{ key: "import" as Tab, label: "导入识别" }]),
             ...(user?.role === "super_admin" ? [{ key: "assets" as Tab, label: "公司抬头" }] : []),
             { key: "history", label: "历史记录" },
           ]}
@@ -44,7 +46,7 @@ export function DocumentDeep({ locateNumber = "", searchTerm = "" }: { locateNum
           onChange={setTab}
         />
         {tab === "ops" && <OpsTab locateNumber={locateNumber} searchTerm={searchTerm} />}
-        {tab === "import" && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
+        {tab === "import" && !isFinance && <><p className="deep-notice">客户发来的报价文件或单据照片，上传后系统读出内容，你核对没错再变成正式单据。</p><ImportTab /></>}
         {tab === "assets" && user?.role === "super_admin" && <><p className="deep-notice">这里管我方公司抬头、印章、签名，填一次，以后每张单据自动带上。</p><AssetsTab /></>}
         {tab === "history" && <><p className="deep-notice">以前做过的单据和报过的价都在这里，只看不改，方便回查当时报了多少。</p><HistoryTab /></>}
       </div>
@@ -58,13 +60,15 @@ function useDocs() {
 
 function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string; searchTerm?: string }) {
   const { user } = useAuth();
+  const isFinance = user?.role === "finance";
   const docsQ = useDocs();
-  const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), []);
-  const dealsQ = useLoader(() => apiClient<AnyObj>("/api/deals"), []);
+  // 财务不请求模板/商机/素材（商机接口财务 403，只留投票所需单据与订单）。
+  const templatesQ = useLoader(() => apiClient<AnyObj>("/api/trade-document-templates"), [], !isFinance);
+  const dealsQ = useLoader(() => apiClient<AnyObj>("/api/deals"), [], !isFinance);
   const ordersQ = useLoader(() => apiClient<AnyObj>(`/api/orders?page=1&pageSize=100${searchTerm ? `&q=${encodeURIComponent(searchTerm)}` : ""}`), [searchTerm]);
   const dealOptions = asArr(dealsQ.data?.deals);
   const orderOptions = asArr(ordersQ.data?.orders);
-  const assetsQ = useLoader(() => apiClient<AnyObj>("/api/document-assets"), []);
+  const assetsQ = useLoader(() => apiClient<AnyObj>("/api/document-assets"), [], !isFinance);
   const docs = asArr(docsQ.data?.documents);
   // 底部「选择单据」随上方搜索同步：同后端列表口径（单号/客户/标题/类型/状态）筛选，
   // 当前选中不在筛选结果里时自动落到第一张匹配的，不再停在搜索外的单据上。
@@ -140,8 +144,8 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
       <Notice text={notice} error={error || docsQ.error} />
       {visibleDocs.length === 0 ? (
         <div className="empty-inline">{docs.length === 0
-          ? "还没有单据——先在上方新建一张，或到「导入识别」把客户发来的文件变成单据；下方也能从商机/订单直接生成。"
-          : `上方搜索「${searchTerm}」没有匹配的单据，清空搜索可看全部；下方仍可从商机/订单直接生成。`}</div>
+          ? (isFinance ? "还没有单据——销售制作送审后会出现在这里。" : "还没有单据——先在上方新建一张，或到「导入识别」把客户发来的文件变成单据；下方也能从商机/订单直接生成。")
+          : (isFinance ? `上方搜索「${searchTerm}」没有匹配的单据，清空搜索可看全部。` : `上方搜索「${searchTerm}」没有匹配的单据，清空搜索可看全部；下方仍可从商机/订单直接生成。`)}</div>
       ) : (
         <>
           <Field label={searchTerm ? `选择单据（已按上方搜索「${searchTerm}」筛选 ${visibleDocs.length} 张）` : "选择单据"}>
@@ -165,13 +169,13 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
             ]} />
           )}
           <div className="deep-item deep-grid">
-            <strong>第 2 步：送审批</strong><p className="deep-notice">单据要财务、销售主管、老板三个人都点头才能发给客户，防止报价写错。</p>
+            <strong>{isFinance ? "审批投票" : "第 2 步：送审批"}</strong><p className="deep-notice">单据要财务、销售主管、老板三个人都点头才能发给客户，防止报价写错。</p>
             <Field label="审批备注 / 驳回原因（驳回必填）">
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：金额与商机一致 / 单价与报价不符请修正" />
             </Field>
             <p className="deep-notice">三方审批：财务、销售主管、老板各投一票（三个不同账号），集齐才通过；提交人不能自批，管理员不顶票。任一票驳回即驳回。</p>
             <RowActions>
-              {doc && ["draft", "ready", "rejected"].includes(s(doc.status)) && (
+              {!isFinance && doc && ["draft", "ready", "rejected"].includes(s(doc.status)) && (
                 <SmallButton disabled={!!busy} onClick={() => void act("submit", async () => { await post("submit-approval", { note }); return "已提交审批，等财务、销售主管、老板三方投票。"; })}>提交审批</SmallButton>
               )}
               {doc && s(doc.status) === "pending_approval" && canCastTripleVote(user, (doc.approvalVotes as TripleApprovalVote[] | undefined) || [], [s(doc.submittedBy), s(doc.ownerId)]) && (
@@ -190,6 +194,7 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
               )}
             </RowActions>
           </div>
+          {!isFinance && (
           <div className="deep-item deep-grid">
             <strong>换一种单据 / 改一版</strong><p className="deep-notice">比如形式发票 PI 确认后换成商业发票 CI；改内容就另存新版本，老版本留底。</p>
             <div className="deep-cols">
@@ -210,6 +215,8 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
               })}>另存新版本（修订）</SmallButton>
             </RowActions>
           </div>
+          )}
+          {!isFinance && (
           <div className="deep-item deep-grid">
             <strong>第 3 步：发给客户后登记</strong>
             <p className="deep-notice">后端发送接口只登记「通过什么渠道发给了谁」，不会真的发邮件或 WhatsApp；真发请走邮件中心/WhatsApp 页，发完回来登记。</p>
@@ -234,6 +241,8 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
               })}>登记发送记录</SmallButton>
             </RowActions>
           </div>
+          )}
+          {!isFinance && (
           <div className="deep-item deep-grid">
             <strong>下载成文件</strong><p className="deep-notice">把单据下载成 Excel 或 PDF，拿去发客户或打印。预览随时可看，正式导出必须三方审批通过。</p>
             {doc && !["approved", "exported"].includes(s(doc.status)) && (
@@ -302,8 +311,10 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
               })}>创建正式 PDF 导出任务</SmallButton>
             </RowActions>
           </div>
+          )}
         </>
       )}
+      {!isFinance && (
       <div className="deep-item deep-grid">
         <strong>从商机/订单直接生成单据</strong><p className="deep-notice">不用手填：选一个商机或订单，系统把客户、产品、金额自动填成形式发票 PI 或商业发票 CI。</p>
         <div className="deep-cols">
@@ -360,6 +371,7 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
           })}>导出报关资料 Excel</SmallButton>
         </RowActions>
       </div>
+      )}
     </div>
   );
 }

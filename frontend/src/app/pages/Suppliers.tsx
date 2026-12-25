@@ -210,7 +210,7 @@ export function Suppliers() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 && total === 0 ? (
-          <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint="先录入一家供应商试试。" action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建供应商</Button> : undefined} />
+          <ListEmptyState noun="供应商" keyword={keyword} onClear={() => setKeyword("")} title="还没有供应商" hint={canWrite ? "先录入一家供应商试试。" : "供应商录入后会出现在这里，财务只读。"} action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建供应商</Button> : undefined} />
         ) : (
           <Table<Supplier>
             columns={[

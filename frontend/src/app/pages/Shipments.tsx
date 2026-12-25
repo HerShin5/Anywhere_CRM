@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { apiClient } from "../api";
-import { invalidateQueries, invalidateRelated, useQuery } from "../store";
+import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, useDebouncedValue, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { confirmDialog } from "../components/Confirm";
@@ -85,6 +85,9 @@ const EMPTY_FORM: FormState = {
 };
 
 export function Shipments() {
+  const { user } = useAuth();
+  // 财务收紧（2026-12-25）：发货只读，新建/编辑/删除/同步物流隐藏。
+  const canWrite = ["sales", "manager", "admin", "super_admin"].includes(user?.role || "");
   const toast = useToast();
   const [keyword, setKeyword] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -251,10 +254,12 @@ export function Shipments() {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <RefreshButton onRefresh={async () => { invalidateRelated("shipments"); await q.refetch(); }} />
-          <Button magnetic onClick={syncAll} disabled={syncing}>
-            {syncing ? "同步中…" : "同步全部物流"}
-          </Button>
-          <Button magnetic onClick={openCreate}>新建发货单</Button>
+          {canWrite && (<>
+            <Button magnetic onClick={syncAll} disabled={syncing}>
+              {syncing ? "同步中…" : "同步全部物流"}
+            </Button>
+            <Button magnetic onClick={openCreate}>新建发货单</Button>
+          </>)}
         </div>
       </div>
 
@@ -273,7 +278,7 @@ export function Shipments() {
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : rows.length === 0 && total === 0 ? (
-          <ListEmptyState noun="发货单" keyword={keyword} onClear={() => setKeyword("")} title="还没有发货单" hint="订单发货后，在这里跟踪承运商物流状态；也可以手工建。" action={<Button variant="subtle" onClick={openCreate}>新建发货单</Button>} />
+          <ListEmptyState noun="发货单" keyword={keyword} onClear={() => setKeyword("")} title="还没有发货单" hint={canWrite ? "订单发货后，在这里跟踪承运商物流状态；也可以手工建。" : "发货单由销售建立后会出现在这里。"} action={canWrite ? <Button variant="subtle" onClick={openCreate}>新建发货单</Button> : undefined} />
         ) : (
           <Table<Shipment>
             columns={[
@@ -299,8 +304,10 @@ export function Shipments() {
                 label: "操作",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
-                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
-                    <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                    {canWrite ? (<>
+                      <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
+                      <button className="btn btn-ghost" onClick={() => remove(r)}>删除</button>
+                    </>) : <span style={{ color: "var(--muted)", fontSize: 13 }}>只读</span>}
                   </span>
                 ),
               },
