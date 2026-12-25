@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SessionUser } from "./types.js";
 import { callAiModel } from "./ai-model-runtime.js";
-import { getAiConfig } from "./server-core.js";
+import { getAiStewardConfig } from "./server-core.js";
 import {
   deleteModuleRecord,
   persistModuleRecord,
@@ -306,7 +306,7 @@ export async function parseStewardIntent(
   instruction: string,
   user: SessionUser
 ): Promise<StewardParsedIntent> {
-  const config = getAiConfig(user);
+  const config = getAiStewardConfig(user);
   if (!config?.enabled || !config.apiKey || !config.baseUrl || !config.model) {
     throw new Error("AI 管家未开通：还没配置 AI 模型，配好后才能用一句话操作 CRM；其他功能不受影响。");
   }
