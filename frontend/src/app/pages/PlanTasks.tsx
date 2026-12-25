@@ -122,19 +122,22 @@ export function PlanTasks() {
     setFormError("");
     setSaving(true);
     try {
+      let saved: { task: PlanTask };
       if (editing) {
-        await apiClient(`/api/plan-tasks/${encodeURIComponent(editing.id)}`, {
+        saved = await apiClient(`/api/plan-tasks/${encodeURIComponent(editing.id)}`, {
           method: "PATCH",
           body: JSON.stringify({ ...form, title: form.title.trim() }),
         });
       } else {
-        await apiClient("/api/plan-tasks", {
+        saved = await apiClient("/api/plan-tasks", {
           method: "POST",
           body: JSON.stringify({ ...form, title: form.title.trim() }),
         });
       }
       closeModal();
       setForm(emptyForm);
+      setKeyword(""); setStatusFilter("all");
+      if (saved.task) q.setData((prev) => prev ? { tasks: [saved.task, ...prev.tasks.filter((t) => t.id !== saved.task.id)] } : prev);
       await refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "保存失败");

@@ -7,7 +7,7 @@
  * 编辑走 PATCH /api/trade-documents/:id（须发完整单据体；已审批/已导出的单据后端会 409 拒绝，
  * 请另存新版本）。新建走 POST /api/trade-documents（标题、单据号、出单日期、至少一行明细必填；
  * 卖方公司由单据默认配置补齐，未配置时后端会 400 提示）。
- * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内只放「删除说明」，
+ * BACKEND GAP：后端没有 DELETE /api/trade-documents/:id，单据删不掉——页内只放「作废删除」，
  * 点开先说清删不了，不让用户先确认删除、最后才被告知。
  */
 import { useEffect, useState } from "react";
@@ -22,9 +22,10 @@ import { useRoute } from "../router";
 import { DocumentDeep } from "./deep/DocumentDeep";
 import { TripleApprovalProgress, type TripleApprovalVote } from "../components/TripleApproval";
 import { formatMoney } from "../currency";
+import { confirmDialog } from "../components/Confirm";
 
 type DocumentType = "PI" | "CI" | "PO" | "CUSTOMS" | "PL" | "CONTRACT" | "QUOTATION" | "COO" | "SHIPPING";
-type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
+type DocumentStatus = "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported" | "voided";
 
 interface TradeDocumentItem {
   product?: string;
@@ -69,6 +70,7 @@ const STATUS_LABEL: Record<DocumentStatus, string> = {
   approved: "已通过",
   rejected: "已驳回",
   exported: "已导出",
+  voided: "已作废",
 };
 
 const STATUS_TONE: Record<DocumentStatus, "muted" | "amber" | "green" | "rose"> = {
@@ -78,6 +80,7 @@ const STATUS_TONE: Record<DocumentStatus, "muted" | "amber" | "green" | "rose"> 
   approved: "green",
   rejected: "rose",
   exported: "green",
+  voided: "muted",
 };
 
 function totalAmount(doc: TradeDocument): number {
@@ -272,10 +275,15 @@ export function Documents() {
     }
   };
 
-  // BACKEND GAP：后端没有 DELETE /api/trade-documents/:id。按钮就叫「删除说明」，
-  // 点开立刻说清删不了，不先弹删除确认骗用户点完才知道。
-  const showDeleteUnavailable = (d: TradeDocument) => {
-    toast.error(`单据「${d.number}」现在不能删除。填错了先点「编辑」改对；已审批或已导出的单据不要覆盖，请另存新版本。`);
+  const voidDoc = async (d: TradeDocument) => {
+    if (!await confirmDialog(`作废单据「${d.number}」吗？作废后不能送审/导出，记录保留可查。`, { danger: true })) return;
+    try { await apiClient(`/api/trade-documents/${encodeURIComponent(d.id)}/void`, { method: "POST", body: JSON.stringify({ reason: "管理员作废" }) }); await refresh(); toast.success("单据已作废。"); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "作废失败"); }
+  };
+  const deleteDoc = async (d: TradeDocument) => {
+    if (!await confirmDialog(`确定删除单据「${d.number}」吗？删除后无法恢复。`, { danger: true })) return;
+    try { await apiClient(`/api/trade-documents/${encodeURIComponent(d.id)}`, { method: "DELETE" }); await refresh(); toast.success("单据已删除。"); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "删除失败"); }
   };
 
   return (
@@ -341,8 +349,9 @@ export function Documents() {
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
                     {canWriteDoc ? (<>
-                      <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>
-                      <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>
+                      {r.status !== "voided" && <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>}
+                      {r.status !== "voided" && <button className="btn btn-ghost" onClick={() => void voidDoc(r)}>作废</button>}
+                      {(r.status === "voided" || r.status === "draft" || r.status === "rejected") && <button className="btn btn-ghost" onClick={() => void deleteDoc(r)}>删除</button>}
                     </>) : <span style={{ color: "var(--muted)", fontSize: 13 }}>只读</span>}
                   </span>
                 ),

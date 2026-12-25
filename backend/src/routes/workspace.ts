@@ -373,6 +373,19 @@ export function registerWorkspaceRoutes(app: Express) {
     res.status(created ? 201 : 200).json({ report: publicDailyReport(report), created });
   }));
 
+  app.delete("/api/daily-reports/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const index = store.dailyReports.findIndex((item) => item.id === req.params.id);
+    const report = index >= 0 ? store.dailyReports[index] : null;
+    if (!report || !canViewDailyReport(req.user!, report)) { res.status(404).json({ message: "日报不存在或无权删除" }); return; }
+    if (report.ownerId !== req.user!.id && req.user!.role !== "admin" && req.user!.role !== "super_admin") { res.status(403).json({ message: "只能删除自己的日报" }); return; }
+    store.dailyReports.splice(index, 1);
+    store.dailyReportComments = store.dailyReportComments.filter((c) => c.reportId !== report.id);
+    await store.persist();
+    await auditOpLogged(store, req.user!, "删除日报", `删除日报「${report.reportDate}」`, { objectLabel: report.reportDate, objectHref: "#/daily-reports" });
+    res.json({ ok: true, id: report.id });
+  }));
+
   app.get("/api/daily-reports/:id", requireAuth, (req, res) => {
     const report = getStore().dailyReports.find((item) => item.id === req.params.id);
     if (!report || !canViewDailyReport(req.user!, report)) {
@@ -1821,5 +1834,17 @@ export function registerWorkspaceRoutes(app: Express) {
     await store.persist();
     await auditOpLogged(store, req.user!, reminder.enabled ? "启用提醒规则" : "停用提醒规则", `${reminder.enabled ? "启用" : "停用"}提醒规则「${reminder.title}」`, { objectLabel: reminder.title, objectHref: "#/reminders" });
     res.json({ reminder });
+  }));
+
+  app.delete("/api/reminders/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const index = store.reminders.findIndex((item) => item.id === req.params.id);
+    const reminder = index >= 0 ? store.reminders[index] : null;
+    if (!reminder || !canSeeOwner(req.user!, reminder.ownerId, reminder.teamId)) { res.status(404).json({ message: "提醒规则不存在" }); return; }
+    if (!hasIamPermission(req.user, "reminder.manage")) { res.status(403).json({ message: "当前账号没有维护提醒规则的权限" }); return; }
+    store.reminders.splice(index, 1);
+    await store.persist();
+    await auditOpLogged(store, req.user!, "删除提醒规则", `删除提醒规则「${reminder.title}」`, { objectLabel: reminder.title, objectHref: "#/reminders" });
+    res.json({ ok: true, id: reminder.id });
   }));
 }

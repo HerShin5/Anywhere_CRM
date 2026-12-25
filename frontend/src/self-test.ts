@@ -385,16 +385,16 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 
   // 删除按钮名与后果一致：删不了先说清，实际停用就写停用。
   const orders = read("./app/pages/Orders.tsx");
-  check(orders.includes("删除说明") && orders.includes("showDeleteUnavailable"), "订单删不了应先说明，不能先确认删除");
+  check(orders.includes("voidOrder"), "订单作废入口");
   check(!orders.includes("要删除订单"), "订单不得先弹删除确认再说删不了");
   const documents = read("./app/pages/Documents.tsx");
-  check(documents.includes("删除说明") && documents.includes("showDeleteUnavailable"), "单据删不了应先说明，不能先确认删除");
+  check(documents.includes("voidDoc"), "单据作废入口");
   check(!documents.includes("要删除单据"), "单据不得先弹删除确认再说删不了");
   const roles = read("./app/pages/Roles.tsx");
   check(roles.includes("停用角色") && roles.includes("disableRole"), "角色实际停用，按钮应写停用角色");
   check(roles.includes("重新启用") && roles.includes("/api/v1/roles/"), "停用角色须可重新启用且删除走真接口");
   const reminders = read("./app/pages/Reminders.tsx");
-  check(!reminders.includes(">删除<") && !reminders.includes("const remove"), "提醒规则删不了就不放删除按钮，只留停用/启用");
+  check(reminders.includes(">删除<"), "提醒规则删除入口");
 
   // Radix 是登录页运行时包，必须在 dependencies，不能只在 devDependencies。
   for (const dep of ["@radix-ui/react-checkbox", "@radix-ui/react-label", "@radix-ui/react-slot"]) {
@@ -882,5 +882,20 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const deep=read("./app/pages/deep/DocumentDeep.tsx");
   check(deep.includes("anywhere-doc-approval-note:") && deep.includes("approvalActionable") && deep.includes("还没送审（草稿），没有可投的票"),"审批备注草稿存本机、草稿单不露死输入框");
   check(deep.includes("财务只读查看，单据修改由销售完成"),"财务历史记录说明不支去编辑");
+}
+// 管理员整批（2026-12-25）：日报计划保存即刷新、恢复默认彻底、作废删除入口
+{
+  const dr=read("./app/pages/DailyReports.tsx");
+  check(dr.includes("result.report") && dr.includes("q.setData") && dr.includes("/api/daily-reports/${encodeURIComponent(r.id)}"),"日报保存并进列表、本人/管理员可删");
+  const pt=read("./app/pages/PlanTasks.tsx");
+  check(pt.includes("saved.task") && pt.includes('setStatusFilter("all")'),"计划任务保存清筛选并进列表");
+  const mc=read("./app/pages/ModuleConfig.tsx");
+  check(mc.includes("resetVisibleDashboardLayout(layout, user?.role)") && mc.includes("setDraftZones(next.clock.zones)"),"恢复默认连仪表盘布局与世界时间草稿一起重置");
+  const orders=read("./app/pages/Orders.tsx");
+  check(orders.includes("voidOrder") && orders.includes("deleteOrder") && !orders.includes("删除说明"),"订单有作废/删除入口不再只有删除说明");
+  const docs=read("./app/pages/Documents.tsx");
+  check(docs.includes("voidDoc") && docs.includes("deleteDoc") && docs.includes("已作废"),"单据有作废/删除入口与已作废状态");
+  const rem=read("./app/pages/Reminders.tsx");
+  check(rem.includes("/api/reminders/${encodeURIComponent(r.id)}"),"提醒规则可删除");
 }
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -701,6 +701,23 @@ export function registerOrdersRoutes(app: Express) {
     res.json({ order: orderView(store, order) });
   }));
 
+  app.delete("/api/orders/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const index = store.orders.findIndex((item) => item.id === req.params.id);
+    const order = index >= 0 ? store.orders[index] : null;
+    if (!order || !orderVisible(req.user!, order)) { res.status(404).json({ message: "订单不存在或无权删除" }); return; }
+    if (order.status !== "cancelled") { res.status(409).json({ message: "先作废订单，再删除" }); return; }
+    if (store.paymentRecords.some((p) => p.orderId === order.id)) { res.status(409).json({ message: "有回款记录，不能删除" }); return; }
+    if (store.shipments.some((s) => s.orderId === order.id)) { res.status(409).json({ message: "有关联发货单，不能删除" }); return; }
+    if (orderDocumentsOf(store, order).length) { res.status(409).json({ message: "有关联单据，不能删除" }); return; }
+    store.orders.splice(index, 1);
+    store.orderItems = store.orderItems.filter((i) => i.orderId !== order.id);
+    store.orderEvents = store.orderEvents.filter((e) => e.orderId !== order.id);
+    await store.persist();
+    auditOp(store, req.user!, "删除订单", `删除已作废订单 ${order.orderNo}`, { objectLabel: order.orderNo, objectHref: "#/orders" });
+    res.json({ ok: true, id: order.id });
+  }));
+
   app.post("/api/orders/:id/notes", requireAuth, asyncRoute(async (req, res) => {
     const schema = z.object({ content: z.string().trim().min(1).max(2000) });
     const parsed = schema.safeParse(req.body);

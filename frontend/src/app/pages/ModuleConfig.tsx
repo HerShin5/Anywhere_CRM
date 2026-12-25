@@ -153,7 +153,13 @@ export function ModuleConfig() {
   }
 
   function handleReset() {
-    resetModuleConfig();
+    // 恢复默认须彻底：样式/配色/时钟之外，仪表盘布局也回默认，
+    // 世界时间草稿跟上，否则蜜桃/暖调等旧样子在布局与草稿里残留。
+    const next = resetModuleConfig();
+    setDraftZones(next.clock.zones);
+    const layoutNext = resetVisibleDashboardLayout(layout, user?.role);
+    applyDashboardLayout(layoutNext);
+    saveDashboardLayout(layoutNext);
     toast.success("已恢复默认配置");
   }
 

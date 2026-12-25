@@ -5113,7 +5113,7 @@ export interface TradeDocument {
   notes: string;
   language: "EN" | "ES" | "RU" | "AR" | "ZH";
   templateStyle: "executive" | "classic" | "compact" | "indigo" | "emerald" | "rose" | "slate" | "amber" | "longtec" | "custom-b";
-  status: "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported";
+  status: "draft" | "ready" | "pending_approval" | "approved" | "rejected" | "exported" | "voided";
   approvalNote?: string;
   approvedAt?: string;
   approvedBy?: string;
