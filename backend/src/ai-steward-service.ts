@@ -21,8 +21,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SessionUser } from "./types.js";
-import { callAiModel } from "./ai-model-runtime.js";
-import { getAiStewardConfig } from "./server-core.js";
+import { callAiModel, withFriendlyAiHttpError } from "./ai-model-runtime.js";
+import { getAiStewardConfigs } from "./server-core.js";
 import {
   deleteModuleRecord,
   persistModuleRecord,
@@ -306,8 +306,9 @@ export async function parseStewardIntent(
   instruction: string,
   user: SessionUser
 ): Promise<StewardParsedIntent> {
-  const config = getAiStewardConfig(user);
-  if (!config?.enabled || !config.apiKey || !config.baseUrl || !config.model) {
+  const configs = getAiStewardConfigs(user)
+    .filter((item) => item.enabled && item.apiKey && item.baseUrl && item.model);
+  if (!configs.length) {
     throw new Error("AI 管家未开通：还没配置 AI 模型，配好后才能用一句话操作 CRM；其他功能不受影响。");
   }
 
@@ -322,7 +323,22 @@ export async function parseStewardIntent(
 
   // 意图 JSON 很短：限输出长度让慢模型少生成、少超时；后端给满 120 秒，
   // 前端聊天请求同步放宽到 150 秒（旧前端 30 秒先掐断，模型还没回就报超时）。
-  const result = await callAiModel(config, prompt, 2000, undefined, 120_000, 400);
+  // 多份可用配置时逐个试：上游 404/429/5xx（渠道下线、限流、故障）自动换下一份，
+  // 全失败才把最后一份的人话报错抛给用户（2026-12-25 中转站全部模型 404 实测）。
+  let result = "";
+  let lastError: unknown = null;
+  for (const config of configs) {
+    try {
+      result = await callAiModel(config, prompt, 2000, undefined, 120_000, 400);
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      const status = Number((error as { httpStatus?: unknown })?.httpStatus || 0);
+      if (![404, 429].includes(status) && status < 500) throw withFriendlyAiHttpError(error);
+    }
+  }
+  if (lastError) throw withFriendlyAiHttpError(lastError);
   const text = result.trim();
 
   // 提取 JSON（可能被 markdown 包裹）

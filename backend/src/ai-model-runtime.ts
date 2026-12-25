@@ -6,6 +6,7 @@ import {
 } from "./ai-web-search-policy.js";
 import {
   ProviderContractError,
+  ProviderHttpStatusError,
   providerHttpStatusError,
   type LeadQuery,
   type RawLead
@@ -85,6 +86,30 @@ export function withFriendlyAiTimeout(error: unknown, timeoutMs: number): unknow
     );
   }
   return error;
+}
+
+/**
+ * 上游 HTTP 错误转人话（2026-12-25 实测：中转站 /models 正常、模型也在名单里，
+ * 但 chat/completions 对全部模型回 404 "model or endpoint is unavailable"，
+ * 是上游渠道下线/分组没开通，不是地址或模型名填错）。
+ * 旧文案只剩「AI 模型 HTTP 404」，用户无从下手。
+ * 保留 httpStatus/upstream 字段，兼容重试与多配置兜底判定。
+ */
+export function withFriendlyAiHttpError(error: unknown): unknown {
+  if (!(error instanceof ProviderHttpStatusError)) return error;
+  const upstream = error.upstreamMessage ? `上游原话：${error.upstreamMessage}。` : "";
+  const text = error.httpStatus === 404
+    ? `AI 模型上游返回 404：当前模型或接口在上游不可用。${upstream}`
+      + "地址和模型名没填错时，多半是中转站该模型渠道暂时下线或当前分组没开通，"
+      + "请超级管理员在「AI 配置」换个模型或换中转站，或等上游恢复后再试。"
+    : `${aiHttpErrorMessage(error.httpStatus)}（HTTP ${error.httpStatus}）。${upstream}`;
+  const friendly = new Error(text) as Error & {
+    httpStatus: number; upstreamCode: string; upstreamMessage: string;
+  };
+  friendly.httpStatus = error.httpStatus;
+  friendly.upstreamCode = error.upstreamCode;
+  friendly.upstreamMessage = error.upstreamMessage;
+  return friendly;
 }
 
 export async function callAiModel(
