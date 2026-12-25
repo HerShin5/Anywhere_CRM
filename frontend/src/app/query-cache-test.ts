@@ -36,7 +36,7 @@ let nextResponse = { status: 200, body: {} as unknown };
 });
 
 const { apiClient } = await import("./api");
-const { getCacheEntry, peekQueryCache, invalidateQueries } = await import("./query-cache");
+const { getCacheEntry, peekQueryCache, invalidateQueries, setCacheIdentity } = await import("./query-cache");
 
 function seedPreviousAccountCache() {
   getCacheEntry("customers").data = [{ company: "上一账号的测试客户" }];
@@ -88,5 +88,16 @@ getCacheEntry("customers").updatedAt = Date.now();
 invalidateQueries("customers");
 assert.ok(peekQueryCache("customers"), "失效后旧数据应保留占位");
 assert.equal(getCacheEntry("customers").updatedAt, 0, "失效后应标过期触发重取");
+
+// 7) 缓存按会话身份隔离：切账号/改角色后同 key 不命中旧条目
+setCacheIdentity("user-a:manager");
+getCacheEntry("reports-executive-2026-12").data = { customers: 7 };
+assert.ok(peekQueryCache("reports-executive-2026-12"), "本身份缓存应命中");
+setCacheIdentity("user-b:finance");
+assert.equal(peekQueryCache("reports-executive-2026-12"), null, "切财务后报表缓存不得串旧账号数字");
+getCacheEntry("reports-executive-2026-12").data = { customers: 0 };
+invalidateQueries("reports");
+assert.equal(getCacheEntry("reports-executive-2026-12").updatedAt, 0, "身份隔离后前缀失效仍按原始key匹配");
+setCacheIdentity(null);
 
 console.log("query-cache-test: 401/登录成功清缓存、同用户不清、失效保留旧数，全部通过");

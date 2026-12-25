@@ -99,10 +99,17 @@ export function Dashboard() {
   // 切账号串到上一角色的空/满数据。财务 KPI 改看订单/单据/待三方审批。
   const isFinance = user?.role === "finance";
   const customers = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
+  // 403 兜底：角色判定万一与后端闸不一致（如旧包/角色码变化），线索/商机
+  // 按空处理、仪表盘照常出财务数，不整页「加载失败」。
+  const emptyOn403 = <T,>(p: Promise<T>, empty: T): Promise<T> =>
+    p.catch((err) => {
+      if (err && typeof err === "object" && (err as { status?: unknown }).status === 403) return empty;
+      throw err;
+    });
   const leads = useQuery(`dashboard-leads-v3-${user?.role ?? "none"}`, () =>
-    isFinance ? Promise.resolve({ leads: [], total: 0 }) : api.leads.list());
+    isFinance ? Promise.resolve({ leads: [], total: 0 }) : emptyOn403(api.leads.list(), { leads: [], total: 0 }));
   const deals = useQuery(`dashboard-deals-v2-${user?.role ?? "none"}`, () =>
-    isFinance ? Promise.resolve({ deals: [], events: [] }) : api.deals.list());
+    isFinance ? Promise.resolve({ deals: [], events: [] }) : emptyOn403(api.deals.list(), { deals: [], events: [] }));
   const financeOrders = useQuery(`dashboard-finance-orders-${user?.role ?? "none"}`, () =>
     isFinance
       ? apiClient<{ orders: unknown[]; total?: number }>("/api/orders?page=1&pageSize=5")
