@@ -2224,8 +2224,8 @@ select.input {
 
 /* 全量模拟修复（2026-12-13）：侧栏/铃铛/页签/手风琴/Toast/骨架/按钮 */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.btn-spinner { --dot-lift: -3px; display: inline-flex; gap: 4px; align-items: flex-end; height: 9px; flex: none; }
-.btn-spinner i { width: 4.5px; height: 4.5px; background: currentColor; }
+.btn-spinner { --dot-lift: -4px; display: inline-flex; gap: 3px; align-items: flex-end; height: 10px; flex: none; margin-left: 1px; }
+.btn-spinner i { width: 5px; height: 5px; background: currentColor; animation-duration: .9s; }
 .btn.is-busy { opacity: .75; cursor: wait; padding-inline: 12px; gap: 4px; }
 .btn:disabled { cursor: not-allowed; }
 .nav-item-label, .nav-group-label, .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2251,7 +2251,7 @@ select.input {
 .skeleton-wrap { min-height: 120px; }
 .skeleton-row { min-height: 18px; }
 .spinner { min-height: 12px; }
-@media (prefers-reduced-motion: reduce) { .btn-spinner i, .spinner i { animation: none; opacity: .7; } .acc-body-inner { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner i { animation: none; opacity: .7; } .btn-spinner i { animation-name: dot-bounce !important; animation-duration: .9s !important; animation-iteration-count: infinite !important; animation-play-state: running !important; } .acc-body-inner { transition: none; } }
 
 /* 侧栏底部当前项裁切（2026-12-13 复查）：flex 子项不压缩、滚动区底部留白 */
 .sidebar .nav { scroll-padding-bottom: 16px; padding-bottom: 16px; }

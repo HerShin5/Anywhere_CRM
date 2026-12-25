@@ -361,7 +361,7 @@ export function TrainingPage() {
           </div>
           <div className="training-actions">
             <button className="button primary" disabled={trainMutation.isPending || (isSuperAdmin && useAi && !aiProviderId)} onClick={() => trainMutation.mutate()}>
-              {trainMutation.isPending ? <Spinner /> : <Wand2 size={16} />} {trainMutation.isPending ? `提炼中… ${trainElapsed}s` : "开始训练"}
+              {trainMutation.isPending ? <Spinner /> : <Wand2 size={16} />} {trainMutation.isPending ? `提炼中 ${trainElapsed}s` : "开始训练"}
             </button>
             <span className="training-hint">训练不会修改或删除任何聊天记录。走 CLI / AI 提炼时可能需要几十秒。</span>
           </div>

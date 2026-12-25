@@ -2,7 +2,7 @@
  * 基础组件库（仿 Twenty 的 twenty-ui 定位：全应用共用的小组件）。
  * 样式只用 app.css 里的 CSS 变量，与旧主题 token 一致。
  */
-import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref, SelectHTMLAttributes } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as SelectPrimitive from "@radix-ui/react-select";
@@ -188,6 +188,26 @@ export function RefreshButton({ onRefresh, label = "刷新", small, disabled }: 
   );
 }
 
+/** 忙碌按钮只留一处三点（2026-12-25 大哥截图「••• 保存中…」前后重复）：
+ * 调用方文案自带省略号，Button 再自动加跳动三点就重复。统一由 Button
+ * 把文案尾巴的省略号剥掉，文案后只渲染一处会跳的三点，让人一眼看出进行中。 */
+function buttonText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(buttonText).join("");
+  if (isValidElement(node)) return buttonText((node.props as { children?: ReactNode }).children);
+  return "";
+}
+function stripBusyEllipsis(node: ReactNode): ReactNode {
+  if (typeof node === "string") return node.replace(/(?:…|\.\.\.)\s*$/, "");
+  if (Array.isArray(node)) return Children.map(node, stripBusyEllipsis);
+  if (isValidElement(node)) {
+    const children = (node.props as { children?: ReactNode }).children;
+    if (children === undefined) return node;
+    return cloneElement(node, undefined, stripBusyEllipsis(children));
+  }
+  return node;
+}
+
 export function Button({
   variant,
   magnetic,
@@ -201,8 +221,8 @@ export function Button({
 }) {
   // 取消/保存区分：没显式指定样式时，「取消」自动降为次要按钮，
   // 不再和橙色「保存」长得一模一样；显式 variant 的调用方不受影响。
-  const label = typeof props.children === "string" ? props.children : "";
-  const busy = /保存中|提交中|处理中|上传中|发送中|生成中|加载中|删除中|确认中|识别中|分析中|导入中|读取中|同步中/.test(label);
+  const label = buttonText(props.children).trim();
+  const busy = /(?:中|正在[^…]*)(?:…|\.\.\.)$/.test(label) || /^(?:保存中|提交中|处理中|上传中|发送中|生成中|加载中|删除中|确认中|识别中|分析中|导入中|读取中|同步中)$/.test(label);
   const danger = /^(删除|彻底删除|永久删除|清空|停用并删除)/.test(label);
   const resolvedVariant = variant ?? (label === "取消" ? "subtle" : danger ? "danger" : "primary");
   // 保存中定宽不变形（2026-12-24 大哥截图新增成员保存按钮变宽）：文案变长+三点
@@ -224,8 +244,8 @@ export function Button({
       onMouseLeave={onMouseLeave}
       className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""} ${props.className || ""}`}
     >
+      {busy ? stripBusyEllipsis(props.children) : props.children}
       {busy ? <span className="btn-spinner" aria-hidden="true"><i /><i /><i /></span> : null}
-      {props.children}
     </button>
   );
 }
