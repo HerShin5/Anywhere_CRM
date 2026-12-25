@@ -845,4 +845,13 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const detail=read("./app/components/CustomerDetail.tsx");
   check(detail.includes("!financeView && !c.ownerId") && detail.includes('currentRole !== "finance"'),"客户详情财务隐藏认领/编辑");
 }
+// 财务会话整批（2026-12-25）：缓存按 id:role 隔离防串数，仪表盘403不整页挂
+{
+  const qc=read("./app/query-cache.ts");
+  check(qc.includes("setCacheIdentity") && qc.includes("scopedKey"),"useQuery缓存按会话身份隔离，切账号不串报表数字");
+  const store=read("./app/store.tsx");
+  check(store.includes("setCacheIdentity(`${me.id}:${me.role}`)"),"会话确认先定缓存身份再放行页面");
+  const dash=read("./app/pages/Dashboard.tsx");
+  check(dash.includes("emptyOn403"),"仪表盘线索/商机403按空处理，不整页加载失败");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

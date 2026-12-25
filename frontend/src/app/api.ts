@@ -1,5 +1,5 @@
 import { clearSensitiveLocalStorage } from "../utils/session-cleanup";
-import { clearQueryCache } from "./query-cache";
+import { clearQueryCache, setCacheIdentity } from "./query-cache";
 
 /**
  * Service CRM 新前端数据层：仿 Refine 的 dataProvider 契约。
@@ -95,6 +95,7 @@ export async function apiClient<T>(path: string, init: RequestInit & { timeoutMs
       // 只清前者的话，同标签页换账号登录后会先看到上一账号的客户/线索
       // （缓存 key 不含用户）；主动登出有整页 reload，唯独这条路漏。
       clearSensitiveLocalStorage();
+      setCacheIdentity(null);
       clearQueryCache(false);
       window.location.hash = "#/login";
     }
@@ -104,6 +105,7 @@ export async function apiClient<T>(path: string, init: RequestInit & { timeoutMs
     // 登录成功再清一次：兜住没走 401 就换账号的路径（如会话被服务端
     // 换掉、或在登录页直接换人登录）。此时新账号还没取过数，清表无损；
     // 同用户正常使用不走登录接口，缓存不受影响。
+    setCacheIdentity(null);
     clearQueryCache(false);
   }
   return response.json() as Promise<T>;

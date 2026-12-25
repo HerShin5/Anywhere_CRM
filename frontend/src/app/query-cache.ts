@@ -17,18 +17,35 @@ export interface CacheEntry<T> {
 
 const cache = new Map<string, CacheEntry<unknown>>();
 
+// 缓存按会话身份隔离（2026-12-25 财务复验：同标签页切账号后报表数字、
+// 新建按钮时有时无，key 不含用户时旧账号条目会被新账号直接命中）。
+// AuthProvider 每次确认会话先 setCacheIdentity(id:role) 再放行页面；
+// 条目内部 key 带身份前缀，失效匹配仍按页面写的原始 key 前缀。
+let cacheIdentity = "anon";
+export function setCacheIdentity(identity: string | null) {
+  const next = identity || "anon";
+  if (next === cacheIdentity) return;
+  cacheIdentity = next;
+  // 身份变了旧条目全部作废，不留给新身份命中（通知让已挂页面重取）。
+  if (cache.size) { cache.clear(); notifyCacheInvalidated(); }
+}
+export function getCacheIdentity(): string { return cacheIdentity; }
+const scopedKey = (key: string) => `${cacheIdentity}\u0000${key}`;
+const unscopedKey = (key: string) => key.slice(key.indexOf("\u0000") + 1);
+
 export function getCacheEntry<T>(key: string): CacheEntry<T> {
-  let entry = cache.get(key) as CacheEntry<T> | undefined;
+  const scoped = scopedKey(key);
+  let entry = cache.get(scoped) as CacheEntry<T> | undefined;
   if (!entry) {
     entry = { data: null, error: null, updatedAt: 0, promise: null };
-    cache.set(key, entry as CacheEntry<unknown>);
+    cache.set(scoped, entry as CacheEntry<unknown>);
   }
   return entry;
 }
 
 /** 只读查看某 key 的缓存数据（不建条目）；供测试与排查用。 */
 export function peekQueryCache<T>(key: string): T | null {
-  return (cache.get(key)?.data as T | null | undefined) ?? null;
+  return (cache.get(scopedKey(key))?.data as T | null | undefined) ?? null;
 }
 
 const RELATED: Record<string, string[]> = {
@@ -50,7 +67,8 @@ export function invalidateRelated(entity: string) {
 }
 export function invalidateQueries(prefix?: string | string[]) {
   const prefixes = prefix === undefined ? undefined : Array.isArray(prefix) ? prefix : [prefix];
-  for (const [key, entry] of cache.entries()) {
+  for (const [scoped, entry] of cache.entries()) {
+    const key = unscopedKey(scoped);
     if (!prefixes || prefixes.some((item) => key.startsWith(item))) {
       // 只标过期、不删数据：刷新期间旧数先留着，新数回来再换。
       // 以前直接删条目，报表客户总数等辅助数字会先变「—」，

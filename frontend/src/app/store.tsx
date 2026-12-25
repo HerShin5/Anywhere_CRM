@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { api, baseRoleCode } from "./api";
 export { safeRandomUUID } from "./modules/shared";
 import type { User } from "./api";
-import { clearQueryCache, getCacheEntry, subscribeCacheInvalidated } from "./query-cache";
+import { clearQueryCache, getCacheEntry, setCacheIdentity, subscribeCacheInvalidated } from "./query-cache";
 import type { CacheEntry } from "./query-cache";
 
 export { invalidateQueries, invalidateRelated, subscribeCacheInvalidated } from "./query-cache";
@@ -38,10 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 在会话入口统一归一，路由/仪表盘/小工具/客户等所有判定同口径。
       const me = { ...rawMe, role: baseRoleCode(rawMe.role) || rawMe.role };
       if (lastUserIdRef.current !== me.id) clearQueryCache();
+      // 先定缓存身份再放行页面：key 按 id:role 隔离，切账号/改角色不串数。
+      setCacheIdentity(`${me.id}:${me.role}`);
       lastUserIdRef.current = me.id;
       setUser(me);
       return me;
     } catch {
+      setCacheIdentity(null);
       lastUserIdRef.current = null;
       setUser(null);
       return null;
