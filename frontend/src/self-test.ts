@@ -898,4 +898,9 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const rem=read("./app/pages/Reminders.tsx");
   check(rem.includes("/api/reminders/${encodeURIComponent(r.id)}"),"提醒规则可删除");
 }
+// 订单作废即时刷新+客户改名同步（2026-12-25 复验残留）
+{
+  const orders=read("./app/pages/Orders.tsx");
+  check(orders.includes('patchRow(o.id, { status: "cancelled" })') && orders.includes("dropRow(o.id)"),"订单作废/删除先并进列表，不等手动刷新");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -984,12 +984,19 @@ export function registerCustomersRoutes(app: Express) {
       normalizedBody.wonByDealId = "";
     }
     const oldCompany = customer.company;
+    const oldFullName = customer.companyFullName || "";
+    const oldBillingName = customer.billingName || "";
     Object.assign(customer, normalizedBody);
-    // 客户改名同步快照：company 改了而全名/开票名还是旧名（建档自动填的）
-    // 时一并改；订单上的 customerName 快照同步成新口径，不再显示旧名。
-    if (body.company && body.company !== oldCompany) {
-      if (body.companyFullName === undefined && (!customer.companyFullName || customer.companyFullName === oldCompany)) customer.companyFullName = body.company;
-      if (body.billingName === undefined && (!customer.billingName || customer.billingName === oldCompany)) customer.billingName = customer.companyFullName || body.company;
+    // 客户改名同步快照：company 改了而全名/开票名还是旧名（建档自动填的，
+    // 含表单把旧全名原样发回）时一并改；只改全名/开票名也同步。
+    // 订单/发货 customerName 快照同步成新口径，不再显示旧名；
+    // 有意填的不同开票名（不等于旧简称/旧全名）不动。
+    const companyChanged = Boolean(body.company && body.company !== oldCompany);
+    if (companyChanged) {
+      if (!customer.companyFullName || customer.companyFullName === oldCompany || (body.companyFullName === oldFullName && oldFullName === oldCompany)) customer.companyFullName = body.company!;
+      if (!customer.billingName || customer.billingName === oldCompany || customer.billingName === oldFullName && oldFullName === oldCompany) customer.billingName = customer.companyFullName || body.company!;
+    }
+    if (companyChanged || body.companyFullName !== undefined || body.billingName !== undefined) {
       const display = customer.billingName || customer.companyFullName || customer.company;
       store.orders.forEach((o) => { if (o.customerId === customer.id) o.customerName = display; });
       store.shipments.forEach((s) => { if ((s as { customerId?: string }).customerId === customer.id) s.customerName = display; });
