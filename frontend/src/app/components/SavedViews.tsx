@@ -74,7 +74,8 @@ export function SavedViewsBar({
       await apiClient(`/api/saved-views/${encodeURIComponent(view.id)}`, { method: "DELETE" });
       invalidateQueries(`saved-views-${scope}`);
       await q.refetch();
-      if (activeId === view.id) apply(null);
+      // 删掉正在用的视图只取消选中，当前筛选/范围保持不动（不能 apply 默认视图把「全部客户」重置回「我的客户」）。
+      if (activeId === view.id) setActiveId("default");
       toast.success(`视图「${view.name}」已删除。`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "删除视图失败");

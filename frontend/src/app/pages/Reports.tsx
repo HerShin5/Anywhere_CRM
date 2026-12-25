@@ -187,7 +187,7 @@ export function Reports() {
         <StatCard label="本月赢单率" value={winRate} sub={`风险商机 ${m?.riskDealCount ?? 0} 个`} />
       </div>
 
-      <Card title="商机漏斗">
+      <Card title="商机漏斗" sub={`截至 ${month} 月末各阶段商机（切月份漏斗跟着变）`}>
         {funnelRows.length === 0 ? (
           <EmptyState title="暂无漏斗数据" hint="新增或同步商机后，系统将自动生成漏斗快照。" />
         ) : (

@@ -873,4 +873,14 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const dash=read("./app/pages/Dashboard.tsx");
   check(dash.includes("financeCollections") && !dash.includes("见回款卡"),"财务仪表盘本月回款出真数，不支去看不存在的模块");
 }
+// 财务三小毛病（2026-12-25）：删视图不重置范围、漏斗随月份、审批备注草稿
+{
+  const sv=read("./app/components/SavedViews.tsx");
+  check(sv.includes('if (activeId === view.id) setActiveId("default")') && !sv.includes("if (activeId === view.id) apply(null)"),"删正在用的视图只取消选中，不重置客户范围");
+  const reports=read("./app/pages/Reports.tsx");
+  check(reports.includes("切月份漏斗跟着变"),"报表漏斗标注按所选月末统计");
+  const deep=read("./app/pages/deep/DocumentDeep.tsx");
+  check(deep.includes("anywhere-doc-approval-note:") && deep.includes("approvalActionable") && deep.includes("还没送审（草稿），没有可投的票"),"审批备注草稿存本机、草稿单不露死输入框");
+  check(deep.includes("财务只读查看，单据修改由销售完成"),"财务历史记录说明不支去编辑");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

@@ -126,6 +126,29 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
     });
   }, [doc]);
 
+  // 审批备注草稿按账号+单据存本机：切页签/刷新不丢，投票或送审成功后清掉。
+  // 以前备注只在内存里、又没有保存按钮，切到历史记录再回来就被清空。
+  const noteKey = doc && user ? `anywhere-doc-approval-note:${user.id}:${s(doc.id)}` : "";
+  const noteKeyRef = useRef("");
+  useEffect(() => {
+    if (!noteKey || noteKeyRef.current === noteKey) return;
+    noteKeyRef.current = noteKey;
+    try { setNote(localStorage.getItem(noteKey) || ""); } catch { setNote(""); }
+  }, [noteKey]);
+  const updateNote = (value: string) => {
+    setNote(value);
+    if (!noteKey) return;
+    try { value ? localStorage.setItem(noteKey, value) : localStorage.removeItem(noteKey); } catch { /* 本机存不了不挡填写 */ }
+  };
+  const clearNoteDraft = () => {
+    setNote("");
+    if (noteKey) { try { localStorage.removeItem(noteKey); } catch { /* ignore */ } }
+  };
+  const canSubmitApproval = Boolean(doc && !isFinance && ["draft", "ready", "rejected"].includes(s(doc.status)));
+  const canVoteApproval = Boolean(doc && s(doc.status) === "pending_approval"
+    && canCastTripleVote(user, (doc.approvalVotes as TripleApprovalVote[] | undefined) || [], [s(doc.submittedBy), s(doc.ownerId)]));
+  const approvalActionable = canSubmitApproval || canVoteApproval;
+
   async function act(key: string, fn: () => Promise<string>) {
     setBusy(key); setError(""); setNotice("");
     try { setNotice(await fn()); await docsQ.reload(); invalidateQueries("trade-documents"); invalidateQueries("approvals"); invalidateQueries("approval-tasks"); }
@@ -170,25 +193,36 @@ function OpsTab({ locateNumber = "", searchTerm = "" }: { locateNumber?: string;
           )}
           <div className="deep-item deep-grid">
             <strong>{isFinance ? "审批投票" : "第 2 步：送审批"}</strong><p className="deep-notice">单据要财务、销售主管、老板三个人都点头才能发给客户，防止报价写错。</p>
-            <Field label="审批备注 / 驳回原因（驳回必填）">
-              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：金额与商机一致 / 单价与报价不符请修正" />
-            </Field>
+            {approvalActionable ? (
+              <>
+                <Field label="审批备注 / 驳回原因（驳回必填）">
+                  <Input value={note} onChange={(e) => updateNote(e.target.value)} placeholder="例如：金额与商机一致 / 单价与报价不符请修正" />
+                </Field>
+                <p className="deep-notice">备注会先存在这台电脑，切页签回来还在；点{canVoteApproval ? "批准/驳回" : "提交审批"}时随票一起保存。{note.trim() ? "当前备注草稿已保存在本机。" : ""}</p>
+              </>
+            ) : (
+              <p className="deep-notice">{doc && s(doc.status) === "pending_approval"
+                ? "这张单据正在等其他方投票，你这一票已投或不能投，备注随投票保存，这里不再单独填。"
+                : isFinance
+                  ? "这张单据还没送审（草稿），没有可投的票；销售送审后这里会出现批准/驳回和备注填写。"
+                  : "当前状态不能送审或投票，备注随送审/投票保存，这里不再单独填。"}</p>
+            )}
             <p className="deep-notice">三方审批：财务、销售主管、老板各投一票（三个不同账号），集齐才通过；提交人不能自批，管理员不顶票。任一票驳回即驳回。</p>
             <RowActions>
               {!isFinance && doc && ["draft", "ready", "rejected"].includes(s(doc.status)) && (
-                <SmallButton disabled={!!busy} onClick={() => void act("submit", async () => { await post("submit-approval", { note }); return "已提交审批，等财务、销售主管、老板三方投票。"; })}>提交审批</SmallButton>
+                <SmallButton disabled={!!busy} onClick={() => void act("submit", async () => { await post("submit-approval", { note }); clearNoteDraft(); return "已提交审批，等财务、销售主管、老板三方投票。"; })}>提交审批</SmallButton>
               )}
               {doc && s(doc.status) === "pending_approval" && canCastTripleVote(user, (doc.approvalVotes as TripleApprovalVote[] | undefined) || [], [s(doc.submittedBy), s(doc.ownerId)]) && (
                 <>
                   <SmallButton disabled={!!busy} onClick={() => void act("approve", async () => {
-                    const r = await post("approve", { note });
+                    const r = await post("approve", { note }); clearNoteDraft();
                     return s(asObj(r.document).status) === "approved"
                       ? "三票集齐，审批通过，可以导出正式单据并记录发送。"
                       : `已投${tripleRoleLabel(user?.role || "")}票，还差其他两方批准。`;
                   })}>批准（{tripleRoleLabel(user?.role || "")}票）</SmallButton>
                   <SmallButton danger disabled={!!busy} onClick={() => void act("reject", async () => {
                     if (!note.trim()) throw new Error("驳回必须填写原因。");
-                    await post("reject", { note: note.trim() }); return "已驳回，制单人修正后可重新提交（重提清票重投）。";
+                    await post("reject", { note: note.trim() }); clearNoteDraft(); return "已驳回，制单人修正后可重新提交（重提清票重投）。";
                   })}>驳回</SmallButton>
                 </>
               )}
@@ -712,6 +746,8 @@ function AssetsTab() {
 }
 
 function HistoryTab() {
+  const { user } = useAuth();
+  const isFinance = user?.role === "finance";
   const [keyword, setKeyword] = useState("");
   const [applied, setApplied] = useState("");
   const historyQ = useLoader(
@@ -800,7 +836,7 @@ function HistoryTab() {
           <JsonView title="高级：原文数据（一般不用看）" data={detail} />
         </div>
       )}
-      <Unavailable title="说明" hint="这里只能看不能改；要改单据回上方列表编辑或另存新版本，审批通过的单据不能直接改。" />
+      <Unavailable title="说明" hint={isFinance ? "这里只能看不能改；财务只读查看，单据修改由销售完成。" : "这里只能看不能改；要改单据回上方列表编辑或另存新版本，审批通过的单据不能直接改。"} />
     </div>
   );
 }
