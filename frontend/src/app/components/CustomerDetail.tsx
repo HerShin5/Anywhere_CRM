@@ -243,7 +243,7 @@ export function CustomerDetailView({
               <dt>负责人</dt><dd>公池（待认领）</dd>
             </dl>
             <div style={{ marginTop: 20, display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Button onClick={() => onClaim(fallback)}>认领这个客户</Button>
+              {currentRole !== "finance" && <Button onClick={() => onClaim(fallback)}>认领这个客户</Button>}
               <Button variant="subtle" onClick={() => navigate("/customers")}>返回列表</Button>
             </div>
           </Card>
@@ -341,11 +341,11 @@ export function CustomerDetailView({
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {!c.ownerId && <Button onClick={() => onClaim(c)}>认领</Button>}
+          {!financeView && !c.ownerId && <Button onClick={() => onClaim(c)}>认领</Button>}
           {c.ownerId && (c.ownerId === currentUserId || currentRole === "super_admin") && (
             <Button variant="subtle" onClick={() => onRelease(c)}>放入公池</Button>
           )}
-          <Button variant="subtle" onClick={() => onEdit(c)}>编辑</Button>
+          {!financeView && <Button variant="subtle" onClick={() => onEdit(c)}>编辑</Button>}
           {canDelete && <Button variant="subtle" onClick={() => onDelete(c)}>删除</Button>}
         </div>
       </div>
