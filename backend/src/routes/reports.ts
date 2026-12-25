@@ -643,8 +643,23 @@ function buildExecutiveReport(user: SessionUser, monthParam = "") {
     }).filter((row): row is NonNullable<typeof row> => Boolean(row));
     const riskDealIds = new Set(riskRows.map((row) => row.id));
     const riskDeals = activeDeals.filter((deal) => riskDealIds.has(deal.id));
+    // 漏斗按所选月份月末（asOfDate）重算，不能切到上月还显示当前商机：
+    // 用商机事件 toStage 回放月末时所处阶段；无事件的老数据用 stageChangedAt 兜底
+    // （月末前已变到当前阶段才计，月末后才建/才变的商机不进该月漏斗）。
+    const funnelStageAsOf = (deal: Deal): string | null => {
+      const events = store.dealEvents
+        .filter((e) => e.dealId === deal.id && e.toStage && shanghaiDateKey(e.createdAt) <= asOfDate)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      if (events.length) return events[events.length - 1].toStage || null;
+      const changed = shanghaiDateKey(deal.stageChangedAt || "");
+      return changed && changed <= asOfDate ? deal.stage : null;
+    };
+    const funnelDeals = scopedDeals
+      .filter((deal) => !deal.archivedAt || shanghaiDateKey(deal.archivedAt) > asOfDate)
+      .map((deal) => ({ deal, stageAsOf: funnelStageAsOf(deal) }))
+      .filter((x): x is { deal: Deal; stageAsOf: string } => Boolean(x.stageAsOf));
     const stageRows = ["询盘", "已联系", "已报价", "样品", "谈判"].map((stage) => {
-      const deals = activeDeals.filter((deal) => deal.stage === stage);
+      const deals = funnelDeals.filter((x) => x.stageAsOf === stage).map((x) => x.deal);
       return {
         stage,
         count: deals.length,
@@ -657,7 +672,7 @@ function buildExecutiveReport(user: SessionUser, monthParam = "") {
     const funnel = [
       ...stageRows.map((row) => ({ ...row, width: row.count ? Math.max(8, Math.round((row.count / maxStageCount) * 100)) : 0 })),
       {
-        stage: "本月成交",
+        stage: `${month} 成交`,
         count: wonDeals.length,
         amounts: reportMoneyRows(wonDeals),
         riskCount: 0,
@@ -760,7 +775,7 @@ function buildExecutiveReport(user: SessionUser, monthParam = "") {
       headline: expectedThisMonth.length
         ? `本月共有 ${expectedThisMonth.length} 个商机进入预计成交窗口，当前识别 ${riskRows.length} 个风险商机。`
         : `当前有 ${activeDeals.length} 个活跃商机，本月尚无商机进入明确预计成交窗口。`,
-      note: "活跃漏斗为当前快照；本月成交、丢单和跟进按自然月统计；预计成交按预计成交日期判断。",
+      note: "商机漏斗按所选月份月末所处阶段统计（切月份跟着变）；成交、丢单和跟进按所选自然月统计；预计成交按预计成交日期判断。",
       reportNote: reportOwner?.reportNote || "",
       metrics: {
         activeDealCount: activeDeals.length,
@@ -780,7 +795,7 @@ function buildExecutiveReport(user: SessionUser, monthParam = "") {
         stage: row.stage,
         count: row.count,
         weight: row.weight,
-        weightedAmounts: reportMoneyRows(activeDeals.filter((deal) => deal.stage === row.stage), (deal) => deal.amount * row.weight)
+        weightedAmounts: reportMoneyRows(funnelDeals.filter((x) => x.stageAsOf === row.stage).map((x) => x.deal), (deal) => deal.amount * row.weight)
       })),
       performanceTitle: scopeKey === "self" ? "个人经营效率" : "成员经营对比",
       performance,
@@ -788,6 +803,7 @@ function buildExecutiveReport(user: SessionUser, monthParam = "") {
       actions,
       definitions: [
         "活跃管道：未成交、未丢单且未归档的当前商机。",
+        "商机漏斗：按所选月份月末商机所处阶段统计，月末后新建的商机不计入该月。",
         "阶段加权预测：询盘 5%、已联系 10%、已报价 30%、样品 50%、谈判 70%。",
         "本月赢单率：本月成交数 ÷ 本月已关闭商机数。",
         "风险商机：跟进逾期、客户健康度低于 60、预计成交日已过或下一动作信息缺失。",
