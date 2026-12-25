@@ -64,7 +64,7 @@ const EMPTY_FORM: FormState = {
 export function Suppliers() {
   const toast = useToast();
   const { user } = useAuth();
-  const canWrite = user?.role !== "finance";
+  const canWrite = ["sales", "manager", "admin", "super_admin"].includes(user?.role || ""); // 财务只读；白名单防 user 未加载时误露新建
   const [keyword, setKeyword] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);

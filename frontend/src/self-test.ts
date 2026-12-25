@@ -830,4 +830,16 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const shell=read("./app/components/Layout.tsx");
   check(shell.includes("单据三方审批不在通用审批任务里"),"侧栏审批角标含待审单据");
 }
+// 财务复验旧包+只读（2026-12-25）：开着的标签页跨部署每分钟自检入口包；
+// 客户/供应商新建编辑认领对财务隐藏（白名单），客户页财务不请求商机。
+{
+  const chunk=read("./app/chunk-reload.ts");
+  check(chunk.includes("setInterval(checkStale, 60_000)") && chunk.includes("role=\"dialog\""),"旧标签页每分钟自检新包，弹窗开着不打断填写");
+  const cust=read("./app/pages/Customers.tsx");
+  check(cust.includes("canWriteCustomer") && cust.includes("isFinance ? Promise.resolve({ deals: [], events: [] })"),"财务客户只读且不请求商机");
+  const sup=read("./app/pages/Suppliers.tsx");
+  check(sup.includes('const canWrite = ["sales", "manager", "admin", "super_admin"]'),"供应商新建白名单，财务与未加载都不露");
+  const detail=read("./app/components/CustomerDetail.tsx");
+  check(detail.includes("!financeView && !c.ownerId") && detail.includes('currentRole !== "finance"'),"客户详情财务隐藏认领/编辑");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

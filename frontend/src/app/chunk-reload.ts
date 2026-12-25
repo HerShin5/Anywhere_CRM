@@ -98,6 +98,18 @@ export function installChunkReloadGuard(): void {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) void reloadIfStaleEntryBundle();
   });
+  // 开着的标签页跨部署不会重跑启动自检（2026-12-25 财务复验实测：部署后
+  // 浏览器日志只有 API、没有新 JS 请求，整轮复验跑的是旧包，三处已修仍报
+  // 未修复）。每分钟 + 回到前台时再对一次入口包；有弹窗开着（可能正在填
+  // 表单）先不刷，等下一轮弹窗关了再刷，不打断填写。
+  const checkStale = () => {
+    if (document.visibilityState !== "visible") return;
+    if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    void reloadIfStaleEntryBundle();
+  };
+  window.setInterval(checkStale, 60_000);
+  document.addEventListener("visibilitychange", checkStale);
+  window.addEventListener("focus", checkStale);
   window.addEventListener("vite:preloadError", (event) => {
     if (chunkReloadOnCooldown()) return;
     event.preventDefault();

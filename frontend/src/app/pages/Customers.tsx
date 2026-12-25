@@ -102,11 +102,16 @@ export function Customers() {
   const toast = useToast();
   const { user } = useAuth();
   const canDeleteCustomer = ["manager", "admin", "super_admin"].includes(user?.role || "");
+  // 财务客户只读查单（权限矩阵）：新建/编辑/认领入口直接隐藏，不等填完报错。
+  const canWriteCustomer = ["sales", "manager", "admin", "super_admin"].includes(user?.role || "");
+  const isFinance = user?.role === "finance";
   // 日志深链 ?q=客户名：预填筛选并切团队范围（存量日志无 id，靠名字定位高亮）。
   const routeQ = route.query.get("q") || "";
   const [scope, setScope] = useState<"mine" | "team" | "public">(routeQ ? "team" : "mine");
   const [keyword, setKeyword] = useState(routeQ);
   useEffect(() => { if (routeQ) { setKeyword(routeQ); setScope("team"); } }, [routeQ]);
+  // 财务看全公司客户查单：默认团队范围，不停在「我的客户」空列表。
+  useEffect(() => { if (isFinance) setScope("team"); }, [isFinance]);
   const [tab, setTab] = useState<CustomerTab>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -152,7 +157,9 @@ export function Customers() {
   const total = q.data?.total ?? 0;
   const scopeCounts = q.data?.scopeCounts;
   const tabCounts = q.data?.tabCounts?.[scope];
-  const dealsQ = useQuery("deals", () => api.deals.list());
+  // 财务无商机权限：不发请求（此前无条件请求被 403，只在日志里留痕）。
+  const dealsQ = useQuery(`deals-${user?.role ?? "none"}`, () =>
+    isFinance ? Promise.resolve({ deals: [], events: [] }) : api.deals.list());
   const nextAtByCustomer = useMemo(() => {
     const map = new Map<string, string>();
     for (const d of dealsQ.data?.deals ?? []) {
@@ -351,7 +358,7 @@ export function Customers() {
           <h1>客户</h1>
           <p>{q.data ? `当前筛选 ${total} 个 · 本范围共 ${scopeCounts?.[scope] ?? total} 个` : "加载中"} · 范围决定你能看到谁的客户</p>
         </div>
-        <Button magnetic onClick={openCreate}>新建客户</Button>
+        {canWriteCustomer && <Button magnetic onClick={openCreate}>新建客户</Button>}
       </div>
 
       <div className="toolbar">
@@ -393,7 +400,7 @@ export function Customers() {
         ) : (
           <>
             {filtered.length === 0 ? (
-              <ListEmptyState compact noun="客户" keyword={keyword} onClear={() => setKeyword("")} title="当前签页没有客户" hint="换个签页或范围看看，也可以新建一个客户。" action={<Button variant="subtle" onClick={openCreate}>新建客户</Button>} />
+              <ListEmptyState compact noun="客户" keyword={keyword} onClear={() => setKeyword("")} title="当前签页没有客户" hint={canWriteCustomer ? "换个签页或范围看看，也可以新建一个客户。" : "换个签页或范围看看。"} action={canWriteCustomer ? <Button variant="subtle" onClick={openCreate}>新建客户</Button> : undefined} />
             ) : (
           <Table<Customer>
             columns={[
@@ -454,7 +461,7 @@ export function Customers() {
                 label: "操作", width: "13%",
                 render: (r) => (
                   <span style={{ display: "inline-flex", gap: 8 }}>
-                    {!r.ownerId && (
+                    {canWriteCustomer && !r.ownerId && (
                       <button
                         className="btn btn-ghost"
                         onClick={(e) => { e.stopPropagation(); claim(r); }}
@@ -462,12 +469,14 @@ export function Customers() {
                         认领
                       </button>
                     )}
-                    <button
-                      className="btn btn-ghost"
-                      onClick={(e) => { e.stopPropagation(); openEdit(r); }}
-                    >
-                      编辑
-                    </button>
+                    {canWriteCustomer && (
+                      <button
+                        className="btn btn-ghost"
+                        onClick={(e) => { e.stopPropagation(); openEdit(r); }}
+                      >
+                        编辑
+                      </button>
+                    )}
                     {canDeleteCustomer && (
                       <button
                         className="btn btn-ghost"
