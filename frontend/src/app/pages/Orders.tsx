@@ -332,7 +332,8 @@ export function Orders() {
         method: "POST",
         body: JSON.stringify({ toStatus: "confirmed", expectedStatus: o.status }),
       });
-      await refresh();
+      patchRow(o.id, { status: "confirmed" });
+      invalidateRelated("orders");
       toast.success(`「${o.companyOrderNo || o.orderNo}」已确认，可以建发货单关联了。`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "确认失败");
@@ -386,6 +387,12 @@ export function Orders() {
     invalidateRelated("orders");
     await q.refetch();
   };
+  // 作废/删除/确认后先把结果并进当前列表再失效重取：只靠失效+refetch 时
+  // 两轮请求竞态会把新状态判旧，列表停在作废前、要手动刷新才显示已作废。
+  const patchRow = (id: string, patch: Partial<Order>) =>
+    q.setData((prev) => prev ? { ...prev, orders: prev.orders.map((r) => r.id === id ? { ...r, ...patch } : r) } : prev);
+  const dropRow = (id: string) =>
+    q.setData((prev) => prev ? { ...prev, total: Math.max(0, prev.total - 1), orders: prev.orders.filter((r) => r.id !== id) } : prev);
 
   const saveCreate = async () => {
     if (!createForm.customerId) {
@@ -481,14 +488,16 @@ export function Orders() {
     if (!await confirmDialog(`作废订单「${o.companyOrderNo || o.orderNo}」吗？作废后不能记回款、不能推进交付，记录保留可查。`, { danger: true })) return;
     try {
       await apiClient(`/api/orders/${encodeURIComponent(o.id)}/status`, { method: "POST", body: JSON.stringify({ toStatus: "cancelled", expectedStatus: o.status, reason: "管理员作废" }) });
-      await refresh(); toast.success("订单已作废。");
+      patchRow(o.id, { status: "cancelled" });
+      invalidateRelated("orders"); toast.success("订单已作废。");
     } catch (err) { toast.error(err instanceof Error ? err.message : "作废失败"); }
   };
   const deleteOrder = async (o: Order) => {
     if (!await confirmDialog(`确定删除已作废订单「${o.companyOrderNo || o.orderNo}」吗？有回款/发货/单据关联时后端会拦。`, { danger: true })) return;
     try {
       await apiClient(`/api/orders/${encodeURIComponent(o.id)}`, { method: "DELETE" });
-      await refresh(); toast.success("订单已删除。");
+      dropRow(o.id);
+      invalidateRelated("orders"); toast.success("订单已删除。");
     } catch (err) { toast.error(err instanceof Error ? err.message : "删除失败"); }
   };
 
