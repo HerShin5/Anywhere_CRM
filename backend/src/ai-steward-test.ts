@@ -11,7 +11,7 @@ import {
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
-import { getAiStewardConfig } from "./server-core.js";
+import { getAiStewardConfig, getAiStewardConfigs } from "./server-core.js";
 import { getStore } from "./store.js";
 
 // 2026-12-23 大哥实测：模型慢被前端 30 秒掐断；「需要确认」却没有确认卡。
@@ -128,6 +128,11 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
     getAiStewardConfig(asSession("u_sales_steward", "sales" as never, "team-steward"))?.id,
     "cfg-super",
     "业务员应自动用超管模型",
+  );
+  assert.deepEqual(
+    getAiStewardConfigs(asSession("u_admin_steward", "admin" as never, "team-steward")).map((item) => item.id),
+    ["cfg-super"],
+    "管家配置列表只含本团队超管配置，供 404 时逐个兜底",
   );
   assert.equal(
     getAiStewardConfig(asSession("u_sales_nowhere", "sales" as never, "team-nowhere")),

@@ -6938,7 +6938,7 @@ export function getAiConfig(user: SessionUser, useCase?: AiUseCase) {
  * 选型：本团队（或平台 all）超管启用的可用配置优先，本团队的排在 all 前面；
  * 超管没配时才回退本人旧配置，没有就如实未开通。
  */
-export function getAiStewardConfig(user: SessionUser) {
+export function getAiStewardConfigs(user: SessionUser) {
   const store = getStore();
   const superOwners = new Map(
     store.users.filter((item) => item.role === "super_admin").map((item) => [item.id, item]),
@@ -6954,7 +6954,13 @@ export function getAiStewardConfig(user: SessionUser) {
     .sort((left, right) =>
       Number(right.teamId === user.teamId) - Number(left.teamId === user.teamId)
       || new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime());
-  return shared[0] || getAiConfig(user);
+  if (shared.length) return shared;
+  const own = getAiConfig(user);
+  return own ? [own] : [];
+}
+
+export function getAiStewardConfig(user: SessionUser) {
+  return getAiStewardConfigs(user)[0] || null;
 }
 
 export function websiteContactAiExtractor(user: SessionUser): WebsiteContactAiExtractor | undefined {

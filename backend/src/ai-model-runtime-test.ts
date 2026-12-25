@@ -4,7 +4,8 @@ import {
   callAiModel,
   callAiModelWithWebSearch,
   extractJsonObject,
-  readAiJson
+  readAiJson,
+  withFriendlyAiHttpError
 } from "./ai-model-runtime.js";
 import {
   AI_SEARCH_ADAPTER_VERSION,
@@ -448,6 +449,22 @@ await assert.rejects(
     && "code" in error
     && (error as { code?: unknown }).code === "AI_MODEL_RESPONSE_INVALID"
     && error.message.includes("HTML")
+);
+
+// 2026-12-25 实测：中转站 /models 正常但 chat 全模型 404 unavailable，
+// 报错必须说清是上游不可用、给下一步，不能只剩「AI 模型 HTTP 404」。
+await assert.rejects(
+  callAiModel(config(), "return json", 4_000, async () => new Response(JSON.stringify({
+    error: { code: "not_found", message: "The requested model or endpoint is unavailable." }
+  }), { status: 404, headers: { "content-type": "application/json" } })),
+  (error: unknown) => {
+    const friendly = withFriendlyAiHttpError(error);
+    return friendly instanceof Error
+      && friendly.message.includes("上游返回 404")
+      && friendly.message.includes("unavailable")
+      && friendly.message.includes("换个模型")
+      && (friendly as { httpStatus?: unknown }).httpStatus === 404;
+  }
 );
 
 console.log(JSON.stringify({
