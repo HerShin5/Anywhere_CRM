@@ -146,7 +146,9 @@ export function AiSteward() {
         <NotEnabledNotice title="AI 模型未配置，AI 管家未开通。" badge="未配置">
           {statusQ.error && !statusQ.data
             ? "开通状态没查到，先按未开通处理：配好模型（或刷新重试）后才能用一句话操作 CRM，其他功能不受影响。"
-            : "还没配置可用的 AI 模型，配好后才能用一句话操作 CRM，其他功能不受影响。"}
+            : isSuperAdmin
+              ? "还没配置可用的 AI 模型，配好后才能用一句话操作 CRM，其他功能不受影响。"
+              : "超级管理员还没配置 AI 模型，配好后这里会自动开通，不用你自己配；其他功能不受影响。"}
           {isSuperAdmin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>}
         </NotEnabledNotice>
       )}

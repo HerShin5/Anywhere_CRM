@@ -6929,6 +6929,34 @@ export function getAiConfig(user: SessionUser, useCase?: AiUseCase) {
     || null;
 }
 
+/**
+ * AI 管家专用模型：超管在「AI 配置」配好一次，其他角色自动共用，
+ * 不用每人各配一份（2026-12-25 大哥截图：超管已配、公司管理员仍显未配置，
+ * 真因配置按 ownerId 存、getAiConfig 只查本人）。
+ * 配置本身仍只超管能看能改：这里只在服务端取用，状态口只回布尔，
+ * 密钥/地址/模型名不下发给其他角色。
+ * 选型：本团队（或平台 all）超管启用的可用配置优先，本团队的排在 all 前面；
+ * 超管没配时才回退本人旧配置，没有就如实未开通。
+ */
+export function getAiStewardConfig(user: SessionUser) {
+  const store = getStore();
+  const superOwners = new Map(
+    store.users.filter((item) => item.role === "super_admin").map((item) => [item.id, item]),
+  );
+  const shared = store.aiModelConfigs
+    .filter((item) => item.enabled && item.apiKey && item.baseUrl && item.model)
+    .filter((item) => {
+      const owner = superOwners.get(item.ownerId);
+      if (!owner) return false;
+      return item.teamId === user.teamId || owner.teamId === user.teamId
+        || item.teamId === "all" || owner.teamId === "all";
+    })
+    .sort((left, right) =>
+      Number(right.teamId === user.teamId) - Number(left.teamId === user.teamId)
+      || new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime());
+  return shared[0] || getAiConfig(user);
+}
+
 export function websiteContactAiExtractor(user: SessionUser): WebsiteContactAiExtractor | undefined {
   const config = getAiConfig(user, "websiteParse");
   if (!config?.enabled || !config.apiKey || !config.baseUrl || !config.model) return undefined;

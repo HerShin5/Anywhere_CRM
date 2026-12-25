@@ -11,6 +11,8 @@ import {
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
+import { getAiStewardConfig } from "./server-core.js";
+import { getStore } from "./store.js";
 
 // 2026-12-23 大哥实测：模型慢被前端 30 秒掐断；「需要确认」却没有确认卡。
 // 风险以意图为准：写操作必确认（必有令牌）、删除必危险、聊天/查询必安全。
@@ -88,4 +90,51 @@ const orders = await executeStewardQuery({ intent: "query_orders", confidence: 1
 assert.ok(orders.summary.includes("AW-SO-1"), "查订单须列具体条目");
 const stats = await executeStewardQuery({ intent: "query_stats", confidence: 1, params: {}, riskLevel: "safe", explanation: "" }, ctx);
 assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未完成待办 6 项"), "报表须列具体数字");
+// 2026-12-25 大哥截图：超管已配模型，公司管理员仍显未配置。
+// AI 管家其他角色自动用超管模型；别团队超管的配置不串过来。
+{
+  const store = getStore();
+  const usersBefore = store.users.length;
+  const configsBefore = store.aiModelConfigs.length;
+  const mkUser = (id: string, role: never, teamId: string) => ({
+    id, name: id, email: `${id}@example.test`, password: "x", role, teamId,
+    avatar: "T", status: "active" as const, authVersion: 1,
+  });
+  const mkConfig = (id: string, ownerId: string, teamId: string, updatedAt: string) => ({
+    id, provider: "deepseek", protocol: "openai-compatible" as const, name: id,
+    baseUrl: "https://example.test/v1", model: id, apiKey: "test-key", enabled: true,
+    temperature: 0.1, useLeadFinder: true, useWebsiteParse: true, useScoring: true,
+    useEmailDraft: true, useExam: false, ownerId, teamId, updatedAt,
+  });
+  store.users.push(
+    mkUser("u_super_steward", "super_admin" as never, "team-steward"),
+    mkUser("u_super_other_team", "super_admin" as never, "team-other"),
+    mkUser("u_admin_steward", "admin" as never, "team-steward"),
+  );
+  store.aiModelConfigs.push(
+    mkConfig("cfg-other-team", "u_super_other_team", "team-other", "2026-12-25T12:00:00.000Z"),
+    mkConfig("cfg-super", "u_super_steward", "team-steward", "2026-12-25T11:00:00.000Z"),
+    mkConfig("cfg-admin-own", "u_admin_steward", "team-steward", "2026-12-25T13:00:00.000Z"),
+  );
+  const asSession = (id: string, role: never, teamId: string) => ({
+    id, name: id, email: `${id}@example.test`, role, teamId, avatar: "T", authVersion: 1,
+  });
+  assert.equal(
+    getAiStewardConfig(asSession("u_admin_steward", "admin" as never, "team-steward"))?.id,
+    "cfg-super",
+    "公司管理员应自动用超管模型，不看本人旧配置",
+  );
+  assert.equal(
+    getAiStewardConfig(asSession("u_sales_steward", "sales" as never, "team-steward"))?.id,
+    "cfg-super",
+    "业务员应自动用超管模型",
+  );
+  assert.equal(
+    getAiStewardConfig(asSession("u_sales_nowhere", "sales" as never, "team-nowhere")),
+    null,
+    "别团队超管模型不许串过来",
+  );
+  store.users.length = usersBefore;
+  store.aiModelConfigs.length = configsBefore;
+}
 console.log("ai-steward-test ok");

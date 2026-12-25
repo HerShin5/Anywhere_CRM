@@ -21,7 +21,7 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, createDealEvent, getAiConfig, sendOutboundEmail } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiStewardConfig, sendOutboundEmail } from "../server-core.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import { getStore } from "../store.js";
 import type { Customer } from "../types.js";
@@ -50,7 +50,7 @@ export function registerAiStewardRoutes(app: Express): void {
   // 开通状态探活：前端进页先问清模型配没配，没配就标未开通并禁用输入，
   // 不等用户发了消息才报错假装能用。只回布尔，不回任何凭证内容。
   app.get("/api/ai-steward/status", requireAuth, (req, res) => {
-    const config = getAiConfig(req.user!);
+    const config = getAiStewardConfig(req.user!);
     const configured = Boolean(config?.enabled && config.apiKey && config.baseUrl && config.model);
     res.json({ configured });
   });
