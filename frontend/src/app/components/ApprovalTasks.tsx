@@ -40,6 +40,11 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
   const q = useQuery("approvals", () =>
     apiClient<{ instances: ApprovalInstance[] }>("/api/v1/approval-instances"),
   );
+  const dq = useQuery("approvals-documents", () =>
+    apiClient<{ documents: Array<{ id: string; number: string; title?: string; submittedByName?: string; submittedAt?: string }>; total?: number }>(
+      "/api/trade-documents?status=pending_approval&page=1&pageSize=200"),
+  );
+  const pendingDocs = dq.data?.documents ?? [];
 
   const { rows, pendingCount } = useMemo(() => {
     const pending = (q.data?.instances ?? []).filter((i) => i.status === "running");
@@ -57,7 +62,7 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
     <Card
       dragHandle={dragHandle}
       title="审批待办"
-      sub={q.data ? (rows.length > 0 ? `待审批 ${pendingCount} 项` : "没有待审批事项") : "待审批的事项，按提交时间倒序"}
+      sub={q.data ? (pendingCount + pendingDocs.length > 0 ? `待审批 ${pendingCount + pendingDocs.length} 项${pendingDocs.length ? `（含单据三方 ${pendingDocs.length} 张）` : ""}` : "没有待审批事项") : "待审批的事项，按提交时间倒序"}
       extra={
         <>
           {editExtra}
@@ -71,7 +76,7 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
         <Spinner />
       ) : q.error ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && pendingDocs.length === 0 ? (
         <div>
           <EmptyState title="没有待审批事项" hint="有人发起审批（报价、折扣、客户转移等）后，会出现在这里。" />
           <div style={{ marginTop: 12 }}>
@@ -82,6 +87,15 @@ export function ApprovalTasks({ dragHandle, editExtra }: { dragHandle?: ReactNod
         </div>
       ) : (
         <div>
+          {pendingDocs.slice(0, MAX_ROWS).map((d) => (
+            <button key={d.id} type="button" className="feed-item" style={{ width: "100%", background: "none", borderWidth: "0 0 1px", borderStyle: "solid", borderColor: "var(--line-soft)", textAlign: "left", cursor: "pointer", font: "inherit", color: "inherit", alignItems: "center" }} onClick={() => navigate("/approvals")} title={d.title || d.number}>
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                单据三方审批 · {d.number}{d.title ? ` ${d.title}` : ""}
+                <span style={{ color: "var(--muted)", fontSize: 13 }}> · {d.submittedByName || "—"}</span>
+              </span>
+              <span style={{ color: "var(--muted)", fontSize: 13, whiteSpace: "nowrap" }}>{fmtTime(d.submittedAt)}</span>
+            </button>
+          ))}
           {rows.map((i) => (
             <button
               key={i.id}

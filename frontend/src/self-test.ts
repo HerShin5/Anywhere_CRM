@@ -817,4 +817,17 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const topbar=read("./app/components/TopbarActions.tsx");
   check(topbar.includes("clearRadixOverlayResidue"),"顶栏下拉关闭也清遮罩残留");
 }
+// 财务角色整批（2026-12-25）：仪表盘不请求线索/商机、小工具销售页签隐藏、审批含单据
+{
+  const dash=read("./app/pages/Dashboard.tsx");
+  check(dash.includes('isFinance ? Promise.resolve({ leads: [], total: 0 })') && dash.includes("待三方审批单据"),"财务仪表盘不请求线索/商机，KPI看订单/待审批");
+  const layout=read("./app/modules/dashboard-layout.ts");
+  check(!layout.includes('id: "feed", label: "最新动态", hint: "商机阶段变化与跟进记录，超过 5 条时每 5 秒轮换一条", minW: 4, roles: ["sales", "manager", "admin", "finance"'),"最新动态(商机)不对财务露");
+  const misc=read("./app/pages/deep/MiscDeep.tsx");
+  check(misc.includes("isSalesTeam") && misc.includes('activeTab === "packing"'),"小工具销售线页签财务隐藏，只留装箱");
+  const appr=read("./app/pages/Approvals.tsx");
+  check(appr.includes("status=pending_approval&page=1&pageSize=200"),"审批中心按待审状态取单据，不被默认50条截断报0");
+  const shell=read("./app/components/Layout.tsx");
+  check(shell.includes("单据三方审批不在通用审批任务里"),"侧栏审批角标含待审单据");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

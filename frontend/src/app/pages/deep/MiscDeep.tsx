@@ -20,27 +20,30 @@ type Tab = "card" | "website" | "relation" | "deal" | "intel" | "packing";
 export function MiscDeep() {
   const { user } = useAuth();
   const isSuper = user?.role === "super_admin";
-  const [tab, setTab] = useState<Tab>("card");
+  // 无权限直接隐藏（大哥口径）：名片同步线索/商机归档/客户智能推荐都是
+  // 销售线（后端 role-gate 财务 403），财务只留装箱计算，不露页签不报错。
+  const isSalesTeam = ["sales", "manager", "admin", "super_admin"].includes(user?.role ?? "");
+  const [tab, setTab] = useState<Tab>(isSalesTeam ? "card" : "packing");
+  const activeTab: Tab = isSalesTeam ? tab : "packing";
   return (
-    <Card title={isSuper ? "高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" : "高级小工具：名片 · 归档 · 智能推荐 · 装箱"} sub="识别类功能未配 AI/OCR 时会明确提示，可人工填写继续">
+    <Card title={isSuper ? "高级小工具：名片 · 网站验证 · 关系图 · 归档 · 智能推荐 · 装箱" : isSalesTeam ? "高级小工具：名片 · 归档 · 智能推荐 · 装箱" : "高级小工具：装箱计算"} sub={isSalesTeam ? "识别类功能未配 AI/OCR 时会明确提示，可人工填写继续" : "按外箱尺寸在浏览器现算体积、箱数与柜数"}>
       <div className="deep-grid">
         <DeepTabs
           tabs={[
-            { key: "card", label: "名片识别" },
+            ...(isSalesTeam ? [{ key: "card" as Tab, label: "名片识别" }] : []),
             ...(isSuper ? [{ key: "website" as Tab, label: "网站验证" }, { key: "relation" as Tab, label: "关系图" }] : []),
-            { key: "deal", label: "商机归档" },
-            { key: "intel", label: "客户智能推荐" },
+            ...(isSalesTeam ? [{ key: "deal" as Tab, label: "商机归档" }, { key: "intel" as Tab, label: "客户智能推荐" }] : []),
             { key: "packing", label: "装箱计算" },
           ]}
-          value={tab}
+          value={activeTab}
           onChange={setTab}
         />
-        {tab === "card" && <CardTab />}
-        {isSuper && tab === "website" && <WebsiteTab />}
-        {isSuper && tab === "relation" && <RelationTab />}
-        {tab === "deal" && <DealTab />}
-        {tab === "intel" && <IntelTab />}
-        {tab === "packing" && <PackingTab />}
+        {isSalesTeam && activeTab === "card" && <CardTab />}
+        {isSuper && activeTab === "website" && <WebsiteTab />}
+        {isSuper && activeTab === "relation" && <RelationTab />}
+        {isSalesTeam && activeTab === "deal" && <DealTab />}
+        {isSalesTeam && activeTab === "intel" && <IntelTab />}
+        {activeTab === "packing" && <PackingTab />}
       </div>
     </Card>
   );
