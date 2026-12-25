@@ -100,6 +100,12 @@ try {
 
   const docId = await makeDocument(sales, `PI-TRIPLE-${Date.now()}`);
   assert.equal((await sales(`/api/trade-documents/${docId}/submit-approval`, "POST", { note: "请审批" })).status, 200);
+  // 审批中心口径：财务按 status=pending_approval 拉待审，必须看得到销售送审的单据
+  // （2026-12-25 财务复验报审批 0，本地真跑核实此口径；生产当时无待审单据）。
+  const financePending = await finance("/api/trade-documents?status=pending_approval&page=1&pageSize=200");
+  assert.equal(financePending.status, 200);
+  assert.ok(financePending.json.documents.some((d: any) => d.id === docId), "财务待审列表应含销售送审单据");
+  assert.ok(financePending.json.total >= 1, "财务待审 total 不应为 0");
   assert.equal((await admin(`/api/trade-documents/${docId}/approve`, "POST")).status, 403, "admin 顶票应拒绝");
   assert.equal((await sales(`/api/trade-documents/${docId}/approve`, "POST")).status, 403, "提交人/错角色自批应拒绝");
   let docVote = await finance(`/api/trade-documents/${docId}/approve`, "POST", { note: "财务同意" });

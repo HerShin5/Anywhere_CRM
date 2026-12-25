@@ -9,7 +9,7 @@
  */
 
 const MARKER_KEY = "anywhere-chunk-reload-at";
-const COOLDOWN_MS = 60_000;
+const COOLDOWN_MS = 20_000;
 
 export function isChunkLoadError(error: unknown): boolean {
   const message =
@@ -76,7 +76,8 @@ export async function reloadIfStaleEntryBundle(): Promise<boolean> {
   const loaded = loadedEntryBundleName();
   if (!loaded || chunkReloadOnCooldown()) return false;
   try {
-    const response = await fetch("/index.html", { cache: "no-store" });
+    // 带时间戳绕中间缓存：no-store 有些代理不认，旧 index 会让自检误判同版。
+    const response = await fetch(`/index.html?v=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) return false;
     const served = entryBundleName(await response.text());
     if (!served || served === loaded) return false;
@@ -99,17 +100,19 @@ export function installChunkReloadGuard(): void {
     if (event.persisted) void reloadIfStaleEntryBundle();
   });
   // 开着的标签页跨部署不会重跑启动自检（2026-12-25 财务复验实测：部署后
-  // 浏览器日志只有 API、没有新 JS 请求，整轮复验跑的是旧包，三处已修仍报
-  // 未修复）。每分钟 + 回到前台时再对一次入口包；有弹窗开着（可能正在填
-  // 表单）先不刷，等下一轮弹窗关了再刷，不打断填写。
+  // 网关日志只有 API、没有文档/JS 请求，整轮复验跑的是旧包，三处已修仍报
+  // 未修复；硬刷新若被 bfcache/中间缓存吞掉同样如此）。15 秒一查 + 回到
+  // 前台 + 每次切页（hashchange，SPA 导航的安全点）再对一次入口包；
+  // 有弹窗开着（可能正在填表单）先不刷，等下一轮弹窗关了再刷。
   const checkStale = () => {
     if (document.visibilityState !== "visible") return;
     if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
     void reloadIfStaleEntryBundle();
   };
-  window.setInterval(checkStale, 60_000);
+  window.setInterval(checkStale, 15_000);
   document.addEventListener("visibilitychange", checkStale);
   window.addEventListener("focus", checkStale);
+  window.addEventListener("hashchange", checkStale);
   window.addEventListener("vite:preloadError", (event) => {
     if (chunkReloadOnCooldown()) return;
     event.preventDefault();
