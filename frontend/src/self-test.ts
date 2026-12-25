@@ -721,7 +721,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(steward.includes("/api/ai-steward/prompt") && steward.includes("恢复默认") && steward.includes("保存提示词"), "提示词须可查看编辑保存恢复默认");
   const route = read("../../backend/src/routes/ai-steward.ts");
   check(route.includes('req.user?.role === "super_admin"') && route.includes("无权查看或修改 AI 管家提示词"), "后端提示词接口须只认 super_admin");
-  check(route.includes("getAiStewardConfig") && read("../../backend/src/ai-steward-service.ts").includes("getAiStewardConfig(user)"), "AI 管家状态与聊天须自动用超管模型，其他角色不用各配一份");
+  check(steward.includes("steward-b") && steward.includes("今日盘面") && steward.includes("待你确认"), "AI 管家须为 B 双栏指挥台：左聊天右今日盘面+待确认队列");
+  check(route.includes("getAiStewardConfig") && read("../../backend/src/ai-steward-service.ts").includes("getAiStewardConfigs(user)"), "AI 管家状态与聊天须自动用超管模型，其他角色不用各配一份");
   check(steward.includes("超级管理员还没配置 AI 模型") && steward.includes("不用你自己配"), "非超管未开通提示须说清等超管配置、不支去自己配");
 }
 
