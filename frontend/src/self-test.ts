@@ -156,8 +156,11 @@ check(chunkReload.includes("COOLDOWN_MS"), "chunk 自愈应有冷却防循环");
 check(errorBoundary.includes("reloadOnceForChunkError"), "ErrorBoundary 遇 chunk 失败应整页刷新自愈");
 check(mainTsx.includes("installChunkReloadGuard"), "main.tsx 应装 chunk 自愈守卫");
 check(chunkReload.includes("reloadIfStaleEntryBundle"), "启动应自检入口包版本，旧文档对不上自动刷新");
-check(chunkReload.includes('fetch("/index.html", { cache: "no-store" })'), "入口包自检应绕缓存拉 index.html");
+check(chunkReload.includes("index.html?v="), "入口包自检应绕缓存拉 index.html");
 check(chunkReload.includes("event.persisted"), "bfcache 恢复时应再查入口包版本");
+check(chunkReload.includes("hashchange") && chunkReload.includes("15_000"), "旧标签页跨部署应在切页与每15秒自检入口包");
+const storeTsx = read("./app/store.tsx");
+check(storeTsx.includes("baseRoleCode(rawMe.role)"), "会话角色应归一到基础码，legacy_finance 不能被当销售线");
 const uiAccess = read("./app/pages/UiAccess.tsx");
 check(uiAccess.includes("部分开通"), "界面开通部分开通应有文字标签，不只靠颜色");
 const ordersPage = read("./app/pages/Orders.tsx");
@@ -834,7 +837,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
 // 客户/供应商新建编辑认领对财务隐藏（白名单），客户页财务不请求商机。
 {
   const chunk=read("./app/chunk-reload.ts");
-  check(chunk.includes("setInterval(checkStale, 60_000)") && chunk.includes("role=\"dialog\""),"旧标签页每分钟自检新包，弹窗开着不打断填写");
+  check(chunk.includes("setInterval(checkStale, 15_000)") && chunk.includes("hashchange") && chunk.includes("role=\"dialog\""),"旧标签页15秒+切页自检新包，弹窗开着不打断填写");
   const cust=read("./app/pages/Customers.tsx");
   check(cust.includes("canWriteCustomer") && cust.includes("isFinance ? Promise.resolve({ deals: [], events: [] })"),"财务客户只读且不请求商机");
   const sup=read("./app/pages/Suppliers.tsx");

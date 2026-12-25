@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api } from "./api";
+import { api, baseRoleCode } from "./api";
 export { safeRandomUUID } from "./modules/shared";
 import type { User } from "./api";
 import { clearQueryCache, getCacheEntry, subscribeCacheInvalidated } from "./query-cache";
@@ -31,7 +31,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastUserIdRef = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     try {
-      const { user: me } = await api.auth.me();
+      const { user: rawMe } = await api.auth.me();
+      // 角色归一到基础码再进全局：后端/IAM 若回 legacy_finance、finance_rep
+      // 这类代码，各页 `role === "finance"` / 白名单 includes 会全部判否，
+      // 财务就会被当销售线发线索/商机请求吃 403、小工具露商机归档。
+      // 在会话入口统一归一，路由/仪表盘/小工具/客户等所有判定同口径。
+      const me = { ...rawMe, role: baseRoleCode(rawMe.role) || rawMe.role };
       if (lastUserIdRef.current !== me.id) clearQueryCache();
       lastUserIdRef.current = me.id;
       setUser(me);
