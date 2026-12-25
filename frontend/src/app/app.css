@@ -552,6 +552,23 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   .chat-thinking .thinking-dots i { animation-name: thinking-bounce !important; animation-duration: .9s !important; animation-iteration-count: infinite !important; animation-play-state: running !important; }
 }
 .chat-input .input { flex: 1; }
+/* AI 管家 B 双栏指挥台（大哥 2026-12-25 三版选 B）：左聊天右今日盘面，窄屏上下叠 */
+.steward-b { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.steward-board { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--surface); }
+.steward-board h3 { font-size: 13px; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+.steward-board h3:first-child { margin-top: 0; }
+.steward-kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.steward-kpi div { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.steward-kpi b { font-size: 22px; display: block; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.steward-kpi span { font-size: 13px; color: var(--muted); }
+.steward-queue { list-style: none; margin: 0; padding: 0; }
+.steward-queue li { padding: 10px 2px; border-top: 1px solid var(--line-soft); display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.steward-queue small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.steward-empty { margin: 0; font-size: 13px; color: var(--muted); }
+.steward-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 0 8px; }
+.steward-confirm { display: flex; gap: 8px; align-items: center; padding: 12px; margin: 8px 0; border: 1px solid var(--amber-line, var(--line)); border-radius: 12px; background: var(--amber-bg, var(--surface)); }
+.steward-confirm span { flex: 1; font-size: 13px; }
+@media (max-width: 1100px) { .steward-b { grid-template-columns: 1fr; } }
 
 /* ============ Modal / states ============ */
 .modal-backdrop {

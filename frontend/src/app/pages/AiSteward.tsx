@@ -30,6 +30,25 @@ export function AiSteward() {
   const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
   const notConfigured = statusQ.data?.configured === false;
   const statusUnknown = !statusQ.data;
+  // B 双栏指挥台（大哥 2026-12-25 选定）：右栏今日盘面接真实数据，与仪表盘同缓存 key。
+  const { user: boardUser } = useAuth();
+  const isFinance = boardUser?.role === "finance";
+  const todosQ = useQuery("todos", () => apiClient<{ todos: Array<{ done: boolean; status?: string; dueAt?: string }> }>("/api/todos"));
+  const customersQ = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
+  const dealsQ = useQuery(`dashboard-deals-v2-${boardUser?.role ?? "none"}`, () =>
+    isFinance ? Promise.resolve({ deals: [], events: [] }) : api.deals.list().catch((e: unknown) => {
+      if (e && typeof e === "object" && (e as { status?: unknown }).status === 403) return { deals: [], events: [] };
+      throw e;
+    }));
+  const [activity, setActivity] = useState<Array<{ label: string; state: string }>>([]);
+  const boardTodos = (todosQ.data?.todos ?? []).filter((t) => !t.done && t.status !== "completed");
+  const overdueTodos = boardTodos.filter((t) => t.dueAt && new Date(t.dueAt).getTime() < Date.now());
+  const activeDeals = (dealsQ.data?.deals ?? []).filter((d) => !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
+  const pipelineByCurrency = activeDeals.reduce<Record<string, number>>((acc, d) => {
+    const c = (d.currency || "USD").toUpperCase(); acc[c] = (acc[c] || 0) + (d.amount || 0); return acc;
+  }, {});
+  const pipelineText = Object.entries(pipelineByCurrency)
+    .map(([c, v]) => `${c === "USD" ? "$" : c === "CNY" ? "¥" : c + " "}${v.toLocaleString("en-US")}`).join(" / ") || "$0";
   // 管家提示词：只有 super_admin 看得到入口、才会去拉接口；其他用户一律不展示不请求。
   const { user } = useAuth();
   const isSuperAdmin = user?.role === "super_admin";
@@ -92,8 +111,8 @@ export function AiSteward() {
     });
   };
 
-  const send = async () => {
-    const value = text.trim();
+  const send = async (preset?: string) => {
+    const value = (preset ?? text).trim();
     if (!value || busy) return;
     setText("");
     setMessages((m) => [...m, { role: "user", text: value }]);
@@ -101,6 +120,7 @@ export function AiSteward() {
     scrollDown();
     try {
       const res = await api.aiSteward.chat(value);
+      setActivity((a) => [{ label: value.slice(0, 24), state: res.confirmToken ? "等你确认" : "已完成" }, ...a].slice(0, 5));
       setMessages((m) => [...m, { role: "assistant", text: res.reply }]);
       if (res.confirmToken) {
         setPendingConfirm({ token: res.confirmToken, summary: res.reply });
@@ -127,6 +147,7 @@ export function AiSteward() {
     try {
       const res = await api.aiSteward.confirm(token, confirmed);
       setMessages((m) => [...m, { role: "assistant", text: confirmed ? res.message || "已执行。" : "已取消。" }]);
+      setActivity((a) => [{ label: "确认操作", state: confirmed ? "已执行" : "已取消" }, ...a].slice(0, 5));
     } catch (err) {
       setMessages((m) => [...m, { role: "assistant", text: `确认失败：${err instanceof Error ? err.message : "请求失败"}` }]);
     }
@@ -152,6 +173,7 @@ export function AiSteward() {
           {isSuperAdmin && <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/ai-config")}>去配置 AI 模型</button>}
         </NotEnabledNotice>
       )}
+      <div className="steward-b">
       <Card>
         <div className="chat">
           <div className="chat-log" ref={logRef}>
@@ -171,7 +193,7 @@ export function AiSteward() {
             )}
           </div>
           {pendingConfirm && (
-            <div style={{ display: "flex", gap: 8, padding: "12px 0", borderTop: "1px solid var(--line-soft)" }}>
+            <div className="steward-confirm">
               <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>{pendingConfirm.summary}（点「确认执行」才会真的做，10 分钟内有效）</span>
               <Button onClick={() => confirm(true)}>确认执行</Button>
               <Button variant="subtle" onClick={() => confirm(false)}>
@@ -179,6 +201,11 @@ export function AiSteward() {
               </Button>
             </div>
           )}
+          <div className="steward-chips">
+            {["帮我查一下我的待办事项", "这个月成交了多少？", "帮我找一下上周联系过的客户"].map((q) => (
+              <button key={q} type="button" className="chip" disabled={busy || statusUnknown || notConfigured} onClick={() => void send(q)}>{q}</button>
+            ))}
+          </div>
           <div className="chat-input">
             <Input
               placeholder={notConfigured || statusQ.error ? "AI 管家未开通，配好模型后才能发送" : statusUnknown ? "正在确认 AI 模型是否已配置…" : "输入一句话，比如：帮我找一下上周联系过的客户"}
@@ -189,12 +216,30 @@ export function AiSteward() {
               }}
               disabled={busy || statusUnknown || notConfigured}
             />
-            <Button magnetic onClick={send} disabled={busy || !text.trim() || statusUnknown || notConfigured}>
+            <Button magnetic onClick={() => void send()} disabled={busy || !text.trim() || statusUnknown || notConfigured}>
               发送
             </Button>
           </div>
         </div>
       </Card>
+      <aside className="steward-board" aria-label="今日盘面">
+        <h3>今日盘面</h3>
+        <div className="steward-kpi">
+          <div><b>{boardTodos.length}</b><span>待办{overdueTodos.length ? ` · ${overdueTodos.length} 条逾期` : ""}</span></div>
+          {!isFinance && <div><b>{activeDeals.length}</b><span>活跃商机</span></div>}
+          {!isFinance && <div><b>{pipelineText}</b><span>在途金额</span></div>}
+          <div><b>{customersQ.data?.customers?.length ?? "—"}</b><span>客户</span></div>
+        </div>
+        <h3>待你确认{pendingConfirm ? " · 1 件" : ""}</h3>
+        {pendingConfirm
+          ? <ul className="steward-queue"><li><div>{pendingConfirm.summary.slice(0, 60)}</div><span className="badge">10 分钟内</span></li></ul>
+          : <p className="steward-empty">没有等你确认的操作。写操作会先出现在这里和对话里，你点了确认才执行。</p>}
+        <h3>刚执行完</h3>
+        {activity.length
+          ? <ul className="steward-queue">{activity.map((a, i) => <li key={i}><div>{a.label}</div><small>{a.state}</small></li>)}</ul>
+          : <p className="steward-empty">这次打开页面后还没有执行过操作。</p>}
+      </aside>
+      </div>
 
       {isSuperAdmin && (
         <Card>
