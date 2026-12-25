@@ -5,7 +5,7 @@
  * 回款（4B-1）：POST /api/orders/:id/payments、GET /api/orders/:id/payments、
  * PATCH / DELETE /api/payments/:id（backend/src/routes/payments.ts）；只有财务
  * 能记/改/删，行内「记回款」按钮只对财务显示（销售只能看自己单子的回款）。
- * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内只放「删除说明」，
+ * BACKEND GAP：后端没有 DELETE /api/orders/:id，订单删不掉——页内只放「作废删除」，
  * 点开先说清删不了，不让用户先确认删除、最后才被告知。
  * 注意：已发货及之后的订单只能改单号与备注（后端 PATCH 会 409 拦截条款类字段）。
  */
@@ -475,10 +475,21 @@ export function Orders() {
     }
   };
 
-  // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮就叫「删除说明」，
+  // BACKEND GAP：后端没有 DELETE /api/orders/:id。按钮就叫「作废删除」，
   // 点开立刻说清删不了，不先弹删除确认骗用户点完才知道。
-  const showDeleteUnavailable = (o: Order) => {
-    toast.error(`订单「${o.companyOrderNo || o.orderNo}」现在不能删除。建错了先点「编辑」改对；确实不要了也先保留，避免履约和回款记录对不上。`);
+  const voidOrder = async (o: Order) => {
+    if (!await confirmDialog(`作废订单「${o.companyOrderNo || o.orderNo}」吗？作废后不能记回款、不能推进交付，记录保留可查。`, { danger: true })) return;
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(o.id)}/status`, { method: "POST", body: JSON.stringify({ toStatus: "cancelled", expectedStatus: o.status, reason: "管理员作废" }) });
+      await refresh(); toast.success("订单已作废。");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "作废失败"); }
+  };
+  const deleteOrder = async (o: Order) => {
+    if (!await confirmDialog(`确定删除已作废订单「${o.companyOrderNo || o.orderNo}」吗？有回款/发货/单据关联时后端会拦。`, { danger: true })) return;
+    try {
+      await apiClient(`/api/orders/${encodeURIComponent(o.id)}`, { method: "DELETE" });
+      await refresh(); toast.success("订单已删除。");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "删除失败"); }
   };
 
   /** 打开记回款弹窗：币种默认取订单币种（记账人可改），到账日期默认今天。 */
@@ -613,7 +624,8 @@ export function Orders() {
                     {isFinance && r.status !== "cancelled" && (
                       <button className="btn btn-ghost" onClick={() => openPay(r)}>记回款</button>
                     )}
-                    {canWriteOrder && <button className="btn btn-ghost" onClick={() => showDeleteUnavailable(r)}>删除说明</button>}
+                    {canWriteOrder && r.status !== "cancelled" && r.status !== "completed" && <button className="btn btn-ghost" onClick={() => void voidOrder(r)}>作废</button>}
+                    {canWriteOrder && r.status === "cancelled" && <button className="btn btn-ghost" onClick={() => void deleteOrder(r)}>删除</button>}
                   </span>
                 ),
               },

@@ -6,6 +6,7 @@
  * 注意：后端暂无删除提醒规则的接口，所以页面不放删除按钮；不用了就点「停用」，随时可再启用。
  */
 import { useMemo, useState } from "react";
+import { confirmDialog } from "../components/Confirm";
 import { apiClient } from "../api";
 import { invalidateQueries, useQuery } from "../store";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Spinner, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
@@ -106,6 +107,14 @@ export function Reminders() {
     } finally {
       setBusyId("");
     }
+  }
+
+  async function remove(r: Reminder) {
+    if (!await confirmDialog(`确定删除提醒规则「${r.title}」吗？删除后无法恢复。`, { danger: true })) return;
+    setBusyId(r.id);
+    try { await apiClient(`/api/reminders/${encodeURIComponent(r.id)}`, { method: "DELETE" }); await refresh(); }
+    catch (err) { setActionError(err instanceof Error ? err.message : "删除失败"); }
+    finally { setBusyId(""); }
   }
 
   const openCreate = () => {
@@ -241,6 +250,7 @@ export function Reminders() {
                     <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => toggle(r.id)}>
                       {r.enabled === false || r.status === "disabled" ? "启用" : "停用"}
                     </button>
+                    <button className="btn btn-ghost" disabled={busyId === r.id} onClick={() => void remove(r)}>删除</button>
                   </span>
                 ),
               },

@@ -305,7 +305,7 @@ export function applyModuleConfig(config: ModuleConfig): void {
 
 /** 恢复 DEFAULT_CONFIG 并 apply + save，返回恢复后的配置。 */
 export function resetModuleConfig(): ModuleConfig {
-  const config: ModuleConfig = { ...DEFAULT_CONFIG };
+  const config: ModuleConfig = { ...DEFAULT_CONFIG, clock: { ...DEFAULT_CONFIG.clock, zones: DEFAULT_CONFIG.clock.zones.map((z) => ({ ...z })), hidden: [...DEFAULT_CONFIG.clock.hidden] } };
   applyModuleConfig(config);
   saveModuleConfig(config);
   return config;

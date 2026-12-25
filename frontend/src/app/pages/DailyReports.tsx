@@ -10,6 +10,7 @@
 import { useMemo, useState } from "react";
 import { apiClient } from "../api";
 import { invalidateQueries, useAuth, useQuery } from "../store";
+import { confirmDialog } from "../components/Confirm";
 import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, TableSkeleton, Table, RefreshButton, formSnapshot, isFormDirty } from "../components/ui";
 import { DatePicker } from "../components/DatePicker";
 import { shanghaiToday } from "../local-date";
@@ -127,7 +128,7 @@ export function DailyReports() {
     setSaving(true);
     setFormError("");
     try {
-      const result = await apiClient<{ created?: boolean }>("/api/daily-reports", {
+      const result = await apiClient<{ created?: boolean; report: DailyReport }>("/api/daily-reports", {
         method: "POST",
         body: JSON.stringify({
           reportDate: form.reportDate,
@@ -141,6 +142,9 @@ export function DailyReports() {
       });
       closeModal();
       setKeyword("");
+      // 保存后先把后端返回的这篇并进列表再重取：只靠失效重取时
+      // 在途旧请求可能把新列表判旧，界面停在保存前（管理员实测）。
+      if (result.report) q.setData((prev) => prev ? { ...prev, reports: [result.report, ...prev.reports.filter((r) => r.id !== result.report.id)].sort((a,b)=>b.reportDate.localeCompare(a.reportDate)||String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))) } : prev);
       invalidateQueries("daily-reports");
       await q.refetch();
       // 后端按「本人+日期」去重：同日再交是更新当天那篇，总数不变——明说，别让人以为没存上。
@@ -152,6 +156,17 @@ export function DailyReports() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function remove(r: DailyReport) {
+    if (!await confirmDialog(`确定删除 ${r.reportDate} 的日报吗？删除后无法恢复。`, { danger: true })) return;
+    try {
+      await apiClient(`/api/daily-reports/${encodeURIComponent(r.id)}`, { method: "DELETE" });
+      q.setData((prev) => prev ? { ...prev, reports: prev.reports.filter((x) => x.id !== r.id) } : prev);
+      invalidateQueries("daily-reports");
+      await q.refetch();
+      toast.success("日报已删除。");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "删除失败"); }
   }
 
   return (
@@ -195,16 +210,17 @@ export function DailyReports() {
                 key: "actions",
                 label: "操作",
                 render: (r) =>
-                  r.owner.id === user?.id ? (
-                    <button className="btn btn-ghost" onClick={() => openEdit(r)}>
-                      编辑
-                    </button>
+                  r.owner.id === user?.id || user?.role === "admin" || user?.role === "super_admin" ? (
+                    <span style={{ display: "inline-flex", gap: 8 }}>
+                      {r.owner.id === user?.id && <button className="btn btn-ghost" onClick={() => openEdit(r)}>编辑</button>}
+                      <button className="btn btn-ghost" onClick={() => void remove(r)}>删除</button>
+                    </span>
                   ) : (
                     "—"
                   ),
               },
             ]}
-            rows={rows} pageSize={20}
+            rows={rows} pageSize={20} key={`${keyword}|${rows[0]?.id || ""}|${totalReports}`}
           />
         )}
       </Card>

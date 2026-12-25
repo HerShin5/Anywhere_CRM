@@ -242,7 +242,7 @@ const documentBodySchema = z.object({
   notes: z.string().max(8_000).optional().default(""),
   language: z.enum(["EN", "ES", "RU", "AR", "ZH"]).optional().default("EN"),
   templateStyle: z.enum(["executive", "classic", "compact", "indigo", "emerald", "rose", "slate", "amber", "longtec", "custom-b"]).default("rose"),
-  status: z.enum(["draft", "ready", "pending_approval", "approved", "rejected", "exported"]).optional().default("draft"),
+  status: z.enum(["draft", "ready", "pending_approval", "approved", "rejected", "exported", "voided"]).optional().default("draft"),
   approvalNote: z.string().max(2_000).optional().default(""),
   approvedAt: z.string().max(100).optional(),
   approvedBy: z.string().max(64).optional(),
@@ -2030,6 +2030,33 @@ export function registerTradeDocumentsRoutes(app: Express) {
     await store.persist();
     await auditOpLogged(store, req.user!, "保存单据", `保存单据 ${document.number}`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
     res.json({ document, dealSync });
+  }));
+
+  app.post("/api/trade-documents/:id/void", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const document = store.tradeDocuments.find((item) => item.id === req.params.id);
+    if (!document || !canSeeOwner(req.user!, document.ownerId, document.teamId)) { res.status(404).json({ message: "单据不存在" }); return; }
+    if (document.status === "voided") { res.json({ document }); return; }
+    const from = document.status;
+    document.status = "voided";
+    document.approvalVotes = [];
+    document.updatedAt = new Date().toISOString();
+    appendDocumentAudit(document, "status", from, "voided", req.user!);
+    await store.persist();
+    await auditOpLogged(store, req.user!, "作废单据", `作废单据 ${document.number}`, { objectLabel: document.number, objectHref: `#/documents?q=${encodeURIComponent(document.number)}` });
+    res.json({ document });
+  }));
+
+  app.delete("/api/trade-documents/:id", requireAuth, asyncRoute(async (req, res) => {
+    const store = getStore();
+    const index = store.tradeDocuments.findIndex((item) => item.id === req.params.id);
+    const document = index >= 0 ? store.tradeDocuments[index] : null;
+    if (!document || !canSeeOwner(req.user!, document.ownerId, document.teamId)) { res.status(404).json({ message: "单据不存在" }); return; }
+    if (!["voided", "draft", "rejected"].includes(document.status)) { res.status(409).json({ message: "先作废单据，再删除" }); return; }
+    store.tradeDocuments.splice(index, 1);
+    await store.persist();
+    await auditOpLogged(store, req.user!, "删除单据", `删除单据 ${document.number}`, { objectLabel: document.number, objectHref: "#/documents" });
+    res.json({ ok: true, id: document.id });
   }));
 
   app.post("/api/trade-documents/:id/revision", requireAuth, asyncRoute(async (req, res) => {
