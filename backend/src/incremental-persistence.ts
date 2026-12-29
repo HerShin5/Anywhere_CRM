@@ -663,12 +663,21 @@ export function fingerprintCollection(items: unknown): string | null {
       h2 = Math.imul(h2 ^ code, 1597334677);
     }
   };
+  const numView = new DataView(new ArrayBuffer(8));
+  const feedNumber = (value: number) => {
+    // 数字走位混合，不拼 "n:..." 字符串：指纹遍历里数字字段很多，
+    // 少分配临时字符串。-0 与 0 同指纹（与原 String(-0)="0" 一致）。
+    feedCode(0x6e);
+    numView.setFloat64(0, value === 0 ? 0 : value);
+    feedCode(numView.getUint32(0));
+    feedCode(numView.getUint32(4));
+  };
   const feed = (value: unknown): boolean => {
     if (value === null) { feedCode(0x4e); return true; }
     switch (typeof value) {
       case "undefined": feedCode(0x55); return true;
       case "boolean": feedCode(value ? 0x54 : 0x46); return true;
-      case "number": feedString(`n:${String(value)}`); return true;
+      case "number": feedNumber(value); return true;
       case "bigint": feedString(`bi:${value.toString()}`); return true;
       case "string": feedString(value); return true;
       case "symbol":
