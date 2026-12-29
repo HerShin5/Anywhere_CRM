@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2026-12-29 | 听澜🌊 | 修待办口径不一致（仪表盘6逾期/待办页0） | backend server-core/self-test、frontend Layout/TodayTodos/TodayFollowups/AiSteward、AGENTS.md | 根因：后端archiveExpiredTodos把未完成逾期待办自动归档historyAt，待办页按historyAt隐藏，仪表盘/侧栏/AI管家不滤historyAt照常计数。修：未完成不自动归档（只有已完成过截止日进历史），存量未完成未取消的已归档自动恢复显示（取消的done=true不误恢复）；前端四处计数统一滤historyAt。backend+frontend build、frontend test过。未部署未登录态真点 |
 | 2026-12-29 | 听澜🌊 | 部署 84d6c90 性能四批（gateway+backend正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c8fae870本地/服务器一致；部署前明文备份/root/backups-pre-84d6c90-20261229/db.sql.gz（678829字节、600、gzip过）；gateway+backend正式重建84d6c90 --no-deps带--env-file，communication/mysql未动；四容器healthy、首页200新包index-BOqWNR2S.js含vendor-react/radix/icons、gzip与单条Cache-Control实测、health ok、近5分钟error0；镜像84d6c90/28c2808/c14111c三版，磁盘57%。未登录态真点验收。本行仅文档 |
 | 2026-12-29 | 听澜🌊 | 性能第4批：后端冗余只读审查清单 | docs/backend-redundancy-audit-20261229.md、AGENTS.md | 只读未删代码：backend 409文件25.6万行，mysql-store16030/server-core7609为收口集中非冗余不硬拆；真候选swagger手写双份维护、types单文件按域拆、测试脚手架抽helper低优先；增量落库/权限闸/WhatsApp不动。等大哥拍板再改。纯文档未部署 |
 | 2026-12-29 | 听澜🌊 | 性能第3批：写入指纹热路径优化 | backend incremental-persistence、AGENTS.md | 写入核心已是增量diff+指纹整表跳过+排队合并，脏跟踪漏改风险大于收益未做；只优化每次persist必跑的集合指纹：数字字段改位混合不拼临时字符串。本地5000行x20次指纹104ms→74ms。backend build+incremental-persistence-test全过。未部署未真填验证 |

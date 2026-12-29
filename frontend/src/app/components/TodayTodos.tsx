@@ -40,7 +40,7 @@ export function TodayTodos({ dragHandle, editExtra }: { dragHandle?: ReactNode; 
   const rows = useMemo(() => {
     const list = q.data?.todos ?? [];
     return list
-      .filter((t) => !t.done && t.dueAt && (isOverdue(t, now) || isDueToday(t, now)))
+      .filter((t) => !t.done && !t.historyAt && t.dueAt && (isOverdue(t, now) || isDueToday(t, now)))
       .sort(compareTodoDueAt);
   }, [q.data, now]);
 
