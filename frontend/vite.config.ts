@@ -3,6 +3,21 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // vendor 单独成包：业务代码天天改、react/radix 很少变，
+        // 拆开后发新版只换小 app 包，vendor 走一年长缓存不用重下。
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/u.test(id)) return "vendor-react";
+          if (id.includes("@radix-ui")) return "vendor-radix";
+          if (id.includes("lucide-react")) return "vendor-icons";
+          return undefined;
+        }
+      }
+    }
+  },
   // 单入口：旧版前端已退役删除（归档 tag legacy-frontend-final），index.html 即 React 新版。
   server: {
     proxy: {

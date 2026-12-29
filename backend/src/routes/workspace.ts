@@ -27,6 +27,7 @@ import {
 } from "../server-core.js";
 import { auditOp, auditOpLogged } from "../audit-log.js";
 import { addDaysToDateKey, shanghaiToday } from "../local-date.js";
+import { pageMeta, paginate, parsePagination } from "../pagination.js";
 
 /** 待办截止归一：ISO/相对时间统一成上海 yyyy-MM-dd HH:mm，纯日期保留。 */
 export function normalizeTodoDueAt(value: string): string {
@@ -321,8 +322,10 @@ export function registerWorkspaceRoutes(app: Express) {
       .filter((item) => item.teamId === req.user!.teamId)
       .filter((item) => req.user!.iamDataScope?.tenantWide || req.user!.iamDataScope?.ownerIds.includes(item.id) || item.id === req.user!.id)
       .map((item) => collaborationUser(item.id));
+    const page = paginate(reports, parsePagination(req.query as Record<string, unknown>));
     res.json({
-      reports,
+      reports: page.items,
+      ...pageMeta(page),
       owners: visibleOwners,
       canViewTeam: Boolean(req.user!.iamDataScope?.tenantWide || (req.user!.iamDataScope?.ownerIds.length || 0) > 1)
     });
@@ -655,7 +658,8 @@ export function registerWorkspaceRoutes(app: Express) {
       if (seenReminder.has(key)) return false;
       seenReminder.add(key); return true;
     });
-    res.json({ todos: scoped });
+    const page = paginate(scoped, parsePagination(req.query as Record<string, unknown>));
+    res.json({ todos: page.items, ...pageMeta(page) });
   });
 
   app.post("/api/todos", requireAuth, asyncRoute(async (req, res) => {
@@ -1192,7 +1196,8 @@ export function registerWorkspaceRoutes(app: Express) {
     const { memos } = getStore();
     const trash = req.query.trash === "true";
     const scoped = memos.filter((memo) => canSeePersonalData(req.user!, memo.ownerId) && (trash ? Boolean(memo.deletedAt) : !memo.deletedAt));
-    res.json({ memos: scoped });
+    const page = paginate(scoped, parsePagination(req.query as Record<string, unknown>));
+    res.json({ memos: page.items, ...pageMeta(page) });
   });
 
   app.post("/api/memos", requireAuth, asyncRoute(async (req, res) => {

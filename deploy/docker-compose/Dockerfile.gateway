@@ -12,12 +12,14 @@ RUN npm pkg delete --workspace @service-crm/integration-connector-sdk scripts.pr
     && node node_modules/vite/node_modules/esbuild/install.js \
     && node node_modules/esbuild/install.js
 COPY frontend frontend
-RUN npm run build --workspace frontend
+RUN npm run build --workspace frontend \
+    && find frontend/dist/assets -type f \( -name "*.js" -o -name "*.css" -o -name "*.svg" \) -exec gzip -9 -k {} +
 WORKDIR /app/whatsapp-plugin
 COPY whatsapp-plugin/package.json whatsapp-plugin/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund && (node node_modules/esbuild/install.js || true)
 COPY whatsapp-plugin ./
-RUN npm run build:web
+RUN npm run build:web \
+    && find dist/assets -type f \( -name "*.js" -o -name "*.css" -o -name "*.svg" \) -exec gzip -9 -k {} + 2>/dev/null || true
 
 # unprivileged 变体：master/worker 均非 root（uid 101），默认监听 8080，
 # pid 与临时目录在 /tmp，配合 compose 的 read_only + cap_drop ALL。
