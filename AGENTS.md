@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2026-12-29 | 听澜🌊 | 性能第4批：后端冗余只读审查清单 | docs/backend-redundancy-audit-20261229.md、AGENTS.md | 只读未删代码：backend 409文件25.6万行，mysql-store16030/server-core7609为收口集中非冗余不硬拆；真候选swagger手写双份维护、types单文件按域拆、测试脚手架抽helper低优先；增量落库/权限闸/WhatsApp不动。等大哥拍板再改。纯文档未部署 |
 | 2026-12-29 | 听澜🌊 | 性能第3批：写入指纹热路径优化 | backend incremental-persistence、AGENTS.md | 写入核心已是增量diff+指纹整表跳过+排队合并，脏跟踪漏改风险大于收益未做；只优化每次persist必跑的集合指纹：数字字段改位混合不拼临时字符串。本地5000行x20次指纹104ms→74ms。backend build+incremental-persistence-test全过。未部署未真填验证 |
 | 2026-12-29 | 听澜🌊 | 性能第2批：待办/日报/备忘后端真分页 | backend routes/workspace、AGENTS.md | 三接口接opt-in分页（传page/pageSize才切页并回total/page/pageSize/totalPages，不传老调用仍全量、结构不变不截断）；商机/客户/订单/线索此前已分页。前端待办计数与搜索仍需全量口径、未强切，防功能减少。backend build+pagination-test过。未部署未登录态真点 |
 | 2026-12-29 | 听澜🌊 | 性能第1批：vendor拆包+预压缩gzip+清双缓存头 | frontend/vite.config.ts、deploy Dockerfile.gateway/nginx.conf、AGENTS.md | 大哥确认分批优化每小阶段commit+diff。react/radix/icons拆vendor长缓存，主包542.87kB→147.73kB（gzip174→47kB，vendor合计gzip约128kB，首访总量相近、发新版只换小包）；构建时gzip-9预压缩+nginx gzip_static；删expires清双Cache-Control。brotli两层nginx均无模块、未硬装生产包，如实未做。frontend build+test过。未部署未登录态真点 |
