@@ -6557,7 +6557,10 @@ export function websiteDomainKey(raw: string) {
 
 export function shouldArchiveTodo(todo: Todo, now = new Date()) {
   if (todo.historyAt) return false;
-  if (todo.reminderRuleId && !todo.done) return false;
+  // 未完成待办逾期不能自动归档消失：待办页按 historyAt 隐藏、仪表盘/侧栏却计数，
+  // 口径不一致且用户找不到这条待办（2026-12-29 大哥验收抓到 6 逾期 vs 待办页 0）。
+  // 只有已完成且截止日已过才进历史；未完成的一直以逾期状态留在列表里催办。
+  if (!todo.done) return false;
   const parsed = parseDueDate(todo.dueAt, todo.createdAt);
   if (!parsed) return false;
   // 「今天」按上海业务日期，不依赖服务器时区（UTC 机器凌晨会差一天）。
@@ -6574,7 +6577,11 @@ export function archiveExpiredTodos(todos: Todo[], now = new Date()) {
     todo.status = "pending";
     todo.pinState = "";
   });
-  return archived;
+  // 存量修复：旧逻辑把未完成逾期待办归档进 historyAt，待办页看不见。
+  // 未完成、未取消的自动恢复显示（取消的都已 done=true，不会被误恢复）。
+  const restored = todos.filter((todo) => todo.historyAt && !todo.done && !todo.cancelledAt);
+  restored.forEach((todo) => { todo.historyAt = ""; });
+  return [...archived, ...restored];
 }
 
 function parseDueDate(value: string, fallbackCreatedAt?: string) {

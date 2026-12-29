@@ -128,6 +128,7 @@ export function TodayFollowups({ dragHandle, editExtra }: { dragHandle?: ReactNo
     const dueTodos = (todosQ.data?.todos ?? []).filter(
       (t) =>
         !t.done &&
+        !t.historyAt &&
         t.type === "customer" &&
         t.dueAt &&
         (isOverdue(t, now) || isTodoDueToday(t, now)),

@@ -166,7 +166,7 @@ export function Layout({ children }: { children: ReactNode }) {
         // 单据三方审批不在通用审批任务里：角标须把待审单据也算上，
         // 否则财务有单据待投票、侧栏审批角标仍是 0。
         apiClient<{ documents?: Array<{ status: string; submittedBy?: string; ownerId?: string; approvalVotes?: Array<{ userId?: string; role?: string }> }>; total?: number }>("/api/trade-documents?status=pending_approval&page=1&pageSize=200"),
-        apiClient<{ todos?: Array<{ done?: boolean }> }>("/api/todos"),
+        apiClient<{ todos?: Array<{ done?: boolean; historyAt?: string }> }>("/api/todos"),
       ]).then(([n, a, d, t]) => {
         if (cancelled) return;
         setNavBadges({
@@ -178,7 +178,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   && doc.submittedBy !== user.id && doc.ownerId !== user.id
                   && !(doc.approvalVotes ?? []).some((v) => v.userId === user.id)).length
               : 0),
-          todo: t.status === "fulfilled" ? (t.value.todos ?? []).filter((x) => !x.done).length : 0,
+          todo: t.status === "fulfilled" ? (t.value.todos ?? []).filter((x) => !x.done && !x.historyAt).length : 0,
         });
       });
     };

@@ -33,7 +33,7 @@ export function AiSteward() {
   // B 双栏指挥台（大哥 2026-12-25 选定）：右栏今日盘面接真实数据，与仪表盘同缓存 key。
   const { user: boardUser } = useAuth();
   const isFinance = boardUser?.role === "finance";
-  const todosQ = useQuery("todos", () => apiClient<{ todos: Array<{ done: boolean; status?: string; dueAt?: string }> }>("/api/todos"));
+  const todosQ = useQuery("todos", () => apiClient<{ todos: Array<{ done: boolean; status?: string; dueAt?: string; historyAt?: string }> }>("/api/todos"));
   const customersQ = useQuery("dashboard-customers-v2", () => api.customers.list("team"));
   const dealsQ = useQuery(`dashboard-deals-v2-${boardUser?.role ?? "none"}`, () =>
     isFinance ? Promise.resolve({ deals: [], events: [] }) : api.deals.list().catch((e: unknown) => {
@@ -41,7 +41,7 @@ export function AiSteward() {
       throw e;
     }));
   const [activity, setActivity] = useState<Array<{ label: string; state: string }>>([]);
-  const boardTodos = (todosQ.data?.todos ?? []).filter((t) => !t.done && t.status !== "completed");
+  const boardTodos = (todosQ.data?.todos ?? []).filter((t) => !t.done && !t.historyAt && t.status !== "completed");
   const overdueTodos = boardTodos.filter((t) => t.dueAt && new Date(t.dueAt).getTime() < Date.now());
   const activeDeals = (dealsQ.data?.deals ?? []).filter((d) => !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
   const pipelineByCurrency = activeDeals.reduce<Record<string, number>>((acc, d) => {

@@ -2590,7 +2590,7 @@ try {
     headers: { authorization: `Bearer ${salesToken}` },
     body: JSON.stringify({ title: "自动归档待办", type: "other", priority: "normal", dueAt: "昨天 23:00", related: "归档自测" })
   });
-  if (!archivedTodo.response.ok || !archivedTodo.json.todo.historyAt) throw new Error("todo should archive when due date is past");
+  if (!archivedTodo.response.ok || archivedTodo.json.todo.historyAt) throw new Error("unfinished overdue todo must stay visible, not auto-archive");
   const restoredTodo = await request(`/api/todos/${archivedTodo.json.todo.id}/restore`, {
     method: "POST",
     headers: { authorization: `Bearer ${salesToken}` }
