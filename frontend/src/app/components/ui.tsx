@@ -182,8 +182,8 @@ export function RefreshButton({ onRefresh, label = "刷新", small, disabled }: 
   }
   return (
     <Button variant="subtle" disabled={disabled} onClick={click} aria-live="polite" className={`refresh-btn${small ? " refresh-btn-small" : ""} is-${state}`}>
-      <span className="refresh-icon" aria-hidden="true">{state === "done" ? "✓" : state === "failed" ? "↻" : "↻"}</span>
-      {state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}
+      <span className="refresh-icon" key={`icon-${state}`} aria-hidden="true">{state === "done" ? "✓" : "↻"}</span>
+      <span className="refresh-label" key={state}>{state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}</span>
     </Button>
   );
 }
