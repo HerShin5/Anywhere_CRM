@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2026-12-30 | 听澜🌊 | 修验收缺陷A/B/C：超管开关锁定、预设超上限不报假成功、弹窗下拉不拉宽 | backend iam-management-service/role-matrix-test、frontend UiAccess/app.css/self-test、AGENTS.md | A超管protectedScopes标tenant全锁+后端明确拒绝+失败文案不假承诺重试；B预设角色天花板后端拦新增超限（业务员training.manage）、前端超出预设锁开关/补齐跳过明说/范围封顶，文案改升角色或调矩阵不指自定义角色；C下拉弹层锁触发器宽+长选项换行+弹窗不横滚。frontend build+test617过、backend build+role-matrix/access-overview/authorization定向过。待部署与浏览器复验 |
 | 2026-12-30 | 听澜🌊 | 部署 a43841f Uiverse L2+S2+B2+登录波浪（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 9a426729本地/服务器一致；部署前明文备份/root/backups-pre-a43841f-20261230/db.sql.gz（681375字节、600、gzip过）；gateway正式重建a43841f --no-deps带--env-file，backend/communication同digest重打a43841f标签未重启、mysql未动；四容器healthy、首页200新包index-DMo9LLQH.js、health ok、gateway近5分钟error0、线上包含wave-bars/btn-arrow/login-wave；镜像a43841f/ec7686a/84d6c90三版磁盘46%。frontend build+test614过。未登录态真点验收，待父agent浏览器验开关/按钮/加载/登录加载态。本行仅文档 |
 | 2026-12-30 | 听澜🌊 | Uiverse借鉴第4批 登录按钮L2波浪加载 | frontend Login/interactive-hover-button/app.css、AGENTS.md | 大哥补充：登录中改白波浪条一处动效，去省略号与hover覆盖层重复文案，按钮w-full h-12定宽定高不变形，aria-busy。未部署 |
 | 2026-12-30 | 听澜🌊 | Uiverse借鉴第3批 B2按钮箭头滑入 | frontend ui.tsx/app.css、AGENTS.md | 主按钮文案以新建/进入/下一步开头时hover箭头滑入，保存/取消/危险按钮不加，忙碌态不加。未部署 |

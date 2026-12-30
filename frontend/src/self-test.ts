@@ -908,4 +908,12 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   const store=read("./app/store.tsx");
   check(orders.includes("{ refetchOnMount: true }") && store.includes("options?.refetchOnMount"),"订单页进页自动刷新，不停缓存旧客户名");
 }
+// 验收缺陷 A/C（2026-12-30）：超管开关固定全开文案、下拉弹层不拉宽弹窗
+{
+  const ua = read("./app/pages/UiAccess.tsx");
+  check(ua.includes("全部权限固定全开，开关不能关") && !ua.includes("页面上的开关还是原来的样子，可以重试"), "超管界面开通须明说固定全开，保存失败文案不许假承诺重试");
+  check(ua.includes("超出预设") && ua.includes("beyondPreset") && !ua.includes("复制成自定义角色再开"), "预设超上限项须锁住明说，不许指自定义角色假路");
+  const css = read("./app/app.css");
+  check(css.includes("width: var(--radix-select-trigger-width)") && css.includes(".modal-body { padding: 14px 20px 20px; overflow-y: auto; overflow-x: hidden;"), "下拉弹层锁触发器宽、弹窗不横滚拉宽");
+}
 console.log(JSON.stringify({ ok: true, checked }, null, 2));

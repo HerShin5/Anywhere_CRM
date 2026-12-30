@@ -254,6 +254,23 @@ for (const name of ["leaderboard", "competitors", "cases"]) {
   assert.deepEqual(byName.get(name), ["super_admin", "admin", "manager", "sales"], `${name} 应销售团队可见、财务不进`);
 }
 
+// 验收缺陷 B（2026-12-30）：预设角色超上限保存必须被拦，不报假成功。
+{
+  const { assertProtectedRoleCeiling } = await import("./iam/iam-management-service.js");
+  assert.throws(
+    () => assertProtectedRoleCeiling("legacy_sales", [{ permissionCode: "training.manage", scopeMode: "org_subtree" }], []),
+    /管理资料与训练.*超出了“业务员”的预设上限.*没有保存/u,
+  );
+  assert.throws(
+    () => assertProtectedRoleCeiling("legacy_sales", [{ permissionCode: "customer.read", scopeMode: "tenant" }], []),
+    /预设上限/u,
+  );
+  // 存量超限项保留/缩小不拦，免得无关保存被历史数据卡死。
+  assertProtectedRoleCeiling("legacy_sales", [{ permissionCode: "training.manage", scopeMode: "org_subtree" }], [{ permissionCode: "training.manage", scopeMode: "org_subtree" }]);
+  assertProtectedRoleCeiling("legacy_manager", [{ permissionCode: "training.manage", scopeMode: "org_subtree" }], []);
+  assertProtectedRoleCeiling("custom_role_x", [{ permissionCode: "training.manage", scopeMode: "tenant" }], []);
+}
+
 console.log(JSON.stringify({
   ok: true,
   roleMatrix: Object.fromEntries(ROLES.map((role) => [role, codes[role].size])),

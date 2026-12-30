@@ -254,6 +254,14 @@ export function UiAccess() {
   const effectiveOf = (p: OverviewPermission) => (selected ? p.effectiveGrants?.[selected.id] ?? grantOf(p) : "none");
   const baselineOf = (p: OverviewPermission) =>
     selected ? p.protectedScopes?.[selected.id] : undefined;
+  // 预设角色天花板（验收缺陷 B）：protectedScopes 同时是上限，
+  // 没有基础范围的项超出了预设定位，开了保存也不生效（如业务员的
+  // 「管理资料与训练」）。这类项锁住不让开，明说去复制自定义角色，
+  // 不再报假成功、聚合数也不动。存量已保存的超限项仍可关掉。
+  const isPresetRole = Boolean(selected?.is_protected && selected?.code !== "super_admin");
+  const beyondPreset = (p: OverviewPermission) => isPresetRole && !baselineOf(p);
+  const beyondPresetMsg = (names: string[]) =>
+    `「${names.join("、")}」超出了「${selected?.name}」的预设上限，开了也不会生效，所以没有保存。真要给这类权限，请把成员改成更高角色（如销售主管），或调整这个预设角色的权限矩阵。`;
 
   const modules = useMemo<ModuleView[]>(() => {
     const byModule = new Map<string, OverviewPermission[]>();
@@ -381,7 +389,7 @@ export function UiAccess() {
       return true;
     } catch (err) {
       setFormError(
-        `没保存成功：${err instanceof Error ? err.message : "网络或服务器出错"}。页面上的开关还是原来的样子，可以重试。`,
+        `没保存成功：${err instanceof Error ? err.message : "网络或服务器出错"}。这次改动没有生效，页面显示的还是保存前的状态。`,
       );
       await refresh();
       return false;
@@ -407,8 +415,12 @@ export function UiAccess() {
         successMsg: `「${m.name}」已关闭，角色「${selected.name}」失去 ${items.length} 项权限。`,
       });
     } else {
-      const items = m.perms.filter((p) => grantOf(p) === "none");
-      if (!items.length) return;
+      const missing = m.perms.filter((p) => grantOf(p) === "none");
+      const items = missing.filter((p) => !beyondPreset(p));
+      if (!items.length) {
+        if (missing.length) { setFormMsg(""); setFormError(beyondPresetMsg(missing.map((p) => p.name))); }
+        return;
+      }
       setPending({
         // 部分开通时讲清：不是从零开通，是把没开的补齐；已开的保持不动。
         title:
@@ -418,7 +430,7 @@ export function UiAccess() {
         kind: "grant",
         items,
         retained: [],
-        scopes: Object.fromEntries(items.map((p) => [p.code, defaultScope(p)])),
+        scopes: Object.fromEntries(items.map((p) => [p.code, baselineOf(p) || defaultScope(p)])),
         reason: `界面开通：开通模块 ${m.name}`,
         successMsg: `「${m.name}」已开通，角色「${selected.name}」新增 ${items.length} 项权限。`,
       });
@@ -433,14 +445,20 @@ export function UiAccess() {
   function onGroupToggle(group: string, groupModules: ModuleView[]) {
     if (!selected || busy) return;
     const perms = groupModules.flatMap((m) => m.perms);
-    const missing = perms.filter((p) => grantOf(p) === "none");
+    const missingAll = perms.filter((p) => grantOf(p) === "none");
+    const missing = missingAll.filter((p) => !beyondPreset(p));
+    if (!missing.length && missingAll.length) {
+      setFormMsg("");
+      setFormError(beyondPresetMsg(missingAll.slice(0, 4).map((p) => p.name)));
+      return;
+    }
     if (missing.length) {
       setPending({
         title: `全选开通「${group}」分组（新增 ${missing.length} 项）`,
         kind: "grant",
         items: missing,
         retained: [],
-        scopes: Object.fromEntries(missing.map((p) => [p.code, defaultScope(p)])),
+        scopes: Object.fromEntries(missing.map((p) => [p.code, baselineOf(p) || defaultScope(p)])),
         reason: `界面开通：全选开通分组 ${group}`,
         successMsg: `「${group}」分组已全选开通，角色「${selected.name}」新增 ${missing.length} 项权限。`,
       });
@@ -463,6 +481,11 @@ export function UiAccess() {
   /** 细项开关：危险项开通先弹窗确认；关闭直接生效；基础权限锁定。 */
   function onPermSwitch(m: ModuleView, p: OverviewPermission) {
     if (!selected || busy || baselineOf(p)) return;
+    if (beyondPreset(p) && grantOf(p) === "none") {
+      setFormMsg("");
+      setFormError(beyondPresetMsg([p.name]));
+      return;
+    }
     if (grantOf(p) !== "none") {
       void applyChanges(
         new Map([[p.code, "none"]]),
@@ -618,13 +641,20 @@ export function UiAccess() {
                   模块全开 {moduleCounts.open} 个 · 部分开通 {moduleCounts.partial} 个 · 未开 {moduleCounts.closed} 个 · 已开通权限 {totalGranted}/{permissions.length} 项
                 </span>
               )}
-            {selected?.is_protected ? (
-              <details className="ua-preset-note">
-                <summary><b>系统预设角色</b>：基础权限不能关，其余可开关</summary>
+            {selected?.code === "super_admin" ? (
+              <details className="ua-preset-note" open>
+                <summary><b>超级管理员</b>：全部权限固定全开，开关不能关</summary>
                 <p>
-                带「基础权限」的项是这个角色的底子，不能关、也不能缩小范围；其余项可以开关，
-                整包开通/关闭前会先弹窗列清每一项。超出这个角色定位的权限（比如给业务员开导出），
-                系统上限可能会拦住、不生效——真要给，请到角色管理复制成自定义角色再开。</p>
+                超级管理员默认拥有全部权限，这里的开关全部锁定、改不了，也不用改。
+                要限制某个人能做什么，请到成员授权把他改成其他角色，再回来给那个角色开关。</p>
+              </details>
+            ) : selected?.is_protected ? (
+              <details className="ua-preset-note">
+                <summary><b>系统预设角色</b>：基础权限不能关，超出预设的项开不了</summary>
+                <p>
+                带「基础权限」的项是这个角色的底子，不能关、也不能改范围；带「超出预设」的项
+                超出了这个角色的定位（比如给业务员开「管理资料与训练」），开关锁住、开了也不会生效。
+                真要给这类权限，请把成员改成更高角色（如销售主管），或调整这个预设角色的权限矩阵。</p>
               </details>
             ) : null}
             </div>
@@ -856,10 +886,14 @@ export function UiAccess() {
                                   const grant = grantOf(p);
                                   const floor = baselineOf(p);
                                   const danger = isDanger(p);
-                                  const scopeOptions = (p.scopeModes?.length
-                                    ? p.scopeModes
-                                    : ["tenant"]
-                                  ).filter((s) => !floor || scopeCovers(s, floor));
+                                  const beyond = beyondPreset(p);
+                                  // 预设角色范围上限就是基础范围：下拉只留这一档
+                                  // （存量保存了更宽范围时多留当前档，可改回上限）。
+                                  const scopeOptions = isPresetRole
+                                    ? [...new Set([floor, grant].filter((s): s is string => Boolean(s) && s !== "none"))]
+                                    : (p.scopeModes?.length ? p.scopeModes : ["tenant"]).filter(
+                                        (s) => !floor || scopeCovers(s, floor),
+                                      );
                                   return (
                                     <div className="ua-perm" key={p.code}>
                                       <span className={`ua-perm-name${danger ? " is-danger" : ""}`}>
@@ -869,9 +903,17 @@ export function UiAccess() {
                                       {floor && (
                                         <span
                                           className="ua-perm-lock"
-                                          title={`系统预设基础权限，最低范围${SCOPE_LABEL[floor] || "其他范围"}，不能关`}
+                                          title={`系统预设基础权限，范围固定${SCOPE_LABEL[floor] || "其他范围"}，不能关`}
                                         >
                                           基础权限
+                                        </span>
+                                      )}
+                                      {beyond && (
+                                        <span
+                                          className="ua-perm-lock"
+                                          title={`超出了「${selected?.name}」的预设上限，开了也不会生效；真要给请把成员改成更高角色，或调整预设矩阵`}
+                                        >
+                                          超出预设
                                         </span>
                                       )}
                                       <span className="ua-perm-scope">
@@ -879,7 +921,7 @@ export function UiAccess() {
                                           <Select
                                             aria-label={`「${p.name}」的数据范围`}
                                             value={grant}
-                                            disabled={Boolean(busy)}
+                                            disabled={Boolean(busy) || beyond || scopeOptions.length <= 1}
                                             onChange={(e) => onScopeChange(p, e.target.value)}
                                           >
                                             {scopeOptions.map((s) => (
@@ -903,13 +945,15 @@ export function UiAccess() {
                                       <Switch
                                         small
                                         state={grant !== "none" ? "on" : "off"}
-                                        disabled={!selected || Boolean(busy) || Boolean(floor)}
-                                        locked={Boolean(floor)}
+                                        disabled={!selected || Boolean(busy) || Boolean(floor) || (beyond && grant === "none")}
+                                        locked={Boolean(floor) || (beyond && grant === "none")}
                                         label={`${grant !== "none" ? "关闭" : "开通"}「${p.name}」`}
                                         title={
                                           floor
                                             ? "系统预设基础权限，不能关"
-                                            : grant !== "none"
+                                            : beyond && grant === "none"
+                                              ? `超出了「${selected?.name}」的预设上限，开了也不会生效；真要给请把成员改成更高角色，或调整预设矩阵`
+                                              : grant !== "none"
                                               ? "关闭这一项"
                                               : danger
                                                 ? "危险权限，开通前先确认"
@@ -962,7 +1006,7 @@ export function UiAccess() {
                   <Select
                     aria-label={`「${p.name}」开通后的数据范围`}
                     value={pending.scopes[p.code] || defaultScope(p)}
-                    disabled={Boolean(busy)}
+                    disabled={Boolean(busy) || (isPresetRole && Boolean(baselineOf(p)))}
                     onChange={(e) =>
                       setPending((prev) =>
                         prev
@@ -971,7 +1015,12 @@ export function UiAccess() {
                       )
                     }
                   >
-                    {(p.scopeModes?.length ? p.scopeModes : ["tenant"]).map((s) => (
+                    {(isPresetRole && baselineOf(p)
+                      ? [baselineOf(p)!]
+                      : p.scopeModes?.length
+                        ? p.scopeModes
+                        : ["tenant"]
+                    ).map((s) => (
                       <option key={s} value={s}>
                         {SCOPE_LABEL[s] || "其他范围"}
                       </option>
@@ -1002,7 +1051,7 @@ export function UiAccess() {
             <div className="ua-warn">
               <b>预设角色提醒：</b>这 {pendingBeyondPreset.length}{" "}
               项超出了「{selected.name}」的预设定位，系统上限可能会拦住、开通了也可能不生效。
-              真要给这类权限，建议到角色管理复制成自定义角色再开。
+              真要给这类权限，请把成员改成更高角色，或调整预设矩阵。
             </div>
           )}
           {formError && (

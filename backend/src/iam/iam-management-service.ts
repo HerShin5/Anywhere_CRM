@@ -133,6 +133,37 @@ function assertProtectedRoleBaseline(roleCode: string, entries: Array<{ permissi
   }
 }
 
+/**
+ * 预设角色天花板拦截（验收缺陷 B）：legacy 矩阵既是基础下限也是上限，
+ * 矩阵外权限（如业务员的 training.manage）或超上限范围保存进 DB 也会被
+ * 运行时裁剪掉不生效。此前保存照样报成功、聚合数不动，用户误判已开通。
+ * 新增/放大到超限的绑定直接拦下明说；存量已保存的超限项保留原样不拦
+ * （允许关掉或缩小），免得一次无关保存被历史数据卡死。
+ */
+export function assertProtectedRoleCeiling(
+  roleCode: string,
+  entries: Array<{ permissionCode: string; scopeMode: IamScopeMode }>,
+  before: Array<{ permissionCode: string; scopeMode: string }>,
+) {
+  const template = protectedRoleTemplate(roleCode);
+  if (!template) return;
+  const beforeScope = new Map(before.map((e) => [e.permissionCode, e.scopeMode]));
+  const blocked: string[] = [];
+  for (const entry of entries) {
+    const ceiling = legacyPermissionScope(template, entry.permissionCode);
+    if (ceiling && scopeCovers(ceiling, entry.scopeMode)) continue;
+    const prev = beforeScope.get(entry.permissionCode);
+    if (prev && (scopeRank[prev] || 0) >= (scopeRank[entry.scopeMode] || 0)) continue;
+    const def = IAM_PERMISSION_CATALOG.find((item) => item.code === entry.permissionCode);
+    blocked.push(`“${def?.name || entry.permissionCode}”`);
+  }
+  if (blocked.length) {
+    const details = blocked.slice(0, 4).join("、");
+    const more = blocked.length > 4 ? `等 ${blocked.length} 项` : "";
+    throw Object.assign(new Error(`${details}${more}超出了“${protectedRoleTemplateLabels[template]}”的预设上限，保存了也不会生效，这次没有保存。真要给这类权限，请把成员改成更高角色（如销售主管），或调整这个预设角色的权限矩阵。`), { status: 400 });
+  }
+}
+
 function selectedTenant(actor: SessionUser, requested: string | undefined) {
   const platform = isPlatformIdentity(actor);
   // 单租户自用（2026-12-07）：带 teamId 的 owner super_admin 就是本公司的人，
@@ -314,7 +345,10 @@ async function queryOverview(pool: Queryable, tenantId: string) {
       const roleBindings = bindings.filter((binding) => binding.role_id === role.id && binding.permission_code === permission.code);
       if (role.id !== "legacy_super_admin") grants[role.id] = roleBindings.sort((a, b) => (scopeRank[b.scope_mode] || 0) - (scopeRank[a.scope_mode] || 0))[0]?.scope_mode || "none";
       const template = role.is_protected ? protectedRoleTemplate(String(role.code)) : null;
-      const baseline = template ? legacyPermissionScope(template, permission.code) : null;
+      // 超级管理员是合成角色（不在 roles 表）：全部权限固定全开，
+      // protectedScopes 必须标 tenant，否则界面开通页开关看着能关、
+      // 保存却因角色不存在失败，文案还让人重试（验收缺陷 A）。
+      const baseline = role.code === "super_admin" ? "tenant" : template ? legacyPermissionScope(template, permission.code) : null;
       if (baseline) protectedScopes[role.id] = baseline;
       // 生效口径：预设角色受 legacy 天花板裁剪，已保存范围超过天花板的不生效，
       // 界面必须明示，不能把 72/72 已保存冒充 72/72 生效（lead.assign 被拒真因）。
@@ -613,13 +647,15 @@ export function createIamManagementService(pool: mysql.Pool): IamManagementServi
           after = { name: role.name, deleted: true };
           logDetail = { objectLabel: `角色「${role.name}」`, objectHref: "#/roles", summary: `删除角色「${role.name}」`, before: { 角色名: String(role.name), 状态: "已停用" }, after: { 角色名: String(role.name), 状态: "已删除" } };
         } else if (operation === "role.permissions.replace") {
-          targetId = String(payload.roleId || ""); const role = one<any>((await connection.query(`SELECT id, code, name, is_protected FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]); if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
+          targetId = String(payload.roleId || "");
+          if (targetId === "legacy_super_admin") throw Object.assign(new Error("超级管理员的权限固定全部开通，不能在这里关闭或缩小；要限制某个人，请改他的角色"), { status: 400 });
+          const role = one<any>((await connection.query(`SELECT id, code, name, is_protected FROM roles WHERE tenant_id = ? AND id = ?`, [tenantId, targetId]))[0]); if (!role) throw Object.assign(new Error("角色不存在"), { status: 404 });
           const [beforeBindingRows] = await connection.query(`SELECT permission_code, scope_mode FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);
           const beforeBindings = rows<any>(beforeBindingRows).map((e) => ({ permissionCode: String(e.permission_code), scopeMode: String(e.scope_mode) }));
           const entries = (Array.isArray(payload.bindings) ? payload.bindings as Array<Record<string, unknown>> : []).map((entry) => ({ permissionCode: String(entry.permissionCode || ""), scopeMode: String(entry.scopeMode || "") as IamScopeMode }));
           for (const entry of entries) { const permissionCode = String(entry.permissionCode || ""); const scopeMode = String(entry.scopeMode || ""); const definition = IAM_PERMISSION_CATALOG.find((item) => item.code === permissionCode); if (!definition || !definition.scopeModes.includes(scopeMode as IamScopeMode)) throw Object.assign(new Error(`权限范围无效：${permissionCode}`), { status: 400 }); }
           await assertDelegableBindings(connection, actor, entries);
-          if (role.is_protected) assertProtectedRoleBaseline(role.code, entries);
+          if (role.is_protected) { assertProtectedRoleBaseline(role.code, entries); assertProtectedRoleCeiling(role.code, entries, beforeBindings); }
           await connection.query(`DELETE FROM role_permission_bindings WHERE tenant_id = ? AND role_id = ?`, [tenantId, targetId]);
           for (const entry of entries) await connection.query(`INSERT INTO role_permission_bindings (id, tenant_id, role_id, permission_code, scope_mode, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW(3))`, [id("rpb"), tenantId, targetId, entry.permissionCode, entry.scopeMode, actor.id]);
           const [memberRows] = await connection.query(`SELECT membership_id FROM member_role_assignments WHERE tenant_id = ? AND role_id = ? AND status = 'active'`, [tenantId, targetId]); affected.push(...rows<{ membership_id: string }>(memberRows).map((item) => item.membership_id)); after = { bindingCount: entries.length };
