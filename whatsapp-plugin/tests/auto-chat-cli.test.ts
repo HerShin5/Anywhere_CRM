@@ -286,10 +286,10 @@ process.stdin.on("end", () => {
     expect(reset).toMatchObject({ cliModel: "", cliEffort: "" });
   });
 
-  it("引擎选 AI 却没配 Provider 时明确拒绝，而不是存下去静默降级", async () => {
+  it("引擎选 AI 没选 Provider 时自动用超管默认模型", async () => {
     const response = await putSettings({ enabled: true, mode: "auto", accountId: null, engine: "ai", providerId: null, profileId: profile.id });
-    expect(response.status).toBe(409);
-    expect(response.body).toMatchObject({ code: "AI_PROVIDER_REQUIRED" });
+    expect(response.status).toBe(200);
+    expect(response.body.providerId).toBeTruthy();
   });
 
   it("CLI 修好之前不许把引擎切到 CLI", async () => {

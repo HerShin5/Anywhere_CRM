@@ -62,7 +62,8 @@ describe("WhatsApp CRM Plugin API", () => {
   });
 
   it("validates customer intelligence engine settings", async () => {
-    await request(runtime.app).put("/api/v1/automation/settings").send({
+    // 引擎选 AI 没选 Provider：自动用超管默认模型（非超管看不到配置），不再 409
+    const autoFilled = await request(runtime.app).put("/api/v1/automation/settings").send({
       analysisIntervalHours: 6,
       intelligenceMode: "ai",
       intelligenceProviderId: null,
@@ -70,7 +71,8 @@ describe("WhatsApp CRM Plugin API", () => {
       dailyTodoMinute: 0,
       timezone: "Asia/Shanghai",
       enabled: true
-    }).expect(409);
+    }).expect(200);
+    expect(autoFilled.body.intelligenceProviderId).toBeTruthy();
     const providers = await request(runtime.app).get("/api/v1/ai/providers").expect(200);
     const selected = providers.body[0];
     const saved = await request(runtime.app).put("/api/v1/automation/settings").send({
