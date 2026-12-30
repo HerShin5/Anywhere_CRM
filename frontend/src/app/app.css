@@ -595,7 +595,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
 .modal .card { border-radius: 6px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; flex: none; }
 .modal-head h3 { font-size: var(--fs-section); text-wrap: balance; }
-.modal-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
+.modal-body { padding: 14px 20px 20px; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 /* 夏夏动效借鉴（2026-12-17）：弹跳三点——真实三颗错峰起跳、落地轻压扁，
    重力感但克制（1.4s 一轮、跳高 5px），不旋转、不疯狂转。 */
 .spinner { --dot-lift: -5px; display: flex; gap: 7px; justify-content: center; align-items: flex-end; height: 12px; margin: 36px auto; }
@@ -2360,13 +2360,16 @@ select.input {
 .nav-count, .sample-badge { font-size: 11px; }
 .sidebar.collapsed .nav-count, .sidebar.collapsed .nav-count-group { font-size: 10px; }
 /* 统一下拉（Radix Select）：触发器沿用 .input，弹层扁平、发丝线、无立体阴影 */
-.select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
+.select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; min-width: 0; max-width: 100%; }
+.select-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-trigger[data-placeholder] { color: var(--muted); }
 .select-trigger:disabled { cursor: not-allowed; }
 .select-icon { flex: none; color: var(--muted); font-size: 13px; line-height: 1; }
-.select-content { z-index: 1200; min-width: var(--radix-select-trigger-width); max-width: min(92vw, 420px); max-height: var(--radix-select-content-available-height); overflow: hidden; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow-sm); }
+/* 弹层宽度锁触发器宽（验收缺陷 C：弹窗里长选项把弹层撑到 420px、
+   超出弹窗内宽造成横滚/拉宽感）；长选项在弹层内换行，不撑宽。 */
+.select-content { z-index: 1200; width: var(--radix-select-trigger-width); min-width: min(var(--radix-select-trigger-width), calc(100vw - 16px)); max-width: min(var(--radix-select-content-available-width, 92vw), calc(100vw - 16px)); max-height: var(--radix-select-content-available-height); overflow: hidden; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow-sm); }
 .select-viewport { padding: 4px; }
-.select-item { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 28px 7px 10px; border-radius: 6px; font-size: 14px; color: var(--text); cursor: pointer; outline: none; user-select: none; }
+.select-item { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 28px 7px 10px; border-radius: 6px; font-size: 14px; color: var(--text); cursor: pointer; outline: none; user-select: none; min-width: 0; overflow-wrap: anywhere; }
 .select-item[data-highlighted] { background: var(--surface-hover); color: var(--ink); }
 .select-item[data-state="checked"] { color: var(--ink); font-weight: 600; }
 .select-item[data-disabled] { color: var(--faint); cursor: not-allowed; }
