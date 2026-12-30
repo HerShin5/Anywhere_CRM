@@ -657,6 +657,8 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/components/ui.tsx").includes("idleWidthRef") && read("./app/components/ui.tsx").includes("width: idleWidthRef.current"), "全站 Button 忙碌时须锁空闲宽度不变形");
   check(read("./app/components/ui.tsx").includes("stripBusyEllipsis") && read("./app/components/ui.tsx").includes('className="btn-spinner"'), "忙碌按钮须剥掉文案省略号、只留一处跳动三点");
   check(appCss.includes(".btn-spinner i { width: 5px; height: 5px; background: currentColor; animation-duration: .9s; }"), "忙碌三点须有可见跳动效");
+  check(appCss.includes(".btn-arrow:hover:not(:disabled) .btn-arrow-label") && appCss.includes("transform: translateX(-11px)") && !appCss.includes(".btn-arrow .btn-arrow-icon { width: 0;"), "新建类按钮箭头须定宽 transform 滑入不动画 width 防生硬重排");
+  check(read("./app/components/ui.tsx").includes('className="btn-arrow-label"'), "箭头按钮文案须包 label 才能 transform 左滑让位");
   check(appCss.includes(".modal .kanban-col-more") && appCss.includes("background: var(--surface-muted)"), "弹窗内加载更多须次要样式不抢创建主按钮");
   const products = read("./app/pages/Products.tsx");
   check(products.includes("fieldErrors") && products.includes("不能小于 0") && products.includes("messages.join"), "新增产品负数须即时红框、改对清错、保存一次列全");
