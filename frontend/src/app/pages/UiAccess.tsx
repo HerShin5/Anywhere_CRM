@@ -181,7 +181,7 @@ function Switch({
       className={`ua-switch${small ? " ua-small" : ""}${state === "on" ? " is-on" : state === "partial" ? " is-partial" : ""}${locked ? " is-locked" : ""}`}
       onClick={onClick}
     >
-      <span className="ua-knob" aria-hidden="true" />
+      <span className="ua-on" aria-hidden="true">开</span><span className="ua-off" aria-hidden="true">关</span><span className="ua-knob" aria-hidden="true" />
     </button>
   );
 }

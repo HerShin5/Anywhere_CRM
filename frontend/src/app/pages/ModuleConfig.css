@@ -604,3 +604,15 @@
   --card-bg: #1b1e38; --ink: #f5f4ff; --text: #e6e4f5; --muted: #b9b5d6;
   --line: #343863; --side: #10122a; --side-text: #b9b5d6;
 }
+
+/* Uiverse S2：模块显示开关带开/关字，64x28 轨道，滑块对侧露字。 */
+.mc-switch-s2 { position: relative; width: 64px; height: 28px; padding: 3px; justify-content: flex-start; background: var(--line-strong); border-color: transparent; }
+.mc-switch-s2 .mc-switch-knob { position: relative; z-index: 1; width: 22px; height: 22px; background: var(--surface); transition: transform 180ms ease, width 150ms ease; }
+.mc-switch-s2.is-on { background: var(--brand); border-color: var(--brand); }
+.mc-switch-s2.is-on .mc-switch-knob { transform: translateX(36px); background: var(--surface); }
+.mc-switch-s2:active .mc-switch-knob { width: 27px; }
+.mc-switch-s2.is-on:active .mc-switch-knob { transform: translateX(31px); }
+.mc-on, .mc-off { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; line-height: 1; pointer-events: none; }
+.mc-on { left: 10px; color: var(--on-brand, #fff); opacity: 0; }
+.mc-off { right: 9px; color: var(--muted); }
+.mc-switch-s2.is-on .mc-on { opacity: 1; } .mc-switch-s2.is-on .mc-off { opacity: 0; }
