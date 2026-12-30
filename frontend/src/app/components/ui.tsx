@@ -246,7 +246,7 @@ export function Button({
       onMouseLeave={onMouseLeave}
       className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""}${arrow ? " btn-arrow" : ""} ${props.className || ""}`}
     >
-      {busy ? stripBusyEllipsis(props.children) : props.children}
+      {arrow ? <span className="btn-arrow-label">{props.children}</span> : busy ? stripBusyEllipsis(props.children) : props.children}
       {arrow ? <span className="btn-arrow-icon" aria-hidden="true">→</span> : null}
       {busy ? <span className="btn-spinner" aria-hidden="true"><i /><i /><i /></span> : null}
     </button>
