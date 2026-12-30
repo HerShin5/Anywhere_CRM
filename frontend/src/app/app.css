@@ -609,6 +609,14 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   52% { transform: translateY(0) scale(1.18, .82); opacity: .8; }
 }
 @keyframes loading-dots { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+/* Uiverse L2 波浪条：5 根单色条错峰 scaleY，慢波浪不疯转；减动效放慢一倍。 */
+.wave-loader { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.wave-bars { display: inline-flex; gap: 4px; align-items: center; height: 24px; }
+.wave-bars i { width: 4px; height: 18px; border-radius: 2px; background: var(--brand); animation: wave-bar 1s ease-in-out infinite; }
+.wave-bars i:nth-child(2) { animation-delay: .1s; } .wave-bars i:nth-child(3) { animation-delay: .2s; }
+.wave-bars i:nth-child(4) { animation-delay: .3s; } .wave-bars i:nth-child(5) { animation-delay: .4s; }
+@keyframes wave-bar { 0%, 100% { transform: scaleY(.35); opacity: .45; } 50% { transform: scaleY(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wave-bars i { animation-duration: 1.8s; } }
 .empty { padding: 24px 16px; text-align: center; }
 .empty-compact { padding: 14px 16px; }
 .empty-compact .empty-title { font-size: var(--fs-body); }

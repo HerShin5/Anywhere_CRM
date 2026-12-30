@@ -683,6 +683,16 @@ export function CurrencyInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
+/** Uiverse 借鉴 L2 波浪条（大哥 2026-12-30 选定）：单色慢波浪，只用于全局/区块加载；列表仍用骨架屏，保存中三点不动。 */
+export function WaveLoader({ label = "加载中" }: { label?: string } = {}) {
+  return (
+    <span className="wave-loader" role="status" aria-label={label}>
+      <span className="wave-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <span>{label}</span>
+    </span>
+  );
+}
+
 export function Spinner({ fill = false }: { fill?: boolean } = {}) {
   // 转超过 3.5 秒给一句人话：是网络慢而不是页面死了（读请求 8 秒超时会自动重试/报错）。
   const [slow, setSlow] = useState(false);
@@ -692,6 +702,7 @@ export function Spinner({ fill = false }: { fill?: boolean } = {}) {
   }, []);
   return (
     <div role="status" aria-label="加载中" style={{ display: "grid", justifyItems: "center", gap: 8, padding: "8px 16px" }}>
+      <WaveLoader />
       <div className={`skeleton-wrap skeleton-list${fill ? " skeleton-list-fill" : ""}`} aria-hidden="true" style={{ width: "100%" }}>
         {Array.from({ length: fill ? 12 : 8 }, (_, i) => (
           <div key={i} className="skeleton-list-row">

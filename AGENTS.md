@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2026-12-30 | 听澜🌊 | Uiverse借鉴第1批 L2波浪条加载 | frontend ui.tsx/app.css、AGENTS.md | 大哥预览选L2+S2+B2分批落地。新增WaveLoader单色慢波浪用于区块加载（Spinner顶部），列表骨架屏保留、保存中三点不动；减动效放慢。未部署 |
 | 2026-12-29 | 听澜🌊 | 部署 ec7686a 待办口径修复（gateway+backend正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 ff7ffb33本地/服务器一致；部署前明文备份/root/backups-pre-ec7686a-20261229/db.sql.gz（678960字节、600、gzip过）；gateway+backend正式重建ec7686a --no-deps带--env-file，communication同digest重打ec7686a/84d6c90标签未重启、mysql未动；四容器healthy、首页200新包index-w31qbrWw.js、health ok store=mysql、近5分钟error0；镜像ec7686a/84d6c90/28c2808三版，构建缓存清17.27GB磁盘55%。未登录态真点验收，待父agent/大哥看待办页与仪表盘逾期数一致。本行仅文档 |
 | 2026-12-29 | 听澜🌊 | 修待办口径不一致（仪表盘6逾期/待办页0） | backend server-core/self-test、frontend Layout/TodayTodos/TodayFollowups/AiSteward、AGENTS.md | 根因：后端archiveExpiredTodos把未完成逾期待办自动归档historyAt，待办页按historyAt隐藏，仪表盘/侧栏/AI管家不滤historyAt照常计数。修：未完成不自动归档（只有已完成过截止日进历史），存量未完成未取消的已归档自动恢复显示（取消的done=true不误恢复）；前端四处计数统一滤historyAt。backend+frontend build、frontend test过。未部署未登录态真点 |
 | 2026-12-29 | 听澜🌊 | 部署 84d6c90 性能四批（gateway+backend正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 c8fae870本地/服务器一致；部署前明文备份/root/backups-pre-84d6c90-20261229/db.sql.gz（678829字节、600、gzip过）；gateway+backend正式重建84d6c90 --no-deps带--env-file，communication/mysql未动；四容器healthy、首页200新包index-BOqWNR2S.js含vendor-react/radix/icons、gzip与单条Cache-Control实测、health ok、近5分钟error0；镜像84d6c90/28c2808/c14111c三版，磁盘57%。未登录态真点验收。本行仅文档 |
