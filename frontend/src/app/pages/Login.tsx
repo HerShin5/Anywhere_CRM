@@ -307,7 +307,8 @@ export function Login() {
             {!mfaActive && (
               <InteractiveHoverButton
                 type="submit"
-                text={isLoading ? "登录中…" : "登录"}
+                text={isLoading ? "登录中" : "登录"}
+                loading={isLoading}
                 className="h-12 w-full text-base font-medium"
                 disabled={isLoading}
               />

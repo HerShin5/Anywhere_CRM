@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2026-12-30 | 听澜🌊 | Uiverse借鉴第4批 登录按钮L2波浪加载 | frontend Login/interactive-hover-button/app.css、AGENTS.md | 大哥补充：登录中改白波浪条一处动效，去省略号与hover覆盖层重复文案，按钮w-full h-12定宽定高不变形，aria-busy。未部署 |
 | 2026-12-30 | 听澜🌊 | Uiverse借鉴第3批 B2按钮箭头滑入 | frontend ui.tsx/app.css、AGENTS.md | 主按钮文案以新建/进入/下一步开头时hover箭头滑入，保存/取消/危险按钮不加，忙碌态不加。未部署 |
 | 2026-12-30 | 听澜🌊 | Uiverse借鉴第2批 S2开关带开/关字 | frontend UiAccess/ModuleConfig、AGENTS.md | 界面开通开关（全开/部分/关）与仪表盘模块显示开关改64px轨道带开/关字、按住滑块拉伸，状态不只靠颜色；时钟文字开关与权限复选框不动。未部署 |
 | 2026-12-30 | 听澜🌊 | Uiverse借鉴第1批 L2波浪条加载 | frontend ui.tsx/app.css、AGENTS.md | 大哥预览选L2+S2+B2分批落地。新增WaveLoader单色慢波浪用于区块加载（Spinner顶部），列表骨架屏保留、保存中三点不动；减动效放慢。未部署 |

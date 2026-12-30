@@ -3206,3 +3206,8 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .btn-arrow .btn-arrow-icon { width: 0; opacity: 0; overflow: hidden; transform: translateX(-4px); transition: width 180ms ease, opacity 180ms ease, transform 180ms ease; }
 .btn-arrow:hover:not(:disabled) .btn-arrow-icon, .btn-arrow:focus-visible .btn-arrow-icon { width: 16px; opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .btn-arrow .btn-arrow-icon { transition: none; } }
+
+/* 登录按钮 L2 波浪：白条、按钮本身 w-full h-12 定宽定高，加载只这一处动。 */
+.login-wave { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.login-wave .wave-bars { height: 20px; }
+.login-wave .wave-bars i { height: 15px; background: #fff; }
