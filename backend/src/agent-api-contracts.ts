@@ -334,6 +334,7 @@ define("DELETE /api/v1/members/{id}", objectSchema(["confirmName"], {
 }), "删除成员并释放其邮箱，不可撤销；confirmName 必须与成员姓名完全一致。有业务引用（客户 / 订单 / 文件 / 审计）的成员会保留一个不可登录的历史主体，避免历史记录断链；存在待处理审批任务或属于公司最后一个管理员时拒绝删除。");
 
 define("POST /api/daily-reports", objectSchema(["reportDate", "completedWork"], { reportDate: string({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), completedWork: string({ minLength: 1, maxLength: 5000 }), customerProgress: string({ maxLength: 5000 }), results: string({ maxLength: 5000 }), risks: string({ maxLength: 5000 }), nextPlan: string({ maxLength: 5000 }), supportNeeded: string({ maxLength: 5000 }) }), "提交或更新本人的业务日报。");
+define("DELETE /api/daily-reports/{id}", emptySchema, "删除本人日报，需要明确确认。");
 define("POST /api/daily-reports/{id}/comments", objectSchema(["content"], { content: string({ minLength: 1, maxLength: 2000 }), parentId: string({ maxLength: 64 }) }), "评论可见日报。");
 define("POST /api/internal-messages", objectSchema(["recipientId", "subject", "content"], { recipientId: string({ minLength: 1, maxLength: 64 }), subject: string({ minLength: 1, maxLength: 180 }), content: string({ minLength: 1, maxLength: 5000 }), threadId: string({ maxLength: 64 }) }), "发送站内消息仅超级管理员；也属于对他人的外部副作用，必须确认收件人和完整内容。");
 define("POST /api/internal-messages/system", objectSchema(["subject", "content"], { subject: string({ minLength: 1, maxLength: 180 }), content: string({ minLength: 1, maxLength: 5000 }), relatedId: string({ maxLength: 128 }), idempotencyKey: string({ minLength: 1, maxLength: 256 }), scope: oneOf("self", "team") }), "写入系统通知：scope=self（默认）只进当前登录用户自己的收件箱；scope=team 发给本团队全体成员，仅超级管理员，响应 recipientCount 是实际收件人数，message.id 是完成证据。");
@@ -651,6 +652,7 @@ define("POST /api/exams/{id}/submit", objectSchema([], { answers: examAnswers })
 const reminderFields: Record<string, JsonSchema> = { title: string({ minLength: 1 }), rule: string({ minLength: 1 }), dueAt: string({ minLength: 1 }), channel: { type: "string", enum: ["站内"] }, ruleType: oneOf("quote_no_reply", "sample_feedback", "inactive_customer", "high_value_revisit", "custom_due"), targetStage: string(), days: integer({ minimum: 0, maximum: 90 }), generateTodo: boolean(), priority: oneOf("high", "medium", "normal"), enabled: boolean(), targetOwnerId: string() };
 define("POST /api/reminders", objectSchema([], reminderFields), "创建站内提醒规则；目标负责人必须在当前权限范围内。");
 define("PATCH /api/reminders/{id}", objectSchema([], reminderFields), "编辑提醒规则。");
+define("DELETE /api/reminders/{id}", emptySchema, "删除本人提醒规则，需要明确确认。");
 defineMany(["POST /api/reminders/{id}/run", "POST /api/reminders/{id}/toggle"], emptySchema, "运行或启停提醒规则；运行只创建站内待办，不外发消息。");
 
 define("POST /api/import-export/jobs", objectSchema(["name", "type", "rows"], { name: string({ minLength: 1 }), type: oneOf("import", "export"), rows: integer({ minimum: 0 }) }), "登记导入导出任务。");
@@ -709,6 +711,8 @@ defineMany(["POST /api/trade-documents/{id}/export-xlsx", "POST /api/trade-docum
 defineMany(["POST /api/trade-documents/{id}/revision", "POST /api/trade-documents/{id}/export"], emptySchema, "创建单据新版本或导出已审批单据。");
 defineMany(["POST /api/trade-documents/{id}/submit-approval", "POST /api/trade-documents/{id}/approve"], objectSchema([], { note: string() }), "提交单据审批，或投三方审批批准票（财务/销售主管/老板各一票集齐才通过，提交人不能自批、管理员不顶票）。");
 define("POST /api/trade-documents/{id}/reject", objectSchema(["note"], { note: string({ minLength: 1 }) }), "驳回单据必须填写原因。");
+define("DELETE /api/trade-documents/{id}", emptySchema, "删除未审批单据，需要明确确认。");
+define("POST /api/trade-documents/{id}/void", emptySchema, "作废单据，需要明确确认。");
 define("POST /api/trade-documents/{id}/send", objectSchema(["recipient"], { channel: oneOf("email", "whatsapp", "wechat", "manual"), recipient: string({ minLength: 1 }), message: string() }), "记录或发送已审批单据；渠道、接收方和内容冻结后确认。");
 define("POST /api/deals/{dealId}/generate-customs", emptySchema, "根据真实商机、客户及已有关联单据生成报关资料草稿。");
 define("POST /api/customs-documents/export", objectSchema(["customsDocument"], { customsDocument: { type: "object", required: ["customerId", "dealId", "number", "issueDate", "items"], additionalProperties: false, properties: { id: string(), customerId: string({ minLength: 1 }), dealId: string({ minLength: 1 }), tradeDocumentId: string(), number: string({ minLength: 1 }), issueDate: string({ minLength: 1 }), shipper: string(), shipperAddress: string(), shipperTaxNo: string(), consignee: string(), consigneeAddress: string(), manufacturer: string(), manufacturerTaxNo: string(), transportMode: string(), vesselName: string(), exitPort: string(), exitDate: string(), tradeMode: string(), supervisionMode: string(), tradeCountry: string(), destinationCountry: string(), packageType: string(), packageCount: number({ minimum: 0 }), grossWeight: number({ minimum: 0 }), netWeight: number({ minimum: 0 }), tradeMethod: string(), contractNo: string(), currency: string(), incoterm: string(), paymentTerm: string(), notes: string(), status: oneOf("draft", "ready", "exported"), ownerId: string(), teamId: string(), updatedAt: string(), items: array(objectSchema(["product"], { ...documentItemFields, brand: string(), brandType: string(), exportBenefit: string(), inspectionCode: string(), productEnglish: string() }), { minItems: 1 }) } } }), "导出报关资料；服务端再次校验商机、客户归属和必填报关字段。");
@@ -905,6 +909,7 @@ define("PATCH /api/orders/{id}/files/{fileId}", objectSchema([], {
   kind: oneOf("contract", "pi", "ci", "pl", "inspection", "other"),
   note: string({ maxLength: 200 })
 }), "只调整订单文件的分类与备注，不改变关联关系；分类必须取受控值，不能由模型自造。");
+define("DELETE /api/orders/{id}", emptySchema, "删除订单，需要明确确认。");
 define("DELETE /api/orders/{id}/files/{fileId}", emptySchema, "取消订单与文件的关联，不删除文件本身；需要明确确认关联 ID。");
 define("POST /api/files", emptySchema, "上传文件本体。二进制内容由用户上传流程提供，文件名走 x-file-name 头；文件内容无法由 Agent 生成或伪造。返回 file.id 是完成证据。");
 define("POST /api/files/uploads", objectSchema(["fileName", "size", "clientToken"], {

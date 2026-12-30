@@ -2393,7 +2393,7 @@ try {
 
   const planTask = await request("/api/plan-tasks", {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({
       title: "自动化计划任务",
       phase: "客户开发",
@@ -2407,83 +2407,83 @@ try {
       dealId: "d1"
     })
   });
-  if (!planTask.response.ok || planTask.json.task.ownerId !== "u_sales_shirley" || planTask.json.task.customerId !== "c1" || planTask.json.task.dealId !== "d1") throw new Error("plan task create failed");
+  if (!planTask.response.ok || planTask.json.task.ownerId !== "u_manager_alex" || planTask.json.task.customerId !== "c1" || planTask.json.task.dealId !== "d1") throw new Error("plan task create failed");
   const editedPlanTask = await request(`/api/plan-tasks/${planTask.json.task.id}`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ status: "active", target: "已更新验收目标" })
   });
   if (!editedPlanTask.response.ok || editedPlanTask.json.task.status !== "active" || editedPlanTask.json.task.target !== "已更新验收目标") throw new Error("plan task edit failed");
   const bypassPlanTaskCompletion = await request(`/api/plan-tasks/${planTask.json.task.id}`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ status: "done" })
   });
   if (bypassPlanTaskCompletion.response.ok) throw new Error("plan task completion should require dedicated action");
   const mismatchedPlanTask = await request("/api/plan-tasks", {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ title: "错误客户商机关联", dueAt: "2026-07-13T19:00", customerId: "c3", dealId: "d1" })
   });
   if (mismatchedPlanTask.response.ok) throw new Error("plan task should reject mismatched customer and deal");
   const mixedLeadPlanTask = await request("/api/plan-tasks", {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ title: "错误线索客户关联", dueAt: "2026-07-13T19:00", leadId: "l1", customerId: "c1" })
   });
   if (mixedLeadPlanTask.response.ok) throw new Error("plan task should reject lead mixed with customer");
   const completedPlanTask = await request(`/api/plan-tasks/${planTask.json.task.id}/complete`, {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ result: "报价已重发，客户确认收到" })
   });
   if (!completedPlanTask.response.ok || completedPlanTask.json.task.status !== "done" || !completedPlanTask.json.task.completedAt || completedPlanTask.json.task.completionResult !== "报价已重发，客户确认收到") throw new Error("plan task complete failed");
   const miaPlanTasks = await request("/api/plan-tasks", { headers: { authorization: `Bearer ${miaToken}` } });
-  if (!miaPlanTasks.response.ok || miaPlanTasks.json.tasks.some((item: { id: string }) => item.id === planTask.json.task.id)) throw new Error("other sales should not see personal plan tasks");
-  const managerPlanTasks = await request("/api/plan-tasks", { headers: { authorization: `Bearer ${managerToken}` } });
-  if (!managerPlanTasks.response.ok || managerPlanTasks.json.tasks.some((item: { id: string }) => item.id === planTask.json.task.id)) throw new Error("manager should not see personal plan tasks");
+  if (miaPlanTasks.response.ok) throw new Error("sales should be gated from plan tasks (manager-up)");
+  const adminPlanTasks = await request("/api/plan-tasks", { headers: { authorization: `Bearer ${adminToken}` } });
+  if (!adminPlanTasks.response.ok || adminPlanTasks.json.tasks.some((item: { id: string }) => item.id === planTask.json.task.id)) throw new Error("admin should not see personal plan tasks");
   const deletedPlanTask = await request(`/api/plan-tasks/${planTask.json.task.id}`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${salesToken}` }
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (!deletedPlanTask.response.ok || deletedPlanTask.json.ok !== true) throw new Error("plan task delete failed");
 
   const cancelledPlanTask = await request("/api/plan-tasks", {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ title: "取消与改期自测", dueAt: "2026-07-13T08:00", leadId: "l1" })
   });
   if (!cancelledPlanTask.response.ok || cancelledPlanTask.json.task.leadId !== "l1") throw new Error("lead-linked plan task create failed");
   const rescheduledPlanTask = await request(`/api/plan-tasks/${cancelledPlanTask.json.task.id}/reschedule`, {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ dueAt: "2026-07-14T09:30", reason: "客户要求次日沟通" })
   });
   if (!rescheduledPlanTask.response.ok || rescheduledPlanTask.json.task.dueAt !== "2026-07-14T09:30" || rescheduledPlanTask.json.task.rescheduledFrom !== "2026-07-13T08:00") throw new Error("plan task reschedule failed");
   const cancelledResult = await request(`/api/plan-tasks/${cancelledPlanTask.json.task.id}/cancel`, {
     method: "POST",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ reason: "线索确认无效，不再跟进" })
   });
   if (!cancelledResult.response.ok || cancelledResult.json.task.status !== "cancelled" || !cancelledResult.json.task.cancelledAt || cancelledResult.json.task.cancellationReason !== "线索确认无效，不再跟进") throw new Error("plan task cancel failed");
   await request(`/api/plan-tasks/${cancelledPlanTask.json.task.id}`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${salesToken}` }
+    headers: { authorization: `Bearer ${managerToken}` }
   });
 
-  const planTemplates = await request("/api/plan-templates", { headers: { authorization: `Bearer ${salesToken}` } });
+  const planTemplates = await request("/api/plan-templates", { headers: { authorization: `Bearer ${managerToken}` } });
   if (!planTemplates.response.ok || planTemplates.json.templates.length < 15) throw new Error("plan templates seed failed");
   if (!planTemplates.json.templates.some((item: { section: string }) => item.section === "execution")) throw new Error("execution templates seed failed");
   const templateId = planTemplates.json.templates[0].id;
   const editedTemplate = await request(`/api/plan-templates/${templateId}`, {
     method: "PATCH",
-    headers: { authorization: `Bearer ${salesToken}` },
+    headers: { authorization: `Bearer ${managerToken}` },
     body: JSON.stringify({ title: "自动化模板编辑", summary: "模板编辑自测", sortOrder: 1 })
   });
   if (!editedTemplate.response.ok || editedTemplate.json.template.title !== "自动化模板编辑") throw new Error("plan template edit failed");
   const deletedTemplate = await request(`/api/plan-templates/${templateId}`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${salesToken}` }
+    headers: { authorization: `Bearer ${managerToken}` }
   });
   if (!deletedTemplate.response.ok || deletedTemplate.json.ok !== true) throw new Error("plan template delete failed");
 

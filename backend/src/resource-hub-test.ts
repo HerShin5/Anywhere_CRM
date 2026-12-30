@@ -747,10 +747,8 @@ try {
     })
   });
   check(
-    "业务员用词表外类目 → 400 且返回 code 与 suggestions",
-    unknownCategoryAsset.response.status === 400
-      && unknownCategoryAsset.json.code === "CATEGORY_NOT_IN_VOCABULARY"
-      && Array.isArray(unknownCategoryAsset.json.suggestions),
+    "业务员资料维护被角色闸拦（主管及以上）",
+    unknownCategoryAsset.response.status === 403,
     unknownCategoryAsset.json
   );
   const staffCategoryProbe = await request("/api/knowledge/vocabulary", salesToken, {

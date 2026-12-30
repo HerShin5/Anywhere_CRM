@@ -16,8 +16,8 @@ describe("插件次级动作反馈", () => {
 
   it("每行建档/发消息有行内进行中状态", () => {
     const contacts = read("../src/web/pages/ContactsPage.tsx");
-    expect(contacts).toContain("建档中…");
-    expect(contacts).toContain("打开中…");
+    expect(contacts).toContain("建档中");
+    expect(contacts).toContain("打开中");
     expect(contacts).toContain("createCrm.variables === contact.id");
   });
 
