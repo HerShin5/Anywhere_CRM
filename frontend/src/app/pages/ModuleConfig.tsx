@@ -303,7 +303,7 @@ export function ModuleConfig() {
                   <span className="mc-dash-label">显示状态</span>
                   <button
                     type="button"
-                    className={`mc-switch${entry.enabled ? " is-on" : ""}`}
+                    className={`mc-switch mc-switch-s2${entry.enabled ? " is-on" : ""}`}
                     role="switch"
                     aria-checked={entry.enabled}
                     aria-label={`${meta.label}显示开关`}
@@ -312,8 +312,7 @@ export function ModuleConfig() {
                       toggleModule(entry.id);
                     }}
                   >
-                    <span className="mc-switch-knob" />
-                    <span className="mc-switch-text">{entry.enabled ? "显示中" : "已隐藏"}</span>
+                    <span className="mc-on" aria-hidden="true">开</span><span className="mc-off" aria-hidden="true">关</span><span className="mc-switch-knob" />
                   </button>
                 </div>
                 <div className="mc-dash-row">

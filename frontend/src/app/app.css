@@ -609,6 +609,14 @@ input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; 
   52% { transform: translateY(0) scale(1.18, .82); opacity: .8; }
 }
 @keyframes loading-dots { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+/* Uiverse L2 波浪条：5 根单色条错峰 scaleY，慢波浪不疯转；减动效放慢一倍。 */
+.wave-loader { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.wave-bars { display: inline-flex; gap: 4px; align-items: center; height: 24px; }
+.wave-bars i { width: 4px; height: 18px; border-radius: 2px; background: var(--brand); animation: wave-bar 1s ease-in-out infinite; }
+.wave-bars i:nth-child(2) { animation-delay: .1s; } .wave-bars i:nth-child(3) { animation-delay: .2s; }
+.wave-bars i:nth-child(4) { animation-delay: .3s; } .wave-bars i:nth-child(5) { animation-delay: .4s; }
+@keyframes wave-bar { 0%, 100% { transform: scaleY(.35); opacity: .45; } 50% { transform: scaleY(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wave-bars i { animation-duration: 1.8s; } }
 .empty { padding: 24px 16px; text-align: center; }
 .empty-compact { padding: 14px 16px; }
 .empty-compact .empty-title { font-size: var(--fs-body); }
@@ -3193,3 +3201,13 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .dash-editing .card-head{padding-top:46px}
 .dash-editing .card-sub{white-space:normal;overflow:visible;text-overflow:clip}
 
+
+/* Uiverse B2 箭头滑入：hover/focus 时箭头从 0 宽滑入，减动效直接显示。 */
+.btn-arrow .btn-arrow-icon { width: 0; opacity: 0; overflow: hidden; transform: translateX(-4px); transition: width 180ms ease, opacity 180ms ease, transform 180ms ease; }
+.btn-arrow:hover:not(:disabled) .btn-arrow-icon, .btn-arrow:focus-visible .btn-arrow-icon { width: 16px; opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .btn-arrow .btn-arrow-icon { transition: none; } }
+
+/* 登录按钮 L2 波浪：白条、按钮本身 w-full h-12 定宽定高，加载只这一处动。 */
+.login-wave { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.login-wave .wave-bars { height: 20px; }
+.login-wave .wave-bars i { height: 15px; background: #fff; }

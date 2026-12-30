@@ -302,3 +302,21 @@ button.ua-step:hover { border-color: var(--line-strong); background: var(--surfa
 .ua-group-check input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; cursor: pointer; }
 .ua-group-check input[type="checkbox"]:disabled { cursor: not-allowed; }
 .ua-group-title .ua-group-head { flex: 1; min-width: 0; width: auto; padding-left: 4px; }
+
+/* Uiverse S2 带开/关字（大哥 2026-12-30 选定）：轨道加宽，字在滑块对侧，状态不只靠颜色；partial 两字都淡显、滑块居中。 */
+.ua-switch { position: relative; width: 64px; height: 28px; padding: 3px; }
+.ua-switch .ua-knob { position: relative; z-index: 1; width: 22px; height: 22px; background: var(--surface); transition: transform 180ms ease, width 150ms ease; }
+.ua-switch.is-on .ua-knob { transform: translateX(36px); }
+.ua-switch.is-partial .ua-knob { transform: translateX(18px); }
+.ua-switch:active:not(:disabled) .ua-knob { width: 27px; }
+.ua-switch.is-on:active:not(:disabled) .ua-knob { transform: translateX(31px); }
+.ua-on, .ua-off { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; line-height: 1; pointer-events: none; }
+.ua-on { left: 10px; color: var(--on-brand, #fff); opacity: 0; }
+.ua-off { right: 9px; color: var(--muted); }
+.ua-switch.is-on .ua-on { opacity: 1; } .ua-switch.is-on .ua-off { opacity: 0; }
+.ua-switch.is-partial .ua-on { opacity: .55; color: var(--brand); } .ua-switch.is-partial .ua-off { opacity: .55; }
+.ua-switch.ua-small { width: 56px; height: 26px; }
+.ua-switch.ua-small .ua-knob { width: 20px; height: 20px; }
+.ua-switch.ua-small.is-on .ua-knob { transform: translateX(30px); }
+.ua-switch.ua-small.is-partial .ua-knob { transform: translateX(15px); }
+.ua-switch.ua-small .ua-on { left: 8px; } .ua-switch.ua-small .ua-off { right: 8px; }
