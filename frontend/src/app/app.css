@@ -3224,3 +3224,35 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .login-wave { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
 .login-wave .wave-bars { height: 20px; }
 .login-wave .wave-bars i { height: 15px; background: #fff; }
+
+/* 刷新按钮动效（2026-12-30 大哥截图：已刷新/知道了没动效）：
+   原 spinning 只是 loading-dots 闪透明度、图标不转，done 对勾硬切、
+   文案 刷新→已刷新 按钮跳宽。改真旋转+对勾弹入+文案淡入滑入，
+   只动 transform/opacity；min-width 锁住完成态宽度不跳。
+   全局减动效压 0.01ms 会让它瞬移（同 btn-arrow 教训），此处豁免。 */
+.refresh-btn { min-width: 96px; transition: background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), color 260ms var(--ease-out), transform 180ms var(--ease-out); }
+.refresh-btn-small { min-width: 84px; }
+.refresh-btn .refresh-icon { margin-right: 0; transition: transform 320ms var(--ease-out); will-change: transform; }
+.refresh-btn:hover:not(:disabled).is-idle .refresh-icon,
+.refresh-btn:focus-visible.is-idle .refresh-icon { transform: rotate(70deg); }
+.refresh-btn:active:not(:disabled) { transform: scale(.97); }
+.refresh-btn.is-spinning { cursor: wait; }
+.refresh-btn.is-spinning .refresh-icon { animation: refresh-spin .85s linear infinite; }
+.refresh-btn.is-done .refresh-icon { animation: refresh-check-pop 380ms var(--ease-out); }
+.refresh-btn .refresh-label { animation: refresh-label-in 260ms var(--ease-out); }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@keyframes refresh-check-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes refresh-label-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+/* Toast「知道了」等动作按钮：sonner 默认无过渡，补 hover/active 平滑反馈 */
+[data-sonner-toast] [data-button], [data-sonner-toast] [data-close-button] {
+  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out), transform 180ms var(--ease-out), opacity 220ms var(--ease-out);
+}
+[data-sonner-toast] [data-button]:hover { filter: brightness(1.18); }
+[data-sonner-toast] [data-button]:active, [data-sonner-toast] [data-close-button]:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn, .refresh-btn .refresh-icon { transition-duration: 260ms !important; }
+  .refresh-btn.is-spinning .refresh-icon { animation: refresh-spin .85s linear infinite !important; }
+  .refresh-btn.is-done .refresh-icon { animation: refresh-check-pop 380ms var(--ease-out) !important; }
+  .refresh-btn .refresh-label { animation: refresh-label-in 260ms var(--ease-out) !important; }
+  [data-sonner-toast] [data-button], [data-sonner-toast] [data-close-button] { transition-duration: 220ms !important; }
+}
