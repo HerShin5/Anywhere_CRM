@@ -225,6 +225,8 @@ export function Button({
   const busy = /(?:中|正在[^…]*)(?:…|\.\.\.)$/.test(label) || /^(?:保存中|提交中|处理中|上传中|发送中|生成中|加载中|删除中|确认中|识别中|分析中|导入中|读取中|同步中)$/.test(label);
   const danger = /^(删除|彻底删除|永久删除|清空|停用并删除)/.test(label);
   const resolvedVariant = variant ?? (label === "取消" ? "subtle" : danger ? "danger" : "primary");
+  // Uiverse B2 箭头滑入（大哥 2026-12-30 选定）：只给新建/进入/下一步前进动作，保存不加。
+  const arrow = !busy && resolvedVariant === "primary" && /^(新建|进入|下一步)/.test(label);
   // 保存中定宽不变形（2026-12-24 大哥截图新增成员保存按钮变宽）：文案变长+三点
   // 会把按钮撑宽，记住空闲时宽度、忙碌时锁死同一宽度；忙碌内边距收紧见 app.css。
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -242,9 +244,10 @@ export function Button({
       title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}
       onMouseMove={onMouseMove} /* 磁吸已砍：点击目标不许动（2026-12-13 巡检） */
       onMouseLeave={onMouseLeave}
-      className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""} ${props.className || ""}`}
+      className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""}${arrow ? " btn-arrow" : ""} ${props.className || ""}`}
     >
       {busy ? stripBusyEllipsis(props.children) : props.children}
+      {arrow ? <span className="btn-arrow-icon" aria-hidden="true">→</span> : null}
       {busy ? <span className="btn-spinner" aria-hidden="true"><i /><i /><i /></span> : null}
     </button>
   );

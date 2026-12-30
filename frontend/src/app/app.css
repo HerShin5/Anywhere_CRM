@@ -3201,3 +3201,8 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .dash-editing .card-head{padding-top:46px}
 .dash-editing .card-sub{white-space:normal;overflow:visible;text-overflow:clip}
 
+
+/* Uiverse B2 箭头滑入：hover/focus 时箭头从 0 宽滑入，减动效直接显示。 */
+.btn-arrow .btn-arrow-icon { width: 0; opacity: 0; overflow: hidden; transform: translateX(-4px); transition: width 180ms ease, opacity 180ms ease, transform 180ms ease; }
+.btn-arrow:hover:not(:disabled) .btn-arrow-icon, .btn-arrow:focus-visible .btn-arrow-icon { width: 16px; opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .btn-arrow .btn-arrow-icon { transition: none; } }
