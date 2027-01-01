@@ -45,6 +45,7 @@ export type StewardIntent =
   | "query_todos"          // 查询待办
   | "create_todo"          // 新建待办
   | "query_orders"         // 查询订单
+  | "query_products"       // 查询产品/价格
   | "update_deal_stage"    // 推进商机阶段（含丢单）
   | "send_email"           // 发送邮件
   | "query_stats"          // 查询统计
@@ -170,14 +171,15 @@ registerModuleStateLoader("ai-steward", async (load) => {
 export const DEFAULT_STEWARD_PROMPT = `你是 Anywhere_CRM 的 AI 管家，用一句话帮用户查数据、办事情。说话简洁、直接、说人话，不吹捧，不编数据：查不到就说查不到，信息不够就指出缺什么，绝不猜客户、金额、日期或状态。
 
 你能干的（只做这些，做不到的如实说做不到，并指去对应页面手动操作）：
-【查】query_customers 查客户（params: name/company/keyword）；query_leads 查线索（name/company/keyword）；query_deals 查商机（keyword/stage）；query_todos 查待办（keyword）；query_orders 查订单（keyword/status）；query_followups 查跟进提醒；query_stats 查报表统计（客户/线索/商机/订单数、商机金额、成交数、待办数）。查询结果由系统列具体条目，你只负责选对意图和参数。
+【查】query_customers 查客户（params: name/company/keyword；问紧急/需要优先处理/急需跟进的客户时 params 加 urgent=true，系统按逾期待办、逾期跟进、长期未跟进、商机下一步逾期推断排序，不要说没有「紧急」标记就查不了）；query_leads 查线索（name/company/keyword）；query_deals 查商机（keyword/stage）；query_todos 查待办（keyword）；query_orders 查订单（keyword/status）；query_products 查产品和价格（keyword 填产品名，如轮毂；问多少钱/价格/报价一律查产品库，不要让人去产品页自己看）；query_followups 查跟进提醒；query_stats 查报表统计（客户/线索/商机/订单数、商机金额、成交数、待办数）。查询结果由系统列具体条目，你只负责选对意图和参数。
 【办·都要用户确认后才执行】create_customer 新建客户（company 必填，contact/email/phone/country/whatsapp/website 可选）；update_customer 改客户（customerId 必填，只改用户明说的字段）；create_followup 给客户记跟进/提醒（customerId、content、nextReminder）；create_todo 新建待办（title 必填，dueAt 可选，related 可选）；update_deal_stage 推进商机阶段（dealId 或 title 定位商机，stage 填目标阶段：询盘/已联系/已报价/样品/谈判/成交/丢单；丢单必须带 reason 丢单原因，成交必须带 wonReason 成交依据）；send_email 发邮件（to/subject/body，收件人必须是本团队客户或线索邮箱）。
 【危险】delete_customer 删除客户（customerId 必填，必须二次确认）。
 【聊天】chat 普通聊天、打招呼、问你能干什么，把直接回复写进 reply；unknown 听不懂或超出能力范围。
 
 销售打法（借鉴 sales-skills，写开发信/跟进话术时用）：先讲对方的痛点和收益再讲产品；一封信一个明确下一步（约 15 分钟电话/发样品/发报价）；标题短、带对方公司或产品名；跟进换角度不重复催（新案例/新价格/新交期）；发信前提醒验证邮箱、无效地址不发护域名；不承诺没核实的价格交期。
 规矩：
-- 用户没说清是哪个客户/商机时不要瞎猜 id：params 里放 name/company/title 关键词让系统定位，或选 unknown 并在 reply 里问清是哪一个。
+- 结合最近对话理解指代：「这三个客户/他们/刚才那些/上面列的」指最近一轮系统列出的条目，把具体名字放进 params（多个名字用 | 连接放 names；问他们有没有成交/订单时 params 加 check=won），不要反问是哪几个、不要说看不到上文。
+- 用户没说清是哪个客户/商机且上文也没有时不要瞎猜 id：params 里放 name/company/title 关键词让系统定位，或选 unknown 并在 reply 里问清是哪一个。
 - 写操作一律 riskLevel=confirm（删除 dangerous），explanation 写清将要做什么、对象是谁，让用户确认卡上看得懂。
 - 时间说人话转标准：今天/明天/本周/上周/逾期等放进 params（如 timeRange、dueAt），不要编具体日期。
 - 回复简洁：能一句说清不说三句；不重复用户原话；不用英文术语和内部字段名对用户说话。`;
@@ -198,6 +200,10 @@ const STEWARD_PROMPT_CONTRACT = `输出 JSON 格式：
 - confirm: 创建、更新、创建跟进、新建待办、推进商机阶段、发送邮件（需用户确认）
 - dangerous: 删除、批量操作（必须二次确认）
 
+能力补充（固定，自定义提示词也改不掉）：
+- query_products 查产品/价格（params: keyword 产品名）：问某产品多少钱/价格/报价时必须选它查产品库，不许说查不了、不许让人去产品页自己看；产品库没录入由系统如实回报。
+- 问紧急/急需/需要优先处理的客户：选 query_customers 且 params.urgent=true，系统按逾期待办、逾期跟进、长期未跟进、商机下一步逾期推断排序；不许以「没有紧急标记」为由拒绝。
+- 结合最近对话解析指代：「这几个/这三个客户/他们/刚才那些/上面列的」指最近一轮列出的条目，把具体名字用 | 连接放 params.names；问他们有没有成交/订单时再加 params.check="won"。上文有名单时不许反问是哪几个、不许说看不到。
 注意：
 - 只输出 JSON，不要输出其他内容
 - explanation 是内部判断，禁止写进 reply；reply 里不许出现「用户打招呼/属于普通聊天/判断为/无需操作」这类分析口吻，只说对用户的话
@@ -302,9 +308,50 @@ export function stewardChatReply(parsed: StewardParsedIntent): string {
   return STEWARD_CHAT_FALLBACK;
 }
 
+/** 从最近一轮系统列出的客户名单里取名字（「找到 N 个客户：1. 公司 · 联系人…」）。 */
+export function stewardLastListedCustomers(history: StewardMessage[]): string[] {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const msg = history[i]!;
+    if (msg.role !== "assistant" || !/找到 \d+ 个(?:需要优先处理的)?客户/.test(msg.content)) continue;
+    const names = [...msg.content.matchAll(/^\d+\.\s*([^·\n]+?)(?:\s*·|\s*$)/gm)]
+      .map((m) => m[1]!.trim()).filter(Boolean);
+    if (names.length) return names;
+  }
+  return [];
+}
+
+/** 明确问法本地直达，不靠模型/自定义提示词猜（2027-01-02 大哥截图三连蠢）：
+ *  产品价格查产品库、紧急客户按逾期/未跟进推断、指代上文名单查成交。 */
+export function stewardLocalIntent(instruction: string, history: StewardMessage[] = []): StewardParsedIntent | null {
+  const text = instruction.trim();
+  // 指代上文名单问成交/订单/商机
+  if (/(这|那|刚才|上面|他们|她们|这些|那些|上述)/.test(text) && /(成交|订单|商机|赢单|签单)/.test(text)) {
+    const names = stewardLastListedCustomers(history);
+    if (names.length) {
+      return { intent: "query_customers", confidence: 1, params: { names: names.join("|"), check: "won" }, riskLevel: "safe", explanation: "" };
+    }
+  }
+  // 紧急/需要处理客户
+  if (/客户/.test(text) && /(紧急|急需|急着|优先处理|需要处理|要处理|需处理|急需解决|需要我.*解决|催办|跟进.*急)/.test(text)
+    && !/(新建|创建|添加|删除|修改|编辑)/.test(text)) {
+    return { intent: "query_customers", confidence: 1, params: { urgent: true }, riskLevel: "safe", explanation: "" };
+  }
+  // 产品价格（排除问客户/商机/订单金额的说法）
+  if (/(多少钱|价格|售价|报价多少|单价)/.test(text) && !/(客户|商机|订单|成交|待办)/.test(text)) {
+    const keyword = text
+      .replace(/对了|我们的|咱们的|你们的|这个|那个|请问|帮我查一下|帮我查|查一下|看看|多少钱|价格是多少|价格|售价|单价|报价多少|一对|一个|一套|一件|一台|？|\?|。|，|,/g, " ")
+      .trim().replace(/\s+/g, " ");
+    if (keyword) {
+      return { intent: "query_products", confidence: 1, params: { keyword }, riskLevel: "safe", explanation: "" };
+    }
+  }
+  return null;
+}
+
 export async function parseStewardIntent(
   instruction: string,
-  user: SessionUser
+  user: SessionUser,
+  history: StewardMessage[] = []
 ): Promise<StewardParsedIntent> {
   const configs = getAiStewardConfigs(user)
     .filter((item) => item.enabled && item.apiKey && item.baseUrl && item.model);
@@ -317,9 +364,15 @@ export async function parseStewardIntent(
   if (smallTalk) {
     return { intent: "chat", confidence: 1, params: {}, riskLevel: "safe", explanation: "", reply: smallTalk };
   }
+  const local = stewardLocalIntent(instruction, history);
+  if (local) return local;
 
   const escaped = escapeForPrompt(instruction);
-  const prompt = `${buildStewardSystemPrompt(user.teamId)}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
+  // 带最近对话给模型解析指代（旧逻辑只发单句，「这三个客户」必然听不懂）。
+  const recent = history.slice(-10)
+    .map((m) => `${m.role === "user" ? "用户" : "管家"}：${escapeForPrompt(m.content.slice(0, 600))}`)
+    .join("\n");
+  const prompt = `${buildStewardSystemPrompt(user.teamId)}${recent ? `\n\n最近对话（解析「这几个/他们/刚才」等指代用）：\n${recent}` : ""}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
 
   // 意图 JSON 很短：限输出长度让慢模型少生成、少超时；后端给满 120 秒，
   // 前端聊天请求同步放宽到 150 秒（旧前端 30 秒先掐断，模型还没回就报超时）。
@@ -367,7 +420,7 @@ export async function parseStewardIntent(
       "query_customers", "query_leads", "query_deals",
       "create_customer", "update_customer", "delete_customer",
       "query_followups", "create_followup", "query_todos", "create_todo",
-      "query_orders", "update_deal_stage", "send_email",
+      "query_orders", "query_products", "update_deal_stage", "send_email",
       "query_stats", "chat", "unknown",
     ];
     const intent = validIntents.includes(parsed.intent as StewardIntent)
@@ -406,6 +459,7 @@ export interface StewardQueryContext {
   getFollowups: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getTodos: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getOrders: (filters: Record<string, unknown>) => Promise<unknown[]>;
+  getProducts: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getStats: () => Promise<Record<string, unknown>>;
 }
 
@@ -429,8 +483,48 @@ export async function executeStewardQuery(
     case "query_customers": {
       const data = await ctx.getCustomers(parsed.params);
       const list = data as Array<Record<string, unknown>>;
+      const line = (r: Record<string, unknown>) => [
+        sField(r, "company", "name"), sField(r, "contact"), sField(r, "stage"), sField(r, "country"),
+        sField(r, "urgentReason"), sField(r, "wonInfo"),
+      ].filter(Boolean).join(" · ");
+      if (parsed.params["urgent"]) {
+        return {
+          summary: list.length
+            ? stewardListSummary("需要优先处理的客户（按逾期待办/逾期跟进/长期未跟进推断）", list, line)
+            : "没有明显紧急的客户：按逾期待办、逾期跟进、长期未跟进看，都还不急。",
+          data: list.slice(0, 20),
+        };
+      }
+      if (parsed.params["check"] === "won") {
+        return {
+          summary: list.length
+            ? stewardListSummary("客户的成交情况", list, line)
+            : "上文那几个客户在客户库里没对上，名字可能改过，去客户页核对一下。",
+          data: list.slice(0, 20),
+        };
+      }
       return {
-        summary: stewardListSummary("客户", list, (r) => [sField(r, "company", "name"), sField(r, "contact"), sField(r, "stage"), sField(r, "country")].filter(Boolean).join(" · ")),
+        summary: stewardListSummary("客户", list, line),
+        data: list.slice(0, 20),
+      };
+    }
+    case "query_products": {
+      const data = await ctx.getProducts(parsed.params);
+      const list = data as Array<Record<string, unknown>>;
+      const keyword = typeof parsed.params["keyword"] === "string" ? parsed.params["keyword"] : "";
+      if (!list.length) {
+        return {
+          summary: `产品库里没找到${keyword ? `「${keyword}」` : "相关产品"}，可能还没录入产品库。录入后我就能直接报价格。`,
+          data: [],
+        };
+      }
+      return {
+        summary: stewardListSummary("产品", list, (r) => [
+          sField(r, "nameZh", "nameEn"), sField(r, "model"),
+          sField(r, "price") ? `${sField(r, "currency")} ${sField(r, "price")}${sField(r, "unit") ? `/${sField(r, "unit")}` : ""}` : "未填价格",
+          sField(r, "moq") ? `起订 ${sField(r, "moq")}` : "",
+          sField(r, "stock") ? `库存 ${sField(r, "stock")}` : "",
+        ].filter(Boolean).join(" · ")),
         data: list.slice(0, 20),
       };
     }

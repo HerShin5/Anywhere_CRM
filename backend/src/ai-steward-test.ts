@@ -6,6 +6,8 @@ import {
   resetStewardPrompt,
   setStewardPrompt,
   stewardChatReply,
+  stewardLastListedCustomers,
+  stewardLocalIntent,
   stewardRiskForIntent,
   stewardSmallTalkReply,
   DEFAULT_STEWARD_PROMPT,
@@ -39,6 +41,9 @@ const ctx = {
   getFollowups: async () => [],
   getTodos: async () => [{ title: "跟进安师大", dueAt: "2026-12-24", done: false }],
   getOrders: async () => [{ orderNo: "AW-SO-1", customerName: "安师大", status: "confirmed", currency: "USD", amount: 100 }],
+  getProducts: async (f: Record<string, unknown>) => f["keyword"] === "轮毂"
+    ? [{ nameZh: "轮毂", model: "WH-17", price: 88, currency: "USD", unit: "对", moq: 100 }]
+    : [],
   getStats: async () => ({ totalCustomers: 3, totalLeads: 0, totalDeals: 1, totalDealAmount: 213123, wonDeals: 0, totalOrders: 0, openTodos: 6 }),
 };
 // 2026-12-23 大哥发「哈喽」：纯问候本地固定回复，不经模型、不回推理。
@@ -141,5 +146,29 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   );
   store.users.length = usersBefore;
   store.aiModelConfigs.length = configsBefore;
+}
+// 2027-01-02 大哥截图三连蠢：产品价格/紧急客户/指代这三个客户，本地直达不靠模型。
+{
+  const price = stewardLocalIntent("对了，我们的轮毂多少钱一对？");
+  assert.equal(price?.intent, "query_products");
+  assert.equal(price?.params["keyword"], "轮毂");
+  const prod = await executeStewardQuery(price!, ctx);
+  assert.ok(prod.summary.includes("USD 88/对"), "产品价格须直接报出来");
+  const noProd = await executeStewardQuery({ intent: "query_products", confidence: 1, params: { keyword: "不存在的产品" }, riskLevel: "safe", explanation: "" }, ctx);
+  assert.ok(noProd.summary.includes("没找到") && noProd.summary.includes("还没录入"), "产品没录入须如实说，不许指去产品页");
+  assert.equal(stewardLocalIntent("有没有紧急的客户？")?.params["urgent"], true);
+  assert.equal(stewardLocalIntent("有没有客户需要我急需解决的？")?.params["urgent"], true);
+  assert.equal(stewardLocalIntent("新建一个紧急客户"), null, "写操作不许走紧急查询快路");
+  const history = [
+    { role: "user" as const, content: "那你帮我看看我有哪些客户需要处理", timestamp: "" },
+    { role: "assistant" as const, content: "找到 3 个客户：\n1. 甲公司 · 张三 · 询盘 · 中国\n2. 乙公司 · HerShin5 · 询盘 · 未知\n3. 丙公司 · HerShin5 · 询盘 · 未知", timestamp: "" },
+  ];
+  assert.deepEqual(stewardLastListedCustomers(history), ["甲公司", "乙公司", "丙公司"]);
+  const ref = stewardLocalIntent("我知道啊，这三个客户有没有成交呢？", history);
+  assert.equal(ref?.intent, "query_customers");
+  assert.equal(ref?.params["names"], "甲公司|乙公司|丙公司");
+  assert.equal(ref?.params["check"], "won");
+  assert.equal(stewardLocalIntent("这三个客户有没有成交呢？", []), null, "上文没名单才交给模型");
+  assert.ok(buildStewardSystemPrompt("team-other").includes("query_products"), "固定契约须含产品查询，自定义提示词改不掉");
 }
 console.log("ai-steward-test ok");
