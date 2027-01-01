@@ -142,22 +142,26 @@ export function useDebouncedValue<T>(value: T, delayMs = 300): T {
   return debounced;
 }
 
-/** 视频1 Count Up：数字从 0 递增到目标值，700ms easeOut。 */
+/** A 数字滚动（大哥 2027-01-02 选定，借 Motion Primitives 思路 CSS/RAF 重做）：
+ * 首挂从 0 滚到真值、之后从旧值滚到新值，900ms easeOutCubic；
+ * aria-label 始终真值，减动效直接真值。 */
 function useCountUp(target: number | undefined): number | null {
-  // 烁说AI细节3：数字先准——首帧直接准确值，之后变化从旧值过渡，不从零重数。
-  const [v, setV] = useState(target ?? 0);
-  const prevRef = useRef(target);
+  const [v, setV] = useState(0);
+  const prevRef = useRef(0);
   useEffect(() => {
     if (target === undefined) return;
-    const from = prevRef.current ?? target;
+    const from = prevRef.current;
     prevRef.current = target;
-    if (prefersReducedMotion() || from === target) {
-      setV(target);
-      return;
-    }
-    // 银行式：金额/计数永不滚动经过假值，直接换值（截图瞥见即真值）
-    void from;
-    setV(target);
+    if (prefersReducedMotion() || from === target) { setV(target); return; }
+    let raf = 0; const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 900);
+      const e = 1 - Math.pow(1 - p, 3);
+      setV(from + (target - from) * e);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [target]);
   return target === undefined ? null : v;
 }
