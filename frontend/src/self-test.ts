@@ -661,6 +661,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/components/ui.tsx").includes('className="btn-arrow-label"'), "箭头按钮文案须包 label 才能 transform 左滑让位");
   check(read("./app/components/ui.tsx").includes("900") && read("./app/components/ui.tsx").includes("requestAnimationFrame(tick)"), "A数字滚动须900ms RAF滚动");
   check(read("./app/pages/AiSteward.tsx").includes("StewardMark") && read("./app/app.css").includes(".steward-beam") && read("./app/app.css").includes(".steward-suggest"), "B+D须6号标识+流光边框+建议卡");
+  check(appCss.includes("border:2px solid transparent") && appCss.includes("#64d2ff 70deg") && appCss.includes("#64d2ff 250deg") && !appCss.includes("var(--line) 0 78%"), "AI输入流光须整圈亮色2px边框，不能只剩一小段蓝光");
   check(read("./app/components/ui.tsx").includes("btn-ripple") && read("./app/components/ui.tsx").includes("SlidingTabs") && read("./app/app.css").includes(".seg-pill"), "C须水波纹+标签滑块");
   check(read("./app/app.css").includes("steward-mark-breathe") && read("./app/pages/AiSteward.tsx").includes("active />"), "6号标识须思考呼吸动效");
   check(read("./app/components/ui.tsx").includes("M21 12a9 9 0 1 1-3-6.7") && read("./app/app.css").includes(".refresh-btn .btn-ripple"), "刷新图标须预览SVG样式+水波纹");

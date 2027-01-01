@@ -3262,7 +3262,8 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .steward-title{display:flex;align-items:center;gap:10px}
 .steward-shimmer{background:linear-gradient(90deg,var(--muted) 40%,var(--text) 50%,var(--muted) 60%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:steward-sh 1.6s linear infinite}
 @keyframes steward-sh{to{background-position:-200% 0}}
-.chat-input.steward-beam{position:relative;border:1px solid transparent;border-radius:12px;padding:8px;margin-top:8px;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--beam-a,0deg),var(--line) 0 78%,#0071e3 88%,var(--line) 96%) border-box;animation:steward-beam-spin 2.8s linear infinite}
+/* 整圈流光：旧版蓝光只占约一成+1px边框，截图只剩一小段；改2px整圈亮色渐变旋转+外发光，padding减1px防跳宽 */
+.chat-input.steward-beam{position:relative;border:2px solid transparent;border-radius:12px;padding:7px;margin-top:8px;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--beam-a,0deg),#0071e3 0deg,#64d2ff 70deg,#ffffff 120deg,#0071e3 180deg,#64d2ff 250deg,#ffffff 300deg,#0071e3 360deg) border-box;box-shadow:0 0 0 1px rgba(0,113,227,.35),0 0 18px rgba(0,113,227,.45);animation:steward-beam-spin 2.2s linear infinite}
 @property --beam-a{syntax:"<angle>";initial-value:0deg;inherits:false}
 @keyframes steward-beam-spin{to{--beam-a:360deg}}
 .steward-suggest{display:flex;flex-direction:column;gap:8px;padding:4px 0 8px}
@@ -3270,7 +3271,7 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .steward-suggest button:hover:not(:disabled){transform:translateY(-1px);border-color:#0071e3}
 .steward-suggest button:disabled{opacity:.55;cursor:not-allowed}
 .steward-suggest small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
-@media(prefers-reduced-motion:reduce){.steward-shimmer,.chat-input.steward-beam{animation:none}.steward-suggest button{transition:none}}
+@media(prefers-reduced-motion:reduce){.steward-shimmer{animation:none}.chat-input.steward-beam{animation:steward-beam-spin 3.5s linear infinite !important}.steward-suggest button{transition:none}}
 
 /* C 标签滑块/水波纹/图标（2027-01-02 大哥选定） */
 .btn{position:relative;overflow:hidden}
