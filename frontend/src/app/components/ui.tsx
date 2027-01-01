@@ -142,22 +142,26 @@ export function useDebouncedValue<T>(value: T, delayMs = 300): T {
   return debounced;
 }
 
-/** 视频1 Count Up：数字从 0 递增到目标值，700ms easeOut。 */
+/** A 数字滚动（大哥 2027-01-02 选定，借 Motion Primitives 思路 CSS/RAF 重做）：
+ * 首挂从 0 滚到真值、之后从旧值滚到新值，900ms easeOutCubic；
+ * aria-label 始终真值，减动效直接真值。 */
 function useCountUp(target: number | undefined): number | null {
-  // 烁说AI细节3：数字先准——首帧直接准确值，之后变化从旧值过渡，不从零重数。
-  const [v, setV] = useState(target ?? 0);
-  const prevRef = useRef(target);
+  const [v, setV] = useState(0);
+  const prevRef = useRef(0);
   useEffect(() => {
     if (target === undefined) return;
-    const from = prevRef.current ?? target;
+    const from = prevRef.current;
     prevRef.current = target;
-    if (prefersReducedMotion() || from === target) {
-      setV(target);
-      return;
-    }
-    // 银行式：金额/计数永不滚动经过假值，直接换值（截图瞥见即真值）
-    void from;
-    setV(target);
+    if (prefersReducedMotion() || from === target) { setV(target); return; }
+    let raf = 0; const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 900);
+      const e = 1 - Math.pow(1 - p, 3);
+      setV(from + (target - from) * e);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [target]);
   return target === undefined ? null : v;
 }
@@ -213,6 +217,7 @@ export function Button({
   magnetic,
   onMouseMove,
   onMouseLeave,
+  onClick,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "ghost" | "danger" | "subtle";
@@ -234,6 +239,7 @@ export function Button({
   useLayoutEffect(() => {
     if (!busy && btnRef.current) idleWidthRef.current = btnRef.current.offsetWidth;
   });
+  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number; d: number }>>([]);
   return (
     <button
       {...props}
@@ -242,6 +248,17 @@ export function Button({
       disabled={props.disabled || busy}
       aria-busy={busy || undefined}
       title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}
+      onClick={(e) => {
+        // C 水波纹（大哥选定）：只主按钮、减动效不播，不改点击目标位置
+        if (resolvedVariant === "primary" && !busy && !prefersReducedMotion()) {
+          const r = e.currentTarget.getBoundingClientRect();
+          const d = Math.max(r.width, r.height);
+          const id = Date.now() + Math.random();
+          setRipples((v) => [...v, { id, x: e.clientX - r.left - d / 2, y: e.clientY - r.top - d / 2, d }]);
+          window.setTimeout(() => setRipples((v) => v.filter((x) => x.id !== id)), 600);
+        }
+        onClick?.(e);
+      }}
       onMouseMove={onMouseMove} /* 磁吸已砍：点击目标不许动（2026-12-13 巡检） */
       onMouseLeave={onMouseLeave}
       className={`btn btn-${resolvedVariant}${busy ? " is-busy" : ""}${arrow ? " btn-arrow" : ""} ${props.className || ""}`}
@@ -249,6 +266,7 @@ export function Button({
       {arrow ? <span className="btn-arrow-label">{props.children}</span> : busy ? stripBusyEllipsis(props.children) : props.children}
       {arrow ? <span className="btn-arrow-icon" aria-hidden="true">→</span> : null}
       {busy ? <span className="btn-spinner" aria-hidden="true"><i /><i /><i /></span> : null}
+      {ripples.map((r) => <span key={r.id} className="btn-ripple" aria-hidden="true" style={{ left: r.x, top: r.y, width: r.d, height: r.d }} />)}
     </button>
   );
 }
@@ -291,6 +309,24 @@ function clearKpiTilt(e: React.MouseEvent<HTMLDivElement>) {
   const el = e.currentTarget;
   el.style.setProperty("--rx", "0deg");
   el.style.setProperty("--ry", "0deg");
+}
+
+/** C 标签滑块：白 pill 在灰槽里滑动（260ms），选中字变深。 */
+export function SlidingTabs<T extends string>({ items, value, onChange, ariaLabel }: { items: Array<{ key: T; label: string }>; value: T; onChange: (k: T) => void; ariaLabel: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector<HTMLButtonElement>(`[data-key="${value}"]`);
+    if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth });
+  }, [value, items]);
+  return (
+    <div className="seg seg-slider" role="tablist" aria-label={ariaLabel} ref={ref}>
+      {pill && <span className="seg-pill" aria-hidden="true" style={{ left: pill.left, width: pill.width }} />}
+      {items.map((t) => (
+        <button key={t.key} data-key={t.key} type="button" role="tab" aria-selected={value === t.key} className={value === t.key ? "on" : undefined} onClick={() => onChange(t.key)}>{t.label}</button>
+      ))}
+    </div>
+  );
 }
 
 export function Card({ title, sub, extra, dragHandle, children, className, spotlight }: { title?: ReactNode; sub?: ReactNode; extra?: ReactNode; /** D1 批：仪表盘拖拽抓柄（⋮⋮），传了才渲染在标题栏最右端；不传时 extra 原样渲染，其他页面不受影响 */ dragHandle?: ReactNode; children: ReactNode; className?: string; /** 第 3 批：传了就在卡片上加通用 Spotlight（hover 才有的柔和聚光，复用第 2 批的机制） */ spotlight?: boolean }) {

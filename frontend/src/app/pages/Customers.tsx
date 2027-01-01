@@ -7,7 +7,7 @@ import type { Customer, CustomerContactMethod } from "../api";
 import { invalidateQueries, invalidateRelated, useAuth, useQuery } from "../store";
 import { useToast } from "../components/Toast";
 import { navigate, useRoute } from "../router";
-import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ListEmptyState, ErrorState, Input, Modal, ModalCancelButton, Select, Table, TableSkeleton, formSnapshot, isFormDirty, isPlainEnter, useDebouncedValue, SlidingTabs } from "../components/ui";
 import { SampleBadge } from "../components/SampleTag";
 import { confirmDialog } from "../components/Confirm";
 import { CustomerDetailView } from "../components/CustomerDetail";
@@ -377,20 +377,7 @@ export function Customers() {
 
       <Card spotlight title={<>客户 <span className="count-pill">{q.data ? total : "—"}</span></>}>
           <div className="seg-row">
-            <div className="seg" role="tablist" aria-label="按状态筛选客户">
-              {CUSTOMER_TABS.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.key}
-                  className={tab === t.key ? "on" : undefined}
-                  onClick={() => setTab(t.key)}
-                >
-                  {t.label}{tabCounts ? ` ${tabCounts[t.key] ?? 0}` : ""}
-                </button>
-              ))}
-            </div>
+            <SlidingTabs ariaLabel="按状态筛选客户" value={tab} onChange={setTab} items={CUSTOMER_TABS.map((t) => ({ key: t.key, label: `${t.label}${tabCounts ? ` ${tabCounts[t.key] ?? 0}` : ""}` }))} />
           </div>
         {debouncedKeyword && <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--muted)" }}>签页数字是搜索「{debouncedKeyword}」筛选后的数量，不是全部客户数。</p>}
         {q.loading ? (

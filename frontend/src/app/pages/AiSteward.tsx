@@ -18,6 +18,19 @@ interface StewardPromptState {
   message?: string;
 }
 
+/** 6号双栏指挥标识（大哥 2027-01-02 选定，替换 B 小球）：深石墨方块+左右两栏。 */
+export function StewardMark({ size = 34, active = false }: { size?: number; active?: boolean }) {
+  return (
+    <span className={`steward-mark${active ? " is-thinking" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
+      <svg viewBox="0 0 34 34" width={size * 0.68} height={size * 0.68} fill="none">
+        <rect className="mark-bar mark-main" x="5" y="6" width="15" height="22" rx="3" fill="#fff" />
+        <rect className="mark-bar mark-side-a" x="23" y="6" width="6" height="10" rx="2" fill="#fff" opacity=".55" />
+        <rect className="mark-bar mark-side-b" x="23" y="19" width="6" height="9" rx="2" fill="#fff" opacity=".55" />
+      </svg>
+    </span>
+  );
+}
+
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
     { role: "assistant", text: "我是CRM系统管家。试试这样问我：\n“帮我找一下上周联系过的客户”\n“给张三发一封跟进邮件”\n“这个月成交了多少？”" },
@@ -158,7 +171,7 @@ export function AiSteward() {
     <div className="page-grid">
       <div className="page-head">
         <div>
-          <h1>AI 管家</h1>
+          <h1 className="steward-title"><StewardMark />AI 管家</h1>
           <p>CRM系统管家 · 用一句话操作 CRM，危险操作会先问你再执行</p>
         </div>
       </div>
@@ -186,7 +199,8 @@ export function AiSteward() {
             {busy && (
               <div className="chat-msg assistant" aria-live="polite">
                 <span className="chat-thinking">
-                  思考中
+                  <StewardMark size={24} active />
+                  <span className="steward-shimmer">思考中</span>
                   <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                 </span>
               </div>
@@ -201,12 +215,20 @@ export function AiSteward() {
               </Button>
             </div>
           )}
-          <div className="steward-chips">
-            {["帮我查一下我的待办事项", "这个月成交了多少？", "帮我找一下上周联系过的客户"].map((q) => (
-              <button key={q} type="button" className="chip" disabled={busy || statusUnknown || notConfigured} onClick={() => void send(q)}>{q}</button>
-            ))}
-          </div>
-          <div className="chat-input">
+          {messages.length <= 1 && (
+            <div className="steward-suggest" aria-label="建议问法">
+              {[
+                { q: "帮我查一下我的待办事项", t: "查逾期待办", d: overdueTodos.length ? `${overdueTodos.length} 项已逾期，先看最久的` : `${boardTodos.length} 项待办` },
+                { q: "这个月成交了多少？", t: "推进在途商机", d: isFinance ? "查本月成交" : `${activeDeals.length} 个商机在途，${pipelineText}` },
+                { q: "帮我找一下上周联系过的客户", t: "找最近联系的客户", d: "按上周联系记录找" },
+              ].map((x) => (
+                <button key={x.q} type="button" disabled={busy || statusUnknown || notConfigured} onClick={() => void send(x.q)}>
+                  <b>{x.t}</b><small>{x.d}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={`chat-input${busy ? " steward-beam" : ""}`}>
             <Input
               placeholder={notConfigured || statusQ.error ? "AI 管家未开通，配好模型后才能发送" : statusUnknown ? "正在确认 AI 模型是否已配置…" : "输入一句话，比如：帮我找一下上周联系过的客户"}
               value={text}
