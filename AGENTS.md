@@ -261,6 +261,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2027-01-02 | 听澜🌊 | AI输入流光边框改整圈明显流光 | frontend app.css/self-test、AGENTS.md | 大哥截图只有一小段蓝光：根因蓝光只占整圈约一成+1px边框。改2px整圈亮蓝/浅蓝/白渐变旋转+外发光，padding减1px防跳宽，减动效保留慢速流。待部署CI浏览器复验 |
 | 2027-01-02 | 听澜🌊 | 部署 a69d041 UI库ABCD+6号标识动效+刷新SVG水波纹（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 e9246f17本地/服务器一致；部署前备份/root/backups-pre-a69d041-20270102/db.sql.gz（686962字节、600、gzip过，取当日03:00每日备份）；gateway正式重建a69d041 --no-deps带--env-file，backend/communication同digest重打a69d041标签未重启、mysql未动；四容器healthy、首页200新包index-De-w4Fw6.js与本地一致、health ok、gateway近5分钟error0；镜像a69d041/0314de1/ebffe56三版磁盘72%。frontend build+test过。未浏览器登录态复验，待父agent验ABCD/标识呼吸/刷新水波纹。本行仅文档 |
 | 2027-01-02 | 听澜🌊 | 刷新图标换预览SVG样式+水波纹 | frontend ui/app.css/self-test、AGENTS.md | 大哥夸预览刷新标志好看：↻文字换圆箭头SVG、完成对勾SVG、刷新按钮加品牌色水波纹。待部署浏览器复验 |
 | 2027-01-02 | 听澜🌊 | 6号标识加克制动效 | frontend AiSteward/app.css/self-test、AGENTS.md | 大哥反馈标识没动效：思考时双栏呼吸错峰跳、标题hover两栏微动，减动效停。待部署浏览器复验 |
