@@ -3283,3 +3283,17 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .seg-slider button{position:relative;z-index:1;background:transparent;border:0;border-radius:6px}
 .seg-slider button.on{background:transparent;color:var(--text)}
 @media(prefers-reduced-motion:reduce){.btn-ripple{display:none}.btn svg,.seg-slider .seg-pill{transition:none}}
+
+/* 6号标识克制动效（大哥反馈没动效）：思考双栏呼吸错峰、hover微动，只动transform/opacity */
+.steward-mark .mark-bar{transform-box:fill-box;transform-origin:center;transition:transform 320ms cubic-bezier(.34,1.56,.64,1),opacity 320ms var(--ease-out)}
+.steward-title:hover .steward-mark .mark-main{transform:scaleY(.92)}
+.steward-title:hover .steward-mark .mark-side-a{transform:translateY(-1.5px);opacity:.9}
+.steward-title:hover .steward-mark .mark-side-b{transform:translateY(1.5px);opacity:.9}
+.steward-mark.is-thinking{animation:steward-mark-breathe 1.8s ease-in-out infinite}
+.steward-mark.is-thinking .mark-main{animation:steward-bar-a 1.2s ease-in-out infinite}
+.steward-mark.is-thinking .mark-side-a{animation:steward-bar-b 1.2s ease-in-out .18s infinite}
+.steward-mark.is-thinking .mark-side-b{animation:steward-bar-b 1.2s ease-in-out .36s infinite}
+@keyframes steward-mark-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes steward-bar-a{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.82)}}
+@keyframes steward-bar-b{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(-2px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.steward-mark.is-thinking,.steward-mark.is-thinking .mark-bar{animation:none}.steward-mark .mark-bar{transition:none}}

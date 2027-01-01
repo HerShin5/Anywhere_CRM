@@ -19,13 +19,13 @@ interface StewardPromptState {
 }
 
 /** 6号双栏指挥标识（大哥 2027-01-02 选定，替换 B 小球）：深石墨方块+左右两栏。 */
-export function StewardMark({ size = 34 }: { size?: number }) {
+export function StewardMark({ size = 34, active = false }: { size?: number; active?: boolean }) {
   return (
-    <span className="steward-mark" style={{ width: size, height: size }} aria-hidden="true">
+    <span className={`steward-mark${active ? " is-thinking" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
       <svg viewBox="0 0 34 34" width={size * 0.68} height={size * 0.68} fill="none">
-        <rect x="5" y="6" width="15" height="22" rx="3" fill="#fff" />
-        <rect x="23" y="6" width="6" height="10" rx="2" fill="#fff" opacity=".55" />
-        <rect x="23" y="19" width="6" height="9" rx="2" fill="#fff" opacity=".55" />
+        <rect className="mark-bar mark-main" x="5" y="6" width="15" height="22" rx="3" fill="#fff" />
+        <rect className="mark-bar mark-side-a" x="23" y="6" width="6" height="10" rx="2" fill="#fff" opacity=".55" />
+        <rect className="mark-bar mark-side-b" x="23" y="19" width="6" height="9" rx="2" fill="#fff" opacity=".55" />
       </svg>
     </span>
   );
@@ -199,7 +199,7 @@ export function AiSteward() {
             {busy && (
               <div className="chat-msg assistant" aria-live="polite">
                 <span className="chat-thinking">
-                  <StewardMark size={24} />
+                  <StewardMark size={24} active />
                   <span className="steward-shimmer">思考中</span>
                   <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                 </span>

@@ -261,6 +261,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2027-01-02 | 听澜🌊 | 6号标识加克制动效 | frontend AiSteward/app.css/self-test、AGENTS.md | 大哥反馈标识没动效：思考时双栏呼吸错峰跳、标题hover两栏微动，减动效停。待部署浏览器复验 |
 | 2027-01-02 | 听澜🌊 | UI库借鉴C标签滑块/水波纹/图标 | frontend ui/Customers/app.css/self-test、AGENTS.md | 主按钮水波纹、客户状态标签白pill滑动、按钮图标hover弹簧。待部署浏览器复验 |
 | 2027-01-02 | 听澜🌊 | UI库借鉴B+D AI管家6号标识/流光/建议卡 | frontend AiSteward/app.css/self-test、AGENTS.md | 大哥嫌小球丑选6号双栏指挥替换；思考微光字、忙碌输入流光边框、空状态建议卡接真实盘面数。待部署浏览器复验 |
 | 2027-01-02 | 听澜🌊 | UI库借鉴A数字滚动 | frontend ui.tsx/self-test、AGENTS.md | 大哥选ABCD全做第1批：KPI数字900ms easeOutCubic滚动、aria真值、减动效直达。待部署浏览器复验 |
