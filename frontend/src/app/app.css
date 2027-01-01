@@ -3271,3 +3271,15 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 .steward-suggest button:disabled{opacity:.55;cursor:not-allowed}
 .steward-suggest small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 @media(prefers-reduced-motion:reduce){.steward-shimmer,.chat-input.steward-beam{animation:none}.steward-suggest button{transition:none}}
+
+/* C 标签滑块/水波纹/图标（2027-01-02 大哥选定） */
+.btn{position:relative;overflow:hidden}
+.btn-ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);animation:btn-rip .55s ease-out forwards;pointer-events:none}
+@keyframes btn-rip{to{transform:scale(2.6);opacity:0}}
+.btn svg{transition:transform 350ms cubic-bezier(.34,1.56,.64,1)}
+.btn:hover:not(:disabled) svg{transform:translateY(-1px) scale(1.08)}
+.seg-slider{position:relative;background:var(--surface-muted);padding:3px;overflow:visible}
+.seg-slider .seg-pill{position:absolute;top:3px;bottom:3px;background:var(--surface);border:1px solid var(--line);border-radius:6px;transition:left 260ms cubic-bezier(.22,1,.36,1),width 260ms cubic-bezier(.22,1,.36,1)}
+.seg-slider button{position:relative;z-index:1;background:transparent;border:0;border-radius:6px}
+.seg-slider button.on{background:transparent;color:var(--text)}
+@media(prefers-reduced-motion:reduce){.btn-ripple{display:none}.btn svg,.seg-slider .seg-pill{transition:none}}
