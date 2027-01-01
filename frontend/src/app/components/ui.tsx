@@ -186,7 +186,9 @@ export function RefreshButton({ onRefresh, label = "刷新", small, disabled }: 
   }
   return (
     <Button variant="subtle" disabled={disabled} onClick={click} aria-live="polite" className={`refresh-btn${small ? " refresh-btn-small" : ""} is-${state}`}>
-      <span className="refresh-icon" key={`icon-${state}`} aria-hidden="true">{state === "done" ? "✓" : "↻"}</span>
+      <span className="refresh-icon" key={`icon-${state}`} aria-hidden="true">{state === "done"
+        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6" /></svg>}</span>
       <span className="refresh-label" key={state}>{state === "done" ? "已刷新" : state === "failed" ? "失败，点重试" : label}</span>
     </Button>
   );
@@ -250,7 +252,7 @@ export function Button({
       title={props.title || (props.disabled && !busy ? "当前不可用：请先补齐必填项或等待当前操作完成" : undefined)}
       onClick={(e) => {
         // C 水波纹（大哥选定）：只主按钮、减动效不播，不改点击目标位置
-        if (resolvedVariant === "primary" && !busy && !prefersReducedMotion()) {
+        if ((resolvedVariant === "primary" || (props.className || "").includes("refresh-btn")) && !busy && !prefersReducedMotion()) {
           const r = e.currentTarget.getBoundingClientRect();
           const d = Math.max(r.width, r.height);
           const id = Date.now() + Math.random();

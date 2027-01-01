@@ -663,6 +663,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/pages/AiSteward.tsx").includes("StewardMark") && read("./app/app.css").includes(".steward-beam") && read("./app/app.css").includes(".steward-suggest"), "B+D须6号标识+流光边框+建议卡");
   check(read("./app/components/ui.tsx").includes("btn-ripple") && read("./app/components/ui.tsx").includes("SlidingTabs") && read("./app/app.css").includes(".seg-pill"), "C须水波纹+标签滑块");
   check(read("./app/app.css").includes("steward-mark-breathe") && read("./app/pages/AiSteward.tsx").includes("active />"), "6号标识须思考呼吸动效");
+  check(read("./app/components/ui.tsx").includes("M21 12a9 9 0 1 1-3-6.7") && read("./app/app.css").includes(".refresh-btn .btn-ripple"), "刷新图标须预览SVG样式+水波纹");
   check(appCss.includes(".modal .kanban-col-more") && appCss.includes("background: var(--surface-muted)"), "弹窗内加载更多须次要样式不抢创建主按钮");
   const products = read("./app/pages/Products.tsx");
   check(products.includes("fieldErrors") && products.includes("不能小于 0") && products.includes("messages.join"), "新增产品负数须即时红框、改对清错、保存一次列全");

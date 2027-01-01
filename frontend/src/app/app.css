@@ -3297,3 +3297,7 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
 @keyframes steward-bar-a{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.82)}}
 @keyframes steward-bar-b{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(-2px);opacity:1}}
 @media(prefers-reduced-motion:reduce){.steward-mark.is-thinking,.steward-mark.is-thinking .mark-bar{animation:none}.steward-mark .mark-bar{transition:none}}
+
+/* 刷新图标换预览样式（大哥夸好看）：SVG圆箭头+水波纹，subtle底波纹用品牌色淡版 */
+.refresh-btn .refresh-icon{display:inline-flex;align-items:center}
+.refresh-btn .btn-ripple{background:rgba(0,113,227,.28)}
