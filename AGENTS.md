@@ -261,6 +261,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2027-01-02 | 听澜🌊 | UI库借鉴B+D AI管家6号标识/流光/建议卡 | frontend AiSteward/app.css/self-test、AGENTS.md | 大哥嫌小球丑选6号双栏指挥替换；思考微光字、忙碌输入流光边框、空状态建议卡接真实盘面数。待部署浏览器复验 |
 | 2027-01-02 | 听澜🌊 | UI库借鉴A数字滚动 | frontend ui.tsx/self-test、AGENTS.md | 大哥选ABCD全做第1批：KPI数字900ms easeOutCubic滚动、aria真值、减动效直达。待部署浏览器复验 |
 | 2026-12-18 | 听澜🌊 | 部署 f219b7c 商机空阶段文案（gateway 重建） | 生产 crm.kiroforge.cloud、AGENTS.md | git archive f219b7c sha256 a72b04c7…本地/服务器一致，正式重建 gateway f219b7c 并 --no-deps 部署，backend/communication/mysql 未动，纯前端未做备份。验证 frontend build 过（index-CyE9CUsc.js 与线上一致）、test 289 项+其余套件全过、四容器 healthy、首页 200、/api/health ok、线上 Deals chunk 无「空阶段收成」且含「暂无商机」。gateway 镜像留当前 f219b7c/上一版 72ca796/回滚三版，磁盘 63%。本行仅文档 |
 | 2026-12-18 | 听澜🌊 | 商机页空阶段文案去设计说明 | frontend/src/app/pages/Deals.tsx、AGENTS.md | 空阶段合并行文案由「暂无商机，空阶段收成一行」改只「暂无商机」，设计说明不漏界面。验证见部署行 |

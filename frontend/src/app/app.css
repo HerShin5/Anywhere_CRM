@@ -3256,3 +3256,18 @@ html:root[data-color-scheme="dark"][data-palette="tokyo-midnight"] .topbar-notif
   .refresh-btn .refresh-label { animation: refresh-label-in 260ms var(--ease-out) !important; }
   [data-sonner-toast] [data-button], [data-sonner-toast] [data-close-button] { transition-duration: 220ms !important; }
 }
+
+/* B+D AI管家（2027-01-02 大哥选ABCD+6号双栏指挥）：标识替小球、思考微光、忙碌流光边框、建议卡 */
+.steward-mark{display:inline-grid;place-items:center;background:#262626;border-radius:22%;flex:none}
+.steward-title{display:flex;align-items:center;gap:10px}
+.steward-shimmer{background:linear-gradient(90deg,var(--muted) 40%,var(--text) 50%,var(--muted) 60%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:steward-sh 1.6s linear infinite}
+@keyframes steward-sh{to{background-position:-200% 0}}
+.chat-input.steward-beam{position:relative;border:1px solid transparent;border-radius:12px;padding:8px;margin-top:8px;background:linear-gradient(var(--surface),var(--surface)) padding-box,conic-gradient(from var(--beam-a,0deg),var(--line) 0 78%,#0071e3 88%,var(--line) 96%) border-box;animation:steward-beam-spin 2.8s linear infinite}
+@property --beam-a{syntax:"<angle>";initial-value:0deg;inherits:false}
+@keyframes steward-beam-spin{to{--beam-a:360deg}}
+.steward-suggest{display:flex;flex-direction:column;gap:8px;padding:4px 0 8px}
+.steward-suggest button{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:14px;color:var(--text);cursor:pointer;transition:transform 200ms var(--ease-out),border-color 200ms var(--ease-out)}
+.steward-suggest button:hover:not(:disabled){transform:translateY(-1px);border-color:#0071e3}
+.steward-suggest button:disabled{opacity:.55;cursor:not-allowed}
+.steward-suggest small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+@media(prefers-reduced-motion:reduce){.steward-shimmer,.chat-input.steward-beam{animation:none}.steward-suggest button{transition:none}}
