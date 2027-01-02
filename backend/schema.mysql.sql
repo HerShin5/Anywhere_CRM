@@ -133,6 +133,9 @@ CREATE TABLE document_default_profiles (
 CREATE TABLE team_system_settings (
   team_id VARCHAR(64) PRIMARY KEY,
   require_document_excel_approval BOOLEAN NOT NULL DEFAULT FALSE,
+  product_categories_json JSON,
+  ocr_provider_config_encrypted TEXT,
+  exa_api_key_encrypted TEXT,
   updated_by VARCHAR(64) DEFAULT '',
   updated_at DATETIME(3) NOT NULL
 );

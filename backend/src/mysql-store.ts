@@ -2476,7 +2476,7 @@ export async function createMysqlStore(
   return store;
 }
 
-export const SERVICE_CRM_MYSQL_SCHEMA_VERSION = "1.4.32-sender-mailbox-signature";
+export const SERVICE_CRM_MYSQL_SCHEMA_VERSION = "1.4.33-exa-api-key";
 
 // P0-1 FIX (2026-12-06): Removed hardcoded super admin (superadmin@service-crm.com / 969940360Dx).
 // The built-in super admin was a critical security vulnerability: the credentials were
@@ -2849,7 +2849,6 @@ async function ensureSchema(pool: mysql.Pool) {
   )`);
   await ensureColumn(pool, "team_system_settings", "product_categories_json", "JSON");
   await ensureColumn(pool, "team_system_settings", "ocr_provider_config_encrypted", "TEXT");
-  await ensureColumn(pool, "team_system_settings", "exa_api_key_encrypted", "TEXT");
   await pool.query(`CREATE TABLE IF NOT EXISTS customers (
     id VARCHAR(64) PRIMARY KEY,
     company VARCHAR(200) NOT NULL,
