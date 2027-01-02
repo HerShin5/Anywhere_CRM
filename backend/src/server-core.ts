@@ -3411,6 +3411,7 @@ function defaultTeamSystemSettings(teamId: string): TeamSystemSettings {
     requireDocumentExcelApproval: false,
     productCategories: [],
     ocrProviderConfigEncrypted: "",
+    exaApiKeyEncrypted: "",
     updatedBy: "",
     updatedAt: ""
   };
@@ -3425,6 +3426,33 @@ export function teamSystemSettingsForTeam(teamId: string) {
 
 export function ocrProviderCredentialContext(teamId: string) {
   return { id: `ocr_team_${teamId}`, providerId: "trade-document-ocr", ownerId: teamId, teamId };
+}
+
+export function exaCredentialContext(teamId: string) {
+  return { id: `exa_team_${teamId}`, providerId: "exa-search", ownerId: teamId, teamId };
+}
+
+/** Exa Key：超管在 AI 配置页填的（加密存团队设置）优先，服务器环境变量兜底。只在服务端取用，永不下发前端。 */
+export function exaApiKeyForTeam(teamId: string): string {
+  const settings = teamSystemSettingsForTeam(teamId);
+  if (settings.exaApiKeyEncrypted) {
+    try {
+      const decrypted = decryptProviderConfiguration(exaCredentialContext(teamId), settings.exaApiKeyEncrypted);
+      if (decrypted.apiKey?.trim()) return decrypted.apiKey.trim();
+    } catch { /* 解密失败回退环境变量，不把密文当 Key 用 */ }
+  }
+  return process.env.EXA_API_KEY?.trim() || "";
+}
+
+export function exaKeySourceForTeam(teamId: string): "page" | "env" | "" {
+  const settings = teamSystemSettingsForTeam(teamId);
+  if (settings.exaApiKeyEncrypted) {
+    try {
+      const decrypted = decryptProviderConfiguration(exaCredentialContext(teamId), settings.exaApiKeyEncrypted);
+      if (decrypted.apiKey?.trim()) return "page";
+    } catch { /* 同上 */ }
+  }
+  return process.env.EXA_API_KEY?.trim() ? "env" : "";
 }
 
 function defaultTradeDocumentOcrProvider(): TradeDocumentOcrProviderConfig {

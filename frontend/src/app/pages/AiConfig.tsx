@@ -101,6 +101,13 @@ export function AiConfig() {
   const [modelMsg, setModelMsg] = useState("");
   const [busyModelId, setBusyModelId] = useState("");
   const q = useQuery("ai-config-engine", () => apiClient<AiEngineResponse>("/api/ai-engine/settings"));
+  const exaQ = useQuery("ai-config-exa", () =>
+    apiClient<{ configured: boolean; source: "page" | "env" | ""; canManage: boolean }>("/api/system-settings/exa"),
+  );
+  const [exaKey, setExaKey] = useState("");
+  const [exaSaving, setExaSaving] = useState(false);
+  const [exaError, setExaError] = useState("");
+  const [exaMsg, setExaMsg] = useState("");
   const modelsQ = useQuery("ai-config-models", () =>
     apiClient<{ config: AiModelConfig | null; configs: AiModelConfig[] }>("/api/tools/ai-config"),
   );
@@ -257,6 +264,34 @@ export function AiConfig() {
     }
   }
 
+  async function saveExaKey() {
+    if (!exaKey.trim()) { setExaError("请先粘贴 Exa API Key"); return; }
+    setExaSaving(true); setExaError(""); setExaMsg("");
+    try {
+      await apiClient("/api/system-settings/exa", { method: "PUT", body: JSON.stringify({ apiKey: exaKey.trim() }) });
+      setExaKey("");
+      setExaMsg("Exa Key 已保存，AI 管家联网调研和获客搜索已开通");
+      invalidateQueries("ai-config-exa");
+      await exaQ.refetch();
+    } catch (err) {
+      setExaError(err instanceof Error ? err.message : "保存失败");
+    } finally { setExaSaving(false); }
+  }
+
+  async function clearExaKey() {
+    if (!await confirmDialog("确定清除页面里保存的 Exa Key 吗？清除后联网调研和获客搜索会停（服务器环境变量里有的话仍会用那个）。", { danger: true })) return;
+    setExaSaving(true); setExaError(""); setExaMsg("");
+    try {
+      await apiClient("/api/system-settings/exa", { method: "PUT", body: JSON.stringify({ clear: true }) });
+      setExaKey("");
+      setExaMsg("页面保存的 Exa Key 已清除");
+      invalidateQueries("ai-config-exa");
+      await exaQ.refetch();
+    } catch (err) {
+      setExaError(err instanceof Error ? err.message : "清除失败");
+    } finally { setExaSaving(false); }
+  }
+
   return (
     <div className="page-grid">
       <div className="page-head">
@@ -265,7 +300,7 @@ export function AiConfig() {
           <p>AI 引擎来源与模型配置 · 密钥由后端加密保存，本页不显示任何密钥</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <RefreshButton onRefresh={async () => { return (await Promise.all([q.refetch(), modelsQ.refetch()])).every((v) => v !== false); }} />
+          <RefreshButton onRefresh={async () => { return (await Promise.all([q.refetch(), modelsQ.refetch(), exaQ.refetch()])).every((v) => v !== false); }} />
           <Button magnetic onClick={openModelCreate}>新建模型配置</Button>
         </div>
       </div>
@@ -389,6 +424,36 @@ export function AiConfig() {
                     </li>
                   ))}
                 </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </Card></AccordionSection>
+
+      <AccordionSection title="联网搜索（Exa）" summary={exaQ.data ? (exaQ.data.configured ? "已开通" : "未开通") : "加载中…"} defaultOpen hideCardHead><Card title="联网搜索（Exa）" extra={exaQ.data ? <Badge tone={exaQ.data.configured ? "green" : "amber"} dot>{exaQ.data.configured ? "已开通" : "未开通"}</Badge> : undefined}>
+        {exaQ.loading ? (
+          <Spinner />
+        ) : exaQ.error ? (
+          <ErrorState error={exaQ.error} onRetry={() => exaQ.refetch()} />
+        ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+              {exaQ.data?.configured
+                ? exaQ.data.source === "page"
+                  ? "已开通：Key 已在本页保存，AI 管家能联网查国家风险、客户背调，也能语义找潜在客户。密钥加密保存，本页不回显。"
+                  : "已开通：正在用服务器环境变量里的 Key。也可以在下面填一个，填了就以页面保存的为准。"
+                : "未开通：还没配 Key，AI 管家查不了外部信息、也找不到新客户公司。去 exa.ai 注册拿到 API Key，粘到下面保存即可（每月约 2500 次免费，不用绑卡）。"}
+            </p>
+            <label style={{ display: "grid", gap: 4, fontSize: 13, maxWidth: 520 }}>
+              Exa API Key
+              <Input type="password" autoComplete="new-password" value={exaKey} onChange={(e) => setExaKey(e.target.value)} placeholder={exaQ.data?.configured ? "已保存，填新的可替换；不填不改动" : "粘贴 Exa API Key"} />
+            </label>
+            {exaError && <p style={{ margin: 0, color: "var(--rose)", fontSize: 13 }}>{exaError}</p>}
+            {exaMsg && <p style={{ margin: 0, fontSize: 13 }}>{exaMsg}</p>}
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button onClick={saveExaKey} disabled={exaSaving || !exaKey.trim()}>{exaSaving ? "保存中…" : "保存 Key"}</Button>
+              {exaQ.data?.source === "page" && (
+                <Button variant="subtle" onClick={clearExaKey} disabled={exaSaving}>清除已保存的 Key</Button>
               )}
             </div>
           </div>

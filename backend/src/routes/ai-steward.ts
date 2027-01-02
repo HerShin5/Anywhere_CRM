@@ -21,7 +21,7 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, getWhatsAppPendingForSteward, sendOutboundEmail, agentExecutionRuntime, companyProfileForTeam } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, getWhatsAppPendingForSteward, sendOutboundEmail, agentExecutionRuntime, companyProfileForTeam, exaApiKeyForTeam } from "../server-core.js";
 import { exaSearchWeb, exaSearchCompanies, exaConfigured, crawl4aiScrape, verifyEmail } from "../lead-tools.js";
 import { retrieveAgentKnowledge, createAgentKnowledgeDraft } from "../agent-knowledge.js";
 import { nextOrderNo } from "../order-service.js";
@@ -299,18 +299,20 @@ export function registerAiStewardRoutes(app: Express): void {
             return { notEnabled: true, note: err instanceof Error ? err.message : "抓取失败" };
           }
         }
-        if (!exaConfigured()) {
-          return { notEnabled: true, note: "联网调研未开通：还没配 EXA_API_KEY。超管在服务器环境变量配好后自动开通；也可以给我具体网址，我用 Crawl4AI 抓那一页。不要凭记忆编外部事实。" };
+        const exaKey = exaApiKeyForTeam(teamId);
+        if (!exaConfigured(exaKey)) {
+          return { notEnabled: true, note: "联网调研未开通：还没配 Exa Key。超管去「AI 配置 → 联网搜索（Exa）」填好后自动开通；也可以给我具体网址，我用 Crawl4AI 抓那一页。不要凭记忆编外部事实。" };
         }
-        const results = await exaSearchWeb(query, 8);
+        const results = await exaSearchWeb(query, 8, exaKey);
         return { source: "Exa", fetchedAt: new Date().toISOString(), results,
           note: "引用时必须带来源链接和日期；摘要是搜索服务生成的，关键结论请点开原文核实。" };
       },
       prospect: async (query: string) => {
-        if (!exaConfigured()) {
-          return { notEnabled: true, note: "获客语义搜索未开通：还没配 EXA_API_KEY（服务器环境变量）。搜客页的其他数据源仍可用；不要编造潜在客户名单。" };
+        const exaKey = exaApiKeyForTeam(teamId);
+        if (!exaConfigured(exaKey)) {
+          return { notEnabled: true, note: "获客语义搜索未开通：还没配 Exa Key，超管去「AI 配置 → 联网搜索（Exa）」填。搜客页的其他数据源仍可用；不要编造潜在客户名单。" };
         }
-        const companies = await exaSearchCompanies(query, 10);
+        const companies = await exaSearchCompanies(query, 10, exaKey);
         return { source: "Exa", fetchedAt: new Date().toISOString(), candidates: companies,
           note: "候选需人工核实；进线索必须弹确认卡。" };
       },

@@ -99,9 +99,9 @@ export async function crawl4aiScrape(url: string, limit: number): Promise<Scrape
 export interface ExaCompany { title: string; url: string; summary: string }
 
 /** Exa 语义找公司。没配 EXA_API_KEY 直接报未开通，不编结果。 */
-export async function exaSearchCompanies(query: string, limit: number): Promise<ExaCompany[]> {
-  const key = process.env.EXA_API_KEY?.trim();
-  if (!key) throw new Error("Exa 未开通：还没配 EXA_API_KEY，配好后自动流 Exa 源才能跑");
+export async function exaSearchCompanies(query: string, limit: number, apiKey?: string): Promise<ExaCompany[]> {
+  const key = apiKey?.trim() || process.env.EXA_API_KEY?.trim();
+  if (!key) throw new Error("Exa 未开通：还没配 Key，超管去「AI 配置 → 联网搜索（Exa）」填好后自动流 Exa 源才能跑");
   const res = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key },
@@ -118,9 +118,9 @@ export async function exaSearchCompanies(query: string, limit: number): Promise<
 export interface ExaWebResult { title: string; url: string; summary: string; publishedDate: string }
 
 /** Exa 通用联网调研（国家风险/客户背调）。没配 EXA_API_KEY 明说未开通，不编结果。 */
-export async function exaSearchWeb(query: string, limit: number): Promise<ExaWebResult[]> {
-  const key = process.env.EXA_API_KEY?.trim();
-  if (!key) throw new Error("联网调研未开通：还没配 EXA_API_KEY（服务器环境变量，超管配好后自动开通）");
+export async function exaSearchWeb(query: string, limit: number, apiKey?: string): Promise<ExaWebResult[]> {
+  const key = apiKey?.trim() || process.env.EXA_API_KEY?.trim();
+  if (!key) throw new Error("联网调研未开通：还没配 Key，超管去「AI 配置 → 联网搜索（Exa）」填好后自动开通");
   const res = await fetch("https://api.exa.ai/search", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key },
@@ -133,4 +133,4 @@ export async function exaSearchWeb(query: string, limit: number): Promise<ExaWeb
   return (data.results || []).filter((r) => r.title && r.url)
     .map((r) => ({ title: r.title!, url: r.url!, summary: r.summary || "", publishedDate: r.publishedDate || "" }));
 }
-export function exaConfigured(): boolean { return Boolean(process.env.EXA_API_KEY?.trim()); }
+export function exaConfigured(apiKey?: string): boolean { return Boolean(apiKey?.trim() || process.env.EXA_API_KEY?.trim()); }

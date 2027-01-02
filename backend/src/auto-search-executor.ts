@@ -29,7 +29,7 @@
 import { createHash } from "node:crypto";
 import type { SessionUser } from "./types.js";
 import { getStore } from "./store.js";
-import { createLeadFromSource, findDuplicateLead, leadWritableSchema } from "./server-core.js";
+import { createLeadFromSource, exaApiKeyForTeam, findDuplicateLead, leadWritableSchema } from "./server-core.js";
 import { searchGoogleMaps, toAutoSearchCandidate } from "./google-maps-provider.js";
 import { filterCountryMismatched, judgeRelevance } from "./prospect-search-accuracy.js";
 import { candidatesFromScrape, scrapeUrl, scraplingExternalId } from "./scrapling.js";
@@ -331,7 +331,7 @@ export async function executeAutoSearchRun(
       const exaStats = sourceStats.exa;
       try {
         const query = `${config.keywords.join(" ")} ${config.industry} companies in ${config.regions.join(", ")}`;
-        const companies = await (deps.exa ?? exaSearchCompanies)(query, config.limitPerRun);
+        const companies = await (deps.exa ?? exaSearchCompanies)(query, config.limitPerRun, exaApiKeyForTeam(config.teamId));
         exaStats.found += companies.length;
         totalFound += companies.length;
         for (const co of companies) {

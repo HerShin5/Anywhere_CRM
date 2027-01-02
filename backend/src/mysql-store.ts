@@ -2843,11 +2843,13 @@ async function ensureSchema(pool: mysql.Pool) {
     require_document_excel_approval BOOLEAN NOT NULL DEFAULT FALSE,
     product_categories_json JSON,
     ocr_provider_config_encrypted TEXT,
+    exa_api_key_encrypted TEXT,
     updated_by VARCHAR(64) DEFAULT '',
     updated_at DATETIME(3) NOT NULL
   )`);
   await ensureColumn(pool, "team_system_settings", "product_categories_json", "JSON");
   await ensureColumn(pool, "team_system_settings", "ocr_provider_config_encrypted", "TEXT");
+  await ensureColumn(pool, "team_system_settings", "exa_api_key_encrypted", "TEXT");
   await pool.query(`CREATE TABLE IF NOT EXISTS customers (
     id VARCHAR(64) PRIMARY KEY,
     company VARCHAR(200) NOT NULL,
@@ -6889,6 +6891,7 @@ async function loadTeamSystemSettings(pool: mysql.Pool): Promise<TeamSystemSetti
     requireDocumentExcelApproval: Boolean(row.require_document_excel_approval),
     productCategories: parseJsonArray(row.product_categories_json),
     ocrProviderConfigEncrypted: row.ocr_provider_config_encrypted || "",
+    exaApiKeyEncrypted: row.exa_api_key_encrypted || "",
     updatedBy: row.updated_by || "",
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at || ""
   }));
@@ -12745,7 +12748,7 @@ async function persistAll(
     await replaceRows(connection, "document_stamps", store.documentStamps, (item) => [item.id, item.teamId, item.name, item.imageUrl, JSON.stringify(normalizeDocumentAssetPlacement(item.placement)), item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,image_url,placement_json,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_signatures", store.documentSignatures, (item) => [item.id, item.teamId, item.name, item.signerName, item.signerTitle, item.imageUrl, item.isDefault, item.enabled, item.updatedBy, mysqlDate(item.updatedAt)], "(id,team_id,asset_name,signer_name,signer_title,image_url,is_default,enabled,updated_by,updated_at)");
     await replaceRows(connection, "document_default_profiles", store.documentDefaultProfiles, (item) => [item.teamId, item.seller, item.brandMarkText || "", item.sellerAddress, item.sellerContact, item.sellerPhone, item.sellerEmail, item.sellerWebsite, item.sellerTaxNo, item.bankInfo, item.currency, item.incoterm, item.paymentTerm, item.shippingMethod, item.portLoading, item.validityDays, item.notes, item.language, item.templateStyle, item.letterheadId, item.stampId, item.signatureId, item.includeProductImages, item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,seller,brand_mark_text,seller_address,seller_contact,seller_phone,seller_email,seller_website,seller_tax_no,bank_info,currency,incoterm,payment_term,shipping_method,port_loading,validity_days,notes,language,template_style,letterhead_id,stamp_id,signature_id,include_product_images,updated_by,updated_at)");
-    await replaceRows(connection, "team_system_settings", store.teamSystemSettings, (item) => [item.teamId, item.requireDocumentExcelApproval, JSON.stringify(item.productCategories || []), item.ocrProviderConfigEncrypted || "", item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,require_document_excel_approval,product_categories_json,ocr_provider_config_encrypted,updated_by,updated_at)");
+    await replaceRows(connection, "team_system_settings", store.teamSystemSettings, (item) => [item.teamId, item.requireDocumentExcelApproval, JSON.stringify(item.productCategories || []), item.ocrProviderConfigEncrypted || "", item.exaApiKeyEncrypted || "", item.updatedBy, mysqlDate(item.updatedAt)], "(team_id,require_document_excel_approval,product_categories_json,ocr_provider_config_encrypted,exa_api_key_encrypted,updated_by,updated_at)");
     await replaceRows(connection, "daily_reports", store.dailyReports, (item) => [item.id, item.reportDate, item.completedWork, item.customerProgress, item.results, item.risks, item.nextPlan, item.supportNeeded, item.status, item.ownerId, item.teamId, mysqlDate(item.submittedAt), mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_date,completed_work,customer_progress,results_text,risks_text,next_plan,support_needed,report_status,owner_id,team_id,submitted_at,created_at,updated_at)");
     await replaceRows(connection, "daily_report_comments", store.dailyReportComments, (item) => [item.id, item.reportId, item.parentId || "", item.content, item.authorId, item.teamId, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,report_id,parent_id,content,author_id,team_id,created_at,updated_at)");
     await replaceRows(connection, "internal_messages", store.internalMessages, (item) => [item.id, item.threadId, item.senderId, item.recipientId, item.teamId, item.type, item.subject, item.content, item.relatedType, item.relatedId, item.idempotencyKey || null, item.readAt ? mysqlDate(item.readAt) : null, mysqlDate(item.createdAt), mysqlDate(item.updatedAt)], "(id,thread_id,sender_id,recipient_id,team_id,message_type,subject,content,related_type,related_id,idempotency_key,read_at,created_at,updated_at)");

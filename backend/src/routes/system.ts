@@ -22,6 +22,8 @@ import {
   activeProspectWorkerService,
   asyncRoute,
   companyProfileForTeam,
+  exaCredentialContext,
+  exaKeySourceForTeam,
   ocrProviderCredentialContext,
   teamSystemSettingsForTeam,
   tradeDocumentOcrProviderForTeam
@@ -358,8 +360,9 @@ export function registerSystemRoutes(app: Express) {
   }));
 
   app.get("/api/system-settings", requireAuth, (req, res) => {
+    const { ocrProviderConfigEncrypted: _ocrEnc, exaApiKeyEncrypted: _exaEnc, ...publicSettings } = teamSystemSettingsForTeam(req.user!.teamId);
     res.json({
-      settings: teamSystemSettingsForTeam(req.user!.teamId),
+      settings: publicSettings,
       ocr: publicTradeDocumentOcrProvider(tradeDocumentOcrProviderForTeam(req.user!.teamId)),
       canManage: hasIamPermission(req.user!, "system.settings.manage")
     });
@@ -378,6 +381,7 @@ export function registerSystemRoutes(app: Express) {
       requireDocumentExcelApproval: body.requireDocumentExcelApproval,
       productCategories: current?.productCategories || [],
       ocrProviderConfigEncrypted: current?.ocrProviderConfigEncrypted || "",
+      exaApiKeyEncrypted: current?.exaApiKeyEncrypted || "",
       updatedBy: req.user!.id,
       updatedAt: new Date().toISOString()
     };
@@ -428,6 +432,44 @@ export function registerSystemRoutes(app: Express) {
     if (!store.teamSystemSettings.some((item) => item.teamId === settings.teamId)) store.teamSystemSettings.push(settings);
     await store.persist();
     res.json({ ocr: publicTradeDocumentOcrProvider(next), canManage: true });
+  }));
+
+  // Exa 联网搜索 Key：只超管看状态/填保存，密钥加密存团队设置，永不回显（连尾号都不给）。
+  app.get("/api/system-settings/exa", requireAuth, (req, res) => {
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有超级管理员可以查看联网搜索配置" });
+      return;
+    }
+    const source = exaKeySourceForTeam(req.user!.teamId);
+    res.json({ configured: Boolean(source), source, canManage: true });
+  });
+
+  app.put("/api/system-settings/exa", requireAuth, asyncRoute(async (req, res) => {
+    if (req.user!.role !== "super_admin") {
+      res.status(403).json({ message: "只有超级管理员可以配置联网搜索 Key" });
+      return;
+    }
+    const body = z.object({
+      apiKey: z.string().trim().max(400).optional().default(""),
+      clear: z.boolean().optional().default(false)
+    }).parse(req.body);
+    const store = getStore();
+    const settings = teamSystemSettingsForTeam(req.user!.teamId);
+    if (body.clear) {
+      settings.exaApiKeyEncrypted = "";
+    } else {
+      if (!body.apiKey || body.apiKey.includes("****")) {
+        res.status(400).json({ message: "请填写 Exa API Key（留空不会改动原 Key，要删掉请点清除）" });
+        return;
+      }
+      settings.exaApiKeyEncrypted = encryptProviderConfiguration(exaCredentialContext(req.user!.teamId), { apiKey: body.apiKey, baseUrl: "" });
+    }
+    settings.updatedBy = req.user!.id;
+    settings.updatedAt = new Date().toISOString();
+    if (!store.teamSystemSettings.some((item) => item.teamId === settings.teamId)) store.teamSystemSettings.push(settings);
+    await store.persist();
+    const source = exaKeySourceForTeam(req.user!.teamId);
+    res.json({ configured: Boolean(source), source, canManage: true });
   }));
 
   app.get("/api/company-profile", requireAuth, (req, res) => {
