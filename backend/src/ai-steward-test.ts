@@ -12,6 +12,8 @@ import {
   stewardSmallTalkReply,
   stewardTodayContext,
   stewardConfirmFields,
+  stewardDateReply,
+  stewardSanitizeHistoryDate,
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
@@ -212,5 +214,19 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   assert.equal(stewardLocalIntent("产品库有哪些产品")?.intent, "query_products");
   assert.equal(stewardLocalIntent("记住代号蓝鲸42"), null, "记住代号不许误判产品");
   assert.deepEqual(stewardConfirmFields({intent:"create_todo",confidence:1,params:{title:"跟进",dueAt:"2027-01-03 09:00",customerId:"secret-id"},riskLevel:"confirm",explanation:""}),[{label:"标题",value:"跟进"},{label:"到期时间",value:"2027-01-03 09:00"}]);
+}
+{
+  // 复验未过三件：日期本地直答+历史污染清洗、产品总数问句、确认卡备注
+  assert.ok(stewardDateReply("今天是几月几号？", new Date("2027-01-02T09:00:00Z"))?.includes("2027-01-02"));
+  assert.ok(stewardDateReply("明天是几号？", new Date("2027-01-02T09:00:00Z"))?.includes("2027-01-03"));
+  assert.ok(stewardSanitizeHistoryDate("今天是 2026-12-19", new Date("2027-01-02T09:00:00Z")).includes("2027-01-02"));
+  assert.deepEqual(stewardLocalIntent("系统里产品一共有多少个，分别叫什么，价格多少？")?.params, {}, "产品总数问句不许把整句当产品名");
+  assert.equal(stewardLocalIntent("产品一共有多少个？")?.intent, "query_products");
+  assert.deepEqual(stewardLocalIntent("有哪些产品")?.params, {});
+  assert.equal(stewardLocalIntent("轮毂多少钱一对")?.params["keyword"], "轮毂");
+  assert.deepEqual(
+    stewardConfirmFields({intent:"create_customer",confidence:1,params:{company:"测试公司",country:"德国",remark:"备注XYZ"},riskLevel:"confirm",explanation:""}),
+    [{label:"公司",value:"测试公司"},{label:"国家",value:"德国"},{label:"备注",value:"备注XYZ"}]);
+  assert.ok(stewardConfirmFields({intent:"create_todo",confidence:1,params:{title:"跟进",remark:"带样品"},riskLevel:"confirm",explanation:""}).some((f)=>f.label==="备注"&&f.value==="带样品"));
 }
 console.log("ai-steward-test ok");

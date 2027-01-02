@@ -189,7 +189,7 @@ export function registerAiStewardRoutes(app: Express): void {
           && parts.some((ch) => `${p.nameZh}${p.category}`.includes(ch)));
       }
     }
-    return list.slice(0, 20);
+    return { total: list.length, items: list.slice(0, 20) };
   },
   getLeads: async (filters) => {
     let list = scoped(store.leads);
@@ -436,7 +436,7 @@ export function registerAiStewardRoutes(app: Express): void {
           companyFullName,
           billingAddress: "",
           documentContact: input.contact || "待维护",
-          contactRemark: "",
+          contactRemark: input.contactRemark || "",
           phone: input.phone || "",
           email: input.email || "",
           website: input.website || "",
@@ -487,13 +487,14 @@ export function registerAiStewardRoutes(app: Express): void {
           ownerId: user.id,
           teamId: user.teamId,
           related: input.related || "",
+          remark: input.remark || "",
           done: false,
           createdAt: new Date().toISOString(),
           historyAt: "",
         };
         store.todos.unshift(todo);
         await store.persist();
-        return { summary: `已新建待办「${todo.title}」${todo.dueAt ? `，到期 ${todo.dueAt}` : ""}`, data: todo };
+        return { summary: `已新建待办「${todo.title}」${todo.dueAt ? `，到期 ${todo.dueAt}` : ""}${todo.remark ? `，备注 ${todo.remark}` : ""}`, data: todo };
       },
       updateDealStage: async (input) => {
         const stages = ["询盘", "已联系", "已报价", "样品", "谈判", "成交", "丢单"] as const;
