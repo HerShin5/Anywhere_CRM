@@ -4167,6 +4167,33 @@ async function communicationRequest<T>(session: SessionUser, path: string, init:
   return payload as T;
 }
 
+/** AI 管家读 WhatsApp 会话原文：只读当前用户自己账号下的会话，按客户号码对上。 */
+export async function getWhatsAppMessagesForSteward(session: SessionUser, phoneRaw: string) {
+  const phone = phoneRaw.replace(/[\s()-]/g, "");
+  if (!phone) return { found: false, messages: [] as Array<Record<string, unknown>> };
+  type Account = { id: string; status: string; name?: string };
+  type Conversation = { id: string; accountId: string; contactName?: string; contactPhone: string; unreadCount?: number; lastMessageAt?: string | null };
+  type Message = { direction?: string; body?: string; content?: string; text?: string; occurredAt?: string; createdAt?: string };
+  const accounts = (await communicationRequest<Account[]>(session, "/accounts")).filter((a) => a.status === "connected");
+  for (const account of accounts) {
+    const conversations = await communicationRequest<Conversation[]>(session, `/conversations?accountId=${encodeURIComponent(account.id)}`);
+    const conv = conversations.find((c) => c.contactPhone.replace(/[\s()-]/g, "") === phone);
+    if (!conv) continue;
+    const messages = await communicationRequest<Message[]>(session, `/conversations/${encodeURIComponent(conv.id)}/messages`);
+    return {
+      found: true,
+      contactName: conv.contactName ?? "",
+      unreadCount: conv.unreadCount ?? 0,
+      messages: messages.slice(-50).map((m) => ({
+        direction: m.direction ?? "",
+        at: m.occurredAt || m.createdAt || "",
+        content: String(m.body ?? m.content ?? m.text ?? "").slice(0, 800),
+      })),
+    };
+  }
+  return { found: false, messages: [] as Array<Record<string, unknown>> };
+}
+
 export async function startAgentProspectSearch(
   actor: { id: string },
   input: Record<string, unknown>,

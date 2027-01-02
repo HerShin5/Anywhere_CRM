@@ -21,7 +21,7 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, createDealEvent, getAiStewardConfig, sendOutboundEmail } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, sendOutboundEmail } from "../server-core.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import { getStore } from "../store.js";
 import type { Customer } from "../types.js";
@@ -38,13 +38,18 @@ import {
   listStewardExecutions,
   getOrCreateConversation,
   addStewardMessage,
+  updateStewardWorkingState,
+  stewardLocalIntent,
+  stewardSmallTalkReply,
   updateStewardExecution,
   getStewardPrompt,
   setStewardPrompt,
   resetStewardPrompt,
   DEFAULT_STEWARD_PROMPT,
   type StewardMutationContext,
+  type StewardQueryContext,
 } from "../ai-steward-service.js";
+import { runStewardAgent } from "../ai-steward-agent.js";
 
 export function registerAiStewardRoutes(app: Express): void {
   // 开通状态探活：前端进页先问清模型配没配，没配就标未开通并禁用输入，
@@ -100,6 +105,207 @@ export function registerAiStewardRoutes(app: Express): void {
     const history = [...conv.messages];
     addStewardMessage(conv.id, "user", message);
 
+    const store = getStore();
+    const teamId = user.teamId;
+    const ownOnly = user.role === "sales";
+    const scoped = <T extends { teamId: string; ownerId?: string }>(list: T[]): T[] =>
+      list.filter((x) => x.teamId === teamId && (!ownOnly || x.ownerId === user.id));
+    const queryCtx: StewardQueryContext = {
+  getCustomers: async (filters) => {
+    let list = scoped(store.customers);
+    const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    const dateOf = (v?: string) => (v ?? "").match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
+    // 指代上文名单（names 用 | 连接）：逐个对上并核成交/订单。
+    const namesRaw = typeof filters["names"] === "string" ? filters["names"] : "";
+    if (namesRaw) {
+      const names = namesRaw.split("|").map((s) => s.trim()).filter(Boolean);
+      const matched = names.flatMap((n) => list.filter((c) => c.company === n || c.company?.includes(n) || n.includes(c.company)));
+      const unique = [...new Map(matched.map((c) => [c.id, c])).values()];
+      if (filters["check"] === "won") {
+        return unique.map((c) => {
+          const deals = store.deals.filter((d) => d.teamId === teamId && d.customerId === c.id);
+          const won = deals.filter((d) => d.stage === "成交");
+          const orders = store.orders.filter((o) => o.teamId === teamId && o.customerId === c.id && !o.cancelledAt);
+          const wonInfo = won.length || orders.length || c.wonAt
+            ? `已成交${won.length ? `（商机 ${won.map((d) => `${d.currency} ${d.amount}`).join("、")}）` : ""}${orders.length ? `，订单 ${orders.length} 笔` : ""}`
+            : `还没成交${deals.length ? `（在途商机 ${deals.filter((d) => d.stage !== "丢单").length} 个）` : "（暂无商机）"}`;
+          return { ...c, wonInfo };
+        });
+      }
+      return unique.slice(0, 20);
+    }
+    // 紧急客户：没有「紧急」标记，按逾期待办/逾期跟进/长期未跟进/商机下一步逾期推断排序。
+    if (filters["urgent"]) {
+      const scored = list.map((c) => {
+        const reasons: string[] = [];
+        let score = 0;
+        const overdueTodos = store.todos.filter((t) => t.teamId === teamId && !t.done
+          && (t.customerId === c.id || (t.related && c.company && t.related.includes(c.company)))
+          && dateOf(t.dueAt) && dateOf(t.dueAt) < today);
+        if (overdueTodos.length) { score += 40 + overdueTodos.length * 5; reasons.push(`${overdueTodos.length} 项待办已逾期`); }
+        if (c.nextReminder?.includes("逾期") || (dateOf(c.nextReminder) && dateOf(c.nextReminder) < today)) {
+          score += 30; reasons.push("跟进提醒已逾期");
+        }
+        const acts = store.customerActivities.filter((a) => a.customerId === c.id);
+        const lastAct = acts.map((a) => dateOf(a.createdAt)).sort().at(-1) ?? "";
+        if (!lastAct) { score += 15; reasons.push("还没有跟进记录"); }
+        else {
+          const days = Math.floor((Date.parse(today) - Date.parse(lastAct)) / 86400_000);
+          if (days >= 14) { score += Math.min(25, days); reasons.push(`${days} 天没跟进`); }
+        }
+        const staleDeals = store.deals.filter((d) => d.teamId === teamId && d.customerId === c.id
+          && d.stage !== "成交" && d.stage !== "丢单"
+          && dateOf(d.nextActionAt) && dateOf(d.nextActionAt) < today);
+        if (staleDeals.length) { score += 25; reasons.push(`商机下一步已逾期（${staleDeals[0]!.title}）`); }
+        if (typeof c.health === "number" && c.health < 60) { score += 10; reasons.push(`健康度偏低 ${c.health}`); }
+        return { c, score, urgentReason: reasons.join("、") };
+      }).filter((x) => x.score >= 25).sort((a, b) => b.score - a.score);
+      return scored.slice(0, 20).map((x) => ({ ...x.c, urgentReason: x.urgentReason }));
+    }
+    // 简单过滤：按公司/联系人模糊匹配
+    const name = filters["name"] as string | undefined;
+    const company = filters["company"] as string | undefined;
+    const keyword = (filters["keyword"] as string | undefined) ?? name ?? company;
+    if (keyword) {
+      list = list.filter((c) =>
+        c.company?.includes(keyword) || c.contact?.includes(keyword)
+      );
+    }
+    return list.slice(0, 20);
+  },
+  getProducts: async (filters) => {
+    const keyword = typeof filters["keyword"] === "string" ? filters["keyword"].trim() : "";
+    let list = store.products.filter((p) => p.teamId === teamId);
+    if (keyword) {
+      const kw = keyword.toLowerCase();
+      list = list.filter((p) => [p.nameZh, p.nameEn, p.model, p.category, p.descriptionZh, p.descriptionEn, ...(p.tags ?? [])]
+        .some((v) => v?.toLowerCase().includes(kw)));
+      // 整词没命中时按字拆再试（如「轮毂一对」），别直接报没有。
+      if (!list.length && keyword.length > 2) {
+        const parts = [...keyword].filter((ch) => /[\u4e00-\u9fff]/.test(ch));
+        list = store.products.filter((p) => p.teamId === teamId
+          && parts.some((ch) => `${p.nameZh}${p.category}`.includes(ch)));
+      }
+    }
+    return list.slice(0, 20);
+  },
+  getLeads: async (filters) => {
+    let list = scoped(store.leads);
+    const name = filters["name"] as string | undefined;
+    const company = filters["company"] as string | undefined;
+    const keyword = name ?? company;
+    if (keyword) {
+      list = list.filter((l) =>
+        l.company?.includes(keyword) || l.contact?.includes(keyword)
+      );
+    }
+    return list.slice(0, 20);
+  },
+  getDeals: async (filters) => {
+    let list = scoped(store.deals);
+    const keyword = (filters["keyword"] ?? filters["title"] ?? filters["name"]) as string | undefined;
+    const stage = filters["stage"] as string | undefined;
+    if (keyword) list = list.filter((d) => d.title?.includes(keyword));
+    if (stage) list = list.filter((d) => d.stage === stage);
+    return list.slice(0, 20);
+  },
+  getTodos: async (filters) => {
+    let list = scoped(store.todos).filter((t) => !t.done);
+    const keyword = filters["keyword"] as string | undefined;
+    if (keyword) list = list.filter((t) => t.title?.includes(keyword) || t.related?.includes(keyword));
+    return list.slice(0, 20);
+  },
+  getOrders: async (filters) => {
+    let list = scoped(store.orders);
+    const keyword = (filters["keyword"] ?? filters["name"]) as string | undefined;
+    const status = filters["status"] as string | undefined;
+    if (keyword) list = list.filter((o) => o.orderNo?.includes(keyword) || o.customerName?.includes(keyword) || o.companyOrderNo?.includes(keyword));
+    if (status) list = list.filter((o) => o.status === status);
+    return list.slice(0, 20);
+  },
+  getFollowups: async () => {
+    // 跟进记录：暂用客户的 nextReminder 汇总代替
+    // 完整的跟进记录在 activities 表中，后续接入
+    return store.customers
+      .filter((c) => c.teamId === teamId && c.nextReminder)
+      .slice(0, 20)
+      .map((c) => ({ customerId: c.id, company: c.company, nextReminder: c.nextReminder }));
+  },
+  getStats: async () => ({
+    totalCustomers: scoped(store.customers).length,
+    totalLeads: scoped(store.leads).length,
+    totalDeals: scoped(store.deals).length,
+    totalDealAmount: store.deals
+      .filter((d) => d.teamId === teamId)
+      .reduce((sum, d) => sum + (d.amount ?? 0), 0),
+    wonDeals: store.deals.filter((d) => d.teamId === teamId && d.stage === "成交").length,
+    totalOrders: scoped(store.orders).length,
+    openTodos: scoped(store.todos).filter((t) => !t.done).length,
+  })
+    };
+    const findCustomer = (idOrName: string) => {
+      const list = scoped(store.customers);
+      return list.find((c) => c.id === idOrName)
+        ?? list.find((c) => c.company === idOrName)
+        ?? list.filter((c) => c.company?.includes(idOrName) || c.contact?.includes(idOrName))[0];
+    };
+    const agentCtx = {
+      query: queryCtx,
+      getCustomerDetail: async (idOrName: string) => {
+        const customer = findCustomer(idOrName);
+        if (!customer) return { found: false, note: "没找到这个客户（或不在你的可见范围）" };
+        return {
+          found: true,
+          customer,
+          deals: scoped(store.deals).filter((d) => d.customerId === customer.id),
+          orders: scoped(store.orders).filter((o) => o.customerId === customer.id),
+          activities: store.customerActivities.filter((a) => a.customerId === customer.id).slice(-20),
+          todos: scoped(store.todos).filter((t) => t.customerId === customer.id && !t.done),
+        };
+      },
+      getWhatsApp: async (idOrName: string) => {
+        const customer = findCustomer(idOrName);
+        if (!customer) return { found: false, note: "没找到这个客户（或不在你的可见范围）" };
+        const local = store.whatsappMessages
+          .filter((m) => m.customerId === customer.id)
+          .slice(-50)
+          .map((m) => ({ direction: m.direction, at: m.createdAt, content: (m.contentTranslated || m.content || "").slice(0, 800) }));
+        let remote: unknown = null;
+        try {
+          remote = await getWhatsAppMessagesForSteward(user, customer.whatsapp || customer.phone || "");
+        } catch { remote = { found: false, note: "WhatsApp 通讯服务暂不可用" }; }
+        return { customer: { id: customer.id, company: customer.company, contact: customer.contact, stage: customer.stage }, localMessages: local, communication: remote };
+      },
+    };
+
+    // 工具循环优先（上下文+连续查办+WhatsApp 分析）；问候/明确问法走本地快路不吃模型；
+    // 模型不支持工具或上游故障时回退旧意图解析，不让管家全线变哑。
+    if (!stewardSmallTalkReply(message) && !stewardLocalIntent(message, history)) {
+      try {
+        const outcome = await runStewardAgent({
+          instruction: message, user, history, workingState: conv.workingState, ctx: agentCtx,
+        });
+        updateStewardWorkingState(conv.id, outcome.workingState);
+        if (outcome.kind === "answer") {
+          const exec = createStewardExecution(message,
+            { intent: "chat", confidence: 1, params: {}, riskLevel: "safe", explanation: "" }, user);
+          exec.status = "executed";
+          exec.resultSummary = outcome.summary;
+          exec.resultData = outcome.data;
+          exec.executedAt = new Date().toISOString();
+          addStewardMessage(conv.id, "assistant", outcome.summary, exec.id);
+          res.json({ ok: true, execution: exec, conversationId: conv.id });
+          return;
+        }
+        const exec = createStewardExecution(message, outcome.parsed, user);
+        addStewardMessage(conv.id, "assistant", exec.resultSummary ?? "请确认操作", exec.id);
+        res.json({ ok: true, execution: exec, conversationId: conv.id, needsConfirm: true });
+        return;
+      } catch {
+        // 回退旧路
+      }
+    }
+
     // 解析意图
     let intent;
     try {
@@ -116,143 +322,9 @@ export function registerAiStewardRoutes(app: Express): void {
 
     // 安全操作（纯查询）直接执行
     if (intent.riskLevel === "safe") {
-      const store = getStore();
-      const teamId = user.teamId;
 
       try {
-        const result = await executeStewardQuery(intent, {
-          getCustomers: async (filters) => {
-            let list = store.customers.filter((c) => c.teamId === teamId);
-            const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
-            const dateOf = (v?: string) => (v ?? "").match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
-            // 指代上文名单（names 用 | 连接）：逐个对上并核成交/订单。
-            const namesRaw = typeof filters["names"] === "string" ? filters["names"] : "";
-            if (namesRaw) {
-              const names = namesRaw.split("|").map((s) => s.trim()).filter(Boolean);
-              const matched = names.flatMap((n) => list.filter((c) => c.company === n || c.company?.includes(n) || n.includes(c.company)));
-              const unique = [...new Map(matched.map((c) => [c.id, c])).values()];
-              if (filters["check"] === "won") {
-                return unique.map((c) => {
-                  const deals = store.deals.filter((d) => d.teamId === teamId && d.customerId === c.id);
-                  const won = deals.filter((d) => d.stage === "成交");
-                  const orders = store.orders.filter((o) => o.teamId === teamId && o.customerId === c.id && !o.cancelledAt);
-                  const wonInfo = won.length || orders.length || c.wonAt
-                    ? `已成交${won.length ? `（商机 ${won.map((d) => `${d.currency} ${d.amount}`).join("、")}）` : ""}${orders.length ? `，订单 ${orders.length} 笔` : ""}`
-                    : `还没成交${deals.length ? `（在途商机 ${deals.filter((d) => d.stage !== "丢单").length} 个）` : "（暂无商机）"}`;
-                  return { ...c, wonInfo };
-                });
-              }
-              return unique.slice(0, 20);
-            }
-            // 紧急客户：没有「紧急」标记，按逾期待办/逾期跟进/长期未跟进/商机下一步逾期推断排序。
-            if (filters["urgent"]) {
-              const scored = list.map((c) => {
-                const reasons: string[] = [];
-                let score = 0;
-                const overdueTodos = store.todos.filter((t) => t.teamId === teamId && !t.done
-                  && (t.customerId === c.id || (t.related && c.company && t.related.includes(c.company)))
-                  && dateOf(t.dueAt) && dateOf(t.dueAt) < today);
-                if (overdueTodos.length) { score += 40 + overdueTodos.length * 5; reasons.push(`${overdueTodos.length} 项待办已逾期`); }
-                if (c.nextReminder?.includes("逾期") || (dateOf(c.nextReminder) && dateOf(c.nextReminder) < today)) {
-                  score += 30; reasons.push("跟进提醒已逾期");
-                }
-                const acts = store.customerActivities.filter((a) => a.customerId === c.id);
-                const lastAct = acts.map((a) => dateOf(a.createdAt)).sort().at(-1) ?? "";
-                if (!lastAct) { score += 15; reasons.push("还没有跟进记录"); }
-                else {
-                  const days = Math.floor((Date.parse(today) - Date.parse(lastAct)) / 86400_000);
-                  if (days >= 14) { score += Math.min(25, days); reasons.push(`${days} 天没跟进`); }
-                }
-                const staleDeals = store.deals.filter((d) => d.teamId === teamId && d.customerId === c.id
-                  && d.stage !== "成交" && d.stage !== "丢单"
-                  && dateOf(d.nextActionAt) && dateOf(d.nextActionAt) < today);
-                if (staleDeals.length) { score += 25; reasons.push(`商机下一步已逾期（${staleDeals[0]!.title}）`); }
-                if (typeof c.health === "number" && c.health < 60) { score += 10; reasons.push(`健康度偏低 ${c.health}`); }
-                return { c, score, urgentReason: reasons.join("、") };
-              }).filter((x) => x.score >= 25).sort((a, b) => b.score - a.score);
-              return scored.slice(0, 20).map((x) => ({ ...x.c, urgentReason: x.urgentReason }));
-            }
-            // 简单过滤：按公司/联系人模糊匹配
-            const name = filters["name"] as string | undefined;
-            const company = filters["company"] as string | undefined;
-            const keyword = (filters["keyword"] as string | undefined) ?? name ?? company;
-            if (keyword) {
-              list = list.filter((c) =>
-                c.company?.includes(keyword) || c.contact?.includes(keyword)
-              );
-            }
-            return list.slice(0, 20);
-          },
-          getProducts: async (filters) => {
-            const keyword = typeof filters["keyword"] === "string" ? filters["keyword"].trim() : "";
-            let list = store.products.filter((p) => p.teamId === teamId);
-            if (keyword) {
-              const kw = keyword.toLowerCase();
-              list = list.filter((p) => [p.nameZh, p.nameEn, p.model, p.category, p.descriptionZh, p.descriptionEn, ...(p.tags ?? [])]
-                .some((v) => v?.toLowerCase().includes(kw)));
-              // 整词没命中时按字拆再试（如「轮毂一对」），别直接报没有。
-              if (!list.length && keyword.length > 2) {
-                const parts = [...keyword].filter((ch) => /[\u4e00-\u9fff]/.test(ch));
-                list = store.products.filter((p) => p.teamId === teamId
-                  && parts.some((ch) => `${p.nameZh}${p.category}`.includes(ch)));
-              }
-            }
-            return list.slice(0, 20);
-          },
-          getLeads: async (filters) => {
-            let list = store.leads.filter((l) => l.teamId === teamId);
-            const name = filters["name"] as string | undefined;
-            const company = filters["company"] as string | undefined;
-            const keyword = name ?? company;
-            if (keyword) {
-              list = list.filter((l) =>
-                l.company?.includes(keyword) || l.contact?.includes(keyword)
-              );
-            }
-            return list.slice(0, 20);
-          },
-          getDeals: async (filters) => {
-            let list = store.deals.filter((d) => d.teamId === teamId);
-            const keyword = (filters["keyword"] ?? filters["title"] ?? filters["name"]) as string | undefined;
-            const stage = filters["stage"] as string | undefined;
-            if (keyword) list = list.filter((d) => d.title?.includes(keyword));
-            if (stage) list = list.filter((d) => d.stage === stage);
-            return list.slice(0, 20);
-          },
-          getTodos: async (filters) => {
-            let list = store.todos.filter((t) => t.teamId === teamId && !t.done);
-            const keyword = filters["keyword"] as string | undefined;
-            if (keyword) list = list.filter((t) => t.title?.includes(keyword) || t.related?.includes(keyword));
-            return list.slice(0, 20);
-          },
-          getOrders: async (filters) => {
-            let list = store.orders.filter((o) => o.teamId === teamId);
-            const keyword = (filters["keyword"] ?? filters["name"]) as string | undefined;
-            const status = filters["status"] as string | undefined;
-            if (keyword) list = list.filter((o) => o.orderNo?.includes(keyword) || o.customerName?.includes(keyword) || o.companyOrderNo?.includes(keyword));
-            if (status) list = list.filter((o) => o.status === status);
-            return list.slice(0, 20);
-          },
-          getFollowups: async () => {
-            // 跟进记录：暂用客户的 nextReminder 汇总代替
-            // 完整的跟进记录在 activities 表中，后续接入
-            return store.customers
-              .filter((c) => c.teamId === teamId && c.nextReminder)
-              .slice(0, 20)
-              .map((c) => ({ customerId: c.id, company: c.company, nextReminder: c.nextReminder }));
-          },
-          getStats: async () => ({
-            totalCustomers: store.customers.filter((c) => c.teamId === teamId).length,
-            totalLeads: store.leads.filter((l) => l.teamId === teamId).length,
-            totalDeals: store.deals.filter((d) => d.teamId === teamId).length,
-            totalDealAmount: store.deals
-              .filter((d) => d.teamId === teamId)
-              .reduce((sum, d) => sum + (d.amount ?? 0), 0),
-            wonDeals: store.deals.filter((d) => d.teamId === teamId && d.stage === "成交").length,
-            totalOrders: store.orders.filter((o) => o.teamId === teamId).length,
-            openTodos: store.todos.filter((t) => t.teamId === teamId && !t.done).length,
-          }),
-        });
+        const result = await executeStewardQuery(intent, queryCtx);
 
         exec.status = "executed";
         exec.resultSummary = result.summary;

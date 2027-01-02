@@ -94,11 +94,21 @@ export interface StewardExecutionResult {
   executedAt?: string;
 }
 
+/** 工作状态：当前客户/上一轮名单，确定事实存自己库，不靠模型模糊记忆猜。 */
+export interface StewardWorkingState {
+  currentCustomerId?: string;
+  currentCustomerName?: string;
+  lastCustomerIds?: string[];
+  lastCustomerNames?: string[];
+  updatedAt?: string;
+}
+
 export interface StewardConversation {
   id: string;
   teamId: string;
   userId: string;
   messages: StewardMessage[];
+  workingState?: StewardWorkingState;
   createdAt: string;
   updatedAt: string;
 }
@@ -844,6 +854,14 @@ export function getOrCreateConversation(user: SessionUser): StewardConversation 
   conversations.set(conv.id, conv);
   persistConversation(conv);
   return conv;
+}
+
+export function updateStewardWorkingState(conversationId: string, state: StewardWorkingState): void {
+  const conv = conversations.get(conversationId);
+  if (!conv) return;
+  conv.workingState = { ...state, updatedAt: new Date().toISOString() };
+  conv.updatedAt = new Date().toISOString();
+  persistConversation(conv);
 }
 
 export function addStewardMessage(
