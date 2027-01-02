@@ -19,7 +19,8 @@ import {
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
-import { getAiStewardConfig, getAiStewardConfigs } from "./server-core.js";
+import { exaApiKeyForTeam, exaCredentialContext, exaKeySourceForTeam, getAiStewardConfig, getAiStewardConfigs } from "./server-core.js";
+import { encryptProviderConfiguration } from "./credential-security.js";
 import { stewardProposalFromTool } from "./ai-steward-agent.js";
 import { getStore } from "./store.js";
 
@@ -297,5 +298,26 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
       { id: "u1", teamId: "t1", role: "super_admin" } as never,
       { sendWhatsApp: async () => ({ summary: "不应执行", data: null }) } as never),
     /正文不能为空/);
+}
+{
+  // Exa Key 页面配置：加密存团队设置、页面优先于环境变量、来源只报 page/env 不回显密钥
+  const store = getStore();
+  const prevEnv = process.env.EXA_API_KEY;
+  process.env.EXA_API_KEY = "env-test-key";
+  try {
+    assert.equal(exaApiKeyForTeam("exa-team-x"), "env-test-key");
+    assert.equal(exaKeySourceForTeam("exa-team-x"), "env");
+    store.teamSystemSettings.push({
+      teamId: "exa-team-x", requireDocumentExcelApproval: false, productCategories: [],
+      exaApiKeyEncrypted: encryptProviderConfiguration(exaCredentialContext("exa-team-x"), { apiKey: "page-test-key", baseUrl: "" }),
+      updatedBy: "u1", updatedAt: new Date().toISOString(),
+    });
+    assert.equal(exaApiKeyForTeam("exa-team-x"), "page-test-key", "页面保存的 Key 优先");
+    assert.equal(exaKeySourceForTeam("exa-team-x"), "page");
+    assert.notEqual(store.teamSystemSettings.at(-1)!.exaApiKeyEncrypted, "page-test-key", "库里不能存明文");
+  } finally {
+    store.teamSystemSettings.splice(store.teamSystemSettings.findIndex((s) => s.teamId === "exa-team-x"), 1);
+    if (prevEnv === undefined) delete process.env.EXA_API_KEY; else process.env.EXA_API_KEY = prevEnv;
+  }
 }
 console.log("ai-steward-test ok");

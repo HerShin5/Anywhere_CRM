@@ -193,6 +193,8 @@ function saveTeamProductCategoryConfig(user: SessionUser, categories: string[]) 
     teamId: user.teamId,
     requireDocumentExcelApproval: current?.requireDocumentExcelApproval || false,
     productCategories: categories,
+    ocrProviderConfigEncrypted: current?.ocrProviderConfigEncrypted || "",
+    exaApiKeyEncrypted: current?.exaApiKeyEncrypted || "",
     updatedBy: user.id,
     updatedAt: new Date().toISOString()
   };

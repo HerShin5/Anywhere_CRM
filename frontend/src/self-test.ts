@@ -361,6 +361,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(read("./app/pages/Orders.tsx").includes("!isFormDirty(editForm, editBaseline)"), "Orders 编辑未改动应禁用保存");
   check(read("./app/pages/Exams.tsx").includes("!examFormDirty") && read("./app/pages/Exams.tsx").includes("!questionFormDirty"), "Exams 考试/题目编辑未改动应禁用保存");
   check(read("./app/pages/AiConfig.tsx").includes("!modelFormDirty") && read("./app/pages/AiConfig.tsx").includes("!settingsDirty"), "AiConfig 模型/设置未改动应禁用保存");
+  check(read("./app/pages/AiConfig.tsx").includes("联网搜索（Exa）") && read("./app/pages/AiConfig.tsx").includes("/api/system-settings/exa") && read("./app/pages/AiConfig.tsx").includes('type="password"'), "AiConfig 须有 Exa Key 页面配置入口且密码框不回显");
   check(read("./app/pages/deep/SystemDeep.tsx").includes("ocrForm === null") && read("./app/pages/deep/SystemDeep.tsx").includes("companyForm === null"), "OCR/公司资料未改动应禁用保存");
   check(read("./app/pages/deep/DocumentDeep.tsx").includes("defaultsForm === null"), "单据公司信息未改动应禁用保存");
   check(read("./app/pages/deep/MailDeep.tsx").includes("!mailboxFormDirty"), "发件邮箱编辑未改动应禁用保存");

@@ -92,7 +92,7 @@ const SOURCE_DESC: Record<string, string> = {
   industry_sites: "行业网站名录",
   ai_web_search: "AI 联网搜索（需配模型）",
   web_scraper: "直接抓目标网址的名录页抽公司（可选 Crawl4AI JS 渲染）",
-  exa: "语义找公司（需配 EXA_API_KEY，未配未开通）",
+  exa: "语义找公司（需在 AI 配置页填 Exa Key，未配未开通）",
 };
 
 const SIZE_LABEL: Record<string, string> = {

@@ -725,6 +725,7 @@ export interface TeamSystemSettings {
   requireDocumentExcelApproval: boolean;
   productCategories?: string[];
   ocrProviderConfigEncrypted?: string;
+  exaApiKeyEncrypted?: string;
   updatedBy: string;
   updatedAt: string;
 }
