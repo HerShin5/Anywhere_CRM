@@ -585,8 +585,8 @@ export function registerAiStewardRoutes(app: Express): void {
       sendEmail: async (input) => {
         // 收件人必须是本团队客户/线索的邮箱，防止 AI 被诱导向任意邮箱发信。
         const toLower = input.to.trim().toLowerCase();
-        const known = store.customers.some((c) => c.teamId === user.teamId && c.email?.toLowerCase() === toLower)
-          || store.leads.some((l) => l.teamId === user.teamId && l.email?.toLowerCase() === toLower);
+        const known = scoped(store.customers).some((c) => c.email?.toLowerCase() === toLower)
+          || scoped(store.leads).some((l) => l.email?.toLowerCase() === toLower);
         if (!known) throw new Error("收件人不是本团队客户/线索的邮箱，拒绝发送");
         // sendOutboundEmail 需要 store 用户（含发件邮箱配置），与 mail 路由同一口径。
         const storeUser = store.users.find((item) => item.id === user.id);
@@ -627,6 +627,7 @@ export function registerAiStewardRoutes(app: Express): void {
         return { summary: `已建订单 ${order.orderNo}（${customer.company}，${order.currency} ${amount}），去订单页可补明细/确认`, data: order };
       },
       recordPayment: async (input) => {
+        if (user.role !== "finance") throw new Error("记回款只有财务能记（与订单页口径一致），请让财务在订单页记或切换财务账号");
         const order = scoped(store.orders).find((o) => o.id === input["orderId"] || o.orderNo === input["orderNo"]);
         if (!order) throw new Error("订单不存在或不在你的可见范围，请先查准订单号");
         const amount = Number(input["amount"] || 0);
