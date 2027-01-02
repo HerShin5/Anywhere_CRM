@@ -392,7 +392,7 @@ export async function parseStewardIntent(
   let lastError: unknown = null;
   for (const config of configs) {
     try {
-      result = await callAiModel(config, prompt, 2000, undefined, 120_000, 400);
+      result = await callAiModel(config, prompt, 12_000, undefined, 120_000, 400); // 旧值2000会把系统提示词+历史+用户指令截掉（管家蠢根因之一）
       lastError = null;
       break;
     } catch (error) {
@@ -825,9 +825,9 @@ export function consumePendingConfirm(token: string): boolean {
   return pendingConfirms.delete(token);
 }
 
-export function listStewardExecutions(teamId: string, limit = 50): StewardExecutionResult[] {
+export function listStewardExecutions(teamId: string, limit = 50, userId?: string): StewardExecutionResult[] {
   return [...executions.values()]
-    .filter((e) => e.teamId === teamId)
+    .filter((e) => e.teamId === teamId && (!userId || e.userId === userId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, limit);
 }

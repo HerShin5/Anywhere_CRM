@@ -564,7 +564,7 @@ export function registerAiStewardRoutes(app: Express): void {
   // 执行历史
   app.get("/api/ai-steward/executions", requireAuth, asyncRoute(async (req, res) => {
     const limit = Math.min(100, Math.max(1, Number(req.query["limit"] ?? 50)));
-    const list = listStewardExecutions(req.user!.teamId, limit);
+    const list = listStewardExecutions(req.user!.teamId, limit, req.user!.role === "sales" ? req.user!.id : undefined);
     res.json({ ok: true, executions: list });
   }));
 
