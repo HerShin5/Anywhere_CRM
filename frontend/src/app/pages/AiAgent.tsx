@@ -102,7 +102,7 @@ export function AiAgent() {
   const runs = useQuery("agent-runs", () =>
     apiClient<{ runs: AgentRun[] }>("/api/agent/runs?limit=20"),
   );
-  const modelStatus = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
+  const modelStatus = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"), { refetchOnMount: true });
   const modelConfigured = modelStatus.data?.configured === true;
 
   const tools = useMemo(() => {
