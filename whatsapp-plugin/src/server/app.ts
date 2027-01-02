@@ -1430,7 +1430,7 @@ export async function createAppRuntime(config: AppConfig): Promise<AppRuntime> {
         response.status(404).json({ error: "Conversation not found" });
         return;
       }
-      await repository.markConversationRead(conversation.id);
+      if (request.query.markRead !== "false") await repository.markConversationRead(conversation.id);
       response.json(await repository.listMessages(conversation.id, request.crmIdentity!.userId));
     })
   );

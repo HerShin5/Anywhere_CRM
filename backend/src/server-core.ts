@@ -4179,7 +4179,7 @@ export async function getWhatsAppMessagesForSteward(session: SessionUser, phoneR
     const conversations = await communicationRequest<Conversation[]>(session, `/conversations?accountId=${encodeURIComponent(account.id)}`);
     const conv = conversations.find((c) => c.contactPhone.replace(/[\s()-]/g, "") === phone);
     if (!conv) continue;
-    const messages = await communicationRequest<Message[]>(session, `/conversations/${encodeURIComponent(conv.id)}/messages`);
+    const messages = await communicationRequest<Message[]>(session, `/conversations/${encodeURIComponent(conv.id)}/messages?markRead=false`);
     return {
       found: true,
       contactName: conv.contactName ?? "",

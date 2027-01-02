@@ -261,6 +261,7 @@
 
 | 日期 | Agent | 修改内容 | 文件 | 说明 |
 |------|-------|----------|------|------|
+| 2027-01-02 | 听澜🌊 | AI管家补漏：回退截断/执行记录隔离/WhatsApp只读不标已读 | backend ai-steward-service/routes/ai-steward/server-core、whatsapp-plugin app、AGENTS.md | 探索发现：旧意图解析prompt上限2000字会截掉系统提示词+历史+用户指令（管家蠢根因之一）改12000；执行记录销售只看本人；管家读WhatsApp传markRead=false、插件端支持只读不标已读。待部署CI绿 |
 | 2027-01-02 | 听澜🌊 | 部署 f87c886 AI管家Vercel AI SDK工具循环（backend正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 583165bb本地/服务器一致；部署前备份/root/backups-pre-f87c886-20270102/db.sql.gz（692796字节、600、gzip过，取当日每日备份）；backend正式重建f87c886 --no-deps带--env-file（构建中SSH断线、服务器后台构建完成再切容器），gateway/communication同digest重打f87c886标签未重启、mysql未动；四容器healthy、首页200、health ok、backend近5分钟error0、容器内backend/dist/ai-steward-agent.js含whatsapp_customer；镜像f87c886/5b0ed72/1a6ca99三版磁盘63%。CI #322 success绿。真发验证待父agent浏览器小额（预算0.5元内：上下文复述/怎么促进成交/WhatsApp分析/写操作确认卡），未验收。本行仅文档 |
 | 2027-01-02 | 听澜🌊 | AI管家改造第2批：工具循环+上下文工作状态+WhatsApp分析 | backend ai-steward-agent/ai-steward-service/routes/ai-steward/server-core/ai-steward-test、AGENTS.md | 大哥截图管家答非所问/接不上上下文，拍板装Vercel AI SDK。改：generateText工具循环（步数上限6、写工具提出即停），历史20轮+工作状态（当前客户/上一轮名单存module_state）注入；只读工具查客户/详情/商机/产品/线索/待办/订单/总盘+WhatsApp会话原文分析（通讯服务按本人账号+本地消息）；写操作只propose转既有确认卡绝不直执行；销售可见范围收口本人；模型不支持工具自动回退旧意图解析。backend build+ai-steward-test过。待部署CI绿+父浏览器小额真发（预算0.5元内） |
 | 2027-01-02 | 听澜🌊 | AI管家改造第1批：锁版本装Vercel AI SDK | backend package.json、package-lock.json、AGENTS.md | 大哥拍板装：ai 7.1.23 + @ai-sdk/openai-compatible 3.0.112 精确锁版本（不用^），只装零件未接管家逻辑。待工具循环/上下文/WhatsApp分析分批落地 |
