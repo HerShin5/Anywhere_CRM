@@ -2951,7 +2951,7 @@ export async function advanceAgentMission(store: CrmStore, runId: string) {
   try {
     const evaluation = await evaluateMissionWithModel(store, run, user, config);
     run.summary = evaluation.summary;
-    run.progress = Math.max(run.progress, evaluation.progress);
+    run.progress = Math.min(90, Math.max(run.progress, evaluation.progress)); // 进度不许模型自报100，只有完成证据核验后才写100
     run.currentAction = evaluation.currentAction;
     const verification = verifyAgentMissionOutcome({ goal: run.goal, goalSpec: run.goalSpec, steps: run.steps });
     if (evaluation.done && !verification.complete) {
