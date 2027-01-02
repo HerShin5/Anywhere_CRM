@@ -389,7 +389,7 @@ export function stewardLastListedCustomers(history: StewardMessage[]): string[] 
  *  剥完为空 = 查全部（总数/名单问句）。服务端兜底，不靠模型自觉。 */
 export function stewardProductKeyword(raw: string): string {
   const cleaned = raw
-    .replace(/系统里|系统内|系统|咱们的|咱们|我们的|我们|你们的|你们|产品库里|产品库|一共有多少个|一共多少个|共有多少个|总共有多少|一共|总共|共有|有多少个|有多少|多少钱|多少个|多少款|多少|几个|几款|有哪些|有什么|分别叫什么|叫什么|产品列表|产品名单|产品清单|列表|名单|清单|价格是多少|价格多少|价格表|价格|报价|售价|单价|库存|查一下|帮我查|帮我看看|帮我|给我|查|看看|看一下|列出来|列一下|发我|请问|请|现在|目前|录了|卖什么|卖的|全部|所有|都有|信息|产品|一对|一个|一套|一件|一台|呢|吗|啊|呀|的|是|有|都|？|\?|。|，|,|；|;|：|:/g, " ")
+    .replace(/系统里|系统内|系统|咱们的|咱们|我们的|我们|你们的|你们|产品库里|产品库|一共有多少个|一共多少个|共有多少个|总共有多少|一共|总共|共有|有多少个|有多少|多少钱|多少个|多少款|多少|几个|几款|有哪些|有什么|分别叫什么|叫什么|产品列表|产品名单|产品清单|列表|名单|清单|价格是多少|价格多少|价格表|价格|报价|售价|单价|库存|查一下|帮我查|帮我看看|帮我|给我|查|看看|看一下|列出来|列一下|列出|名称和价格|名称|名字|没有的标出来|没有|没填|未填|标出来|标出|标注|标明|注明|发我|请问|请|现在|目前|录了|卖什么|卖的|全部|所有|都有|信息|产品|一对|一个|一套|一件|一台|呢|吗|啊|呀|的|是|有|都|和|以及|？|\?|。|，|,|；|;|：|:/g, " ")
     .trim().replace(/\s+/g, " ");
   // 剥完仍像整句（长且带空格分段）多半不是产品名，按查全部处理，防「没找到整句」。
   if (cleaned.length > 24) return "";
@@ -407,7 +407,10 @@ export function stewardLocalIntent(instruction: string, history: StewardMessage[
     && /(多少|几个|几款|有哪些|有什么|列表|名单|清单|叫什么|价格|报价|多少钱|查|看看|库存|列出来|发我|信息|卖什么|录了)/.test(text)
     && !/(客户|商机|订单|成交|待办|whatsapp|新建|创建|添加|删除|修改|发报价|做报价|给.+报价|分析|建议|促进|推进|推荐)/iu.test(text)) {
     const clean = stewardProductKeyword(text);
-    return { intent: "query_products", confidence: 1, params: clean ? { keyword: clean } : {}, riskLevel: "safe", explanation: "" };
+    // 问总数/全部名单时 keyword 必须为空（复验原句「…一共有多少个，列出名称和价格，
+    // 没有的标出来」残词曾被当产品名）；问具体产品才带 clean。
+    const asksAll = /(一共有多少|一共多少|总共有|有哪些产品|全部产品|所有产品|产品清单|产品名单|产品列表)/.test(text);
+    return { intent: "query_products", confidence: 1, params: !asksAll && clean ? { keyword: clean } : {}, riskLevel: "safe", explanation: "" };
   }
   // 复合/分析类问题不走本地快路（2027-01-02 实测：「复述代号+怎么促进成交+
   // 分析WhatsApp待回复」被「刚才+成交」误截成查成交名单，WhatsApp 分析根本没触发；

@@ -243,6 +243,11 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
     assert.deepEqual(hit?.params, {}, `产品总数/名单问句 keyword 须为空：${q}`);
   }
   assert.equal(stewardProductKeyword("系统里产品一共有多少个，分别叫什么，价格多少？"), "");
+  // 复验原句：列出名称和价格、没有的标出来，残词不许当产品名
+  assert.deepEqual(stewardLocalIntent("系统里产品一共有多少个，列出名称和价格，没有的标出来")?.params, {});
+  assert.equal(stewardProductKeyword("列出名称和价格，没有的标出来"), "");
+  assert.deepEqual(stewardLocalIntent("列出所有产品的名称和价格")?.params, {});
+  assert.equal(stewardLocalIntent("列出轮毂的价格")?.params["keyword"], "轮毂");
   assert.equal(stewardProductKeyword("轮毂多少钱一对"), "轮毂");
   assert.equal(stewardProductKeyword("轮毂"), "轮毂");
   assert.equal(stewardLocalIntent("给客户推荐什么产品"), null, "推荐类交给工具循环");
@@ -263,5 +268,9 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   assert.ok(whole.summary.includes("一共 2 个产品") && whole.summary.includes("轮毂") && whole.summary.includes("轮胎"),
     "整句进 keyword 须剥空查全部并报总数名单");
   assert.ok(!whole.summary.includes("没找到"), "不许再报没找到整句");
+  const listed = await executeStewardQuery(
+    { intent: "query_products", confidence: 1, params: { keyword: "系统里产品一共有多少个，列出名称和价格，没有的标出来" }, riskLevel: "safe", explanation: "" },
+    allCtx);
+  assert.ok(listed.summary.includes("一共 2 个产品") && listed.summary.includes("USD 88"), "列出名称和价格须查全部带价");
 }
 console.log("ai-steward-test ok");
