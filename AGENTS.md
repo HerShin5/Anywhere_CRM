@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2027-01-02 | 听澜🌊 | 部署 8649092 AI管家横幅状态口径（gateway正式重建） | 生产 crm.kiroforge.cloud、AGENTS.md | archive sha256 29ae2717本地/服务器一致；部署前备份/root/backups-pre-8649092-20270102/db.sql.gz（692796字节、600、gzip过，取当日每日备份）；首建SSH断线中断、旧容器healthy，改服务器后台正式重建gateway 8649092带--env-file切容器，backend/communication同digest重打8649092标签未重启、mysql未动；四容器healthy、首页200新包index-DVkUx1pS.js、health ok、gateway近3分钟error0；镜像只留8649092/8b66fd4/bfc0b52三版，磁盘58%。frontend build+test628过，CI badge passing绿。未浏览器登录态复验，待父agent验可用时顶部无未配置横幅。本行仅文档 |
 | 2027-01-02 | 听澜🌊 | AI管家顶部未配置横幅与实际可用不一致修复 | frontend AiSteward/AiAgent/self-test、AGENTS.md | 根因横幅除状态接口外还扫全部历史助手消息，任一条提过未配置/未开通（含其他功能）就永久挂横幅，聊天持久后更明显；改只认当前状态接口（configured=false或状态请求失败且无数据），状态进页必重取防缓存旧值，智能体页同口径。待构建部署复验 |
 | 2027-01-02 | 听澜🌊 | 部署记录：AI管家完善六批+护栏 8b66fd4 上线 | 生产 backend 8b66fd4/gateway bfc0b52 | archive sha256 核对、部署前备份、正式重建、四容器 healthy、首页200、健康 ok、近3分钟 error 0、CI passing；镜像只留 8b66fd4/bfc0b52/27fb7d2 三版；浏览器登录态复验待父代理安排，未验收 |
 | 2027-01-02 | 听澜🌊 | 管家护栏补齐：进度钳制/记回款只财务/邮件限本人 | backend ai-agent/routes、AGENTS.md | 评估模型自报进度钳到90、只有完成证据才100；管家记回款与订单页一致只财务；发邮件收件人业务员只限本人客户/线索。待部署复验 |
