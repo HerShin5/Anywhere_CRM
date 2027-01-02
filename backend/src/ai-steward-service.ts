@@ -89,6 +89,7 @@ export interface StewardExecutionResult {
   resultSummary?: string;
   /** 返回的数据 */
   resultData?: unknown;
+  confirmFields?: Array<{label:string;value:string}>;
   /** 错误信息 */
   error?: string;
   createdAt: string;
@@ -320,7 +321,10 @@ export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
 /** 纯问候/道谢/应答走本地固定回复，不经模型：既不泄漏内部判断，也不吃慢模型超时。
  *  2026-12-23 大哥发「哈喽」，模型把 explanation 里的内部判断当回复发了出来。 */
 export function stewardSmallTalkReply(instruction: string): string | null {
-  const text = instruction.trim().replace(/[\s!！。．.,，~～👍🙏😊😀]+$/u, "");
+  const raw = instruction.trim();
+  if (/^(?:你(?:是|用的)?(?:什么|啥|哪个)模型|你是谁|你的模型(?:是|叫)?什么|模型身份)[？?。!！\s]*$/u.test(raw)) return "我是 Anywhere_CRM 的 AI 管家。底层模型由超级管理员在 AI 配置里选定，我这边不展示具体模型名；查客户、商机、WhatsApp 和办 CRM 的事直接说就行。";
+  if (/^(?:你昨天吃了啥|你昨天吃了什么|你吃了吗)[？?。!！\s]*$/u.test(raw)) return "我不吃饭，也没有昨天的生活记录。想让我查客户、待办或 WhatsApp，直接说就行。";
+  const text = raw.replace(/[\s!！。．.,，~～👍🙏😊😀]+$/u, "");
   if (/^(?:谢谢|感谢|多谢|辛苦了|thanks|thank you)$/iu.test(text)) return "不客气，有事直接说就行。";
   if (/^(?:好的|好|嗯|哦|明白了|知道了|收到|ok|okay)$/iu.test(text)) return "好的。";
   if (/^(?:你好|您好|嗨|哈喽|哈啰|hello|hi|hey|早上好|上午好|下午好|晚上好|在吗|在么)$/iu.test(text)) {
@@ -360,7 +364,7 @@ export function stewardLocalIntent(instruction: string, history: StewardMessage[
   // 复合/分析类问题不走本地快路（2027-01-02 实测：「复述代号+怎么促进成交+
   // 分析WhatsApp待回复」被「刚才+成交」误截成查成交名单，WhatsApp 分析根本没触发；
   // 「这个月成交了多少」被「这+成交」误截）。这类交给工具循环综合查办。
-  if (/whatsapp|分析|建议|怎么|如何|复述|代号|下一步|促进|推进|签单|待回复|未回复|意向|话术/iu.test(text)) return null;
+  if (/whatsapp|分析|建议|怎么|如何|复述|代号|记住|负责人是|金额是|下一步|促进|推进|签单|待回复|未回复|意向|话术/iu.test(text)) return null;
   if (text.length > 40) return null;
   // 指代上文名单问成交/订单/商机（只认明确指代名单的说法，不认「这个月」等时间词）
   if (/(这三个|这几个|这些客户|那些客户|他们|她们|上述客户|刚才那几个|上面那几个)/.test(text) && /(成交|订单|商机|赢单|签单)/.test(text)) {
@@ -375,10 +379,11 @@ export function stewardLocalIntent(instruction: string, history: StewardMessage[
     return { intent: "query_customers", confidence: 1, params: { urgent: true }, riskLevel: "safe", explanation: "" };
   }
   // 产品价格（排除问客户/商机/订单金额的说法）
-  if (/(多少钱|价格|售价|报价多少|单价)/.test(text) && !/(客户|商机|订单|成交|待办)/.test(text)) {
+  if (/(多少钱|价格|售价|报价|单价|产品库|有哪些产品|产品列表|查产品|找产品)/.test(text) && !/(客户|商机|订单|成交|待办|发报价|做报价|给.*报价)/.test(text)) {
     const keyword = text
-      .replace(/对了|我们的|咱们的|你们的|这个|那个|请问|帮我查一下|帮我查|查一下|看看|多少钱|价格是多少|价格|售价|单价|报价多少|一对|一个|一套|一件|一台|？|\?|。|，|,/g, " ")
+      .replace(/对了|我们的|咱们的|你们的|这个|那个|请问|帮我查一下|帮我查|查一下|看看|多少钱|价格是多少|价格|售价|单价|报价多少|报价|产品库里|产品库|有哪些产品|产品列表|查产品|找产品|产品|一对|一个|一套|一件|一台|？|\?|。|，|,/g, " ")
       .trim().replace(/\s+/g, " ");
+    return { intent: "query_products", confidence: 1, params: keyword ? { keyword } : {}, riskLevel: "safe", explanation: "" };
     if (keyword) {
       return { intent: "query_products", confidence: 1, params: { keyword }, riskLevel: "safe", explanation: "" };
     }
@@ -529,7 +534,7 @@ export async function executeStewardQuery(
       const list = data as Array<Record<string, unknown>>;
       const line = (r: Record<string, unknown>) => [
         sField(r, "company", "name"), sField(r, "contact"), sField(r, "stage"), sField(r, "country"),
-        sField(r, "urgentReason"), sField(r, "wonInfo"),
+        sField(r, "ownerName") ? `负责人 ${sField(r, "ownerName")}` : "", sField(r, "urgentReason"), sField(r, "wonInfo"),
       ].filter(Boolean).join(" · ");
       if (parsed.params["urgent"]) {
         return {
@@ -636,6 +641,8 @@ export async function executeStewardQuery(
 // 执行记录管理
 // ============================================================
 
+const CONFIRM_FIELD_LABELS: Record<string,string> = {company:"公司",customerName:"客户",contact:"联系人",email:"邮箱",phone:"电话",country:"国家",whatsapp:"WhatsApp",website:"网站",stage:"阶段",content:"跟进内容",nextReminder:"下次提醒",title:"标题",dueAt:"到期时间",related:"关联",reason:"丢单原因",wonReason:"成交依据",to:"收件人",subject:"主题",body:"正文",contactRemark:"备注"};
+export function stewardConfirmFields(parsed: StewardParsedIntent): Array<{label:string;value:string}> { return Object.entries(parsed.params).filter(([k,v])=>CONFIRM_FIELD_LABELS[k] && v!==undefined && v!==null && String(v).trim()).map(([k,v])=>({label:CONFIRM_FIELD_LABELS[k]!,value:String(v).slice(0,500)})); }
 export function createStewardExecution(
   instruction: string,
   parsed: StewardParsedIntent,
@@ -662,6 +669,7 @@ export function createStewardExecution(
     needsConfirm,
     confirmToken,
     status: needsConfirm ? "pending_confirm" : "executed",
+    confirmFields: needsConfirm ? stewardConfirmFields(parsed) : undefined,
     createdAt: now,
   };
 

@@ -110,6 +110,8 @@ export function registerAiStewardRoutes(app: Express): void {
     const ownOnly = user.role === "sales";
     const scoped = <T extends { teamId: string; ownerId?: string }>(list: T[]): T[] =>
       list.filter((x) => x.teamId === teamId && (!ownOnly || x.ownerId === user.id));
+    const ownerNameOf = (ownerId?: string) => store.users.find((u) => u.id === ownerId)?.name || "";
+    const withOwner = <T extends {ownerId?: string}>(row:T) => ({...row, ownerName: ownerNameOf(row.ownerId)});
     const queryCtx: StewardQueryContext = {
   getCustomers: async (filters) => {
     let list = scoped(store.customers);
@@ -129,10 +131,10 @@ export function registerAiStewardRoutes(app: Express): void {
           const wonInfo = won.length || orders.length || c.wonAt
             ? `已成交${won.length ? `（商机 ${won.map((d) => `${d.currency} ${d.amount}`).join("、")}）` : ""}${orders.length ? `，订单 ${orders.length} 笔` : ""}`
             : `还没成交${deals.length ? `（在途商机 ${deals.filter((d) => d.stage !== "丢单").length} 个）` : "（暂无商机）"}`;
-          return { ...c, wonInfo };
+          return { ...withOwner(c), wonInfo };
         });
       }
-      return unique.slice(0, 20);
+      return unique.slice(0, 20).map(withOwner);
     }
     // 紧急客户：没有「紧急」标记，按逾期待办/逾期跟进/长期未跟进/商机下一步逾期推断排序。
     if (filters["urgent"]) {
@@ -160,7 +162,7 @@ export function registerAiStewardRoutes(app: Express): void {
         if (typeof c.health === "number" && c.health < 60) { score += 10; reasons.push(`健康度偏低 ${c.health}`); }
         return { c, score, urgentReason: reasons.join("、") };
       }).filter((x) => x.score >= 25).sort((a, b) => b.score - a.score);
-      return scored.slice(0, 20).map((x) => ({ ...x.c, urgentReason: x.urgentReason }));
+      return scored.slice(0, 20).map((x) => ({ ...withOwner(x.c), urgentReason: x.urgentReason }));
     }
     // 简单过滤：按公司/联系人模糊匹配
     const name = filters["name"] as string | undefined;
@@ -171,7 +173,7 @@ export function registerAiStewardRoutes(app: Express): void {
         c.company?.includes(keyword) || c.contact?.includes(keyword)
       );
     }
-    return list.slice(0, 20);
+    return list.slice(0, 20).map(withOwner);
   },
   getProducts: async (filters) => {
     const keyword = typeof filters["keyword"] === "string" ? filters["keyword"].trim() : "";
@@ -256,7 +258,7 @@ export function registerAiStewardRoutes(app: Express): void {
         if (!customer) return { found: false, note: "没找到这个客户（或不在你的可见范围）" };
         return {
           found: true,
-          customer,
+          customer: withOwner(customer),
           deals: scoped(store.deals).filter((d) => d.customerId === customer.id),
           orders: scoped(store.orders).filter((o) => o.customerId === customer.id),
           activities: store.customerActivities.filter((a) => a.customerId === customer.id).slice(-20),
