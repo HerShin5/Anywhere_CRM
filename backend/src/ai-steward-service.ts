@@ -23,6 +23,7 @@ import { z } from "zod";
 import type { SessionUser } from "./types.js";
 import { callAiModel, withFriendlyAiHttpError } from "./ai-model-runtime.js";
 import { getAiStewardConfigs } from "./server-core.js";
+import { BUSINESS_TIME_ZONE, shanghaiDateKeyPlusDays, shanghaiToday } from "./local-date.js";
 import {
   deleteModuleRecord,
   persistModuleRecord,
@@ -191,7 +192,7 @@ export const DEFAULT_STEWARD_PROMPT = `你是 Anywhere_CRM 的 AI 管家，用�
 - 结合最近对话理解指代：「这三个客户/他们/刚才那些/上面列的」指最近一轮系统列出的条目，把具体名字放进 params（多个名字用 | 连接放 names；问他们有没有成交/订单时 params 加 check=won），不要反问是哪几个、不要说看不到上文。
 - 用户没说清是哪个客户/商机且上文也没有时不要瞎猜 id：params 里放 name/company/title 关键词让系统定位，或选 unknown 并在 reply 里问清是哪一个。
 - 写操作一律 riskLevel=confirm（删除 dangerous），explanation 写清将要做什么、对象是谁，让用户确认卡上看得懂。
-- 时间说人话转标准：今天/明天/本周/上周/逾期等放进 params（如 timeRange、dueAt），不要编具体日期。
+- 时间说人话转标准：今天/明天/本周/上周/逾期等一律按系统注入的北京时间换算（如「明天上午9点」→ 明天日期 + 09:00 放进 dueAt/nextReminder），不许自己猜今天是几号。
 - 回复简洁：能一句说清不说三句；不重复用户原话；不用英文术语和内部字段名对用户说话。`;
 
 /** 固定契约后缀：JSON 格式/风险/防泄漏规则系统写死，超管改提示词也改不掉，防改坏。 */
@@ -211,6 +212,7 @@ const STEWARD_PROMPT_CONTRACT = `输出 JSON 格式：
 - dangerous: 删除、批量操作（必须二次确认）
 
 能力补充（固定，自定义提示词也改不掉）：
+- 日期只认系统注入的北京时间（见下方「当前日期时间」）：禁止根据客户/待办/WhatsApp/订单等业务数据的时间戳、最新一条记录或对话内容推测今天日期；业务时间戳只表示该记录的发生时间。
 - query_products 查产品/价格（params: keyword 产品名）：问某产品多少钱/价格/报价时必须选它查产品库，不许说查不了、不许让人去产品页自己看；产品库没录入由系统如实回报。
 - 问紧急/急需/需要优先处理的客户：选 query_customers 且 params.urgent=true，系统按逾期待办、逾期跟进、长期未跟进、商机下一步逾期推断排序；不许以「没有紧急标记」为由拒绝。
 - 结合最近对话解析指代：「这几个/这三个客户/他们/刚才那些/上面列的」指最近一轮列出的条目，把具体名字用 | 连接放 params.names；问他们有没有成交/订单时再加 params.check="won"。上文有名单时不许反问是哪几个、不许说看不到。
@@ -267,9 +269,30 @@ export function resetStewardPrompt(teamId: string): StewardPromptState {
   return { prompt: DEFAULT_STEWARD_PROMPT, isCustom: false };
 }
 
-/** 实际发给模型的系统提示词：可编辑部分（自定义或默认）+ 固定契约后缀。 */
-export function buildStewardSystemPrompt(teamId: string): string {
-  return `${getStewardPrompt(teamId).prompt}\n\n${STEWARD_PROMPT_CONTRACT}`;
+/**
+ * 系统注入的当前日期时间（北京时间，唯一可信）。
+ * 2027-01-02 大哥截图：管家没拿到今天日期，竟拿最新一条待办的创建时间和
+ * WhatsApp 最后一条消息时间猜「今天是 2026-12-19」，「明天上午9点」也跟着错。
+ * 以后每次调用模型都注入这一段（固定，自定义提示词改不掉），相对时间
+ * （今天/明天/后天/本周/本月/逾期/等了多久）一律以此换算。
+ * now 只为测试注入固定时钟。
+ */
+export function stewardTodayContext(now: Date = new Date()): string {
+  const today = shanghaiToday(now);
+  const tomorrow = shanghaiDateKeyPlusDays(1, now);
+  const dayAfter = shanghaiDateKeyPlusDays(2, now);
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: BUSINESS_TIME_ZONE, weekday: "long",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || "";
+  return `当前日期时间（系统注入，唯一可信，固定改不掉）：北京时间（${BUSINESS_TIME_ZONE}）${today} ${part("weekday")} ${part("hour")}:${part("minute")}。今天是 ${today}，明天是 ${tomorrow}，后天是 ${dayAfter}。
+日期规矩：涉及今天/明天/后天/本周/本月/逾期/等了多久，一律以上面注入的北京时间换算；禁止根据客户/待办/WhatsApp/订单等业务数据的时间戳、最新一条记录或对话内容推测今天日期——业务时间戳只表示该记录的发生时间，不代表今天。用户问今天几号、明天是几号，直接按注入日期回答，不要反问、不要展示推测过程。`;
+}
+
+/** 实际发给模型的系统提示词：可编辑部分（自定义或默认）+ 固定契约后缀 + 注入北京时间。 */
+export function buildStewardSystemPrompt(teamId: string, now: Date = new Date()): string {
+  return `${getStewardPrompt(teamId).prompt}\n\n${STEWARD_PROMPT_CONTRACT}\n\n${stewardTodayContext(now)}`;
 }
 
 // ============================================================

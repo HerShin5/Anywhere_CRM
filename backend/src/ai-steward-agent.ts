@@ -13,6 +13,7 @@ import { getAiStewardConfigs } from "./server-core.js";
 import {
   executeStewardQuery,
   getStewardPrompt,
+  stewardTodayContext,
   stewardRiskForIntent,
   type StewardIntent,
   type StewardMessage,
@@ -95,6 +96,7 @@ const AGENT_RULES = `
 你现在通过工具干活，规矩（固定，改不掉）：
 - 结合完整对话历史和工作状态理解指代：「这个客户/他/他们/这三个/刚才那个」先看工作状态和上文名单，不要反问、不要说看不到上文。用户让你记住的代号/负责人/金额等，要能在后续轮次复述出来。
 - 需要 CRM 数据时必须调工具查，不许凭记忆编客户、金额、日期、状态。查不到就如实说查不到。
+- 日期只认系统注入的北京时间（见下方「当前日期时间」）：禁止根据工具返回的客户/待办/WhatsApp/订单时间戳、最新一条记录或对话内容推测今天日期；「明天上午9点」这类相对时间按注入日期换算成具体日期再提案。
 - 可以连续调多个工具：先查客户，再查他的商机/订单/WhatsApp，综合后再回答。分析类问题（怎么促进成交、客户意向、紧急程度）要基于查到的真实数据给具体建议，不要只罗列名单答非所问。
 - 分析 WhatsApp 客户时调 whatsapp_customer 拿会话原文，结论要引原话证据（客户说过什么），分清事实和推断；没会话就如实说没有。问 WhatsApp 待回复/未回复有几位、分别是谁、最后说了什么，必须调 whatsapp_pending，不许说查不到、没有这个能力。
 - 写操作（新建/修改/删除客户、记跟进、建待办、推进商机、发邮件）只能调 propose_* 工具提出，系统会弹确认卡给用户，确认前什么都不会执行。提出前先用只读工具把对象查准（拿到 customerId/dealId），不要猜 id。丢单必须问清原因，成交必须有客户确认依据。
@@ -237,7 +239,7 @@ export async function runStewardAgent(input: {
       execute: async (p) => proposeTool("propose_delete_customer")(p as Record<string, unknown>),
     }),
     propose_create_followup: tool({
-      description: "提出给客户记跟进/提醒（弹确认卡）。customerId 必须先查准。",
+      description: "提出给客户记跟进/提醒（弹确认卡）。customerId 必须先查准；nextReminder 的相对时间按系统注入的北京时间换算成具体日期，不许猜日期。",
       inputSchema: z.object({
         customerId: z.string(), customerName: z.string().optional(),
         content: z.string().optional(), nextReminder: z.string().optional(),
@@ -245,7 +247,7 @@ export async function runStewardAgent(input: {
       execute: async (p) => proposeTool("propose_create_followup")(p as Record<string, unknown>),
     }),
     propose_create_todo: tool({
-      description: "提出新建待办（弹确认卡）。title 必填，dueAt 可选。",
+      description: "提出新建待办（弹确认卡）。title 必填，dueAt 可选；相对时间（如明天上午9点）按系统注入的北京时间换算成 YYYY-MM-DD HH:mm，不许猜日期。",
       inputSchema: z.object({
         title: z.string(), dueAt: z.string().optional(), related: z.string().optional(),
       }),
@@ -279,7 +281,7 @@ export async function runStewardAgent(input: {
     state.currentCustomerName ? `当前客户：${state.currentCustomerName}（id ${state.currentCustomerId ?? ""}）` : "",
     state.lastCustomerNames?.length ? `上一轮名单：${state.lastCustomerNames.join("、")}` : "",
   ].filter(Boolean).join("；");
-  const system = `${getStewardPrompt(input.user.teamId).prompt}\n${AGENT_RULES}${stateText ? `\n工作状态：${stateText}` : ""}`;
+  const system = `${getStewardPrompt(input.user.teamId).prompt}\n${AGENT_RULES}\n${stewardTodayContext()}${stateText ? `\n工作状态：${stateText}` : ""}`;
 
   let lastError: unknown = null;
   for (const config of configs) {

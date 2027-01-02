@@ -10,6 +10,7 @@ import {
   stewardLocalIntent,
   stewardRiskForIntent,
   stewardSmallTalkReply,
+  stewardTodayContext,
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
@@ -188,5 +189,19 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   assert.equal(stewardProposalFromTool("search_customers", {}), null, "只读工具不许变成写提案");
   const p3 = stewardProposalFromTool("propose_update_deal_stage", { dealId: "d1", title: "安师大", stage: "丢单", reason: "价格" });
   assert.equal(p3?.params["reason"], "价格");
+}
+// 2027-01-02 大哥截图：管家拿最新待办/WhatsApp 时间戳猜「今天是 2026-12-19」。
+// 系统必须注入北京时间今天，并明令禁止靠业务数据推测日期（自定义提示词也改不掉）。
+{
+  // UTC 2027-01-01 16:30 = 北京时间 2027-01-02 00:30（周六），上海已跨天、UTC 还没。
+  const ctx = stewardTodayContext(new Date("2027-01-01T16:30:00.000Z"));
+  assert.ok(ctx.includes("北京时间（Asia/Shanghai）2027-01-02"), "注入的须是北京时间今天，不是 UTC 日期");
+  assert.ok(ctx.includes("星期六") && ctx.includes("00:30"), "须带星期与北京时间时刻");
+  assert.ok(ctx.includes("明天是 2027-01-03") && ctx.includes("后天是 2027-01-04"), "明天/后天须预先算好给模型");
+  assert.ok(ctx.includes("禁止根据") && ctx.includes("推测今天日期"), "须明令禁止靠业务时间戳猜日期");
+  assert.ok(ctx.includes("唯一可信"), "注入日期须标明唯一可信");
+  const builtWithDate = buildStewardSystemPrompt("team-other", new Date("2027-01-01T16:30:00.000Z"));
+  assert.ok(builtWithDate.includes("今天是 2027-01-02"), "旧意图解析的系统提示词必须带注入日期");
+  assert.ok(builtWithDate.includes("禁止根据"), "固定契约须含禁止猜日期，自定义提示词改不掉");
 }
 console.log("ai-steward-test ok");
