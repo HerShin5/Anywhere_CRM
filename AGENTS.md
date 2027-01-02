@@ -2,6 +2,7 @@
 
 > **项目：** Anywhere_CRM（保留上游归属与 Apache-2.0 声明，见 LICENSE/NOTICE）
 > **仓库：** HerShin5 / CRM_Service
+| 2027-01-02 | 听澜🌊 | 部署记录：AI管家完善六批+护栏 8b66fd4 上线 | 生产 backend 8b66fd4/gateway bfc0b52 | archive sha256 核对、部署前备份、正式重建、四容器 healthy、首页200、健康 ok、近3分钟 error 0、CI passing；镜像只留 8b66fd4/bfc0b52/27fb7d2 三版；浏览器登录态复验待父代理安排，未验收 |
 | 2027-01-02 | 听澜🌊 | 管家护栏补齐：进度钳制/记回款只财务/邮件限本人 | backend ai-agent/routes、AGENTS.md | 评估模型自报进度钳到90、只有完成证据才100；管家记回款与订单页一致只财务；发邮件收件人业务员只限本人客户/线索。待部署复验 |
 | 2027-01-02 | 听澜🌊 | AI智能体调研假完成修复 | backend agent-mission-verifier/ai-agent、AGENTS.md | 外部调研目标（国家风险/背调/最近动态）完成证据收紧：必须有带来源链接的调研结果，内部读一次不算完成；任务总结写入步骤摘要与来源链接/日期，产出可读。tsc过，待部署复验 |
 | 2027-01-02 | 听澜🌊 | AI管家完善第2-6批：联网调研/获客/交易执行/WhatsApp发送/公司知识 | backend ai-steward-service/agent/routes、lead-tools、ai-steward-test、AGENTS.md | 只读工具web_research(Exa带来源日期、未配EXA_API_KEY明说未开通、Crawl4AI抓指定网址)/prospect_search/verify_email/search_knowledge/company_profile；写工具全propose确认卡：send_whatsapp(号码只从客户档案、空正文拦、复用agentExecutionRuntime幂等)/create_order/record_payment/create_shipment/update_shipment_status/create_document_draft(报价PI草稿单据页导出PDF)/create_lead/create_knowledge_draft(只落草稿发布留主管)；确认卡正文全文5000字。ai-steward-test过。待部署浏览器复验，验收绝不真发客户 |
