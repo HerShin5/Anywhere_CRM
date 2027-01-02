@@ -139,8 +139,10 @@
     "test:prospect-files-quality": "node ../scripts/run-with-env.mjs NODE_ENV=test tsx src/prospect-files-quality-20261217-test.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.112",
     "@pdf-lib/fontkit": "^1.1.1",
     "@service-crm/integration-connector-sdk": "0.1.0",
+    "ai": "7.1.23",
     "ajv": "8.20.0",
     "bullmq": "^5.80.3",
     "cheerio": "^1.2.0",
