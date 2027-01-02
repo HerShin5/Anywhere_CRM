@@ -11,6 +11,7 @@ import {
   stewardRiskForIntent,
   stewardSmallTalkReply,
   stewardTodayContext,
+  stewardConfirmFields,
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
@@ -203,5 +204,13 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   const builtWithDate = buildStewardSystemPrompt("team-other", new Date("2027-01-01T16:30:00.000Z"));
   assert.ok(builtWithDate.includes("今天是 2027-01-02"), "旧意图解析的系统提示词必须带注入日期");
   assert.ok(builtWithDate.includes("禁止根据"), "固定契约须含禁止猜日期，自定义提示词改不掉");
+}
+{
+  assert.ok(stewardSmallTalkReply("你是啥模型？")?.includes("不展示具体模型名"));
+  assert.ok(stewardSmallTalkReply("你昨天吃了啥？")?.includes("不吃饭"));
+  assert.equal(stewardLocalIntent("轮毂报价")?.intent, "query_products");
+  assert.equal(stewardLocalIntent("产品库有哪些产品")?.intent, "query_products");
+  assert.equal(stewardLocalIntent("记住代号蓝鲸42"), null, "记住代号不许误判产品");
+  assert.deepEqual(stewardConfirmFields({intent:"create_todo",confidence:1,params:{title:"跟进",dueAt:"2027-01-03 09:00",customerId:"secret-id"},riskLevel:"confirm",explanation:""}),[{label:"标题",value:"跟进"},{label:"到期时间",value:"2027-01-03 09:00"}]);
 }
 console.log("ai-steward-test ok");

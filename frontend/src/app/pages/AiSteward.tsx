@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, apiClient } from "../api";
 import type { StewardMessage } from "../api";
-import { Button, Card, Input, Typewriter, isPlainEnter } from "../components/ui";
+import { Button, Card, Input, isPlainEnter } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { navigate } from "../router";
 import { useAuth, useQuery } from "../store";
@@ -31,13 +31,45 @@ export function StewardMark({ size = 34, active = false }: { size?: number; acti
   );
 }
 
+
+/** 安全 Markdown 子集渲染：只生成 React 节点，不拼 HTML。支持标题/粗体/列表/表格/代码。 */
+function inlineMd(text: string, key: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong>
+    : part.startsWith("`") && part.endsWith("`") ? <code key={`${key}-${i}`}>{part.slice(1, -1)}</code>
+    : <span key={`${key}-${i}`}>{part}</span>);
+}
+export function StewardMarkdown({ text }: { text: string }) {
+  const lines = text.split("\n"); const out: React.ReactNode[] = []; let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1] ?? "")) {
+      const cells = (r: string) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const head = cells(line); i += 2; const rows: string[][] = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]!)) rows.push(cells(lines[i++]!));
+      out.push(<div className="steward-md-table" key={out.length}><table><thead><tr>{head.map((h,j)=><th key={j}>{inlineMd(h,`h${j}`)}</th>)}</tr></thead><tbody>{rows.map((r,j)=><tr key={j}>{r.map((c,k)=><td key={k}>{inlineMd(c,`c${j}-${k}`)}</td>)}</tr>)}</tbody></table></div>); continue;
+    }
+    if (/^\s*[-*]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line)) {
+      const ordered = /^\s*\d+[.)]\s+/.test(line); const items: string[] = [];
+      while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]!) || /^\s*\d+[.)]\s+/.test(lines[i]!))) items.push(lines[i++]!.replace(/^\s*(?:[-*]|\d+[.)])\s+/, ""));
+      const List = ordered ? "ol" : "ul";
+      out.push(<List className="steward-md-list" key={out.length}>{items.map((it,j)=><li key={j}>{inlineMd(it,`li${j}`)}</li>)}</List>); continue;
+    }
+    const h = line.match(/^(#{1,3})\s+(.+)$/);
+    if (h) { out.push(<div className="steward-md-head" key={out.length}>{inlineMd(h[2]!, "head")}</div>); i++; continue; }
+    if (line.trim()) out.push(<div key={out.length}>{inlineMd(line.replace(/^>\s?/, ""), `p${i}`)}</div>);
+    i++;
+  }
+  return <div className="steward-md">{out}</div>;
+}
+
 export function AiSteward() {
   const [messages, setMessages] = useState<StewardMessage[]>([
     { role: "assistant", text: "我是CRM系统管家。试试这样问我：\n“帮我找一下上周联系过的客户”\n“给张三发一封跟进邮件”\n“这个月成交了多少？”" },
   ]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<{ token: string; summary: string } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{ token: string; summary: string; fields?: Array<{label:string;value:string}> } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   // 进页先探活：模型没配就标未开通并禁用输入，不假装能聊、发了才报错。
   const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
@@ -136,7 +168,7 @@ export function AiSteward() {
       setActivity((a) => [{ label: value.slice(0, 24), state: res.confirmToken ? "等你确认" : "已完成" }, ...a].slice(0, 5));
       setMessages((m) => [...m, { role: "assistant", text: res.reply }]);
       if (res.confirmToken) {
-        setPendingConfirm({ token: res.confirmToken, summary: res.reply });
+        setPendingConfirm({ token: res.confirmToken, summary: res.reply, fields: res.confirmFields });
       } else if (res.needsConfirm) {
         // 后端说要确认却没给令牌：明说没执行，不留一张点不了的假卡。
         setMessages((m) => [...m, { role: "assistant", text: "这个操作没能生成确认卡，所以没有执行。请再发一次，或到对应页面手动操作。" }]);
@@ -193,7 +225,7 @@ export function AiSteward() {
             {messages.map((m, i) => (
               <div key={i} className={`chat-msg ${m.role}`}>
                 {/* 视频1 Typewriter：仅 AI 助手的最新一条回复逐字打出，旧消息直接显示全文 */}
-                {i === messages.length - 1 && m.role === "assistant" ? <Typewriter text={m.text} /> : m.text}
+                {m.role === "assistant" ? <StewardMarkdown text={m.text} /> : m.text}
               </div>
             ))}
             {busy && (
@@ -208,7 +240,7 @@ export function AiSteward() {
           </div>
           {pendingConfirm && (
             <div className="steward-confirm">
-              <span style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}>{pendingConfirm.summary}（点「确认执行」才会真的做，10 分钟内有效）</span>
+              <div style={{ flex: 1, fontSize: 13, color: "var(--amber)" }}><div>{pendingConfirm.summary}（点「确认执行」才会真的做，10 分钟内有效）</div>{pendingConfirm.fields?.length ? <dl className="steward-confirm-fields">{pendingConfirm.fields.map((f)=><div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl> : null}</div>
               <Button onClick={() => confirm(true)}>确认执行</Button>
               <Button variant="subtle" onClick={() => confirm(false)}>
                 取消
