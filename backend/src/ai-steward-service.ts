@@ -334,8 +334,13 @@ export function stewardLastListedCustomers(history: StewardMessage[]): string[] 
  *  产品价格查产品库、紧急客户按逾期/未跟进推断、指代上文名单查成交。 */
 export function stewardLocalIntent(instruction: string, history: StewardMessage[] = []): StewardParsedIntent | null {
   const text = instruction.trim();
-  // 指代上文名单问成交/订单/商机
-  if (/(这|那|刚才|上面|他们|她们|这些|那些|上述)/.test(text) && /(成交|订单|商机|赢单|签单)/.test(text)) {
+  // 复合/分析类问题不走本地快路（2027-01-02 实测：「复述代号+怎么促进成交+
+  // 分析WhatsApp待回复」被「刚才+成交」误截成查成交名单，WhatsApp 分析根本没触发；
+  // 「这个月成交了多少」被「这+成交」误截）。这类交给工具循环综合查办。
+  if (/whatsapp|分析|建议|怎么|如何|复述|代号|下一步|促进|推进|签单|待回复|未回复|意向|话术/iu.test(text)) return null;
+  if (text.length > 40) return null;
+  // 指代上文名单问成交/订单/商机（只认明确指代名单的说法，不认「这个月」等时间词）
+  if (/(这三个|这几个|这些客户|那些客户|他们|她们|上述客户|刚才那几个|上面那几个)/.test(text) && /(成交|订单|商机|赢单|签单)/.test(text)) {
     const names = stewardLastListedCustomers(history);
     if (names.length) {
       return { intent: "query_customers", confidence: 1, params: { names: names.join("|"), check: "won" }, riskLevel: "safe", explanation: "" };
@@ -391,15 +396,21 @@ export async function parseStewardIntent(
   let result = "";
   let lastError: unknown = null;
   for (const config of configs) {
-    try {
-      result = await callAiModel(config, prompt, 12_000, undefined, 120_000, 400); // 旧值2000会把系统提示词+历史+用户指令截掉（管家蠢根因之一）
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      const status = Number((error as { httpStatus?: unknown })?.httpStatus || 0);
-      if (![404, 429].includes(status) && status < 500) throw withFriendlyAiHttpError(error);
+    // 上游 502/503 多为渠道瞬时故障（2027-01-02 实测同一分钟连报 502）：
+    // 同配置隔 1.5 秒重试一次，再不行才换下一份/报错。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        result = await callAiModel(config, prompt, 12_000, undefined, 120_000, 400); // 旧值2000会把系统提示词+历史+用户指令截掉（管家蠢根因之一）
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        const status = Number((error as { httpStatus?: unknown })?.httpStatus || 0);
+        if (![404, 429].includes(status) && status < 500) throw withFriendlyAiHttpError(error);
+        if (attempt === 0 && status >= 500) await new Promise((r) => setTimeout(r, 1500));
+      }
     }
+    if (!lastError) break;
   }
   if (lastError) throw withFriendlyAiHttpError(lastError);
   const text = result.trim();

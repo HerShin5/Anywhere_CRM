@@ -27,6 +27,8 @@ export interface StewardAgentContext {
   getCustomerDetail: (idOrName: string) => Promise<unknown>;
   /** WhatsApp 会话原文（最近消息，已按权限收口）；供模型分析意向。 */
   getWhatsApp: (idOrName: string) => Promise<unknown>;
+  /** WhatsApp 待回复会话列表（最后一条客户发来/未读，只读不标已读）。 */
+  getWhatsAppPending: () => Promise<unknown>;
 }
 
 export type StewardAgentOutcome =
@@ -94,7 +96,7 @@ const AGENT_RULES = `
 - 结合完整对话历史和工作状态理解指代：「这个客户/他/他们/这三个/刚才那个」先看工作状态和上文名单，不要反问、不要说看不到上文。用户让你记住的代号/负责人/金额等，要能在后续轮次复述出来。
 - 需要 CRM 数据时必须调工具查，不许凭记忆编客户、金额、日期、状态。查不到就如实说查不到。
 - 可以连续调多个工具：先查客户，再查他的商机/订单/WhatsApp，综合后再回答。分析类问题（怎么促进成交、客户意向、紧急程度）要基于查到的真实数据给具体建议，不要只罗列名单答非所问。
-- 分析 WhatsApp 客户时调 whatsapp_customer 拿会话原文，结论要引原话证据（客户说过什么），分清事实和推断；没会话就如实说没有。
+- 分析 WhatsApp 客户时调 whatsapp_customer 拿会话原文，结论要引原话证据（客户说过什么），分清事实和推断；没会话就如实说没有。问 WhatsApp 待回复/未回复有几位、分别是谁、最后说了什么，必须调 whatsapp_pending，不许说查不到、没有这个能力。
 - 写操作（新建/修改/删除客户、记跟进、建待办、推进商机、发邮件）只能调 propose_* 工具提出，系统会弹确认卡给用户，确认前什么都不会执行。提出前先用只读工具把对象查准（拿到 customerId/dealId），不要猜 id。丢单必须问清原因，成交必须有客户确认依据。
 - 回答简洁说人话，先给结论再给依据；不用英文术语和内部字段名。`;
 
@@ -166,6 +168,15 @@ export async function runStewardAgent(input: {
       inputSchema: z.object({ customer: z.string().describe("客户 id 或公司名") }),
       execute: async ({ customer }) => {
         const data = await input.ctx.getWhatsApp(customer);
+        lastData = data;
+        return trimForModel(data);
+      },
+    }),
+    whatsapp_pending: tool({
+      description: "查 WhatsApp 待回复客户：有几位、分别是谁、未读数、最后一条客户原话。问待回复/未回复/谁还没回必须调这个。",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const data = await input.ctx.getWhatsAppPending();
         lastData = data;
         return trimForModel(data);
       },
@@ -256,9 +267,11 @@ export async function runStewardAgent(input: {
   };
 
   const messages: ModelMessage[] = [
-    ...input.history.slice(-20).map((m): ModelMessage => ({
+    // 历史压到最近 12 轮×800 字：旧版 20×1500 加工具 schema 包裹过大，
+    // 上游中转站易回 502；指代所需信息在最近几轮足够。
+    ...input.history.slice(-12).map((m): ModelMessage => ({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: m.content.slice(0, 1500),
+      content: m.content.slice(0, 800),
     })),
     { role: "user", content: input.instruction.slice(0, 2000) },
   ];
@@ -270,6 +283,9 @@ export async function runStewardAgent(input: {
 
   let lastError: unknown = null;
   for (const config of configs) {
+    // 上游 502/503/429 瞬时故障同配置重试一次（还没调过工具/没提案时才重试，
+    // 防重复执行）；2027-01-02 实测上游连报 502、旧逻辑一次失败就回退再失败。
+    for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const provider = createOpenAICompatible({
         name: "steward", baseURL: config.baseUrl, apiKey: config.apiKey,
@@ -293,9 +309,19 @@ export async function runStewardAgent(input: {
       return { kind: "answer", summary, data: lastData, toolNames, workingState: state };
     } catch (error) {
       lastError = error;
-      // 已提出写操作就不再换配置重试，避免重复提案；读工具无副作用可重试。
+      const status = Number((error as { statusCode?: unknown; status?: unknown })?.statusCode
+        ?? (error as { status?: unknown })?.status ?? 0)
+        || Number(String(error instanceof Error ? error.message : error).match(/\b(429|502|503)\b/)?.[1] ?? 0);
+      // 已提出写操作就不再重试，避免重复提案。
       if (proposal) break;
+      if (attempt === 0 && [429, 502, 503].includes(status) && toolNames.length === 0) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      break;
     }
+    }
+    if (proposal) break;
   }
   if (proposal) {
     state.updatedAt = new Date().toISOString();

@@ -4194,6 +4194,67 @@ export async function getWhatsAppMessagesForSteward(session: SessionUser, phoneR
   return { found: false, messages: [] as Array<Record<string, unknown>> };
 }
 
+/**
+ * AI 管家查 WhatsApp 待回复：当前用户自己已连接账号下，最后一条是客户发来
+ * （含未读）还没回的会话。只读、markRead=false，不标已读、不发消息。
+ * 旧版只有按单个客户查会话的工具，问「待回复有几位」模型无工具可调只能说查不到。
+ */
+export async function getWhatsAppPendingForSteward(session: SessionUser) {
+  type Account = { id: string; status: string; name?: string; displayName?: string };
+  type Conversation = {
+    id: string; accountId: string; contactName?: string; contactPhone: string;
+    unreadCount?: number; lastMessage?: string | null; lastMessageAt?: string | null;
+  };
+  type Message = { direction?: string; body?: string; content?: string; text?: string; occurredAt?: string; createdAt?: string };
+  const accounts = (await communicationRequest<Account[]>(session, "/accounts")).filter((a) => a.status === "connected");
+  const all: Array<Conversation & { accountName: string }> = [];
+  for (const account of accounts) {
+    const conversations = await communicationRequest<Conversation[]>(session, `/conversations?accountId=${encodeURIComponent(account.id)}`);
+    for (const c of conversations) all.push({ ...c, accountName: account.displayName || account.name || "" });
+  }
+  all.sort((a, b) => String(b.lastMessageAt ?? "").localeCompare(String(a.lastMessageAt ?? "")));
+  // 未读的必查；已读的只查最近 15 个会话判最后一条方向，防会话多时打爆通讯服务。
+  const candidates = all.filter((c, i) => (c.unreadCount ?? 0) > 0 || i < 15).slice(0, 30);
+  const pending: Array<Record<string, unknown>> = [];
+  for (const conv of candidates) {
+    let lastInbound: { at: string; content: string } | null = null;
+    let lastDirection = "";
+    try {
+      const messages = await communicationRequest<Message[]>(session, `/conversations/${encodeURIComponent(conv.id)}/messages?markRead=false`);
+      const last = messages.at(-1);
+      lastDirection = last?.direction ?? "";
+      const inbound = [...messages].reverse().find((m) => m.direction === "inbound");
+      if (inbound) {
+        lastInbound = {
+          at: inbound.occurredAt || inbound.createdAt || "",
+          content: String(inbound.body ?? inbound.content ?? inbound.text ?? "").slice(0, 500),
+        };
+      }
+    } catch { /* 单会话读失败不拖垮整批，下面按未读兜底 */ }
+    if (lastDirection === "inbound" || (conv.unreadCount ?? 0) > 0) {
+      pending.push({
+        contactName: conv.contactName ?? "",
+        contactPhone: conv.contactPhone,
+        accountName: conv.accountName,
+        unreadCount: conv.unreadCount ?? 0,
+        lastMessageAt: conv.lastMessageAt ?? "",
+        lastMessage: String(conv.lastMessage ?? "").slice(0, 500),
+        lastInbound,
+      });
+    }
+  }
+  return {
+    connectedAccounts: accounts.length,
+    totalConversations: all.length,
+    unreadConversations: all.filter((c) => (c.unreadCount ?? 0) > 0).length,
+    pendingCount: pending.length,
+    pending: pending.slice(0, 20),
+    note: pending.length
+      ? "pending 即最后一条为客户发来（含未读）还没回的会话；lastInbound 是客户最近原话。"
+      : "没有待回复会话（最近会话最后一条都不是客户发来，且无未读）。",
+  };
+}
+
 export async function startAgentProspectSearch(
   actor: { id: string },
   input: Record<string, unknown>,

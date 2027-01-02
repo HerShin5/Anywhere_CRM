@@ -21,7 +21,7 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, sendOutboundEmail } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, getWhatsAppPendingForSteward, sendOutboundEmail } from "../server-core.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import { getStore } from "../store.js";
 import type { Customer } from "../types.js";
@@ -276,6 +276,13 @@ export function registerAiStewardRoutes(app: Express): void {
         } catch { remote = { found: false, note: "WhatsApp 通讯服务暂不可用" }; }
         return { customer: { id: customer.id, company: customer.company, contact: customer.contact, stage: customer.stage }, localMessages: local, communication: remote };
       },
+      getWhatsAppPending: async () => {
+        try {
+          return await getWhatsAppPendingForSteward(user);
+        } catch (err) {
+          return { found: false, note: `WhatsApp 通讯服务暂不可用：${err instanceof Error ? err.message : "未知错误"}` };
+        }
+      },
     };
 
     // 工具循环优先（上下文+连续查办+WhatsApp 分析）；问候/明确问法走本地快路不吃模型；
@@ -301,8 +308,9 @@ export function registerAiStewardRoutes(app: Express): void {
         addStewardMessage(conv.id, "assistant", exec.resultSummary ?? "请确认操作", exec.id);
         res.json({ ok: true, execution: exec, conversationId: conv.id, needsConfirm: true });
         return;
-      } catch {
-        // 回退旧路
+      } catch (err) {
+        // 留日志再回退旧路（旧版静默吞错，上游 502 时无从定位；不记密钥/正文）。
+        console.error("[ai-steward] agent failed, fallback:", err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300));
       }
     }
 
