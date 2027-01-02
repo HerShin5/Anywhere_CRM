@@ -170,6 +170,11 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   assert.equal(ref?.params["names"], "甲公司|乙公司|丙公司");
   assert.equal(ref?.params["check"], "won");
   assert.equal(stewardLocalIntent("这三个客户有没有成交呢？", []), null, "上文没名单才交给模型");
+  // 2027-01-02 实测误截：复合/分析/WhatsApp 问题与时间词不许走本地快路。
+  assert.equal(stewardLocalIntent("这个月成交了多少？", history), null, "这个月不是指代名单");
+  assert.equal(stewardLocalIntent("请先复述刚才的代号；再分析WhatsApp待回复客户，怎么促进成交？", history), null, "复合分析问题交给工具循环");
+  assert.equal(stewardLocalIntent("WhatsApp待回复客户有几位？", history), null, "WhatsApp待回复走 whatsapp_pending 工具");
+  assert.equal(stewardLocalIntent("给3条推进在途商机签单的建议，简短。", history), null, "建议类交给模型综合");
   assert.ok(buildStewardSystemPrompt("team-other").includes("query_products"), "固定契约须含产品查询，自定义提示词改不掉");
 }
 // Vercel AI SDK 工具循环：写工具只提案转确认卡，绝不直接执行；风险以意图为准。
