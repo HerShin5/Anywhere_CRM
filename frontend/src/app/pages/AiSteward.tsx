@@ -73,8 +73,11 @@ export function AiSteward() {
   const [pendingConfirm, setPendingConfirm] = useState<{ token: string; summary: string; fields?: Array<{label:string;value:string}> } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   // 进页先探活：模型没配就标未开通并禁用输入，不假装能聊、发了才报错。
-  const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"));
+  // 横幅只认状态接口的当前结果：历史消息里提过「未配置」（含其他功能未开通）
+  // 不能让已配好、能正常聊天的管家一直挂未配置横幅。进页必重取，防缓存旧状态。
+  const statusQ = useQuery("ai-steward-status", () => apiClient<{ configured: boolean }>("/api/ai-steward/status"), { refetchOnMount: true });
   const notConfigured = statusQ.data?.configured === false;
+  const statusFailed = Boolean(statusQ.error && !statusQ.data);
   const statusUnknown = !statusQ.data;
   // B 双栏指挥台（大哥 2026-12-25 选定）：右栏今日盘面接真实数据，与仪表盘同缓存 key。
   const { user: boardUser } = useAuth();
@@ -242,9 +245,9 @@ export function AiSteward() {
         </div>
       </div>
 
-      {(notConfigured || statusQ.error || messages.some((m) => m.role === "assistant" && /未配置|未开通|没有可用模型|无可用模型|还没配置/.test(m.text))) && (
+      {(notConfigured || statusFailed) && (
         <NotEnabledNotice title="AI 模型未配置，AI 管家未开通。" badge="未配置">
-          {statusQ.error && !statusQ.data
+          {statusFailed
             ? "开通状态没查到，先按未开通处理：配好模型（或刷新重试）后才能用一句话操作 CRM，其他功能不受影响。"
             : isSuperAdmin
               ? "还没配置可用的 AI 模型，配好后才能用一句话操作 CRM，其他功能不受影响。"
@@ -296,7 +299,7 @@ export function AiSteward() {
           )}
           <div className={`chat-input${busy ? " steward-beam" : ""}`}>
             <Input
-              placeholder={notConfigured || statusQ.error ? "AI 管家未开通，配好模型后才能发送" : statusUnknown ? "正在确认 AI 模型是否已配置…" : "输入一句话，比如：帮我找一下上周联系过的客户"}
+              placeholder={notConfigured || statusFailed ? "AI 管家未开通，配好模型后才能发送" : statusUnknown ? "正在确认 AI 模型是否已配置…" : "输入一句话，比如：帮我找一下上周联系过的客户"}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
