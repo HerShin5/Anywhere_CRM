@@ -114,3 +114,23 @@ export async function exaSearchCompanies(query: string, limit: number): Promise<
   return (data.results || []).filter((r) => r.title && r.url)
     .map((r) => ({ title: r.title!, url: r.url!, summary: r.summary || "" }));
 }
+
+export interface ExaWebResult { title: string; url: string; summary: string; publishedDate: string }
+
+/** Exa 通用联网调研（国家风险/客户背调）。没配 EXA_API_KEY 明说未开通，不编结果。 */
+export async function exaSearchWeb(query: string, limit: number): Promise<ExaWebResult[]> {
+  const key = process.env.EXA_API_KEY?.trim();
+  if (!key) throw new Error("联网调研未开通：还没配 EXA_API_KEY（服务器环境变量，超管配好后自动开通）");
+  const res = await fetch("https://api.exa.ai/search", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": key },
+    body: JSON.stringify({ query, type: "auto", numResults: Math.min(10, limit),
+      contents: { summary: true } }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new Error(`Exa 联网搜索失败（HTTP ${res.status}）`);
+  const data = await res.json() as { results?: Array<{ title?: string; url?: string; summary?: string; publishedDate?: string }> };
+  return (data.results || []).filter((r) => r.title && r.url)
+    .map((r) => ({ title: r.title!, url: r.url!, summary: r.summary || "", publishedDate: r.publishedDate || "" }));
+}
+export function exaConfigured(): boolean { return Boolean(process.env.EXA_API_KEY?.trim()); }

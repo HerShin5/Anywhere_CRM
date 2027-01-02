@@ -31,6 +31,15 @@ export interface StewardAgentContext {
   getWhatsApp: (idOrName: string) => Promise<unknown>;
   /** WhatsApp 待回复会话列表（最后一条客户发来/未读，只读不标已读）。 */
   getWhatsAppPending: () => Promise<unknown>;
+  /** 联网调研（国家风险/客户背调）；未配 Key 返回未开通说明，不编造。 */
+  research?: (query: string, url?: string) => Promise<unknown>;
+  /** 获客：找潜在客户/邮箱验证；未配如实标。 */
+  prospect?: (query: string) => Promise<unknown>;
+  verifyEmail?: (email: string) => Promise<unknown>;
+  /** 公司知识库检索（已发布知识）。 */
+  searchKnowledge?: (query: string) => Promise<unknown>;
+  /** 公司资料（介绍/主营/官网），写话术引用；没填返回提示去哪填。 */
+  companyProfile?: () => Promise<unknown>;
 }
 
 export type StewardAgentOutcome =
@@ -40,7 +49,9 @@ export type StewardAgentOutcome =
 const WRITE_TOOLS = [
   "propose_create_customer", "propose_update_customer", "propose_delete_customer",
   "propose_create_followup", "propose_create_todo", "propose_update_deal_stage",
-  "propose_send_email",
+  "propose_send_email", "propose_send_whatsapp", "propose_create_order",
+  "propose_record_payment", "propose_create_shipment", "propose_update_shipment_status",
+  "propose_create_document_draft", "propose_create_lead", "propose_create_knowledge_draft",
 ] as const;
 
 const TOOL_INTENT: Record<string, StewardIntent> = {
@@ -51,6 +62,14 @@ const TOOL_INTENT: Record<string, StewardIntent> = {
   propose_create_todo: "create_todo",
   propose_update_deal_stage: "update_deal_stage",
   propose_send_email: "send_email",
+  propose_send_whatsapp: "send_whatsapp",
+  propose_create_order: "create_order",
+  propose_record_payment: "record_payment",
+  propose_create_shipment: "create_shipment",
+  propose_update_shipment_status: "update_shipment_status",
+  propose_create_document_draft: "create_document_draft",
+  propose_create_lead: "create_lead",
+  propose_create_knowledge_draft: "create_knowledge_draft",
 };
 
 /** 写工具入参 → 既有确认卡意图。纯函数，单测覆盖；这里不执行任何写操作。 */
@@ -79,6 +98,14 @@ export function stewardProposalFromTool(toolName: string, input: Record<string, 
     create_todo: `新建待办${who ? `「${who}」` : ""}`,
     update_deal_stage: `把商机${who ? `「${who}」` : ""}推进到「${String(params["stage"] ?? "")}」`,
     send_email: `发邮件给 ${who}`,
+    send_whatsapp: `发 WhatsApp 给客户${who ? `「${who}」` : ""}`,
+    create_order: `新建订单${who ? `（${who}）` : ""}`,
+    record_payment: `记回款${params["amount"] ? ` ${String(params["currency"] ?? "")} ${String(params["amount"])}` : ""}`,
+    create_shipment: `新建发货单${who ? `（${who}）` : ""}`,
+    update_shipment_status: `更新物流状态为「${String(params["status"] ?? "")}」`,
+    create_document_draft: `生成${String(params["docType"] ?? "报价单/PI")}草稿${who ? `（${who}）` : ""}`,
+    create_lead: `把潜在客户${who ? `「${who}」` : ""}加入线索`,
+    create_knowledge_draft: `新建公司知识草稿「${String(params["title"] ?? "")}」（发布需主管审核）`,
   };
   return {
     intent, confidence: 1, params,
@@ -108,8 +135,9 @@ const AGENT_RULES = `
 - 日期只认系统注入的北京时间（见下方「当前日期时间」）：禁止根据工具返回的客户/待办/WhatsApp/订单时间戳、最新一条记录或对话内容推测今天日期；「明天上午9点」这类相对时间按注入日期换算成具体日期再提案。
 - 可以连续调多个工具：先查客户，再查他的商机/订单/WhatsApp，综合后再回答。分析类问题（怎么促进成交、客户意向、紧急程度）要基于查到的真实数据给具体建议，不要只罗列名单答非所问。
 - 分析 WhatsApp 客户时调 whatsapp_customer 拿会话原文，结论要引原话证据（客户说过什么），分清事实和推断；没会话就如实说没有。问 WhatsApp 待回复/未回复有几位、分别是谁、最后说了什么，必须调 whatsapp_pending，不许说查不到、没有这个能力。
-- 写操作（新建/修改/删除客户、记跟进、建待办、推进商机、发邮件）只能调 propose_* 工具提出，系统会弹确认卡给用户，确认前什么都不会执行。提出前先用只读工具把对象查准（拿到 customerId/dealId），不要猜 id。丢单必须问清原因，成交必须有客户确认依据。
+- 写操作（新建/修改/删除客户、记跟进、建待办、推进商机、发邮件/WhatsApp、建订单、记回款、发货、报价单/PI草稿、线索入库、知识草稿）只能调 propose_* 工具提出，系统会弹确认卡给用户，确认前什么都不会执行。提出前先用只读工具把对象查准（拿到 customerId/dealId），不要猜 id。丢单必须问清原因，成交必须有客户确认依据。
 - 身份只说自己是 Anywhere_CRM 的 AI 管家；被问模型时不猜、不报具体模型名，只说由超级管理员在 AI 配置里选定。闲聊不编生活经历（如吃饭、昨天做了什么）。
+- 查国家最近风险/政策/物流、客户公司背调等外部信息，必须调 web_research 并引用来源链接和日期；工具说未开通就如实转告并指配置入口，绝不凭记忆编外部事实。找新潜在客户调 prospect_search，结果进线索必须 propose_create_lead 确认。公司/政策/流程/卖点问题先调 search_knowledge 和 company_profile，引用真实资料写话术，不留占位符；资料没填就提示去设置→公司资料填。
 - 回答简洁说人话，先给结论再给依据；不用英文术语和内部字段名。`;
 
 export async function runStewardAgent(input: {
@@ -223,6 +251,42 @@ export async function runStewardAgent(input: {
       inputSchema: z.object({}),
       execute: async () => queryTool("query_stats")({}),
     }),
+    web_research: tool({
+      description: "联网调研：国家风险/关税/物流/合规、客户公司背调。返回带来源链接和日期；未配 Key 会明说未开通。给了具体网址可传 url 抓取该页。",
+      inputSchema: z.object({ query: z.string(), url: z.string().optional() }),
+      execute: async ({ query, url }) => {
+        const data = input.ctx.research ? await input.ctx.research(query, url)
+          : { notEnabled: true, note: "联网调研未开通" };
+        lastData = data; return trimForModel(data);
+      },
+    }),
+    prospect_search: tool({
+      description: "获客找潜在客户公司（语义搜索）。结果只是候选，进线索需 propose_create_lead 确认；未配 Key 明说未开通。",
+      inputSchema: z.object({ query: z.string().describe("如：德国 轮毂 进口商") }),
+      execute: async ({ query }) => {
+        const data = input.ctx.prospect ? await input.ctx.prospect(query)
+          : { notEnabled: true, note: "获客搜索未开通" };
+        lastData = data; return trimForModel(data);
+      },
+    }),
+    verify_email: tool({
+      description: "验证邮箱是否可达（safe/risky/invalid/unknown）。",
+      inputSchema: z.object({ email: z.string() }),
+      execute: async ({ email }) => trimForModel(input.ctx.verifyEmail ? await input.ctx.verifyEmail(email) : { status: "unknown", detail: "未开通" }),
+    }),
+    search_knowledge: tool({
+      description: "查公司知识库（已发布）：公司介绍/品类卖点/案例/政策/流程。写话术、答公司问题先查这个并引用标题。",
+      inputSchema: z.object({ query: z.string() }),
+      execute: async ({ query }) => {
+        const data = input.ctx.searchKnowledge ? await input.ctx.searchKnowledge(query) : { hits: [] };
+        lastData = data; return trimForModel(data);
+      },
+    }),
+    company_profile: tool({
+      description: "查公司资料：公司名/主营产品/官网/地址。写开发信/话术先调这个引用真实资料；没填会提示去哪填。",
+      inputSchema: z.object({}),
+      execute: async () => trimForModel(input.ctx.companyProfile ? await input.ctx.companyProfile() : {}),
+    }),
     propose_create_customer: tool({
       description: "提出新建客户（弹确认卡，不直接执行）。company 必填。",
       inputSchema: z.object({
@@ -276,9 +340,59 @@ export async function runStewardAgent(input: {
       execute: async (p) => proposeTool("propose_update_deal_stage")(p as Record<string, unknown>),
     }),
     propose_send_email: tool({
-      description: "提出发邮件（弹确认卡）。收件人必须是本团队客户/线索邮箱。",
+      description: "提出发邮件（弹确认卡，显示收件人+全文）。收件人必须是本团队客户/线索邮箱。",
       inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
       execute: async (p) => proposeTool("propose_send_email")(p as Record<string, unknown>),
+    }),
+    propose_send_whatsapp: tool({
+      description: "提出发 WhatsApp 给客户（弹确认卡，显示客户+全文）。不填号码，号码只从客户档案取；customerId 先查准，body 必填全文。",
+      inputSchema: z.object({ customerId: z.string(), customerName: z.string().optional(), body: z.string() }),
+      execute: async (p) => proposeTool("propose_send_whatsapp")(p as Record<string, unknown>),
+    }),
+    propose_create_order: tool({
+      description: "提出建订单（弹确认卡）。customerId 先查准；amount/currency/product/quantity/unitPrice/paymentTerm/incoterm 尽量齐全。",
+      inputSchema: z.object({ customerId: z.string(), customerName: z.string().optional(), dealId: z.string().optional(),
+        product: z.string().optional(), quantity: z.string().optional(), unitPrice: z.string().optional(),
+        amount: z.string().optional(), currency: z.string().optional(), paymentTerm: z.string().optional(),
+        incoterm: z.string().optional(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_create_order")(p as Record<string, unknown>),
+    }),
+    propose_record_payment: tool({
+      description: "提出记回款（弹确认卡）。orderId 或 orderNo 定位订单，amount 必填，kind=deposit/final/other，receivedAt 到账日期。",
+      inputSchema: z.object({ orderId: z.string().optional(), orderNo: z.string().optional(), customerName: z.string().optional(),
+        amount: z.string(), currency: z.string().optional(), kind: z.string().optional(),
+        receivedAt: z.string().optional(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_record_payment")(p as Record<string, unknown>),
+    }),
+    propose_create_shipment: tool({
+      description: "提出建发货单（弹确认卡）。customerId/orderId 定位，courier/trackingCode/status 尽量齐全。",
+      inputSchema: z.object({ customerId: z.string().optional(), customerName: z.string().optional(), orderId: z.string().optional(),
+        courier: z.string().optional(), trackingCode: z.string().optional(), status: z.string().optional(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_create_shipment")(p as Record<string, unknown>),
+    }),
+    propose_update_shipment_status: tool({
+      description: "提出更新物流状态（弹确认卡）。shipmentId 或 trackingCode 定位，status 填新状态。",
+      inputSchema: z.object({ shipmentId: z.string().optional(), trackingCode: z.string().optional(), status: z.string(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_update_shipment_status")(p as Record<string, unknown>),
+    }),
+    propose_create_document_draft: tool({
+      description: "提出生成报价单/PI 草稿（弹确认卡，草稿可在单据页导出 PDF）。docType=QUOTATION 或 PI，customerId 先查准，产品/数量/单价/币种/付款条款/有效期尽量齐全。",
+      inputSchema: z.object({ docType: z.string().optional(), customerId: z.string(), customerName: z.string().optional(),
+        dealId: z.string().optional(), product: z.string().optional(), quantity: z.string().optional(),
+        unitPrice: z.string().optional(), amount: z.string().optional(), currency: z.string().optional(),
+        paymentTerm: z.string().optional(), incoterm: z.string().optional(), validityDate: z.string().optional(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_create_document_draft")(p as Record<string, unknown>),
+    }),
+    propose_create_lead: tool({
+      description: "提出把获客候选加入线索（弹确认卡）。company 必填，带来源 website/email/country。",
+      inputSchema: z.object({ company: z.string(), contact: z.string().optional(), email: z.string().optional(),
+        phone: z.string().optional(), country: z.string().optional(), website: z.string().optional(), remark: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_create_lead")(p as Record<string, unknown>),
+    }),
+    propose_create_knowledge_draft: tool({
+      description: "提出新建公司知识草稿（弹确认卡，只落草稿，发布需主管在知识库审核）。title/summary/content 必填。",
+      inputSchema: z.object({ title: z.string(), summary: z.string(), content: z.string(), keywords: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_create_knowledge_draft")(p as Record<string, unknown>),
     }),
   };
 

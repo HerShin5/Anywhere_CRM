@@ -21,7 +21,10 @@
 import type { Express } from "express";
 import { randomIdSuffix } from "../ids.js";
 import { requireAuth } from "../auth.js";
-import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, getWhatsAppPendingForSteward, sendOutboundEmail } from "../server-core.js";
+import { asyncRoute, createDealEvent, getAiStewardConfig, getWhatsAppMessagesForSteward, getWhatsAppPendingForSteward, sendOutboundEmail, agentExecutionRuntime, companyProfileForTeam } from "../server-core.js";
+import { exaSearchWeb, exaSearchCompanies, exaConfigured, crawl4aiScrape, verifyEmail } from "../lead-tools.js";
+import { retrieveAgentKnowledge, createAgentKnowledgeDraft } from "../agent-knowledge.js";
+import { nextOrderNo } from "../order-service.js";
 import { entityDuplicateKey } from "../entity-duplicates.js";
 import { getStore } from "../store.js";
 import type { Customer } from "../types.js";
@@ -286,6 +289,45 @@ export function registerAiStewardRoutes(app: Express): void {
           return { found: false, note: `WhatsApp 通讯服务暂不可用：${err instanceof Error ? err.message : "未知错误"}` };
         }
       },
+      research: async (query: string, url?: string) => {
+        if (url) {
+          try {
+            const scraped = await crawl4aiScrape(url, 10);
+            return { source: "Crawl4AI", fetchedAt: new Date().toISOString(), url, title: scraped.title,
+              headings: scraped.matches["company"]?.map((m) => m.text) ?? [], emails: scraped.emails, links: scraped.links.slice(0, 10) };
+          } catch (err) {
+            return { notEnabled: true, note: err instanceof Error ? err.message : "抓取失败" };
+          }
+        }
+        if (!exaConfigured()) {
+          return { notEnabled: true, note: "联网调研未开通：还没配 EXA_API_KEY。超管在服务器环境变量配好后自动开通；也可以给我具体网址，我用 Crawl4AI 抓那一页。不要凭记忆编外部事实。" };
+        }
+        const results = await exaSearchWeb(query, 8);
+        return { source: "Exa", fetchedAt: new Date().toISOString(), results,
+          note: "引用时必须带来源链接和日期；摘要是搜索服务生成的，关键结论请点开原文核实。" };
+      },
+      prospect: async (query: string) => {
+        if (!exaConfigured()) {
+          return { notEnabled: true, note: "获客语义搜索未开通：还没配 EXA_API_KEY（服务器环境变量）。搜客页的其他数据源仍可用；不要编造潜在客户名单。" };
+        }
+        const companies = await exaSearchCompanies(query, 10);
+        return { source: "Exa", fetchedAt: new Date().toISOString(), candidates: companies,
+          note: "候选需人工核实；进线索必须弹确认卡。" };
+      },
+      verifyEmail: async (email: string) => verifyEmail(email),
+      searchKnowledge: async (query: string) => {
+        const hits = retrieveAgentKnowledge(store, user as never, query, { limit: 5 });
+        return { hits: hits.map((h) => ({ title: h.document.title, summary: h.document.summary,
+          content: h.document.content.slice(0, 1500), module: h.document.module })) ,
+          note: hits.length ? "引用知识时带标题。" : "知识库没查到已发布内容；超管可在知识库维护公司介绍/卖点/案例并发布后我就能引用。" };
+      },
+      companyProfile: async () => {
+        const profile = companyProfileForTeam(teamId);
+        const filled = Boolean(profile.companyName || profile.productSummary);
+        return { profile, filled,
+          note: filled ? "写话术引用以上真实公司资料，不要留占位符。"
+            : "公司资料还没填：去「设置 → 系统设置 → 公司资料」填公司名/主营产品/官网，填好后我写话术自动引用。" };
+      },
     };
 
     // 工具循环优先（上下文+连续查办+WhatsApp 分析）；问候/明确问法走本地快路不吃模型；
@@ -389,6 +431,9 @@ export function registerAiStewardRoutes(app: Express): void {
     consumePendingConfirm(confirmToken);
     const user = req.user!;
     const store = getStore();
+    const ownOnly = user.role === "sales";
+    const scoped = <T extends { teamId: string; ownerId?: string }>(list: T[]): T[] =>
+      list.filter((x) => x.teamId === user.teamId && (!ownOnly || x.ownerId === user.id));
 
     if (!confirmed) {
       updateStewardExecution(pending.executionId, user.teamId, {
@@ -548,6 +593,142 @@ export function registerAiStewardRoutes(app: Express): void {
         if (!storeUser) throw new Error("账号不存在");
         await sendOutboundEmail(storeUser, { to: input.to, subject: input.subject, body: input.body });
         return { summary: `邮件已发送至 ${input.to}`, data: { to: input.to, subject: input.subject } };
+      },
+      sendWhatsApp: async (input) => {
+        if (!input.body.trim()) throw new Error("WhatsApp 正文不能为空");
+        const customer = scoped(store.customers).find((c) => c.id === input.customerId);
+        if (!customer) throw new Error("客户不存在或不在你的可见范围");
+        const result = await agentExecutionRuntime.sendWhatsApp!(user as never,
+          { customerId: customer.id, body: input.body }, pending.executionId);
+        return { summary: `WhatsApp 已发送给客户「${customer.company}」`, data: result };
+      },
+      createOrder: async (input) => {
+        const customer = scoped(store.customers).find((c) => c.id === input["customerId"]);
+        if (!customer) throw new Error("客户不存在或不在你的可见范围，请先查准客户");
+        const qty = Number(input["quantity"] || 0), price = Number(input["unitPrice"] || 0);
+        const amount = Number(input["amount"] || 0) || qty * price;
+        if (!(amount > 0)) throw new Error("建订单需要金额（或数量×单价）");
+        const now = new Date().toISOString();
+        const order = {
+          id: `ord_${Date.now()}_${randomIdSuffix()}`, orderNo: nextOrderNo(store),
+          companyOrderNo: "", dealId: input["dealId"] || "", splitSeq: 1,
+          customerId: customer.id, customerName: customer.company, status: "pending" as const,
+          currency: input["currency"] || "USD", amount, milestoneIndex: 0,
+          incoterm: input["incoterm"] || "", paymentTerm: input["paymentTerm"] || "",
+          portLoading: "", portDischarge: "", buyerPoNo: "", productionRequired: false,
+          expectedShipAt: "", confirmedAt: "", shippedAt: "", deliveredAt: "", completedAt: "",
+          cancelledAt: "", cancelReason: "", erpOrderNo: "", erpSyncStatus: "none" as const,
+          source: "manual" as const, ownerId: user.id, teamId: user.teamId,
+          remark: [input["product"] ? `产品：${input["product"]}` : "", input["remark"] || ""].filter(Boolean).join("；"),
+          createdBy: user.id, createdAt: now, updatedAt: now,
+        };
+        store.orders.unshift(order as never);
+        await store.persist();
+        return { summary: `已建订单 ${order.orderNo}（${customer.company}，${order.currency} ${amount}），去订单页可补明细/确认`, data: order };
+      },
+      recordPayment: async (input) => {
+        const order = scoped(store.orders).find((o) => o.id === input["orderId"] || o.orderNo === input["orderNo"]);
+        if (!order) throw new Error("订单不存在或不在你的可见范围，请先查准订单号");
+        const amount = Number(input["amount"] || 0);
+        if (!(amount > 0)) throw new Error("记回款需要金额");
+        const kind = ["deposit", "final", "other"].includes(input["kind"] || "") ? input["kind"]! : "other";
+        const record = {
+          id: `pay_${Date.now()}_${randomIdSuffix()}`, orderId: order.id, customerId: order.customerId,
+          amount, currency: input["currency"] || order.currency,
+          receivedAt: (input["receivedAt"] || new Date().toISOString()).slice(0, 10),
+          kind: kind as "deposit" | "final" | "other", note: input["remark"] || "AI 管家记回款",
+          recordedBy: user.id, teamId: user.teamId, createdAt: new Date().toISOString(),
+        };
+        store.paymentRecords.unshift(record as never);
+        await store.persist();
+        return { summary: `已记回款：订单 ${order.orderNo} ${record.currency} ${amount}（${kind}，到账 ${record.receivedAt}）`, data: record };
+      },
+      createShipment: async (input) => {
+        const order = input["orderId"] ? scoped(store.orders).find((o) => o.id === input["orderId"]) : undefined;
+        const customer = input["customerId"] ? scoped(store.customers).find((c) => c.id === input["customerId"]) : undefined;
+        if (!order && !customer) throw new Error("建发货单请先说明客户或订单");
+        const statusMap: Record<string, string> = { "草稿": "draft", "已发货": "shipped", "运输中": "in_transit", "已送达": "delivered", "异常": "exception" };
+        const status = statusMap[input["status"] || ""] || (["draft","shipped","in_transit","delivered","exception"].includes(input["status"] || "") ? input["status"]! : "draft");
+        const now = new Date().toISOString();
+        const shipment = {
+          id: `shp_${Date.now()}_${randomIdSuffix()}`, shipmentNo: `AW-SH-${Date.now().toString().slice(-8)}`,
+          dealId: order?.dealId || "", dealTitle: "", customerName: customer?.company || order?.customerName || "",
+          courier: input["courier"] || "", trackingCode: input["trackingCode"] || "", trackingImageUrl: "",
+          status: status as never, statusSource: "local" as const, shippedAt: status === "draft" ? "" : now,
+          estimatedArrival: "", note: input["remark"] || "AI 管家建发货单", items: [],
+          orderId: order?.id, ownerId: user.id, teamId: user.teamId, updatedAt: now,
+        };
+        store.shipments.unshift(shipment as never);
+        await store.persist();
+        return { summary: `已建发货单 ${shipment.shipmentNo}（${shipment.customerName}，状态 ${status}）`, data: shipment };
+      },
+      updateShipmentStatus: async (input) => {
+        const shipment = store.shipments.find((x) => x.teamId === user.teamId
+          && (x.id === input["shipmentId"] || (input["trackingCode"] && x.trackingCode === input["trackingCode"])));
+        if (!shipment) throw new Error("发货单不存在，请先查准单号/物流单号");
+        const statusMap: Record<string, string> = { "草稿": "draft", "已发货": "shipped", "运输中": "in_transit", "已送达": "delivered", "异常": "exception" };
+        const status = statusMap[input["status"] || ""] || input["status"];
+        if (!["draft","shipped","in_transit","delivered","exception"].includes(status || "")) throw new Error("物流状态只能是：草稿/已发货/运输中/已送达/异常");
+        shipment.status = status as never;
+        shipment.updatedAt = new Date().toISOString();
+        if (input["remark"]) shipment.note = input["remark"];
+        await store.persist();
+        return { summary: `发货单 ${shipment.shipmentNo} 物流状态已更新为 ${status}`, data: shipment };
+      },
+      createDocumentDraft: async (input) => {
+        const customer = scoped(store.customers).find((c) => c.id === input["customerId"]);
+        if (!customer) throw new Error("客户不存在或不在你的可见范围，请先查准客户");
+        const profile = companyProfileForTeam(user.teamId);
+        const qty = Number(input["quantity"] || 1), price = Number(input["unitPrice"] || 0);
+        const amount = Number(input["amount"] || 0) || qty * price;
+        const type = (input["docType"] || "QUOTATION").toUpperCase() === "PI" ? "PI" : "QUOTATION";
+        const now = new Date().toISOString();
+        const doc = {
+          id: `doc_${Date.now()}_${randomIdSuffix()}`, customerId: customer.id, dealId: input["dealId"] || "",
+          revision: 1, type: type as never, title: `${type === "PI" ? "形式发票 PI" : "报价单"} - ${customer.company}`,
+          number: `${type}-${now.slice(0, 10).replace(/-/g, "")}-${randomIdSuffix().slice(0, 4).toUpperCase()}`,
+          issueDate: now.slice(0, 10), buyer: customer.company, buyerAddress: "", buyerContact: customer.contact || "",
+          seller: profile.companyName || "", sellerAddress: profile.address || "",
+          currency: input["currency"] || "USD", incoterm: input["incoterm"] || "",
+          paymentTerm: input["paymentTerm"] || "", shippingMethod: "", portLoading: "", portDischarge: "",
+          validityDate: input["validityDate"] || "", bankInfo: "", notes: input["remark"] || "",
+          language: "EN" as const, templateStyle: "executive" as const, status: "draft" as const,
+          audits: [], sendRecords: [], ownerId: user.id, teamId: user.teamId, updatedAt: now,
+          items: [{ id: `item_${randomIdSuffix()}`, product: input["product"] || "产品（待补）", model: "",
+            hsCode: "", quantity: qty, unit: "pcs", unitPrice: price, originCountry: "", weightKg: 0, packageCount: 0 }],
+        };
+        store.tradeDocuments.unshift(doc as never);
+        await store.persist();
+        return { summary: `已生成${type === "PI" ? " PI" : "报价单"}草稿 ${doc.number}（${customer.company}，${doc.currency} ${amount}），去单据页核对后可导出 PDF/送审`, data: doc };
+      },
+      createLead: async (input) => {
+        if (!input["company"]) throw new Error("进线索需要公司名");
+        const dup = store.leads.find((l) => l.teamId === user.teamId && !l.deletedAt
+          && l.company?.toLowerCase() === input["company"]!.toLowerCase());
+        if (dup) throw new Error(`线索已存在：「${dup.company}」，不重复入库`);
+        const now = new Date().toISOString();
+        const lead = {
+          id: `lead_${Date.now()}_${randomIdSuffix()}`, company: input["company"], contact: input["contact"] || "",
+          country: input["country"] || "", email: input["email"] || "", phone: input["phone"] || "", wechat: "",
+          source: "AI 管家获客", intent: "", stage: "新线索", status: "new", ownerId: user.id, teamId: user.teamId,
+          estimatedAmount: 0, nextFollowAt: "", lastActivityAt: now, remark: input["remark"] || "",
+          convertedCustomerId: "", convertedDealId: "", sourceType: "outbound", sourceChannel: "ai_steward",
+          sourceCampaign: "", externalId: "", sourceUrl: input["website"] || "", createdAt: now,
+        };
+        store.leads.unshift(lead as never);
+        await store.persist();
+        return { summary: `已把「${lead.company}」加入线索，去线索页跟进`, data: lead };
+      },
+      createKnowledgeDraft: async (input) => {
+        if (!input["title"] || !input["content"]) throw new Error("知识草稿需要标题和正文");
+        const doc = await createAgentKnowledgeDraft(store as never, user as never, {
+          kind: "playbook", scope: "team", module: "company",
+          title: input["title"], summary: input["summary"] || input["title"],
+          content: input["content"],
+          keywords: (input["keywords"] || "").split(/[,，、\s]+/).filter(Boolean).slice(0, 20),
+          permissionCodes: ["agent.use"], sourceType: "agent_feedback", sourceId: "ai_steward",
+        });
+        return { summary: `已建公司知识草稿「${doc.title}」，主管在知识库审核发布后我就能引用`, data: { id: doc.id, title: doc.title, status: doc.status } };
       },
     };
 

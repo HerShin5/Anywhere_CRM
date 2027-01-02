@@ -15,6 +15,7 @@ import {
   stewardDateReply,
   stewardSanitizeHistoryDate,
   stewardProductKeyword,
+  executeStewardMutation,
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
@@ -272,5 +273,29 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
     { intent: "query_products", confidence: 1, params: { keyword: "系统里产品一共有多少个，列出名称和价格，没有的标出来" }, riskLevel: "safe", explanation: "" },
     allCtx);
   assert.ok(listed.summary.includes("一共 2 个产品") && listed.summary.includes("USD 88"), "列出名称和价格须查全部带价");
+}
+{
+  // 完善批次：新写工具只提案不执行、风险一律 confirm、确认卡字段齐全
+  for (const [toolName, input] of [
+    ["propose_send_whatsapp", { customerId: "c1", customerName: "甲公司", body: "Hello" }],
+    ["propose_create_order", { customerId: "c1", customerName: "甲公司", amount: "1000", currency: "USD" }],
+    ["propose_record_payment", { orderNo: "AW-SO-1", amount: "300", kind: "deposit" }],
+    ["propose_create_shipment", { customerName: "甲公司", courier: "DHL", trackingCode: "T1" }],
+    ["propose_create_document_draft", { docType: "PI", customerId: "c1", product: "轮毂", quantity: "10", unitPrice: "88" }],
+    ["propose_create_lead", { company: "乙公司", country: "德国", website: "https://example.com" }],
+    ["propose_create_knowledge_draft", { title: "公司卖点", summary: "摘要", content: "正文内容足够长" }],
+  ] as const) {
+    const proposal = stewardProposalFromTool(toolName, { ...input });
+    assert.ok(proposal, `${toolName} 须能提案`);
+    assert.equal(proposal!.riskLevel, "confirm", `${toolName} 必须确认卡`);
+    assert.ok(stewardConfirmFields(proposal!).length >= 2, `${toolName} 确认卡字段须齐全`);
+  }
+  // WhatsApp 空正文执行层拦截（不套默认模板真发）
+  await assert.rejects(
+    executeStewardMutation(
+      { intent: "send_whatsapp", confidence: 1, params: { customerId: "c1", body: " " }, riskLevel: "confirm", explanation: "" },
+      { id: "u1", teamId: "t1", role: "super_admin" } as never,
+      { sendWhatsApp: async () => ({ summary: "不应执行", data: null }) } as never),
+    /正文不能为空/);
 }
 console.log("ai-steward-test ok");
