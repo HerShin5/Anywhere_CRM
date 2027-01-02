@@ -175,6 +175,15 @@ function objectiveSatisfied(spec: AgentGoalSpec, objective: AgentGoalSpec["objec
   }
   if (objective.action === "read" || objective.action === "analyze") {
     const targetId = selectedTargetId(spec, objective.domain);
+    // 外部调研（国家风险/背调/最近动态）不许拿一次内部读冒充完成：
+    // 必须有带来源链接的调研结果，否则就是「100% 但没产出」的假完成。
+    if (/(国家|关税|物流风险|付款风险|合规|背调|联网|外部|最近.*(?:风险|问题|动态|新闻)|市场动态)/u.test(spec.rawGoal)) {
+      return done.some((step) => {
+        const blob = JSON.stringify(step.result ?? {});
+        return /https?:\/\//.test(blob) && /(source|url|来源|publishedDate|fetchedAt)/i.test(blob)
+          && blob.length > 120;
+      });
+    }
     return done.some((step) => step.risk === "read" && step.tool !== "api.catalog" && stepMatchesTarget(step, targetId));
   }
   if (objective.action === "draft") {
