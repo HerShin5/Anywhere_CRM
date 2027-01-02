@@ -660,6 +660,7 @@ check(approvalWorkflowsPage.includes('else setFormError(`流程校验未通过')
   check(appCss.includes(".btn-arrow:hover:not(:disabled) .btn-arrow-label") && appCss.includes("transform: translateX(-11px)") && !appCss.includes(".btn-arrow .btn-arrow-icon { width: 0;"), "新建类按钮箭头须定宽 transform 滑入不动画 width 防生硬重排");
   check(read("./app/components/ui.tsx").includes('className="btn-arrow-label"'), "箭头按钮文案须包 label 才能 transform 左滑让位");
   check(read("./app/components/ui.tsx").includes("900") && read("./app/components/ui.tsx").includes("requestAnimationFrame(tick)"), "A数字滚动须900ms RAF滚动");
+  check(read("./app/pages/AiSteward.tsx").includes("aiSteward.conversation") && read("./app/pages/AiSteward.tsx").includes("清空记录") && read("../../backend/src/routes/ai-steward.ts").includes("clearStewardConversation"), "AI管家聊天记录须持久恢复+清空需确认");
   check(read("./app/pages/AiSteward.tsx").includes("StewardMarkdown") && read("./app/pages/AiSteward.tsx").includes("steward-confirm-fields"), "AI管家须Markdown渲染+确认卡字段");
   check(read("./app/pages/AiSteward.tsx").includes("StewardMark") && read("./app/app.css").includes(".steward-beam") && read("./app/app.css").includes(".steward-suggest"), "B+D须6号标识+流光边框+建议卡");
   check(appCss.includes("border:2px solid transparent") && appCss.includes("#64d2ff 70deg") && appCss.includes("#64d2ff 250deg") && !appCss.includes("var(--line) 0 78%"), "AI输入流光须整圈亮色2px边框，不能只剩一小段蓝光");

@@ -517,5 +517,7 @@ export const api = {
         timeoutMs: 90_000,
       }),
     executions: () => apiClient<{ executions: unknown[] }>("/api/ai-steward/executions"),
+    conversation: () => apiClient<{ conversation: { messages: Array<{ role: string; content: string }> } }>("/api/ai-steward/conversation"),
+    clearConversation: () => apiClient<{ ok: boolean; message?: string }>("/api/ai-steward/conversation", { method: "DELETE" }),
   },
 };

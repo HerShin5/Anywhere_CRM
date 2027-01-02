@@ -1795,6 +1795,17 @@ function summarizeRuleMission(run: AgentRun) {
       if (typeof result.verifiedCount === "number") facts.push(`已复核 ${result.verifiedCount} 家`);
       if (typeof result.filteredCount === "number") facts.push(`清洗淘汰 ${result.filteredCount} 家`);
     }
+    // 调研类产出必须可读：把步骤摘要/来源写进任务总结，不许只剩一句「已完成」。
+    const stepSummary = asText(result.summary) || asText(apiData?.summary);
+    if (stepSummary) facts.push(stepSummary.slice(0, 600));
+    const sources = Array.isArray(result.sources) ? result.sources : Array.isArray(apiData?.results) ? apiData.results : [];
+    for (const src of sources.slice(0, 5)) {
+      if (src && typeof src === "object") {
+        const r = src as Record<string, unknown>;
+        const url = asText(r.url);
+        if (url) facts.push(`来源：${asText(r.title, url)} ${url}${asText(r.publishedDate) ? `（${asText(r.publishedDate)}）` : ""}`);
+      }
+    }
     if (step.tool === "outreach.get_sequence_progress" && result.terminal === true) {
       if (typeof result.currentStep === "number" && typeof result.maxSends === "number") facts.push(`自动触达 ${result.currentStep}/${result.maxSends} 次`);
       if (typeof result.stopReason === "string" && result.stopReason) facts.push(`停止原因：${result.stopReason}`);

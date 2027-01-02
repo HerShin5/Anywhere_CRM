@@ -49,6 +49,14 @@ export type StewardIntent =
   | "query_products"       // 查询产品/价格
   | "update_deal_stage"    // 推进商机阶段（含丢单）
   | "send_email"           // 发送邮件
+  | "send_whatsapp"        // 发送 WhatsApp（号码只从客户档案取）
+  | "create_order"         // 建订单
+  | "record_payment"       // 记回款
+  | "create_shipment"      // 建发货单
+  | "update_shipment_status" // 改物流状态
+  | "create_document_draft"  // 报价单/PI 草稿
+  | "create_lead"          // 获客结果进线索
+  | "create_knowledge_draft" // 公司知识草稿（发布留人）
   | "query_stats"          // 查询统计
   | "chat"                 // 普通聊天/测试连通，直接回复
   | "unknown";             // 无法识别
@@ -314,7 +322,7 @@ function escapeForPrompt(input: string): string {
  *  前端没有确认卡可点（2026-12-23 大哥实测）。 */
 export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
   if (intent === "delete_customer") return "dangerous";
-  if (["create_customer", "update_customer", "create_followup", "create_todo", "update_deal_stage", "send_email"].includes(intent)) return "confirm";
+  if (["create_customer", "update_customer", "create_followup", "create_todo", "update_deal_stage", "send_email", "send_whatsapp", "create_order", "record_payment", "create_shipment", "update_shipment_status", "create_document_draft", "create_lead", "create_knowledge_draft"].includes(intent)) return "confirm";
   return "safe";
 }
 
@@ -695,13 +703,13 @@ export async function executeStewardQuery(
 // 执行记录管理
 // ============================================================
 
-const CONFIRM_FIELD_LABELS: Record<string,string> = {company:"公司",customerName:"客户",contact:"联系人",email:"邮箱",phone:"电话",country:"国家",whatsapp:"WhatsApp",website:"网站",stage:"阶段",content:"跟进内容",nextReminder:"下次提醒",title:"标题",dueAt:"到期时间",related:"关联",reason:"丢单原因",wonReason:"成交依据",to:"收件人",subject:"主题",body:"正文",contactRemark:"备注",remark:"备注",note:"备注",description:"备注",source:"来源"};
+const CONFIRM_FIELD_LABELS: Record<string,string> = {company:"公司",customerName:"客户",contact:"联系人",email:"邮箱",phone:"电话",country:"国家",whatsapp:"WhatsApp",website:"网站",stage:"阶段",content:"跟进内容",nextReminder:"下次提醒",title:"标题",dueAt:"到期时间",related:"关联",reason:"丢单原因",wonReason:"成交依据",to:"收件人",subject:"主题",body:"正文",contactRemark:"备注",remark:"备注",note:"备注",description:"备注",source:"来源",amount:"金额",currency:"币种",product:"产品",quantity:"数量",unitPrice:"单价",orderNo:"订单号",kind:"回款种类",receivedAt:"到账日期",courier:"承运商",trackingCode:"物流单号",status:"状态",docType:"单据类型",paymentTerm:"付款条款",incoterm:"贸易条款",validityDate:"有效期",summary:"摘要",keywords:"关键词"};
 export function stewardConfirmFields(parsed: StewardParsedIntent): Array<{label:string;value:string}> {
   const seen = new Set<string>(); const out: Array<{label:string;value:string}> = [];
   for (const [k,v] of Object.entries(parsed.params)) {
     const label = CONFIRM_FIELD_LABELS[k];
     if (!label || v===undefined || v===null || !String(v).trim() || seen.has(label)) continue;
-    seen.add(label); out.push({label, value:String(v).slice(0,500)});
+    seen.add(label); out.push({label, value:String(v).slice(0, k==="body"||k==="content" ? 5000 : 500)});
   }
   return out;
 }
@@ -828,6 +836,14 @@ export interface StewardMutationContext {
     subject: string;
     body: string;
   }): Promise<{ summary: string; data: unknown }>;
+  sendWhatsApp?(input: { customerId: string; body: string }): Promise<{ summary: string; data: unknown }>;
+  createOrder?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  recordPayment?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  createShipment?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  updateShipmentStatus?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  createDocumentDraft?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  createLead?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
+  createKnowledgeDraft?(input: Record<string, string>): Promise<{ summary: string; data: unknown }>;
 }
 
 /** AI 参数只取原始值并截断，防止注入与超大输入。 */
@@ -925,6 +941,31 @@ export async function executeStewardMutation(
       if (!to || !subject || !body) throw new Error("发送邮件缺少收件人、主题或正文");
       return ctx.sendEmail({ to, subject, body });
     }
+    case "send_whatsapp": {
+      const customerId = strParam(parsed.params, "customerId", 100);
+      const body = strParam(parsed.params, "body", 4000);
+      if (!customerId) throw new Error("发 WhatsApp 请先说明是哪个客户（号码只从客户档案取）");
+      if (!body) throw new Error("WhatsApp 正文不能为空");
+      if (!ctx.sendWhatsApp) throw new Error("WhatsApp 发送未开通");
+      return ctx.sendWhatsApp({ customerId, body });
+    }
+    case "create_order": case "record_payment": case "create_shipment":
+    case "update_shipment_status": case "create_document_draft":
+    case "create_lead": case "create_knowledge_draft": {
+      const fn = {
+        create_order: ctx.createOrder, record_payment: ctx.recordPayment,
+        create_shipment: ctx.createShipment, update_shipment_status: ctx.updateShipmentStatus,
+        create_document_draft: ctx.createDocumentDraft, create_lead: ctx.createLead,
+        create_knowledge_draft: ctx.createKnowledgeDraft,
+      }[parsed.intent];
+      if (!fn) throw new Error("该操作未开通");
+      const input: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed.params)) {
+        const val = strParam(parsed.params, k, k === "content" || k === "body" ? 8000 : 500);
+        if (val) input[k] = val;
+      }
+      return fn(input);
+    }
     default:
       throw new Error(`该操作（${parsed.intent}）不支持确认后执行`);
   }
@@ -961,6 +1002,16 @@ export function getOrCreateConversation(user: SessionUser): StewardConversation 
     updatedAt: now,
   };
   conversations.set(conv.id, conv);
+  persistConversation(conv);
+  return conv;
+}
+
+/** 清空当前用户对话（新建对话同口径）：只清自己的消息与工作状态，执行记录保留可回查。 */
+export function clearStewardConversation(user: SessionUser): StewardConversation {
+  const conv = getOrCreateConversation(user);
+  conv.messages = [];
+  conv.workingState = undefined;
+  conv.updatedAt = new Date().toISOString();
   persistConversation(conv);
   return conv;
 }
