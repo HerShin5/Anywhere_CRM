@@ -965,6 +965,16 @@ export function getOrCreateConversation(user: SessionUser): StewardConversation 
   return conv;
 }
 
+/** 清空当前用户对话（新建对话同口径）：只清自己的消息与工作状态，执行记录保留可回查。 */
+export function clearStewardConversation(user: SessionUser): StewardConversation {
+  const conv = getOrCreateConversation(user);
+  conv.messages = [];
+  conv.workingState = undefined;
+  conv.updatedAt = new Date().toISOString();
+  persistConversation(conv);
+  return conv;
+}
+
 export function updateStewardWorkingState(conversationId: string, state: StewardWorkingState): void {
   const conv = conversations.get(conversationId);
   if (!conv) return;

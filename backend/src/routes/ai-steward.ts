@@ -37,6 +37,7 @@ import {
   consumePendingConfirm,
   listStewardExecutions,
   getOrCreateConversation,
+  clearStewardConversation,
   addStewardMessage,
   updateStewardWorkingState,
   stewardLocalIntent,
@@ -589,9 +590,15 @@ export function registerAiStewardRoutes(app: Express): void {
     res.json({ ok: true, execution: exec });
   }));
 
-  // 获取当前对话
+  // 获取当前对话（按用户隔离；切页面/刷新回来恢复历史）
   app.get("/api/ai-steward/conversation", requireAuth, asyncRoute(async (req, res) => {
     const conv = getOrCreateConversation(req.user!);
     res.json({ ok: true, conversation: conv });
+  }));
+
+  // 新建/清空对话：前端先弹确认框，用户点了才调这里；只清本人消息与工作状态。
+  app.delete("/api/ai-steward/conversation", requireAuth, asyncRoute(async (req, res) => {
+    const conv = clearStewardConversation(req.user!);
+    res.json({ ok: true, conversation: conv, message: "对话已清空，可以开始新对话" });
   }));
 }

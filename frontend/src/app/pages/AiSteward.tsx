@@ -8,6 +8,7 @@ import type { StewardMessage } from "../api";
 import { Button, Card, Input, isPlainEnter } from "../components/ui";
 import { NotEnabledNotice } from "../components/StatusNotice";
 import { navigate } from "../router";
+import { confirmDialog } from "../components/Confirm";
 import { useAuth, useQuery } from "../store";
 
 interface StewardPromptState {
@@ -86,6 +87,35 @@ export function AiSteward() {
       throw e;
     }));
   const [activity, setActivity] = useState<Array<{ label: string; state: string }>>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  // 聊天记录持久：进页恢复本人历史（后端按用户隔离落库），切页面/刷新回来还在。
+  useEffect(() => {
+    let alive = true;
+    api.aiSteward.conversation()
+      .then((r) => {
+        if (!alive) return;
+        const msgs = (r.conversation?.messages ?? [])
+          .filter((m) => m.role === "user" || m.role === "assistant")
+          .map((m) => ({ role: m.role as "user" | "assistant", text: m.content }));
+        if (msgs.length) setMessages(msgs);
+      })
+      .catch(() => { /* 历史没拉到不挡聊天，保留开场白 */ })
+      .finally(() => { if (alive) { setHistoryLoaded(true); scrollDown(); } });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const clearChat = async () => {
+    if (busy) return;
+    if (!(await confirmDialog("清空和 AI 管家的对话记录吗？只清对话，不删客户/商机等业务数据。", { danger: true }))) return;
+    try {
+      await api.aiSteward.clearConversation();
+      setMessages([{ role: "assistant", text: "对话已清空。想查什么、办什么，直接跟我说。" }]);
+      setPendingConfirm(null);
+      setActivity([]);
+    } catch (err) {
+      setMessages((m) => [...m, { role: "assistant", text: `清空失败：${err instanceof Error ? err.message : "请求失败"}` }]);
+    }
+  };
   const boardTodos = (todosQ.data?.todos ?? []).filter((t) => !t.done && !t.historyAt && t.status !== "completed");
   const overdueTodos = boardTodos.filter((t) => t.dueAt && new Date(t.dueAt).getTime() < Date.now());
   const activeDeals = (dealsQ.data?.deals ?? []).filter((d) => !d.archivedAt && d.stage !== "成交" && d.stage !== "丢单");
@@ -205,6 +235,10 @@ export function AiSteward() {
         <div>
           <h1 className="steward-title"><StewardMark />AI 管家</h1>
           <p>CRM系统管家 · 用一句话操作 CRM，危险操作会先问你再执行</p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="subtle" onClick={() => void clearChat()} disabled={busy || !historyLoaded}>新建对话</Button>
+          <Button variant="subtle" onClick={() => void clearChat()} disabled={busy || !historyLoaded}>清空记录</Button>
         </div>
       </div>
 
