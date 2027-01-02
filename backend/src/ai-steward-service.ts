@@ -385,19 +385,28 @@ export function stewardLastListedCustomers(history: StewardMessage[]): string[] 
   return [];
 }
 
+/** 产品关键词清洗：模型/旧解析把整句问题填进 keyword 时，剥掉问句词只留产品名；
+ *  剥完为空 = 查全部（总数/名单问句）。服务端兜底，不靠模型自觉。 */
+export function stewardProductKeyword(raw: string): string {
+  const cleaned = raw
+    .replace(/系统里|系统内|系统|咱们的|咱们|我们的|我们|你们的|你们|产品库里|产品库|一共有多少个|一共多少个|共有多少个|总共有多少|一共|总共|共有|有多少个|有多少|多少钱|多少个|多少款|多少|几个|几款|有哪些|有什么|分别叫什么|叫什么|产品列表|产品名单|产品清单|列表|名单|清单|价格是多少|价格多少|价格表|价格|报价|售价|单价|库存|查一下|帮我查|帮我看看|帮我|给我|查|看看|看一下|列出来|列一下|发我|请问|请|现在|目前|录了|卖什么|卖的|全部|所有|都有|信息|产品|一对|一个|一套|一件|一台|呢|吗|啊|呀|的|是|有|都|？|\?|。|，|,|；|;|：|:/g, " ")
+    .trim().replace(/\s+/g, " ");
+  // 剥完仍像整句（长且带空格分段）多半不是产品名，按查全部处理，防「没找到整句」。
+  if (cleaned.length > 24) return "";
+  return cleaned;
+}
+
 /** 明确问法本地直达，不靠模型/自定义提示词猜（2027-01-02 大哥截图三连蠢）：
  *  产品价格查产品库、紧急客户按逾期/未跟进推断、指代上文名单查成交。 */
 export function stewardLocalIntent(instruction: string, history: StewardMessage[] = []): StewardParsedIntent | null {
   const text = instruction.trim();
   // 产品总数/名单/价格问句本地直达（复验未过：整句被当产品名搜）。
-  // 只认产品域单问；带客户/商机/订单/WhatsApp/新建等跨域或写操作交给工具循环。
-  if (/产品/.test(text) && /(多少|几个|有哪些|列表|名单|叫什么|价格|报价|多少钱|查|看看|库存)/.test(text)
-    && !/(客户|商机|订单|成交|待办|whatsapp|新建|创建|添加|删除|修改|发报价|做报价|给.+报价|分析|建议|促进|推进)/iu.test(text)) {
-    const keyword = text
-      .replace(/系统里|系统内|咱们的|我们的|你们的|产品库里|产品库|一共有多少个|一共多少个|共有多少个|有多少个|多少个|几个|有哪些|分别叫什么|叫什么|产品列表|产品名单|列表|名单|价格是多少|价格多少|多少钱|价格|报价|库存|查一下|帮我查|看看|请问|产品|？|\?|。|，|,/g, " ")
-      .trim().replace(/\s+/g, " ");
-    // 剩下的若只是泛词（全部/所有/现在）按查全部处理，不当产品名。
-    const clean = /^(全部|所有|现在|目前|都有|都)$/.test(keyword) ? "" : keyword;
+  // 只认产品域单问；带客户/商机/订单/WhatsApp/新建等跨域或写操作交给工具循环，
+  // 但工具循环那边有 stewardProductKeyword 服务端兜底，整句进 keyword 也会被剥空查全部。
+  if ((/产品/.test(text) || /(咱们|我们|你们)卖什么/.test(text))
+    && /(多少|几个|几款|有哪些|有什么|列表|名单|清单|叫什么|价格|报价|多少钱|查|看看|库存|列出来|发我|信息|卖什么|录了)/.test(text)
+    && !/(客户|商机|订单|成交|待办|whatsapp|新建|创建|添加|删除|修改|发报价|做报价|给.+报价|分析|建议|促进|推进|推荐)/iu.test(text)) {
+    const clean = stewardProductKeyword(text);
     return { intent: "query_products", confidence: 1, params: clean ? { keyword: clean } : {}, riskLevel: "safe", explanation: "" };
   }
   // 复合/分析类问题不走本地快路（2027-01-02 实测：「复述代号+怎么促进成交+
@@ -419,9 +428,7 @@ export function stewardLocalIntent(instruction: string, history: StewardMessage[
   }
   // 产品价格（排除问客户/商机/订单金额的说法）
   if (/(多少钱|价格|售价|报价|单价|产品库|有哪些产品|产品列表|查产品|找产品)/.test(text) && !/(客户|商机|订单|成交|待办|发报价|做报价|给.*报价)/.test(text)) {
-    const keyword = text
-      .replace(/对了|我们的|咱们的|你们的|这个|那个|请问|帮我查一下|帮我查|查一下|看看|多少钱|价格是多少|价格|售价|单价|报价多少|报价|产品库里|产品库|有哪些产品|产品列表|查产品|找产品|产品|一对|一个|一套|一件|一台|？|\?|。|，|,/g, " ")
-      .trim().replace(/\s+/g, " ");
+    const keyword = stewardProductKeyword(text.replace(/对了|这个|那个|找产品/g, " "));
     return { intent: "query_products", confidence: 1, params: keyword ? { keyword } : {}, riskLevel: "safe", explanation: "" };
   }
   return null;
@@ -594,11 +601,13 @@ export async function executeStewardQuery(
       };
     }
     case "query_products": {
-      const data = await ctx.getProducts(parsed.params);
+      // 服务端兜底：工具循环/旧解析把整句问题塞进 keyword 时剥空查全部，
+      // 不许再出现「没找到『系统里产品一共有多少个…』」。
+      const keyword = stewardProductKeyword(typeof parsed.params["keyword"] === "string" ? parsed.params["keyword"] : "");
+      const data = await ctx.getProducts(keyword ? { keyword } : {});
       const wrapped = data as { total?: number; items?: Array<Record<string, unknown>> };
       const list = Array.isArray(data) ? data as Array<Record<string, unknown>> : (wrapped.items ?? []);
       const total = typeof wrapped.total === "number" ? wrapped.total : list.length;
-      const keyword = typeof parsed.params["keyword"] === "string" ? parsed.params["keyword"] : "";
       if (!list.length) {
         return {
           summary: keyword ? `产品库里没找到「${keyword}」，可能还没录入产品库。录入后我就能直接报价格。` : "产品库里现在一共 0 个产品，还没录入。录入后我就能直接报价格。",
@@ -606,7 +615,7 @@ export async function executeStewardQuery(
         };
       }
       return {
-        summary: (total > list.length ? `产品共 ${total} 个（先列 ${list.length} 个）：\n` : "") + stewardListSummary("产品", list, (r) => [
+        summary: (!keyword ? `产品库里一共 ${total} 个产品${total > list.length ? `（先列 ${list.length} 个）` : ""}：\n` : total > list.length ? `产品共 ${total} 个（先列 ${list.length} 个）：\n` : "") + stewardListSummary("产品", list, (r) => [
           sField(r, "nameZh", "nameEn"), sField(r, "model"),
           sField(r, "price") ? `${sField(r, "currency")} ${sField(r, "price")}${sField(r, "unit") ? `/${sField(r, "unit")}` : ""}` : "未填价格",
           sField(r, "moq") ? `起订 ${sField(r, "moq")}` : "",

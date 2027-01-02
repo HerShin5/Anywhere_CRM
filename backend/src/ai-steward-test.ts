@@ -14,6 +14,7 @@ import {
   stewardConfirmFields,
   stewardDateReply,
   stewardSanitizeHistoryDate,
+  stewardProductKeyword,
   DEFAULT_STEWARD_PROMPT,
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
@@ -228,5 +229,39 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
     stewardConfirmFields({intent:"create_customer",confidence:1,params:{company:"测试公司",country:"德国",remark:"备注XYZ"},riskLevel:"confirm",explanation:""}),
     [{label:"公司",value:"测试公司"},{label:"国家",value:"德国"},{label:"备注",value:"备注XYZ"}]);
   assert.ok(stewardConfirmFields({intent:"create_todo",confidence:1,params:{title:"跟进",remark:"带样品"},riskLevel:"confirm",explanation:""}).some((f)=>f.label==="备注"&&f.value==="带样品"));
+}
+{
+  // 产品问句续修：变体问法本地直达 + 模型把整句塞进 keyword 服务端兜底剥空
+  for (const q of [
+    "产品有多少？", "我们有多少产品？", "产品库里有什么？", "咱们卖什么产品？",
+    "产品清单发我", "看看产品", "产品价格表", "所有产品列出来",
+    "产品总共有几款？", "一共有多少产品？", "我们的产品有哪些，多少钱？",
+    "产品库现在录了几个？", "帮我看看咱们的产品", "产品信息",
+  ]) {
+    const hit = stewardLocalIntent(q);
+    assert.equal(hit?.intent, "query_products", `产品问句须直达：${q}`);
+    assert.deepEqual(hit?.params, {}, `产品总数/名单问句 keyword 须为空：${q}`);
+  }
+  assert.equal(stewardProductKeyword("系统里产品一共有多少个，分别叫什么，价格多少？"), "");
+  assert.equal(stewardProductKeyword("轮毂多少钱一对"), "轮毂");
+  assert.equal(stewardProductKeyword("轮毂"), "轮毂");
+  assert.equal(stewardLocalIntent("给客户推荐什么产品"), null, "推荐类交给工具循环");
+}
+{
+  const allCtx = {
+    ...ctx,
+    getProducts: async (f: Record<string, unknown>) => f["keyword"]
+      ? { total: 0, items: [] }
+      : { total: 2, items: [
+          { nameZh: "轮毂", model: "WH-17", price: 88, currency: "USD", unit: "对" },
+          { nameZh: "轮胎", model: "T-1", price: 50, currency: "USD", unit: "个" },
+        ] },
+  };
+  const whole = await executeStewardQuery(
+    { intent: "query_products", confidence: 1, params: { keyword: "系统里产品一共有多少个，分别叫什么，价格多少？" }, riskLevel: "safe", explanation: "" },
+    allCtx);
+  assert.ok(whole.summary.includes("一共 2 个产品") && whole.summary.includes("轮毂") && whole.summary.includes("轮胎"),
+    "整句进 keyword 须剥空查全部并报总数名单");
+  assert.ok(!whole.summary.includes("没找到"), "不许再报没找到整句");
 }
 console.log("ai-steward-test ok");
