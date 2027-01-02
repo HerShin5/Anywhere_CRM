@@ -14,6 +14,7 @@ import {
   STEWARD_CHAT_FALLBACK,
 } from "./ai-steward-service.js";
 import { getAiStewardConfig, getAiStewardConfigs } from "./server-core.js";
+import { stewardProposalFromTool } from "./ai-steward-agent.js";
 import { getStore } from "./store.js";
 
 // 2026-12-23 大哥实测：模型慢被前端 30 秒掐断；「需要确认」却没有确认卡。
@@ -170,5 +171,17 @@ assert.ok(stats.summary.includes("客户 3 个") && stats.summary.includes("未�
   assert.equal(ref?.params["check"], "won");
   assert.equal(stewardLocalIntent("这三个客户有没有成交呢？", []), null, "上文没名单才交给模型");
   assert.ok(buildStewardSystemPrompt("team-other").includes("query_products"), "固定契约须含产品查询，自定义提示词改不掉");
+}
+// Vercel AI SDK 工具循环：写工具只提案转确认卡，绝不直接执行；风险以意图为准。
+{
+  const p1 = stewardProposalFromTool("propose_create_followup", { customerId: "c1", customerName: "甲公司", content: "明天跟进" });
+  assert.equal(p1?.intent, "create_followup");
+  assert.equal(p1?.riskLevel, "confirm");
+  assert.ok(p1?.explanation.includes("甲公司"));
+  const p2 = stewardProposalFromTool("propose_delete_customer", { customerId: "c1" });
+  assert.equal(p2?.riskLevel, "dangerous");
+  assert.equal(stewardProposalFromTool("search_customers", {}), null, "只读工具不许变成写提案");
+  const p3 = stewardProposalFromTool("propose_update_deal_stage", { dealId: "d1", title: "安师大", stage: "丢单", reason: "价格" });
+  assert.equal(p3?.params["reason"], "价格");
 }
 console.log("ai-steward-test ok");

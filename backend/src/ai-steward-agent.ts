@@ -1,0 +1,305 @@
+/**
+ * AI 管家工具循环（Vercel AI SDK）。
+ * 模型只负责理解上下文、连续调只读工具、提出写操作；写操作绝不在这里执行，
+ * 一律转回既有确认卡（confirmToken）由用户确认后走 executeStewardMutation。
+ * 会话历史与工作状态（当前客户/上一轮名单）存 CRM 自己的 module_state，
+ * 权限在工具实现（routes/ai-steward.ts）里按角色现查，框架不碰数据。
+ */
+import { generateText, hasToolCall, stepCountIs, tool, type ModelMessage } from "ai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { z } from "zod";
+import type { SessionUser } from "./types.js";
+import { getAiStewardConfigs } from "./server-core.js";
+import {
+  executeStewardQuery,
+  getStewardPrompt,
+  stewardRiskForIntent,
+  type StewardIntent,
+  type StewardMessage,
+  type StewardParsedIntent,
+  type StewardQueryContext,
+  type StewardWorkingState,
+} from "./ai-steward-service.js";
+
+export interface StewardAgentContext {
+  query: StewardQueryContext;
+  /** 客户详情：客户+商机+订单+跟进+待办（已按权限收口）。 */
+  getCustomerDetail: (idOrName: string) => Promise<unknown>;
+  /** WhatsApp 会话原文（最近消息，已按权限收口）；供模型分析意向。 */
+  getWhatsApp: (idOrName: string) => Promise<unknown>;
+}
+
+export type StewardAgentOutcome =
+  | { kind: "answer"; summary: string; data: unknown; toolNames: string[]; workingState: StewardWorkingState }
+  | { kind: "propose"; parsed: StewardParsedIntent; toolNames: string[]; workingState: StewardWorkingState };
+
+const WRITE_TOOLS = [
+  "propose_create_customer", "propose_update_customer", "propose_delete_customer",
+  "propose_create_followup", "propose_create_todo", "propose_update_deal_stage",
+  "propose_send_email",
+] as const;
+
+const TOOL_INTENT: Record<string, StewardIntent> = {
+  propose_create_customer: "create_customer",
+  propose_update_customer: "update_customer",
+  propose_delete_customer: "delete_customer",
+  propose_create_followup: "create_followup",
+  propose_create_todo: "create_todo",
+  propose_update_deal_stage: "update_deal_stage",
+  propose_send_email: "send_email",
+};
+
+/** 写工具入参 → 既有确认卡意图。纯函数，单测覆盖；这里不执行任何写操作。 */
+export function stewardProposalFromTool(toolName: string, input: Record<string, unknown>): StewardParsedIntent | null {
+  const intent = TOOL_INTENT[toolName];
+  if (!intent) return null;
+  const params: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (v === undefined || v === null || v === "") continue;
+    params[k] = typeof v === "string" ? v.slice(0, 5000) : v;
+  }
+  const who = String(params["company"] ?? params["customerName"] ?? params["title"] ?? params["to"] ?? "");
+  const what: Record<string, string> = {
+    create_customer: `新建客户${who ? `「${who}」` : ""}`,
+    update_customer: `修改客户${who ? `「${who}」` : ""}的资料`,
+    delete_customer: `删除客户${who ? `「${who}」` : ""}`,
+    create_followup: `给客户${who ? `「${who}」` : ""}记跟进`,
+    create_todo: `新建待办${who ? `「${who}」` : ""}`,
+    update_deal_stage: `把商机${who ? `「${who}」` : ""}推进到「${String(params["stage"] ?? "")}」`,
+    send_email: `发邮件给 ${who}`,
+  };
+  return {
+    intent, confidence: 1, params,
+    riskLevel: stewardRiskForIntent(intent),
+    explanation: what[intent] ?? intent,
+  };
+}
+
+function trimForModel(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return value.slice(0, 800);
+  if (Array.isArray(value)) return value.slice(0, 20).map((v) => trimForModel(v, depth + 1));
+  if (value && typeof value === "object" && depth < 4) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (/apiKey|password|secret|token|sessionData/i.test(k)) continue;
+      out[k] = trimForModel(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+const AGENT_RULES = `
+你现在通过工具干活，规矩（固定，改不掉）：
+- 结合完整对话历史和工作状态理解指代：「这个客户/他/他们/这三个/刚才那个」先看工作状态和上文名单，不要反问、不要说看不到上文。用户让你记住的代号/负责人/金额等，要能在后续轮次复述出来。
+- 需要 CRM 数据时必须调工具查，不许凭记忆编客户、金额、日期、状态。查不到就如实说查不到。
+- 可以连续调多个工具：先查客户，再查他的商机/订单/WhatsApp，综合后再回答。分析类问题（怎么促进成交、客户意向、紧急程度）要基于查到的真实数据给具体建议，不要只罗列名单答非所问。
+- 分析 WhatsApp 客户时调 whatsapp_customer 拿会话原文，结论要引原话证据（客户说过什么），分清事实和推断；没会话就如实说没有。
+- 写操作（新建/修改/删除客户、记跟进、建待办、推进商机、发邮件）只能调 propose_* 工具提出，系统会弹确认卡给用户，确认前什么都不会执行。提出前先用只读工具把对象查准（拿到 customerId/dealId），不要猜 id。丢单必须问清原因，成交必须有客户确认依据。
+- 回答简洁说人话，先给结论再给依据；不用英文术语和内部字段名。`;
+
+export async function runStewardAgent(input: {
+  instruction: string;
+  user: SessionUser;
+  history: StewardMessage[];
+  workingState?: StewardWorkingState;
+  ctx: StewardAgentContext;
+}): Promise<StewardAgentOutcome> {
+  const configs = getAiStewardConfigs(input.user)
+    .filter((c) => c.enabled && c.apiKey && c.baseUrl && c.model);
+  if (!configs.length) throw new Error("AI 管家未开通：还没配置 AI 模型。");
+
+  const state: StewardWorkingState = { ...(input.workingState ?? {}) };
+  const toolNames: string[] = [];
+  let lastData: unknown = null;
+  let proposal: StewardParsedIntent | null = null;
+
+  const noteCustomers = (data: unknown) => {
+    const list = Array.isArray(data) ? data : [];
+    const rows = list.filter((r): r is Record<string, unknown> =>
+      Boolean(r) && typeof r === "object" && typeof (r as Record<string, unknown>)["id"] === "string"
+      && typeof (r as Record<string, unknown>)["company"] === "string");
+    if (rows.length) {
+      state.lastCustomerIds = rows.slice(0, 20).map((r) => String(r["id"]));
+      state.lastCustomerNames = rows.slice(0, 20).map((r) => String(r["company"]));
+      if (rows.length === 1) {
+        state.currentCustomerId = String(rows[0]!["id"]);
+        state.currentCustomerName = String(rows[0]!["company"]);
+      }
+    }
+  };
+
+  const queryTool = (intent: StewardIntent) => async (params: Record<string, unknown>) => {
+    const result = await executeStewardQuery(
+      { intent, confidence: 1, params, riskLevel: "safe", explanation: "" }, input.ctx.query);
+    lastData = result.data;
+    noteCustomers(result.data);
+    return trimForModel({ summary: result.summary, data: result.data });
+  };
+  const proposeTool = (name: string) => async (params: Record<string, unknown>) => {
+    proposal = stewardProposalFromTool(name, params);
+    return { proposed: true, note: "已提出，等待用户在确认卡上确认，尚未执行。" };
+  };
+
+  const tools = {
+    search_customers: tool({
+      description: "查客户。keyword 按公司/联系人模糊查；urgent=true 查紧急/需优先处理客户；names 用 | 连接查上文名单，check=won 核成交。",
+      inputSchema: z.object({
+        keyword: z.string().optional(), urgent: z.boolean().optional(),
+        names: z.string().optional(), check: z.string().optional(),
+      }),
+      execute: async (p) => queryTool("query_customers")(p as Record<string, unknown>),
+    }),
+    customer_detail: tool({
+      description: "查单个客户详情：资料、商机、订单、跟进记录、待办。给客户资料后接着分析/操作先调这个。",
+      inputSchema: z.object({ customer: z.string().describe("客户 id 或公司名") }),
+      execute: async ({ customer }) => {
+        const data = await input.ctx.getCustomerDetail(customer);
+        lastData = data;
+        const c = (data as { customer?: Record<string, unknown> })?.customer;
+        if (c?.["id"]) { state.currentCustomerId = String(c["id"]); state.currentCustomerName = String(c["company"] ?? ""); }
+        return trimForModel(data);
+      },
+    }),
+    whatsapp_customer: tool({
+      description: "拿某客户的 WhatsApp 会话原文（最近消息），用于分析意向、情绪、卡点和下一步话术。",
+      inputSchema: z.object({ customer: z.string().describe("客户 id 或公司名") }),
+      execute: async ({ customer }) => {
+        const data = await input.ctx.getWhatsApp(customer);
+        lastData = data;
+        return trimForModel(data);
+      },
+    }),
+    search_deals: tool({
+      description: "查商机，keyword 按标题，stage 按阶段（询盘/已联系/已报价/样品/谈判/成交/丢单）。",
+      inputSchema: z.object({ keyword: z.string().optional(), stage: z.string().optional() }),
+      execute: async (p) => queryTool("query_deals")(p as Record<string, unknown>),
+    }),
+    search_products: tool({
+      description: "查产品和价格，keyword 填产品名。问多少钱一律调这个。",
+      inputSchema: z.object({ keyword: z.string().optional() }),
+      execute: async (p) => queryTool("query_products")(p as Record<string, unknown>),
+    }),
+    search_leads: tool({
+      description: "查线索，keyword 按公司/联系人。",
+      inputSchema: z.object({ keyword: z.string().optional() }),
+      execute: async (p) => queryTool("query_leads")(p as Record<string, unknown>),
+    }),
+    search_todos: tool({
+      description: "查未完成待办，keyword 可选。",
+      inputSchema: z.object({ keyword: z.string().optional() }),
+      execute: async (p) => queryTool("query_todos")(p as Record<string, unknown>),
+    }),
+    search_orders: tool({
+      description: "查订单，keyword 按单号/客户名，status 按状态。",
+      inputSchema: z.object({ keyword: z.string().optional(), status: z.string().optional() }),
+      execute: async (p) => queryTool("query_orders")(p as Record<string, unknown>),
+    }),
+    query_stats: tool({
+      description: "查总盘：客户/线索/商机/成交/订单/待办数。",
+      inputSchema: z.object({}),
+      execute: async () => queryTool("query_stats")({}),
+    }),
+    propose_create_customer: tool({
+      description: "提出新建客户（弹确认卡，不直接执行）。company 必填。",
+      inputSchema: z.object({
+        company: z.string(), contact: z.string().optional(), email: z.string().optional(),
+        phone: z.string().optional(), country: z.string().optional(),
+        whatsapp: z.string().optional(), website: z.string().optional(),
+      }),
+      execute: async (p) => proposeTool("propose_create_customer")(p as Record<string, unknown>),
+    }),
+    propose_update_customer: tool({
+      description: "提出修改客户资料（弹确认卡）。customerId 必须先查准，只改用户明说的字段。",
+      inputSchema: z.object({
+        customerId: z.string(), customerName: z.string().optional(),
+        company: z.string().optional(), contact: z.string().optional(), email: z.string().optional(),
+        phone: z.string().optional(), country: z.string().optional(), whatsapp: z.string().optional(),
+        website: z.string().optional(), stage: z.string().optional(),
+        nextReminder: z.string().optional(), contactRemark: z.string().optional(),
+      }),
+      execute: async (p) => proposeTool("propose_update_customer")(p as Record<string, unknown>),
+    }),
+    propose_delete_customer: tool({
+      description: "提出删除客户（危险，弹确认卡）。customerId 必须先查准。",
+      inputSchema: z.object({ customerId: z.string(), customerName: z.string().optional() }),
+      execute: async (p) => proposeTool("propose_delete_customer")(p as Record<string, unknown>),
+    }),
+    propose_create_followup: tool({
+      description: "提出给客户记跟进/提醒（弹确认卡）。customerId 必须先查准。",
+      inputSchema: z.object({
+        customerId: z.string(), customerName: z.string().optional(),
+        content: z.string().optional(), nextReminder: z.string().optional(),
+      }),
+      execute: async (p) => proposeTool("propose_create_followup")(p as Record<string, unknown>),
+    }),
+    propose_create_todo: tool({
+      description: "提出新建待办（弹确认卡）。title 必填，dueAt 可选。",
+      inputSchema: z.object({
+        title: z.string(), dueAt: z.string().optional(), related: z.string().optional(),
+      }),
+      execute: async (p) => proposeTool("propose_create_todo")(p as Record<string, unknown>),
+    }),
+    propose_update_deal_stage: tool({
+      description: "提出推进商机阶段（弹确认卡）。dealId 先查准；丢单带 reason，成交带 wonReason。",
+      inputSchema: z.object({
+        dealId: z.string().optional(), title: z.string().optional(), stage: z.string(),
+        reason: z.string().optional(), wonReason: z.string().optional(),
+      }),
+      execute: async (p) => proposeTool("propose_update_deal_stage")(p as Record<string, unknown>),
+    }),
+    propose_send_email: tool({
+      description: "提出发邮件（弹确认卡）。收件人必须是本团队客户/线索邮箱。",
+      inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
+      execute: async (p) => proposeTool("propose_send_email")(p as Record<string, unknown>),
+    }),
+  };
+
+  const messages: ModelMessage[] = [
+    ...input.history.slice(-20).map((m): ModelMessage => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content.slice(0, 1500),
+    })),
+    { role: "user", content: input.instruction.slice(0, 2000) },
+  ];
+  const stateText = [
+    state.currentCustomerName ? `当前客户：${state.currentCustomerName}（id ${state.currentCustomerId ?? ""}）` : "",
+    state.lastCustomerNames?.length ? `上一轮名单：${state.lastCustomerNames.join("、")}` : "",
+  ].filter(Boolean).join("；");
+  const system = `${getStewardPrompt(input.user.teamId).prompt}\n${AGENT_RULES}${stateText ? `\n工作状态：${stateText}` : ""}`;
+
+  let lastError: unknown = null;
+  for (const config of configs) {
+    try {
+      const provider = createOpenAICompatible({
+        name: "steward", baseURL: config.baseUrl, apiKey: config.apiKey,
+      });
+      const result = await generateText({
+        model: provider(config.model),
+        system, messages, tools,
+        stopWhen: [stepCountIs(6), hasToolCall(...WRITE_TOOLS)],
+        maxOutputTokens: 1200,
+        temperature: 0.2,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(120_000),
+        onStepFinish: ({ toolCalls }) => {
+          for (const c of toolCalls ?? []) toolNames.push(c.toolName);
+        },
+      });
+      state.updatedAt = new Date().toISOString();
+      if (proposal) return { kind: "propose", parsed: proposal, toolNames, workingState: state };
+      const summary = result.text.trim().slice(0, 5000);
+      if (!summary) throw new Error("模型没有返回内容");
+      return { kind: "answer", summary, data: lastData, toolNames, workingState: state };
+    } catch (error) {
+      lastError = error;
+      // 已提出写操作就不再换配置重试，避免重复提案；读工具无副作用可重试。
+      if (proposal) break;
+    }
+  }
+  if (proposal) {
+    state.updatedAt = new Date().toISOString();
+    return { kind: "propose", parsed: proposal, toolNames, workingState: state };
+  }
+  throw lastError instanceof Error ? lastError : new Error("AI 管家工具循环失败");
+}
