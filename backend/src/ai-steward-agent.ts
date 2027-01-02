@@ -14,6 +14,7 @@ import {
   executeStewardQuery,
   getStewardPrompt,
   stewardTodayContext,
+  stewardSanitizeHistoryDate,
   stewardRiskForIntent,
   type StewardIntent,
   type StewardMessage,
@@ -60,6 +61,14 @@ export function stewardProposalFromTool(toolName: string, input: Record<string, 
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined || v === null || v === "") continue;
     params[k] = typeof v === "string" ? v.slice(0, 5000) : v;
+  }
+  // 备注别名归一：客户备注落 contactRemark，待办备注落 remark，确认卡才看得到。
+  if (intent === "create_customer" || intent === "update_customer") {
+    if (!params["contactRemark"] && (params["remark"] || params["note"])) params["contactRemark"] = params["remark"] ?? params["note"];
+    delete params["remark"]; delete params["note"];
+  }
+  if (intent === "create_todo" && !params["remark"] && (params["note"] || params["contactRemark"])) {
+    params["remark"] = params["note"] ?? params["contactRemark"]; delete params["note"]; delete params["contactRemark"];
   }
   const who = String(params["company"] ?? params["customerName"] ?? params["title"] ?? params["to"] ?? "");
   const what: Record<string, string> = {
@@ -190,7 +199,7 @@ export async function runStewardAgent(input: {
       execute: async (p) => queryTool("query_deals")(p as Record<string, unknown>),
     }),
     search_products: tool({
-      description: "查产品和价格，keyword 填产品名。问多少钱一律调这个。",
+      description: "查产品和价格。问产品一共有多少个/有哪些/名单/全部产品时 keyword 留空（不许把整句问题填进 keyword）；问某产品多少钱才填产品名。",
       inputSchema: z.object({ keyword: z.string().optional() }),
       execute: async (p) => queryTool("query_products")(p as Record<string, unknown>),
     }),
@@ -220,6 +229,8 @@ export async function runStewardAgent(input: {
         company: z.string(), contact: z.string().optional(), email: z.string().optional(),
         phone: z.string().optional(), country: z.string().optional(),
         whatsapp: z.string().optional(), website: z.string().optional(),
+        contactRemark: z.string().optional().describe("备注，用户说了备注必须填这里"),
+        remark: z.string().optional().describe("备注别名"),
       }),
       execute: async (p) => proposeTool("propose_create_customer")(p as Record<string, unknown>),
     }),
@@ -230,7 +241,8 @@ export async function runStewardAgent(input: {
         company: z.string().optional(), contact: z.string().optional(), email: z.string().optional(),
         phone: z.string().optional(), country: z.string().optional(), whatsapp: z.string().optional(),
         website: z.string().optional(), stage: z.string().optional(),
-        nextReminder: z.string().optional(), contactRemark: z.string().optional(),
+        nextReminder: z.string().optional(), contactRemark: z.string().optional().describe("备注"),
+        remark: z.string().optional().describe("备注别名"),
       }),
       execute: async (p) => proposeTool("propose_update_customer")(p as Record<string, unknown>),
     }),
@@ -251,6 +263,7 @@ export async function runStewardAgent(input: {
       description: "提出新建待办（弹确认卡）。title 必填，dueAt 可选；相对时间（如明天上午9点）按系统注入的北京时间换算成 YYYY-MM-DD HH:mm，不许猜日期。",
       inputSchema: z.object({
         title: z.string(), dueAt: z.string().optional(), related: z.string().optional(),
+        remark: z.string().optional().describe("备注，用户说了备注必须填这里"),
       }),
       execute: async (p) => proposeTool("propose_create_todo")(p as Record<string, unknown>),
     }),
@@ -274,15 +287,15 @@ export async function runStewardAgent(input: {
     // 上游中转站易回 502；指代所需信息在最近几轮足够。
     ...input.history.slice(-12).map((m): ModelMessage => ({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: m.content.slice(0, 800),
+      content: stewardSanitizeHistoryDate(m.content.slice(0, 800)),
     })),
-    { role: "user", content: input.instruction.slice(0, 2000) },
+    { role: "user", content: `${input.instruction.slice(0, 2000)}\n（系统日期：${stewardTodayContext().split("。")[0]}。涉及日期以此为准，历史里的旧日期说法作废。）` },
   ];
   const stateText = [
     state.currentCustomerName ? `当前客户：${state.currentCustomerName}（id ${state.currentCustomerId ?? ""}）` : "",
     state.lastCustomerNames?.length ? `上一轮名单：${state.lastCustomerNames.join("、")}` : "",
   ].filter(Boolean).join("；");
-  const system = `${getStewardPrompt(input.user.teamId).prompt}\n${AGENT_RULES}\n${stewardTodayContext()}${stateText ? `\n工作状态：${stateText}` : ""}`;
+  const system = `${stewardTodayContext()}\n${getStewardPrompt(input.user.teamId).prompt}\n${AGENT_RULES}\n再次强调：${stewardTodayContext()}${stateText ? `\n工作状态：${stateText}` : ""}`;
 
   let lastError: unknown = null;
   for (const config of configs) {

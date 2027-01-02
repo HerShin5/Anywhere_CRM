@@ -320,8 +320,36 @@ export function stewardRiskForIntent(intent: StewardIntent): StewardRiskLevel {
 
 /** 纯问候/道谢/应答走本地固定回复，不经模型：既不泄漏内部判断，也不吃慢模型超时。
  *  2026-12-23 大哥发「哈喽」，模型把 explanation 里的内部判断当回复发了出来。 */
+/** 历史里管家曾经猜错的「今天是某日」会污染后续轮次，喂模型前一律改成注入日期。 */
+export function stewardSanitizeHistoryDate(text: string, now: Date = new Date()): string {
+  const today = shanghaiToday(now);
+  return text.replace(/今天是\s*\d{4}-\d{2}-\d{2}/g, `今天是 ${today}`)
+    .replace(/当前日期(?:是|为)?\s*\d{4}-\d{2}-\d{2}/g, `当前日期是 ${today}`);
+}
+
+/** 日期问句本地直答：提示词注入压不住历史错日期时，确定性答案兜底，不经模型。 */
+export function stewardDateReply(instruction: string, now: Date = new Date()): string | null {
+  const raw = instruction.trim();
+  const today = shanghaiToday(now);
+  const tomorrow = shanghaiDateKeyPlusDays(1, now);
+  const dayAfter = shanghaiDateKeyPlusDays(2, now);
+  const weekday = new Intl.DateTimeFormat("zh-CN", { timeZone: BUSINESS_TIME_ZONE, weekday: "long" }).format(now);
+  if (/^(?:今天(?:是)?(?:几月几号|几号|什么日期|哪一天)|今天日期|现在几号|当前日期)[？?。!！\s]*$/u.test(raw))
+    return `今天是 ${today}（${weekday}，北京时间）。`;
+  if (/^(?:明天(?:是)?(?:几月几号|几号|什么日期|哪一天)|明天日期)[？?。!！\s]*$/u.test(raw))
+    return `明天是 ${tomorrow}（北京时间），今天是 ${today}。`;
+  const m = raw.match(/(今天|明天|后天)(?:上午|早上)?\s*(\d{1,2})\s*[点:：](\d{2})?/u);
+  if (m && /几号|哪天|什么日期|具体时间|对应/.test(raw)) {
+    const d = m[1] === "今天" ? today : m[1] === "明天" ? tomorrow : dayAfter;
+    return `「${m[1]}${m[2]}点${m[3] ? m[3] + "分" : ""}」是 ${d} ${m[2]!.padStart(2, "0")}:${m[3] ?? "00"}（北京时间）。今天是 ${today}。`;
+  }
+  return null;
+}
+
 export function stewardSmallTalkReply(instruction: string): string | null {
   const raw = instruction.trim();
+  const dateReply = stewardDateReply(raw);
+  if (dateReply) return dateReply;
   if (/^(?:你(?:是|用的)?(?:什么|啥|哪个)模型|你是谁|你的模型(?:是|叫)?什么|模型身份)[？?。!！\s]*$/u.test(raw)) return "我是 Anywhere_CRM 的 AI 管家。底层模型由超级管理员在 AI 配置里选定，我这边不展示具体模型名；查客户、商机、WhatsApp 和办 CRM 的事直接说就行。";
   if (/^(?:你昨天吃了啥|你昨天吃了什么|你吃了吗)[？?。!！\s]*$/u.test(raw)) return "我不吃饭，也没有昨天的生活记录。想让我查客户、待办或 WhatsApp，直接说就行。";
   const text = raw.replace(/[\s!！。．.,，~～👍🙏😊😀]+$/u, "");
@@ -361,6 +389,17 @@ export function stewardLastListedCustomers(history: StewardMessage[]): string[] 
  *  产品价格查产品库、紧急客户按逾期/未跟进推断、指代上文名单查成交。 */
 export function stewardLocalIntent(instruction: string, history: StewardMessage[] = []): StewardParsedIntent | null {
   const text = instruction.trim();
+  // 产品总数/名单/价格问句本地直达（复验未过：整句被当产品名搜）。
+  // 只认产品域单问；带客户/商机/订单/WhatsApp/新建等跨域或写操作交给工具循环。
+  if (/产品/.test(text) && /(多少|几个|有哪些|列表|名单|叫什么|价格|报价|多少钱|查|看看|库存)/.test(text)
+    && !/(客户|商机|订单|成交|待办|whatsapp|新建|创建|添加|删除|修改|发报价|做报价|给.+报价|分析|建议|促进|推进)/iu.test(text)) {
+    const keyword = text
+      .replace(/系统里|系统内|咱们的|我们的|你们的|产品库里|产品库|一共有多少个|一共多少个|共有多少个|有多少个|多少个|几个|有哪些|分别叫什么|叫什么|产品列表|产品名单|列表|名单|价格是多少|价格多少|多少钱|价格|报价|库存|查一下|帮我查|看看|请问|产品|？|\?|。|，|,/g, " ")
+      .trim().replace(/\s+/g, " ");
+    // 剩下的若只是泛词（全部/所有/现在）按查全部处理，不当产品名。
+    const clean = /^(全部|所有|现在|目前|都有|都)$/.test(keyword) ? "" : keyword;
+    return { intent: "query_products", confidence: 1, params: clean ? { keyword: clean } : {}, riskLevel: "safe", explanation: "" };
+  }
   // 复合/分析类问题不走本地快路（2027-01-02 实测：「复述代号+怎么促进成交+
   // 分析WhatsApp待回复」被「刚才+成交」误截成查成交名单，WhatsApp 分析根本没触发；
   // 「这个月成交了多少」被「这+成交」误截）。这类交给工具循环综合查办。
@@ -384,9 +423,6 @@ export function stewardLocalIntent(instruction: string, history: StewardMessage[
       .replace(/对了|我们的|咱们的|你们的|这个|那个|请问|帮我查一下|帮我查|查一下|看看|多少钱|价格是多少|价格|售价|单价|报价多少|报价|产品库里|产品库|有哪些产品|产品列表|查产品|找产品|产品|一对|一个|一套|一件|一台|？|\?|。|，|,/g, " ")
       .trim().replace(/\s+/g, " ");
     return { intent: "query_products", confidence: 1, params: keyword ? { keyword } : {}, riskLevel: "safe", explanation: "" };
-    if (keyword) {
-      return { intent: "query_products", confidence: 1, params: { keyword }, riskLevel: "safe", explanation: "" };
-    }
   }
   return null;
 }
@@ -413,7 +449,7 @@ export async function parseStewardIntent(
   const escaped = escapeForPrompt(instruction);
   // 带最近对话给模型解析指代（旧逻辑只发单句，「这三个客户」必然听不懂）。
   const recent = history.slice(-10)
-    .map((m) => `${m.role === "user" ? "用户" : "管家"}：${escapeForPrompt(m.content.slice(0, 600))}`)
+    .map((m) => `${m.role === "user" ? "用户" : "管家"}：${escapeForPrompt(stewardSanitizeHistoryDate(m.content.slice(0, 600)))}`)
     .join("\n");
   const prompt = `${buildStewardSystemPrompt(user.teamId)}${recent ? `\n\n最近对话（解析「这几个/他们/刚才」等指代用）：\n${recent}` : ""}\n\n用户指令："${escaped}"\n\n请输出 JSON：`;
 
@@ -508,7 +544,7 @@ export interface StewardQueryContext {
   getFollowups: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getTodos: (filters: Record<string, unknown>) => Promise<unknown[]>;
   getOrders: (filters: Record<string, unknown>) => Promise<unknown[]>;
-  getProducts: (filters: Record<string, unknown>) => Promise<unknown[]>;
+  getProducts: (filters: Record<string, unknown>) => Promise<unknown[] | { total: number; items: unknown[] }>;
   getStats: () => Promise<Record<string, unknown>>;
 }
 
@@ -559,16 +595,18 @@ export async function executeStewardQuery(
     }
     case "query_products": {
       const data = await ctx.getProducts(parsed.params);
-      const list = data as Array<Record<string, unknown>>;
+      const wrapped = data as { total?: number; items?: Array<Record<string, unknown>> };
+      const list = Array.isArray(data) ? data as Array<Record<string, unknown>> : (wrapped.items ?? []);
+      const total = typeof wrapped.total === "number" ? wrapped.total : list.length;
       const keyword = typeof parsed.params["keyword"] === "string" ? parsed.params["keyword"] : "";
       if (!list.length) {
         return {
-          summary: `产品库里没找到${keyword ? `「${keyword}」` : "相关产品"}，可能还没录入产品库。录入后我就能直接报价格。`,
+          summary: keyword ? `产品库里没找到「${keyword}」，可能还没录入产品库。录入后我就能直接报价格。` : "产品库里现在一共 0 个产品，还没录入。录入后我就能直接报价格。",
           data: [],
         };
       }
       return {
-        summary: stewardListSummary("产品", list, (r) => [
+        summary: (total > list.length ? `产品共 ${total} 个（先列 ${list.length} 个）：\n` : "") + stewardListSummary("产品", list, (r) => [
           sField(r, "nameZh", "nameEn"), sField(r, "model"),
           sField(r, "price") ? `${sField(r, "currency")} ${sField(r, "price")}${sField(r, "unit") ? `/${sField(r, "unit")}` : ""}` : "未填价格",
           sField(r, "moq") ? `起订 ${sField(r, "moq")}` : "",
@@ -605,7 +643,11 @@ export async function executeStewardQuery(
       const data = await ctx.getTodos(parsed.params);
       const list = data as Array<Record<string, unknown>>;
       return {
-        summary: stewardListSummary("待办", list, (r) => [sField(r, "title"), sField(r, "dueAt"), r["done"] ? "已完成" : "未完成"].filter(Boolean).join(" · ")),
+        summary: stewardListSummary("待办", list, (r) => {
+          const due = sField(r, "dueAt").slice(0, 10);
+          const overdue = !r["done"] && /^\d{4}-\d{2}-\d{2}$/.test(due) && due < shanghaiToday();
+          return [sField(r, "title"), sField(r, "dueAt"), r["done"] ? "已完成" : overdue ? `已逾期（今天 ${shanghaiToday()}）` : "未完成", sField(r, "remark") ? `备注 ${sField(r, "remark")}` : ""].filter(Boolean).join(" · ");
+        }),
         data: list.slice(0, 20),
       };
     }
@@ -641,8 +683,16 @@ export async function executeStewardQuery(
 // 执行记录管理
 // ============================================================
 
-const CONFIRM_FIELD_LABELS: Record<string,string> = {company:"公司",customerName:"客户",contact:"联系人",email:"邮箱",phone:"电话",country:"国家",whatsapp:"WhatsApp",website:"网站",stage:"阶段",content:"跟进内容",nextReminder:"下次提醒",title:"标题",dueAt:"到期时间",related:"关联",reason:"丢单原因",wonReason:"成交依据",to:"收件人",subject:"主题",body:"正文",contactRemark:"备注"};
-export function stewardConfirmFields(parsed: StewardParsedIntent): Array<{label:string;value:string}> { return Object.entries(parsed.params).filter(([k,v])=>CONFIRM_FIELD_LABELS[k] && v!==undefined && v!==null && String(v).trim()).map(([k,v])=>({label:CONFIRM_FIELD_LABELS[k]!,value:String(v).slice(0,500)})); }
+const CONFIRM_FIELD_LABELS: Record<string,string> = {company:"公司",customerName:"客户",contact:"联系人",email:"邮箱",phone:"电话",country:"国家",whatsapp:"WhatsApp",website:"网站",stage:"阶段",content:"跟进内容",nextReminder:"下次提醒",title:"标题",dueAt:"到期时间",related:"关联",reason:"丢单原因",wonReason:"成交依据",to:"收件人",subject:"主题",body:"正文",contactRemark:"备注",remark:"备注",note:"备注",description:"备注",source:"来源"};
+export function stewardConfirmFields(parsed: StewardParsedIntent): Array<{label:string;value:string}> {
+  const seen = new Set<string>(); const out: Array<{label:string;value:string}> = [];
+  for (const [k,v] of Object.entries(parsed.params)) {
+    const label = CONFIRM_FIELD_LABELS[k];
+    if (!label || v===undefined || v===null || !String(v).trim() || seen.has(label)) continue;
+    seen.add(label); out.push({label, value:String(v).slice(0,500)});
+  }
+  return out;
+}
 export function createStewardExecution(
   instruction: string,
   parsed: StewardParsedIntent,
@@ -735,6 +785,7 @@ export interface StewardMutationContext {
     country?: string;
     whatsapp?: string;
     website?: string;
+    contactRemark?: string;
     source?: string;
   }): Promise<{ summary: string; data: unknown }>;
   updateCustomer(
@@ -751,6 +802,7 @@ export interface StewardMutationContext {
     title: string;
     dueAt?: string;
     related?: string;
+    remark?: string;
   }): Promise<{ summary: string; data: unknown }>;
   updateDealStage(input: {
     dealId?: string;
@@ -796,6 +848,7 @@ export async function executeStewardMutation(
         country: strParam(parsed.params, "country") || undefined,
         whatsapp: strParam(parsed.params, "whatsapp") || undefined,
         website: strParam(parsed.params, "website") || undefined,
+        contactRemark: strParam(parsed.params, "contactRemark", 500) || strParam(parsed.params, "remark", 500) || strParam(parsed.params, "note", 500) || undefined,
         source: "AI 管家",
       });
     }
@@ -804,7 +857,8 @@ export async function executeStewardMutation(
       if (!customerId) throw new Error("更新客户缺少客户 ID，请先说明是哪个客户");
       const fields: Record<string, string> = {};
       for (const key of UPDATE_CUSTOMER_FIELDS) {
-        const v = strParam(parsed.params, key, key === "contactRemark" ? 500 : 200);
+        const v = strParam(parsed.params, key, key === "contactRemark" ? 500 : 200)
+          || (key === "contactRemark" ? strParam(parsed.params, "remark", 500) || strParam(parsed.params, "note", 500) : "");
         if (v) fields[key] = v;
       }
       if (Object.keys(fields).length === 0) {
@@ -833,6 +887,7 @@ export async function executeStewardMutation(
         title,
         dueAt: strParam(parsed.params, "dueAt") || undefined,
         related: strParam(parsed.params, "related") || undefined,
+        remark: strParam(parsed.params, "remark", 500) || strParam(parsed.params, "note", 500) || strParam(parsed.params, "contactRemark", 500) || undefined,
       });
     }
     case "update_deal_stage": {

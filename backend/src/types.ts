@@ -1186,6 +1186,7 @@ export interface Todo {
   ownerId: string;
   teamId: string;
   related: string;
+  remark?: string;
   done: boolean;
   impactAmount?: number;
   createdAt?: string;
